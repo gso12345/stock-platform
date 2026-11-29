@@ -34,6 +34,8 @@ const 무거운것: [string, () => Promise<unknown>][] = [
   ["자산배분", () => backtestApi.runPortfolio({} as never)],
   ["단일 종목", () => backtestApi.run({} as never)],
   ["유니버스", () => backtestApi.runUniverse({} as never)],
+  /* 팩터 전략 — 종목 수백 곳의 시세를 처음 받을 때 몇 분 걸린다 */
+  ["팩터 전략", () => backtestApi.runFactor({} as never)],
   /* 백테스트는 아니지만 처음 한 번은 종목 수백 개의 1년 시세를 받는다 */
   ["스크리닝", () => screeningApi.run({} as never)],
 ];
@@ -55,5 +57,14 @@ describe("가벼운 것까지 늘리지는 않는다", () => {
     /* 설정 한 줄을 넣는 것뿐이다. 3분을 기다릴 일이 없다. */
     await backtestApi.saveExperiment({ name: "ㄱ" } as never);
     expect(부른것[0].config?.timeout).toBeUndefined();
+  });
+});
+
+describe("팩터 전략 주소", () => {
+  it("/backtest/factor 로 보낸 그대로", async () => {
+    const 몸 = { universe: "KR_TOP", factor: "low_vol", pick_pct: 10, rebalance: "monthly",
+                start_date: "2016-01-01", end_date: "2026-01-01", cost_rate: 0.15 } as const;
+    await backtestApi.runFactor(몸);
+    expect(부른것[0].url).toBe("/backtest/factor");
   });
 });

@@ -62,6 +62,7 @@ import { 시장으로 } from "../종목고르기";
 import { 공유읽기, 공유주소, 공유열쇠 } from "../결과공유";
 import 자산배분결과화면 from "../AllocationResult";
 import { 첫설정 } from "../AllocationForm";
+import { 탭으로 } from "./백테스트탭";
 
 const 단일 = {
   start_date: "2021-11-05", end_date: "2026-11-04", years: 5,
@@ -100,7 +101,7 @@ function 그리기(처음 = "/backtest") {
 }
 
 async function 단일탭() {
-  await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+  await 탭으로("단일 종목");
 }
 const 실행단추 = () => screen.getByRole("button", { name: /백테스트 실행/ });
 
@@ -232,9 +233,9 @@ describe("8) 초기 자본 — 읽어 주고 칩으로", () => {
 
 
 describe("4) 저장·실행은 화면 아래에 붙는다", () => {
-  it.each([["자산배분", /결과 확인/], ["단일 종목", /백테스트 실행/]])("%s — 아래 메뉴 바로 위", async (탭, 단추) => {
+  it.each([["자산배분", /결과 확인/], ["단일 종목", /백테스트 실행/]] as const)("%s — 아래 메뉴 바로 위", async (탭, 단추) => {
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: 탭 }));
+    await 탭으로(탭);
     const 줄 = screen.getByRole("button", { name: 단추 }).closest("div.sticky") as HTMLElement;
     expect(줄, "단추 줄이 화면에 안 붙는다").not.toBeNull();
     /* 본문이 아래 메뉴 높이만큼 아래 여백을 두고, 붙는 자리는 그 여백 안쪽에서 잰다 — bottom-0 이 곧 메뉴 바로 위.

@@ -48,6 +48,7 @@ import { 설정판배치 } from "../AllocationTab";
 import 자산배분결과화면 from "../AllocationResult";
 import { 표글자, 표머리 } from "@/components/common/StockTable";
 import { 그래프높이, 달눈금, 끝값 } from "@/utils/chartTheme";
+import { 탭으로, 바깥칸 } from "./백테스트탭";
 
 const 전략 = {
   id: 5, name: "RSI 반등", version: 1, market: "KR", created_at: "2026-08-01",
@@ -127,7 +128,7 @@ describe("선 그래프는 공통 모양을 쓴다", () => {
 describe("단일 종목 설정 — 자산배분과 같은 틀", () => {
   it("한 장의 카드에 칸 제목이 있다 — '신규 테스트' 제목 줄은 없다", async () => {
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     expect(screen.queryByRole("heading", { name: "신규 테스트" }), "탭 줄이 이미 말하는 제목이 남아 있다").toBeNull();
     for (const 제목 of ["테스트 종목", "테스트 기간", "초기 자본", "진입 · 청산 조건"]) {
       expect(screen.getByText(제목)).toBeInTheDocument();
@@ -137,38 +138,66 @@ describe("단일 종목 설정 — 자산배분과 같은 틀", () => {
 
   it("기간 단추는 오늘에서 거슬러 잰다", async () => {
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: "5년" }));
     const { start_date, end_date } = 기간에서날짜(5);
     expect(screen.getByLabelText("시작일")).toHaveValue(start_date);
     expect(screen.getByLabelText("종료일"), "끝이 오늘이 아니다").toHaveValue(end_date);
   });
 
-  it("위쪽은 밑줄 탭 셋 — 큰 제목·설명 줄 없이, 제목은 읽어 주는 사람에게만", async () => {
+  it("위쪽은 밑줄 탭 둘(자산배분 · 종목 전략) — 단일 종목·유니버스·팩터는 그 안의 칩, 제목은 읽어 주는 사람에게만", async () => {
+    /* 예전엔 넷째 '전략 저장소' 로 폰 한 줄이 꽉 차 셋으로 줄였고, 팩터가 들어와 다시 넷이 됐다. 셋은 모두 종목을
+       사고파는 규칙을 시험하는 것이라 '종목 전략' 하나로 묶었다(사용자: "단일종목 유니버스 팩터 합칠 수 있으면 합쳐주고") */
     그리기();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["자산배분", "단일 종목", "유니버스"]);
+    expect(within(screen.getByRole("tablist", { name: "백테스트 종류" })).getAllByRole("tab").map((t) => t.textContent))
+      .toEqual(["자산배분", "종목 전략"]);
+    // 자산배분을 보는 동안은 전략 칩이 없다
+    expect(screen.queryByRole("tablist", { name: "전략 종류" })).toBeNull();
     const 제목 = screen.getByRole("heading", { level: 1, name: "백테스트" });
     expect(제목.className).toContain("sr-only");
     // 탭과 내용이 이어져 있다(탭 줄의 이름표 ↔ 내용 칸)
-    const 패널 = screen.getByRole("tabpanel");
-    expect(패널.getAttribute("aria-labelledby")).toBe("bt-tab-alloc");
-    expect(document.getElementById("bt-tab-alloc")!.getAttribute("aria-controls")).toBe(패널.id);
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
-    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("bt-tab-single");
+    expect(바깥칸().getAttribute("aria-labelledby")).toBe("bt-tab-alloc");
+    expect(document.getElementById("bt-tab-alloc")!.getAttribute("aria-controls")).toBe("bt-panel");
+
+    // '종목 전략' — 처음엔 단일 종목, 칩 셋과 무엇이 다른지 한 줄
+    await userEvent.click(screen.getByRole("tab", { name: "종목 전략" }));
+    expect(바깥칸().getAttribute("aria-labelledby")).toBe("bt-tab-strategy");
+    const 칩줄 = screen.getByRole("tablist", { name: "전략 종류" });
+    expect(within(칩줄).getAllByRole("tab").map((t) => t.textContent)).toEqual(["단일 종목", "유니버스", "팩터"]);
+    expect(screen.getByRole("tab", { name: "단일 종목" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("매매 신호(진입·청산 조건)를 한 종목에 걸어 봐요")).toBeInTheDocument();
+    const 안칸 = document.getElementById("bt-kind-panel")!;
+    expect(안칸.getAttribute("aria-labelledby")).toBe("bt-kind-tab-single");
+    expect(document.getElementById("bt-kind-tab-single")!.getAttribute("aria-controls")).toBe("bt-kind-panel");
+
+    // 팩터 칩 — 그 설정과 빈 화면이 열린다(진입·청산 조건은 없다)
+    await 탭으로("팩터");
+    expect(안칸.getAttribute("aria-labelledby")).toBe("bt-kind-tab-factor");
+    expect(바깥칸().getAttribute("aria-labelledby")).toBe("bt-tab-strategy");
+    expect(screen.getByText("팩터를 고르고 ‘팩터 백테스트’ 를 눌러 보세요")).toBeInTheDocument();
+    expect(screen.queryByText("진입 · 청산 조건")).toBeNull();
+    expect(screen.getByText(/성격으로 종목을 줄 세워 위쪽만 담고/)).toBeInTheDocument();
+
+    // 자산배분에 갔다가 '종목 전략' 을 다시 누르면 마지막에 보던 팩터로
+    await 탭으로("자산배분");
+    expect(screen.queryByRole("tablist", { name: "전략 종류" })).toBeNull();
+    await 탭으로("종목 전략");
+    expect(screen.getByRole("tab", { name: "팩터" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("팩터를 고르고 ‘팩터 백테스트’ 를 눌러 보세요")).toBeVisible();
   });
 
   it("빈 화면이 탭마다 할 일을 말한다 — 자산배분에는 진입·청산 조건이 없다", async () => {
     그리기();
     expect(screen.getByText(/자산을 고르고 ‘결과 확인’/)).toBeInTheDocument();
     expect(screen.queryByText(/조건을 정하고/)).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     expect(screen.getByText(/종목과 조건을 정하고 ‘백테스트 실행’/)).toBeInTheDocument();
     expect(screen.queryByText(/자산을 고르고/)).toBeNull();
   });
 
   it("저장은 이름을 묻고, 적은 이름으로 저장한다", async () => {
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: "저장" }));
     const 이름 = screen.getByLabelText("이름");
     expect(이름, "코드 대신 종목 이름으로 미리 채운다").toHaveValue("Apple 전략");
@@ -180,7 +209,7 @@ describe("단일 종목 설정 — 자산배분과 같은 틀", () => {
   it("로그인 전에 저장을 누르면 왜 안 되는지 말한다 — 창은 안 뜬다", async () => {
     상태.로그인함 = false;
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: "저장" }));
     expect(screen.getByText(/전략을 저장하려면 로그인이 필요해요/)).toBeInTheDocument();
     expect(screen.queryByLabelText("이름")).toBeNull();
@@ -191,7 +220,7 @@ describe("성과 칸의 색은 설정의 오름·내림 색만", () => {
   async function 돌리기() {
     상태.단일결과 = 단일;
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: /백테스트 실행/ }));
     return await screen.findByText("성과");
   }
@@ -278,7 +307,7 @@ describe("배치와 표도 같은 틀", () => {
     그리기();
     const 판 = (h: HTMLElement) => h.closest("div.grid") as HTMLElement;
     expect(판(screen.getByRole("button", { name: /결과 확인/ })).className).toContain(설정판배치);
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     expect(판(screen.getByRole("button", { name: /백테스트 실행/ })).className,
       "단일 종목만 다른 배치다 — 탭마다 그래프 폭이 달라진다").toContain(설정판배치);
     /* 설정은 폭을 정해 두고 나머지를 결과에 — 반반이면 자산배분 결과 그래프가 600px 에 눌렸다 */
@@ -292,7 +321,7 @@ describe("배치와 표도 같은 틀", () => {
     상태.단일결과 = { ...단일, trades: [{ type: "청산", entry_date: "2020-03-02", exit_date: "2020-03-09",
       entry_price: 100, exit_price: 101, pnl_rate: 1, net_pnl_rate: 1, shares: 95 }] };
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: /백테스트 실행/ }));
     await userEvent.click(await screen.findByRole("tab", { name: "거래" }));   // 거래 내역은 '거래' 칩 안
     const 표 = (await screen.findByText("진입일")).closest("table")!;

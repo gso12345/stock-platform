@@ -20,7 +20,9 @@ import { 돌린설정읽기 } from "./분석";
 import { 기간말 } from "./설정부품";
 import { 읽는금액 } from "./설정값";
 
-const 유니버스말: Record<string, string> = { SP500: "미국 대형주", KOSPI: "KOSPI 대형주", KOSDAQ: "KOSDAQ", ETF: "글로벌 ETF" };
+const 유니버스말: Record<string, string> = {
+  SP500: "미국 대형주", KR_TOP: "국내 시총 상위 100", KOSPI: "KOSPI 대형주", KOSDAQ: "KOSDAQ", ETF: "글로벌 ETF",
+};
 
 /** 저장한 전략의 '돌린 설정' 한 줄 — '삼성전자 · 5년 · 1000만원'. 예전에 저장한 것(조건만)은 빈 글 */
 export function 돌린말(x: unknown): string {

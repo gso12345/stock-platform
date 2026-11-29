@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backtestApi, type 저장된실험, type 저장한전략, type 단일결과, type 유니버스결과, type 유니버스줄,
          type 돌린설정저장 } from "@/api/stocks";
 import {
-  Card, UnderlineTabs, Button, NameDialog, 고른칩,
+  Card, UnderlineTabs, ChipTabs, Button, NameDialog, 고른칩,
   빈화면, 못불러옴, INPUT_CLASS, cn,
 } from "@/components/ui";
 import { ConditionBuilder, 조건묶음글 } from "@/components/backtest/ConditionBuilder";
@@ -17,6 +17,7 @@ import { 읽을수있는오류, 요청실패말 } from "@/utils/errors";
 import { 글공유, 공유알림 } from "@/utils/공유";
 import { csv내려받기 } from "@/utils/csv";
 import 자산배분탭, { 설정판배치 } from "@/components/backtest/AllocationTab";
+import 팩터탭 from "@/components/backtest/팩터탭";
 import type { 설정 } from "@/components/backtest/AllocationForm";
 import { 기간에서날짜, 읽는금액 } from "@/components/backtest/설정값";
 import { 칸제목, 기간칸, 금액칸, 고급설정, 실행줄, 설정요약, 설정접기줄, use결과로, 기간말, 부드럽게가기,
@@ -44,10 +45,12 @@ const DEFAULT_EXIT: ConditionGroup = {
    오늘 시총 상위로 손으로 고른 목록이다. '오늘 기준' 을 이름에 넣어 두면 결과를 읽을 때 그 사실이 같이 보인다.
    개수는 진행 막대의 어림에만 쓴다(서버가 겹친 종목을 빼고 센 수 — 진짜 개수는 서버가 진행으로 알려 준다). */
 const UNIVERSE_OPTIONS = [
-  { value: "SP500",  label: "미국 대형주 (오늘 기준)", market: "US", 개수: 311 },
-  { value: "KOSPI",  label: "KOSPI 대형주 (오늘 기준)", market: "KR", 개수: 30 },
-  { value: "KOSDAQ", label: "KOSDAQ (오늘 기준)",      market: "KR", 개수: 15 },
-  { value: "ETF",    label: "글로벌 ETF",              market: "US", 개수: 23 },
+  { value: "SP500",  label: "미국 대형주 311 (오늘 기준)",          market: "US", 개수: 311 },
+  /* 팩터 탭과 같은 묶음 — 국내는 KOSPI 30 · KOSDAQ 15 뿐이라 좁았다. 둘은 저장해 둔 전략이 있어 남긴다 */
+  { value: "KR_TOP", label: "국내 시가총액 상위 100 (오늘 기준)",   market: "KR", 개수: 100 },
+  { value: "KOSPI",  label: "KOSPI 대형주 30 (오늘 기준)",          market: "KR", 개수: 30 },
+  { value: "KOSDAQ", label: "KOSDAQ 15 (오늘 기준)",                market: "KR", 개수: 15 },
+  { value: "ETF",    label: "글로벌 ETF 23",                         market: "US", 개수: 23 },
 ];
 
 const RANK_OPTIONS = [
@@ -59,14 +62,23 @@ const RANK_OPTIONS = [
   { value: "mdd",           label: "MDD (낮은순)" },
 ];
 
-/* '자산배분' 을 맨 앞에 둔다 — 보통 사람이 실제로 하는 투자가 이쪽이다(여러 자산을 비중대로 담고 매달 넣고 가끔
-   비중을 맞추는 것). 뒤의 둘은 매매 신호를 시험하는 것이라 훨씬 좁은 쓰임이다.
-   예전엔 넷째로 '전략 저장소' 탭이 있었다 — 메뉴의 전략 저장소와 같은 것이 두 군데였고, 탭 줄이 넷이라 폰에서
-   꽉 찼다. 저장한 것은 탭 줄 오른쪽 '불러오기' 로 연다(사용자가 고른 1·2번). */
+type 전략탭 = "single" | "universe" | "factor";
+type 페이지탭 = "alloc" | 전략탭;
+
+/* 탭 줄은 둘 — '자산배분' 과 '종목 전략'. '자산배분' 을 맨 앞에 둔다 — 보통 사람이 실제로 하는 투자가 이쪽이다
+   (여러 자산을 비중대로 담고 매달 넣고 가끔 비중을 맞추는 것).
+   예전엔 넷(자산배분·단일 종목·유니버스·팩터)이 한 줄이었다. 뒤의 셋은 모두 '종목을 사고파는 규칙' 을 시험하는
+   것이라 한 묶음으로 두고, 안에서 칩으로 고른다(사용자: "단일종목 유니버스 팩터 합칠 수 있으면 합쳐주고").
+   더 예전엔 '전략 저장소' 탭도 있었다 — 저장한 것은 탭 줄 오른쪽 '불러오기' 로 연다(사용자가 고른 1·2번). */
 const PAGE_TABS = [
   { id: "alloc",    label: "자산배분" },
-  { id: "single",   label: "단일 종목" },
-  { id: "universe", label: "유니버스" },
+  { id: "strategy", label: "종목 전략" },
+];
+/** 종목 전략 셋 — 이름이 짧아 무엇이 다른지 한 줄로 붙인다 */
+const 전략종류: { id: 전략탭; label: string; 설명: string }[] = [
+  { id: "single",   label: "단일 종목", 설명: "매매 신호(진입·청산 조건)를 한 종목에 걸어 봐요" },
+  { id: "universe", label: "유니버스",  설명: "같은 매매 신호를 종목 묶음 전부에 걸어, 어느 종목에서 잘 통했는지 순위를 매겨요" },
+  { id: "factor",   label: "팩터",      설명: "모멘텀·변동성 같은 성격으로 종목을 줄 세워 위쪽만 담고, 정해진 때마다 갈아타요" },
 ];
 
 /** 이름표가 위에 붙은 입력칸 — 자산배분 설정과 같은 모양(이름표 위, 칸 아래) */
@@ -99,7 +111,15 @@ function 돌린설정저장으로(s: 단일설정 | 유니버스설정, 종류: 
 export default function Backtest() {
   const { isLoggedIn } = useAuthStore();
   const qc = useQueryClient();
-  const [pageTab, setPageTab] = useState("alloc");
+  const [pageTab, setPageTab] = useState<페이지탭>("alloc");
+  /** '종목 전략' 을 다시 누르면 마지막에 보던 것(단일 종목·유니버스·팩터)으로 */
+  const 마지막전략 = useRef<전략탭>("single");
+  if (pageTab !== "alloc") 마지막전략.current = pageTab;
+  /* 한 번 **돌린** 탭은 내리지 않고 숨겨 둔다 — 자산배분·팩터는 설정과 결과를 탭 안에 들고 있어, 다른 탭을 보고
+     오면 결과가 사라졌다(몇 분 걸린 팩터 결과도, 돌던 계산도). 숨긴 채로 계산이 끝나면 돌아왔을 때 결과가 있다.
+     안 돌린 탭은 예전처럼 내린다 — 숨긴 칸이 늘 있으면 같은 이름표('시작일')가 화면에 둘셋 겹친다 */
+  const [붙든탭, set붙든탭] = useState<ReadonlySet<"alloc" | "factor">>(() => new Set());
+  const 붙들기 = (탭: "alloc" | "factor") => set붙든탭((앞) => (앞.has(탭) ? 앞 : new Set(앞).add(탭)));
   /* 설정과 결과가 나란히 놓이는 폭(xl, 설정판배치). 그보다 좁으면 둘이 위아래라, 결과가 나오면 설정을 한 줄로
      접는다(사용자가 고른 3번) */
   const 나란히 = use넓은화면(1280);
@@ -246,13 +266,8 @@ export default function Backtest() {
       });
     },
     onSuccess: (data) => { setResult(data); setErrorMsg(null); set접힌탭("single"); set처음인가(false); },
-    /* detail 을 그대로 넣으면 안 된다. FastAPI 422 는 detail 이 **객체
-       배열**이라, React 자식으로 들어가는 순간 화면이 통째로 죽는다.
-       **끊긴 것과 실패한 것을 가른다.** '실패했어요' 만 띄우면 서버가
-       고장 난 줄 알고 떠난다 — 대개는 자던 서버가 깨는 중이라 오래
-       걸렸을 뿐이고, 다시 누르면 훨씬 빠르다(utils/errors 의 요청실패말). */
-    onError: (err: any) => setErrorMsg(
-      요청실패말(err, "백테스트 실행에 실패했어요. 잠시 후 다시 시도해주세요")),
+    /* 실패는 결과 자리에 적는다(아래 '단일 종목 결과') — 요청실패말로: FastAPI 422 의 detail 은 **객체 배열**이라
+       그대로 넣으면 화면이 죽고, '실패했어요' 만 띄우면 자던 서버가 깨느라 늦은 것도 고장으로 읽힌다 */
   });
 
   const universeMutation = useMutation({
@@ -272,8 +287,6 @@ export default function Backtest() {
       });
     },
     onSuccess: (data) => { setUniverseResult(data); setErrorMsg(null); set접힌탭("universe"); set처음인가(false); },
-    onError: (err: any) => setErrorMsg(
-      요청실패말(err, "유니버스 백테스트 실행에 실패했어요. 잠시 후 다시 시도해주세요")),
   });
 
   /* 공유받은 단일 종목·불러온 전략·유니버스에서 고른 종목 — 칸이 다 들어간 다음 그림에서 돌린다
@@ -369,6 +382,8 @@ export default function Backtest() {
   };
 
   const 신호탭 = pageTab === "single" || pageTab === "universe";
+  /** 밑줄 탭에서 켜진 것 — 단일 종목·유니버스·팩터는 모두 '종목 전략' */
+  const 윗탭 = pageTab === "alloc" ? "alloc" : "strategy";
   const 도는중 = pageTab === "single" ? runMutation.isPending : universeMutation.isPending;
   const 결과있음 = pageTab === "single" ? !!result : !!universeResult;
 
@@ -385,16 +400,24 @@ export default function Backtest() {
     결과로();
   };
 
-  const 유니버스이름 = UNIVERSE_OPTIONS.find((u) => u.value === universe)?.label ?? universe;
   const 유니버스이름of = (u: string) => UNIVERSE_OPTIONS.find((x) => x.value === u)?.label ?? u;
+  /** 이름에 붙일 때(요약 한 줄·저장 이름·공유 제목)는 '(오늘 기준)' 을 뺀다 — 'KOSPI 대형주 30 (오늘 기준) 전략' 은
+   *  어색하고 폰 한 줄에서 잘린다. 고르는 칩·펼친 목록에는 그대로 둔다(생존 편향을 고를 때 알게) */
+  const 짧은목록이름 = (u: string) => 유니버스이름of(u).replace(" (오늘 기준)", "");
   const 요약줄 = (s: 단일설정 | 유니버스설정, 머리: string): [string, string] => [
     머리,
     [기간말(s.start_date, s.end_date), 읽는금액(s.capital, "KRW"),
      `진입 ${s.entry.conditions.length}조건 · 청산 ${s.exit.conditions.length}조건`].join(" · "),
   ];
+  /* 접힌 요약도 펼친 목록처럼 **결과를 낸 설정**으로 — 편집 칸을 열어 고치다 접으면 결과와 다른 설정이 그 위에
+     적혔다(자산배분·팩터는 처음부터 돌린 설정). 목록 이름의 '(오늘 기준)' 은 뺀다 — 폰 한 줄에서 '국내 시가총액
+     상위 100 (오늘 기…' 로 잘렸다(결과 바로 아래 노란 줄이 오늘 기준임을 말한다) */
+  const 요약단일 = 돌린설정.current.단일 ?? 단일지금();
+  const 요약유니버스 = 돌린설정.current.유니버스 ?? 유니버스지금();
   const 지금요약 = pageTab === "single"
-    ? 요약줄(단일지금(), `${종목.name} · ${종목.symbol}`)
-    : 요약줄(유니버스지금(), `${유니버스이름} · 상위 ${topN}개`);
+    ? 요약줄(요약단일, `${요약단일.name} · ${요약단일.symbol}`)
+    : 요약줄(요약유니버스,
+        `${짧은목록이름(요약유니버스.universe)} · 상위 ${요약유니버스.top_n}개`);
 
   /** 펼친 요약의 목록 — **결과를 낸 설정**(돌린설정)으로. 조건은 글로 풀어 쓴다 */
   const 펼칠것 = (s: 단일설정 | 유니버스설정 | undefined, 종류: "single" | "universe"): 설정항목[] => {
@@ -422,7 +445,7 @@ export default function Backtest() {
       : { 탭: "universe", 설정: s as 유니버스설정 });
     const 머리 = 탭 === "single"
       ? `${(s as 단일설정).name} 백테스트`
-      : `${유니버스이름of((s as 유니버스설정).universe)} 백테스트`;
+      : `${짧은목록이름((s as 유니버스설정).universe)} 백테스트`;
     const 알림 = 공유알림(await 글공유(주소, 머리));
     if (알림) 보이기(알림.글, 알림.종류);
   };
@@ -441,8 +464,8 @@ export default function Backtest() {
         ariaLabel="백테스트 종류"
         idPrefix="bt"
         tabs={PAGE_TABS}
-        active={pageTab}
-        onChange={setPageTab}
+        active={윗탭}
+        onChange={(id) => setPageTab(id === "alloc" ? "alloc" : 마지막전략.current)}
         끝={(
           <button type="button" onClick={() => set불러오기열림(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors">
@@ -454,15 +477,36 @@ export default function Backtest() {
 
       {/* 탭과 **내용**을 이어 준다. 칸을 탭마다 따로 두지 않고 하나로 둔다 — 탭에 따라 같은 자리의 내용이
           통째로 바뀌는 구조라, 지금 켜진 탭을 가리키게만 해 두면 바뀔 때마다 제대로 읽힌다. */}
-      <div role="tabpanel" id="bt-panel" aria-labelledby={`bt-tab-${pageTab}`}
-           className="flex flex-col gap-5">
+      <div role="tabpanel" id="bt-panel" aria-labelledby={`bt-tab-${윗탭}`}
+           className="flex flex-col gap-4">
 
-      {/* ── 자산배분 ── 아래 신호 백테스트와 **다른 화면**이다. 한 화면에 섞으면 '진입 조건' 과 '리밸런싱 주기'
-          가 나란히 놓여 둘 중 무엇을 하는 중인지 알 수 없다. 갈라 둔다. */}
-      {pageTab === "alloc" && (
-        <자산배분탭 불러올실험={불러올실험} 고른실험={고른실험}
-          불러옴={() => { set불러올실험(null); set고른실험(null); }}
-          공유받은설정={공유받은배분} 공유받음={() => set공유받은배분(null)} />
+      {/* ── 자산배분 ── 아래 종목 전략과 **다른 화면**이다. 한 화면에 섞으면 '진입 조건' 과 '리밸런싱 주기'
+          가 나란히 놓여 둘 중 무엇을 하는 중인지 알 수 없다. 갈라 둔다.
+          숨김 칸에는 display 를 주는 class 를 달지 않는다 — .flex 가 [hidden] 을 이겨 숨지 않는다 */}
+      {(pageTab === "alloc" || 붙든탭.has("alloc")) && (
+        <div hidden={pageTab !== "alloc"}>
+          <자산배분탭 불러올실험={불러올실험} 고른실험={고른실험}
+            불러옴={() => { set불러올실험(null); set고른실험(null); }}
+            공유받은설정={공유받은배분} 공유받음={() => set공유받은배분(null)}
+            돌림={() => 붙들기("alloc")} />
+        </div>
+      )}
+
+      {/* ── 종목 전략 ── 셋 가운데 무엇을 시험하나 — 칩(밑줄 탭 아래 단계) + 무엇이 다른지 한 줄 */}
+      {pageTab !== "alloc" && (
+        <div className="flex flex-col gap-2">
+          <ChipTabs ariaLabel="전략 종류" idPrefix="bt-kind" tabs={전략종류} active={pageTab}
+            onChange={(id) => setPageTab(id as 전략탭)} />
+          <p className="text-xs text-text-muted break-keep">{전략종류.find((x) => x.id === pageTab)?.설명}</p>
+        </div>
+      )}
+
+      <div role="tabpanel" id="bt-kind-panel" aria-labelledby={`bt-kind-tab-${pageTab}`}
+           hidden={pageTab === "alloc"}>
+      {(pageTab === "factor" || 붙든탭.has("factor")) && (
+        <div hidden={pageTab !== "factor"}>
+          <팩터탭 돌림={() => 붙들기("factor")} />
+        </div>
       )}
 
       {신호탭 && (
@@ -578,7 +622,12 @@ export default function Backtest() {
                 어림글={(비율) => 비율 < 0.7 ? "과거 데이터로 돌려보는 중" : "전략을 계산하는 중"}
                 아래글={(서버) => 서버 ? 서버아래말(서버) : `${돌린단일?.name ?? 종목.name} 한 종목을 돌려요`} />
             ) : runMutation.isError ? (
-              <Card><못불러옴 사유={runMutation.error} 다시={() => runMutation.mutate()} /></Card>
+              /* 서버가 말한 까닭을 그대로(기간에 시세가 없어요 · 데이터가 모자라요…) — 오류 객체를 넘기면 상태 코드로
+                 말을 골라, 422 도 '불러오지 못했습니다 · 서버가 자고 있었다면…' 이 됐다 */
+              <Card className="border-accent-red/40">
+                <못불러옴 사유={요청실패말(runMutation.error, "백테스트 실행에 실패했어요. 잠시 후 다시 시도해주세요")}
+                  다시={() => runMutation.mutate()} compact />
+              </Card>
             ) : result ? (
               <단일결과화면 r={result}
                 돌린자본={돌린단일?.capital ?? (Number(capital) || 0)}
@@ -602,6 +651,13 @@ export default function Backtest() {
               <진행막대 열쇠={유니버스열쇠} 예상={유니버스개수 * 0.3 + 2 + (처음인가 ? 깨우는초 : 0)}
                 어림글={() => "종목마다 시세를 받아 돌리는 중"}
                 아래글={(서버) => 서버 ? 서버아래말(서버) : `${유니버스개수}종목쯤을 차례로 돌려요 — 몇 분 걸릴 수 있어요`} />
+            ) : universeMutation.isError ? (
+              /* 예전엔 실패해도 결과 자리에 빈 화면('고른 목록의 모든 종목에…')이 떴다 — 까닭은 설정 칸 맨 아래에만
+                 있어, 폰에서는 결과 자리로 내려온 사람이 못 봤다 */
+              <Card className="border-accent-red/40">
+                <못불러옴 사유={요청실패말(universeMutation.error, "유니버스 백테스트 실행에 실패했어요. 잠시 후 다시 시도해주세요")}
+                  다시={() => universeMutation.mutate()} compact />
+              </Card>
             ) : universeResult ? (
               <유니버스결과화면 r={universeResult} 처음기준={돌린유니버스?.rank_by ?? rankBy}
                 공유하기={() => 공유하기(돌린유니버스, "universe")}
@@ -617,6 +673,7 @@ export default function Backtest() {
         </div>
       </div>
       )}
+      </div>
 
       </div>
 
@@ -624,7 +681,7 @@ export default function Backtest() {
         <NameDialog
           title="이 전략을 저장할까요?"
           설명="진입·청산 조건과 손절·익절, 종목·기간·자본까지 저장해요. ‘불러오기’ 에서 다시 열 수 있어요."
-          첫값={`${pageTab === "single" ? 종목.name : 유니버스이름} 전략`}
+          첫값={`${pageTab === "single" ? 종목.name : 짧은목록이름(universe)} 전략`}
           진행중={saveStrategyMutation.isPending}
           onConfirm={(이름) => saveStrategyMutation.mutate({
             이름, 종류: pageTab === "single" ? "single" : "universe",
@@ -638,7 +695,7 @@ export default function Backtest() {
           설명={결과저장창 === "single"
             ? "이 결과를 낸 종목·기간·자본과 진입·청산 조건을 저장해요. ‘불러오기’ 에서 열면 같은 백테스트가 바로 다시 돌아요."
             : "이 결과를 낸 종목 목록·기간·자본과 조건을 저장해요. ‘불러오기’ 에서 열면 같은 설정이 들어와요(몇 분 걸려 바로 돌리지는 않아요)."}
-          첫값={`${결과저장창 === "single" ? 돌린단일!.name : 유니버스이름of(돌린유니버스!.universe)} 전략`}
+          첫값={`${결과저장창 === "single" ? 돌린단일!.name : 짧은목록이름(돌린유니버스!.universe)} 전략`}
           진행중={saveStrategyMutation.isPending}
           onConfirm={(이름) => saveStrategyMutation.mutate({
             이름, 종류: 결과저장창, s: (결과저장창 === "single" ? 돌린단일 : 돌린유니버스)! })}

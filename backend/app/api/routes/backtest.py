@@ -96,7 +96,7 @@ class BacktestRequest(BaseModel):
 
 
 class UniverseBacktestRequest(BaseModel):
-    universe: str = Field("SP500", pattern="^(SP500|KOSPI|KOSDAQ|ETF|CUSTOM)$")
+    universe: str = Field("SP500", pattern="^(SP500|KR_TOP|KOSPI|KOSDAQ|ETF|CUSTOM)$")
     #: 길이만 막고 **내용은 안 봤다.** 100개를 아무 글자로 채워 보낼 수
     #  있었고, 그게 전부 야후 요청과 캐시 열쇠가 됐다.
     #
@@ -389,6 +389,9 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
     듣고, 길이만 사라진다. (열쇠끼리 겹칠 일은 사실상 없고, 겹쳐도
     남의 자료가 새는 것이 아니라 같은 조건의 결과가 나온다.)"""
     import hashlib, json as _json
+    #: 국내 상위는 시장이 정해져 있다 — 'US' 가 실려 와도 국내로 받는다(아니면 국내 코드를 미국에서 찾아 다 빈다)
+    if req.universe == "KR_TOP":
+        req.market = "KR"
     #: 진행 열쇠는 **열쇠에서 뺀다** — 돌릴 때마다 새로 만드는 수라, 넣으면 같은 조건도 늘 다른 열쇠가 되어
     #  캐시가 한 번도 안 듣는다
     _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
@@ -408,9 +411,13 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
         "ETF": ETF_SYMBOLS,
         "CUSTOM": req.custom_symbols,
     }
+    #: 국내 시가총액 상위 100 — 팩터 탭과 같은 묶음(국내는 KOSPI 30 · KOSDAQ 15 뿐이라 좁았다). 2,800여 종목을
+    #  훑어 줄 세우므로 이벤트 루프 밖에서
+    고른목록 = (await run_in_threadpool(_국내상위) if req.universe == "KR_TOP"
+              else universe_map.get(req.universe, SP500_SYMBOLS))
     #: 같은 종목을 두 번 돌리지 않는다 — 손으로 고른 목록에 겹친 것이 있었다(SP500 에 AMZN·NFLX 등 다섯).
     #  겹치면 결과 순위에 같은 종목이 두 줄로 나오고, '316개' 라는 개수도 실제(311)보다 부풀었다
-    symbols = list(dict.fromkeys(universe_map.get(req.universe, SP500_SYMBOLS) or []))
+    symbols = list(dict.fromkeys(고른목록 or []))
     if not symbols:
         raise HTTPException(status_code=400, detail="종목 목록이 비어있습니다")
     열쇠 = req.progress_key
@@ -529,6 +536,136 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
         ),
     }
     cache.set(ck, payload, 300)
+    return payload
+
+
+# ── 팩터 전략(/factor) ─────────────────────────────────────
+#  사용자: "팩터전략백테스트 만들어줘". 위의 유니버스(/universe)는 종목마다 같은 매매 신호를 따로 돌려 순위를
+#  매기는 것이고, 이것은 **여러 종목을 함께** 줄 세워 위쪽 몫만 사고 정해진 때마다 갈아타는 것이다(셈은
+#  services/backtest/factor_backtest). 종목 수백 개의 일봉을 한꺼번에 들지 않으려고 받는 대로 달 끝 값만 남긴다.
+
+#: 국내 시가총액 상위 몇 종목을 묶음으로 쓰나
+국내상위수 = 100
+#: 팩터 묶음 — 열쇠 → (이름, 시장). 이름에 '오늘 기준' 을 넣는다(생존 편향 — 유니버스와 같은 까닭)
+팩터묶음 = {
+    "KR_TOP": ("국내 시가총액 상위 100 (오늘 기준)", "KR"),
+    "SP500": ("미국 대형주 (오늘 기준)", "US"),
+}
+
+
+class FactorBacktestRequest(BaseModel):
+    universe: str = Field("KR_TOP", pattern="^(KR_TOP|SP500)$")
+    factor: str = Field("mom_12_1", pattern="^(mom_12_1|mom_6_1|high_52w|low_vol|reversal_1m)$")
+    #: 위쪽 몇 %를 살까 — 10·20·30
+    pick_pct: int = Field(20)
+    rebalance: str = Field("monthly", pattern="^(monthly|quarterly)$")
+    start_date: str
+    end_date: str
+    #: 거래 비용(%, 한쪽) — 0.15 면 사고팔 때마다 0.15%. 퍼센트로 받아 서버 한 곳에서만 나눈다
+    cost_rate: float = Field(0.15, ge=0, le=5)
+    progress_key: Optional[str] = Field(None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def validate_date(cls, v: str) -> str:
+        return _parse_date(v)
+
+    @field_validator("pick_pct")
+    @classmethod
+    def _몫(cls, v: int) -> int:
+        if v not in (10, 20, 30):
+            raise ValueError("고를 몫은 10·20·30% 가운데 하나예요")
+        return v
+
+
+def _보통주인가(r: dict) -> bool:
+    """우선주(코드 끝이 0 이 아님)·스팩·리츠는 뺀다 — 우선주는 보통주와 같은 회사가 두 번 들고, 스팩·리츠는 성격이 다르다"""
+    코드 = str(r.get("symbol") or "").split(".")[0]
+    이름 = str(r.get("name") or "")
+    return len(코드) == 6 and 코드.endswith("0") and not any(x in 이름.upper() for x in ("스팩", "리츠", "SPAC", "REIT"))
+
+
+def _국내상위(n: int = 국내상위수) -> list[str]:
+    """오늘 시가총액 상위 n 보통주 — 순위표(ranking_service)가 들고 있는 전 종목 시세에서. 그 표가 아직 비었으면
+    (서버가 막 떠 종목 목록을 못 읽었을 때) 유니버스의 국내 목록(코스피 30 · 코스닥 15)으로"""
+    from app.services.market.yf_service import KOSPI_SYMBOLS, KOSDAQ_SYMBOLS
+    try:
+        from app.services.market import ranking_service
+        줄들 = ranking_service._build_all_kr_rows()
+    except Exception as e:
+        log.info("국내 시가총액 순위 실패: %s", type(e).__name__)
+        줄들 = []
+    고른 = [r["symbol"] for r in sorted(줄들, key=lambda x: x.get("market_cap") or 0, reverse=True)
+           if (r.get("market_cap") or 0) > 0 and _보통주인가(r)][:n]
+    return 고른 if len(고른) >= 30 else list(dict.fromkeys(KOSPI_SYMBOLS + KOSDAQ_SYMBOLS))
+
+
+@router.post("/factor")
+@limiter.limit("5/minute")
+async def run_factor_backtest(request: Request, req: FactorBacktestRequest):
+    """팩터 전략 백테스트 — 위쪽 몫 · 아래쪽 몫 · 전부 똑같이(기준)의 달 끝 곡선, 성적, 해마다, 지금 신호로 고른 종목"""
+    import hashlib, json as _json
+    from app.services.backtest import factor_backtest as FB
+    from app.services.market.yf_service import SP500_SYMBOLS
+
+    _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
+    ck = f"factor_bt:{hashlib.sha1(_재료.encode()).hexdigest()}"
+    if cached := cache.get(ck):
+        return cached
+    start_dt = datetime.strptime(req.start_date, "%Y-%m-%d")
+    end_dt = datetime.strptime(req.end_date, "%Y-%m-%d")
+    if end_dt <= start_dt:
+        raise HTTPException(status_code=400, detail="종료일은 시작일보다 이후여야 합니다")
+
+    이름, 시장 = 팩터묶음[req.universe]
+    #: 국내 상위는 2,800여 종목을 훑어 줄 세운다 — 이벤트 루프 밖에서(다른 요청이 그동안 멈추지 않게)
+    symbols = (await run_in_threadpool(_국내상위) if req.universe == "KR_TOP"
+               else list(dict.fromkeys(SP500_SYMBOLS)))
+    열쇠 = req.progress_key
+    _진행쓰기(열쇠, "종목", 0, len(symbols), "종목 목록을 준비하는 중", **_유니버스진행)
+    #: 모멘텀 12개월 · 변동성 252 거래일을 셀 앞부분까지 — 단일 종목·유니버스의 워밍업과 같은 400일
+    데울시작 = (start_dt - timedelta(days=워밍업일수)).date().isoformat()
+    period = _기간이름(데울시작, req.end_date)
+    loop = asyncio.get_running_loop()
+    sem = asyncio.Semaphore(5)
+    끝낸수 = [0]
+
+    async def 한종목(symbol: str):
+        async with sem:
+            try:
+                봉들 = await loop.run_in_executor(None, yf_service.get_ohlcv, symbol, period, "1d", 시장)
+                return symbol, FB.달표([r for r in 봉들 or [] if 데울시작 <= str(r.get("date"))[:10] <= req.end_date])
+            except Exception:
+                return symbol, None
+            finally:
+                끝낸수[0] += 1
+                _진행쓰기(열쇠, "종목", 끝낸수[0], len(symbols), f"{symbol} 시세를 받는 중", **_유니버스진행)
+
+    표들 = {s: t for s, t in await asyncio.gather(*[한종목(s) for s in symbols]) if t is not None}
+    if not 표들:
+        raise HTTPException(status_code=503, detail="시세를 받지 못했어요. 잠시 뒤 다시 해 주세요")
+    try:
+        결과 = await run_in_threadpool(FB.굴리기, 표들, req.factor, req.pick_pct / 100, req.rebalance,
+                                     req.cost_rate / 100, req.start_date, req.end_date)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    이름들 = _종목이름들([x["symbol"] for x in 결과["picks"]["items"]], 시장)
+    for x in 결과["picks"]["items"]:
+        x["name"] = 이름들.get(x["symbol"]) or x["symbol"]
+    팩터이름, 팩터설명 = FB.팩터들[req.factor]
+    payload = {
+        "universe": req.universe, "universe_label": 이름, "market": 시장,
+        "factor": req.factor, "factor_label": 팩터이름, "factor_desc": 팩터설명,
+        "pick_pct": req.pick_pct, "rebalance": req.rebalance, "cost_rate": req.cost_rate,
+        "symbols_total": len(symbols),
+        **결과,
+        "생존편향": (
+            f"종목 {len(symbols)}개는 오늘 기준 목록이에요. 그동안 상장폐지되거나 밀려난 회사는 처음부터 빠져 있어서, "
+            "실제로 그때 돌렸을 때보다 결과가 좋게 나와요. 크게 오른 종목이 많이 들어 있어 '많이 출렁인 종목' 쪽이 특히 "
+            "좋아 보일 수 있어요."
+        ),
+    }
+    cache.set(ck, payload, 600)
     return payload
 
 
@@ -858,7 +995,10 @@ def _기간이름(시작: str, 끝: str) -> str:
     오늘 = _dt.now().date()
     시작일 = _dt.strptime(시작, "%Y-%m-%d").date()
     지난날 = (오늘 - 시작일).days
-    for 한계, 이름 in [(365, "2y"), (730, "5y"), (1825, "10y")]:
+    #: 기간 이름이 덮는 날수에서 열흘쯤 덜어 낸 데까지 — 예전엔 두 배씩 넉넉히(365일이면 2y, 730일이면 5y, 넘으면
+    #  10y·max) 잡아, 기본인 5년 백테스트(앞의 400일 워밍업까지 2,200일쯤)가 max(상장 이후 전부)를 받았다.
+    #  15y 는 야후 이름에 없어 시작 날짜로 받는다(yf_service.날짜로받는기간)
+    for 한계, 이름 in [(720, "2y"), (1815, "5y"), (3640, "10y"), (5465, "15y")]:
         if 지난날 <= 한계:
             return 이름
     return "max"

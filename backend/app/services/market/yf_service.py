@@ -104,6 +104,9 @@ def _dividend_pct(raw, max_val: float = 30) -> Optional[float]:
         return None
     return pct
 
+#: 야후 기간 이름에 없어 시작 날짜로 받는 기간 — 이름 → 오늘부터 거슬러 갈 날수(get_ohlcv)
+날짜로받는기간 = {"15y": 5479}
+
 PERIOD_MAP = {
     "1d": "1d", "5d": "5d",
     "1m": "1mo", "1mo": "1mo", "3m": "3mo", "3mo": "3mo",
@@ -884,7 +887,14 @@ class YFinanceService:
         # 실제 종가(auto_adjust=False) 사용 — 배당 조정 종가와의 불일치 방지
         # (yfinance 기본값 auto_adjust=True는 배당을 반영해 과거 종가를 깎아내려
         #  실제 거래된 가격과 달라짐 — 오래된 데이터일수록 오차가 커짐)
-        hist = _야후일봉(symbol, period=yf_period, interval=interval, auto_adjust=False)
+        if period in 날짜로받는기간 and not is_intraday:
+            #: 야후의 기간 이름은 10y 다음이 max(상장 이후 전부)뿐이다. 10년 백테스트는 앞의 400일 워밍업 때문에
+            #  10y 를 넘어 max 를 받았다 — 미국 대형주는 수십 년치(코카콜라 1962년부터)라 쓸 몫의 몇 배였다.
+            #  시작 날짜로 그만큼만 받는다(max 도 시작 날짜도 야후에 시간대를 한 번 묻는 것은 같다)
+            시작 = (pd.Timestamp.today().normalize() - pd.Timedelta(days=날짜로받는기간[period])).strftime("%Y-%m-%d")
+            hist = _야후일봉(symbol, start=시작, interval=interval, auto_adjust=False)
+        else:
+            hist = _야후일봉(symbol, period=yf_period, interval=interval, auto_adjust=False)
         # 없는 종목은 빈 목록 — 예전에는 빈 표의 시간대(tz)를 읽다 터져, 부른 쪽이 이를 '받다가 실패' 로 읽었다
         # (주가예측이 없는 종목에 '잠시 뒤 다시 해 주세요' 503 을 냈다). 받다가 실패는 지금도 예외다
         if hist is None:

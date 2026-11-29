@@ -67,6 +67,7 @@ import { 달칸글, 달칸글짧게, 달마다표 } from "../분석부품";
 import 자산배분탭 from "../AllocationTab";
 import { 공유주소 } from "../결과공유";
 import { 첫설정 } from "../AllocationForm";
+import { 탭으로 } from "./백테스트탭";
 
 /* ── 결과 견본 ── */
 const 거래 = (진입: string, 청산: string, 손익: number, 순?: number) => ({
@@ -110,8 +111,8 @@ function 그리기(처음 = "/backtest") {
     </MemoryRouter>,
   );
 }
-const 단일탭 = () => userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
-const 유니버스탭 = () => userEvent.click(screen.getByRole("tab", { name: "유니버스" }));
+const 단일탭 = () => 탭으로("단일 종목");
+const 유니버스탭 = () => 탭으로("유니버스");
 const 실행 = () => userEvent.click(screen.getByRole("button", { name: /백테스트 실행/ }));
 async function 단일돌리기() {
   그리기();
@@ -370,7 +371,7 @@ describe("1) 한 줄로 접힌 설정을 펼치고 접는다", () => {
   it("유니버스도 펼치면 목록·순위 기준이 보인다", async () => {
     await 유니버스돌리기();
     await userEvent.click(screen.getByRole("button", { name: /설정 펼치기/ }));
-    expect(screen.getByText("KOSPI 대형주 (오늘 기준)")).toBeInTheDocument();
+    expect(screen.getByText("KOSPI 대형주 30 (오늘 기준)")).toBeInTheDocument();
     expect(screen.getByText("총수익률 상위 20개")).toBeInTheDocument();
   });
 });

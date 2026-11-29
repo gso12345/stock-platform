@@ -63,7 +63,7 @@ const 심볼꼴 = /^[A-Za-z0-9.^=\-가-힣]{1,20}$/;
 const 주기들: 주기[] = ["none", "monthly", "quarterly", "yearly"];
 const 벤치마크들: 벤치마크키[] = ["none", "spy", "qqq", "kospi_index", "kospi", "6040", "allweather"];
 const 시장들: Market[] = ["KR", "US", "ETF"];
-export const 유니버스들 = ["SP500", "KOSPI", "KOSDAQ", "ETF"];
+export const 유니버스들 = ["SP500", "KR_TOP", "KOSPI", "KOSDAQ", "ETF"];
 export const 순위기준들 = ["total_return", "annual_return", "sharpe_ratio", "win_rate", "profit_factor", "mdd"];
 /** 조건 만들기(ConditionBuilder)가 고를 수 있는 지표·비교 — 그 밖의 것은 받지 않는다 */
 const 지표들 = new Set(["MA", "EMA", "MACD", "MACD_SIGNAL", "MACD_HIST", "RSI", "STOCH_K", "STOCH_D", "CCI", "WILLR",

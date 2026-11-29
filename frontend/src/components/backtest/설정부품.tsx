@@ -51,6 +51,9 @@ export function 기간칸({ 시작, 끝, 고른년, 바꾸기 }: {
   고른년: number | null;
   바꾸기: (다음: { 시작: string; 끝: string; 년: number | null }) => void;
 }) {
+  /* 이름표를 잇는 id 는 칸마다 새로 — 탭(자산배분·종목 전략)을 오가도 앞 탭을 내리지 않고 숨겨 두므로(결과를
+     잃지 않게) 이 칸이 한 화면에 둘셋 있다. 'bt-start' 로 못 박으면 이름표가 첫 칸(숨은 탭의 것)을 가리켰다 */
+  const 앞 = useId();
   return (
     <div className="flex flex-col gap-3">
       <칸제목>테스트 기간</칸제목>
@@ -64,13 +67,13 @@ export function 기간칸({ 시작, 끝, 고른년, 바꾸기 }: {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1 min-w-0">
-          <label htmlFor="bt-start" className="text-xs text-text-muted">시작일</label>
-          <input id="bt-start" type="date" className={날짜칸모양} value={시작}
+          <label htmlFor={`${앞}-start`} className="text-xs text-text-muted">시작일</label>
+          <input id={`${앞}-start`} type="date" className={날짜칸모양} value={시작}
             onChange={(e) => 바꾸기({ 시작: e.target.value, 끝, 년: null })} />
         </div>
         <div className="flex flex-col gap-1 min-w-0">
-          <label htmlFor="bt-end" className="text-xs text-text-muted">종료일</label>
-          <input id="bt-end" type="date" className={날짜칸모양} value={끝}
+          <label htmlFor={`${앞}-end`} className="text-xs text-text-muted">종료일</label>
+          <input id={`${앞}-end`} type="date" className={날짜칸모양} value={끝}
             onChange={(e) => 바꾸기({ 시작, 끝: e.target.value, 년: null })} />
         </div>
       </div>
@@ -195,7 +198,8 @@ export function 설정요약({ 줄, 펼치기, 항목들 }: {
   const 목록id = useId();
   const 글 = (
     <div className="min-w-0 flex-1">
-      <p className="text-sm font-semibold text-text-primary truncate">{줄[0]}</p>
+      {/* 첫 줄도 두 줄까지 — 한 줄로 자르면 폰(360)에서 '국내 시가총액 상위 100 · …' 처럼 상위 몇 개인지가 잘렸다 */}
+      <p className="text-sm font-semibold text-text-primary line-clamp-2 break-keep">{줄[0]}</p>
       {/* 둘째 줄(기간·금액·적립·리밸런싱)은 두 줄까지 — 한 줄로 자르면 폰에서 금액부터 잘렸다 */}
       {줄[1] && <p className="text-xs text-text-muted line-clamp-2 break-keep">{줄[1]}</p>}
     </div>
@@ -268,6 +272,8 @@ export function use결과로(): [React.RefObject<HTMLDivElement>, () => void] {
  *  움직임이 아직 끝나지 않았을 때 둘이 겹쳐 요약 카드가 위로 잘렸다(실제 화면에서 13px). 부드러운 움직임끼리는
  *  나중 것이 앞의 것을 대신한다. */
 export function 부드럽게가기(el: Element | null | undefined) {
+  /* 숨겨 둔 탭(다른 탭을 보는 동안 계산이 끝난 것)이면 움직이지 않는다 — 보이지 않는 자리로 화면이 튀었다 */
+  if (!el || el.closest("[hidden]")) return;
   let 줄임 = false;
   try { 줄임 = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches; } catch { /* 없으면 부드럽게 */ }
   el?.scrollIntoView?.({ behavior: 줄임 ? "auto" : "smooth", block: "start" });

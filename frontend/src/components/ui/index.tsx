@@ -752,13 +752,17 @@ export function 빈화면({ icon: Icon, title, hint, action, compact }: {
    다시 시도 버튼이 핵심이다. 이 서버는 자다 깨는 데 20~45초가
    걸려서, 실패의 상당수가 '한 번 더 누르면 되는' 것이다. */
 export function 못불러옴({ 사유, 다시, compact }: {
-  /** useQuery 가 준 error. 사람 말로 바꿔서 보여 준다 */
+  /** useQuery 가 준 error — 사람 말로 바꿔서 보여 준다. **글**이면 이미 사람 말(서버가 말한 까닭 등)이라 그대로 */
   사유?: unknown;
   /** refetch. 없으면 안내만 한다 */
   다시?: () => void;
   compact?: boolean;
 }) {
-  const 글 = 사람말로(사유) || "불러오지 못했습니다";
+  /* 글을 오류 객체처럼 읽으면 상태 코드가 없어 늘 '서버에 연결하지 못했습니다' 가 됐다 — 자산배분 백테스트가
+     '기간이 너무 짧아요' 같은 까닭을 넘겨도 그 말로 바뀌었다. 글이면 그대로 두고, '서버가 자고 있었다면…' 도
+     뺀다(까닭이 이미 할 일을 말한다 — 입력을 고치라는 말 밑에 '잠시 뒤 다시' 는 틀린 안내다) */
+  const 글인가 = typeof 사유 === "string" && 사유.trim() !== "";
+  const 글 = 글인가 ? (사유 as string) : (사람말로(사유) || "불러오지 못했습니다");
   return (
     <div
       role="status"
@@ -774,13 +778,15 @@ export function 못불러옴({ 사유, 다시, compact }: {
         <AlertTriangle size={compact ? 20 : 28} className="text-accent-red" />
       </div>
       <div className="flex flex-col gap-1">
-        <p className={cn("font-semibold text-text-primary break-keep", compact ? "text-sm" : "text-base")}>
+        <p className={cn("font-semibold text-text-primary break-keep max-w-[22rem]", compact ? "text-sm" : "text-base")}>
           {글}
         </p>
-        <p className="text-xs text-text-muted break-keep max-w-[18rem]">
-          잠시 뒤 다시 시도해 보세요. 서버가 자고 있었다면 깨어나는 데
-          20~45초가 걸립니다.
-        </p>
+        {!글인가 && (
+          <p className="text-xs text-text-muted break-keep max-w-[18rem]">
+            잠시 뒤 다시 시도해 보세요. 서버가 자고 있었다면 깨어나는 데
+            20~45초가 걸립니다.
+          </p>
+        )}
       </div>
       {다시 && (
         <Button size={compact ? "sm" : "md"} variant="secondary" onClick={다시}>

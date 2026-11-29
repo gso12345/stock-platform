@@ -195,7 +195,7 @@ export function 배분항목(s: 설정): 설정항목[] {
  *  글자(15px)에서 420px — 기간·비용 단추 다섯·여섯 개가 한 줄에 들어가는 폭이다 */
 export const 설정판배치 = "grid grid-cols-1 xl:grid-cols-[28rem_minmax(0,1fr)] gap-4 items-start";
 
-export default function 자산배분탭({ 불러올실험, 고른실험, 불러옴, 공유받은설정, 공유받음 }: {
+export default function 자산배분탭({ 불러올실험, 고른실험, 불러옴, 공유받은설정, 공유받음, 돌림 }: {
   /** 메뉴의 전략 저장소에서 고른 실험의 번호(주소로 온다) — 목록이 오면 찾아 연다 */
   불러올실험?: number | null;
   /** '불러오기' 창에서 고른 실험 — 이미 손에 있으니 바로 연다 */
@@ -204,6 +204,8 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
   /** 공유받은 주소의 설정 — 넣고 바로 돌린다 */
   공유받은설정?: 설정 | null;
   공유받음?: () => void;
+  /** 돌리기 시작했을 때 — 위(백테스트 화면)가 이 탭을 다른 탭을 보는 동안에도 내리지 않고 숨겨 둔다(결과를 지킨다) */
+  돌림?: () => void;
 } = {}) {
   const qc = useQueryClient();
   const { isLoggedIn } = useAuthStore();
@@ -247,6 +249,7 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
       const 열쇠 = 새열쇠();
       set진행열쇠(열쇠);
       돌린설정.current = 설정값;
+      돌림?.();
       return backtestApi.runPortfolio({ ...보낼것(설정값), progress_key: 열쇠 });
     },
     onSuccess: (d) => { set결과(d); set오류(null); set처음인가(false); set접음(true); },
@@ -278,9 +281,11 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
       if (결과에서) 보이기("저장했어요. ‘불러오기’ 에서 열면 같은 설정이 들어와요", "success");
       else set저장됨(true);
     },
+    /* 저장 실패는 알림으로 — 예전엔 결과 자리의 오류 카드에 넣어, 그 카드의 '다시 시도' 가 저장이 아니라
+       백테스트를 다시 돌렸다(결과 위에 엉뚱한 오류 카드도 얹혔다) */
     onError: (e: any) => {
       set결과저장창(false);
-      set오류(읽을수있는오류(e?.response?.data?.detail, "저장에 실패했어요"));
+      보이기(읽을수있는오류(e?.response?.data?.detail, "저장에 실패했어요"), "error");
     },
   });
 
@@ -347,7 +352,8 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
       </div>
 
       <div ref={결과자리} className="flex flex-col gap-4 min-w-0 scroll-mt-3">
-        {오류 && (
+        {/* 다시 돌리는 동안에는 앞 오류를 내린다 — 오류 카드와 진행 막대가 한꺼번에 떠 있었다 */}
+        {오류 && !돌리기.isPending && (
           <Card className="border-accent-red/40">
             <못불러옴 사유={오류} 다시={() => 돌리기.mutate()} compact />
           </Card>

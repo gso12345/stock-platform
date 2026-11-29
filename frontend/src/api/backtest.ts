@@ -439,6 +439,81 @@ export interface 전략저장 {
   run_settings?: 돌린설정저장;
 }
 
+/* ── 팩터 전략 백테스트(/backtest/factor) — 서버는 services/backtest/factor_backtest.py ──
+   여러 종목을 한 가지 성격(팩터)으로 줄 세워 위쪽 몫만 사고 정해진 때마다 갈아탄다. 같은 묶음 전부를 똑같이 산 것
+   (기준)과 견준다. 주가 하나를 맞히는 일이 아니다(사용자: "팩터전략백테스트 만들어줘"). */
+export type 팩터묶음 = "KR_TOP" | "SP500";
+export type 팩터키 = "mom_12_1" | "mom_6_1" | "high_52w" | "low_vol" | "reversal_1m";
+
+export interface 팩터요청 {
+  universe: 팩터묶음;
+  factor: 팩터키;
+  /** 위쪽 몇 %를 살까 — 10·20·30 */
+  pick_pct: 10 | 20 | 30;
+  rebalance: "monthly" | "quarterly";
+  start_date: string;
+  end_date: string;
+  /** 거래 비용(%, 한쪽) — 퍼센트 그대로 보낸다(서버 한 곳에서만 나눈다) */
+  cost_rate: number;
+  progress_key?: string;
+}
+
+/** 달 끝 값 — 처음을 100 으로 */
+export interface 팩터곡선점 { date: string; top: number; bottom: number; all: number }
+
+export interface 팩터성적 {
+  total: number;
+  /** 연환산 수익(비율) */
+  cagr: number;
+  /** 연 변동성(비율) */
+  vol: number;
+  /** 가장 크게 빠진 폭(음수 비율) */
+  mdd: number;
+  sharpe: number | null;
+}
+
+export interface 팩터결과 {
+  universe: 팩터묶음;
+  universe_label: string;
+  market: "KR" | "US";
+  factor: 팩터키;
+  factor_label: string;
+  factor_desc: string;
+  pick_pct: number;
+  rebalance: "monthly" | "quarterly";
+  cost_rate: number;
+  symbols_total: number;
+  /** 한 번이라도 줄 세운 종목 수 */
+  symbols_used: number;
+  curve: 팩터곡선점[];
+  stats: { top: 팩터성적; bottom: 팩터성적; all: 팩터성적 };
+  versus: {
+    /** 위쪽 − 기준(연환산, 비율) */
+    excess: number;
+    excess_bottom: number;
+    /** 위쪽이 기준보다 나았던 달의 비율 */
+    months_won: number;
+    years_won: number;
+    years: number;
+    /** 앞 절반 · 뒤 절반의 위쪽 − 기준(연환산) — 효과가 꾸준했나 */
+    first_half: number;
+    second_half: number;
+    /** 갈아탈 때마다 위쪽 종목이 바뀐 몫(평균) */
+    turnover: number;
+    /** 거래 비용으로 깎인 몫(연) */
+    cost_drag: number;
+  };
+  years: { year: number; top: number; bottom: number; all: number; months: number }[];
+  /** 마지막 날(오늘까지의 종가) 신호로 고르면 — value 는 모멘텀이면 수익, 52주 고점이면 종가÷고점, 낮은 변동성이면
+   *  연 변동성, 단기 반전이면 지난 1개월 수익 */
+  picks: { date: string; items: { symbol: string; name: string; value: number }[] };
+  months: number;
+  rebalances: number;
+  avg_eligible: number;
+  avg_picked: number;
+  생존편향: string;
+}
+
 export const backtestApi = {
   /* ── 백테스트는 **무거운상한**을 쓴다 ──
    *
@@ -452,6 +527,10 @@ export const backtestApi = {
   runUniverse: (payload: 전종목백테스트요청): Promise<유니버스결과> =>
     api.post<유니버스결과>("/backtest/universe", payload, { timeout: 무거운상한 })
       .then((r) => r.data),
+
+  /** 팩터 전략 — 종목 수백 개의 시세를 처음 받을 때 몇 분 걸린다(진행은 getProgress 로) */
+  runFactor: (payload: 팩터요청): Promise<팩터결과> =>
+    api.post<팩터결과>("/backtest/factor", payload, { timeout: 무거운상한 }).then((r) => r.data),
 
   /** 단일 종목·유니버스·자산배분 공용 — 서버가 지금 어디까지 했나(getPortfolioProgress 와 같은 자리를 본다).
    *  진행 표시는 덤이라 못 받으면 null — 여기서 throw 하면 진행바 하나 때문에 화면이 '실패' 로 바뀐다 */

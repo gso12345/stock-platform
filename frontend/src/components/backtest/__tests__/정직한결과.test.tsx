@@ -39,6 +39,7 @@ vi.mock("@/hooks/useStockSearch", () => ({
 }));
 
 import Backtest from "@/pages/Backtest";
+import { 탭으로 } from "./백테스트탭";
 
 const 거래 = (덮을것 = {}) => ({
   type: "청산", entry_date: "2020-03-02", exit_date: "2020-03-09",
@@ -70,7 +71,7 @@ function 그리기() {
 async function 단일돌리기(결과 = 단일) {
   상태.단일결과 = 결과;
   그리기();
-  await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+  await 탭으로("단일 종목");
   /* 기간은 오늘에서 거슬러 잡는 것이 기본이라, 검사는 날짜를 못 박아 둔다 — 안 그러면 오늘이 며칠이냐에 따라
      '늦게 시작했다' 가 뜨고 안 뜬다 */
   fireEvent.change(screen.getByLabelText("시작일"), { target: { value: "2020-01-01" } });
@@ -100,7 +101,7 @@ describe("유니버스는 생존 편향을 말한다", () => {
                 + "결과가 좋게 나와요.",
     };
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "유니버스" }));
+    await 탭으로("유니버스");
     await userEvent.click(screen.getByRole("button", { name: /유니버스 백테스트/ }));
     expect(await screen.findByText(/상장폐지/),
       "생존 편향을 한 글자도 안 알린다").toBeInTheDocument();
@@ -112,7 +113,7 @@ describe("유니버스는 생존 편향을 말한다", () => {
       universe: "SP500", total_symbols: 316, tested: 300, results: [],
     };
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "유니버스" }));
+    await 탭으로("유니버스");
     await userEvent.click(screen.getByRole("button", { name: /유니버스 백테스트/ }));
     await screen.findByText(/종목 분석 완료/);
     expect(screen.queryByText(/상장폐지/)).toBeNull();
@@ -122,7 +123,7 @@ describe("유니버스는 생존 편향을 말한다", () => {
     /* 실제로는 손으로 고른 316개다. 지수 이름을 쓰면 사람은 그 지수
        전부를 잰 줄 안다. */
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "유니버스" }));
+    await 탭으로("유니버스");
     expect(screen.queryByText(/S&P 500/),
       "손으로 고른 목록에 지수 이름을 붙였다").toBeNull();
     //: 목록이 셋(미국·KOSPI·KOSDAQ)이라 여러 개가 나온다

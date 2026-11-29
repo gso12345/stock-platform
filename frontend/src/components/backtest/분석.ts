@@ -5,6 +5,7 @@
  * 한 곳에만 둔다. 여기는 서버가 이미 보낸 거래 목록·수익률 목록으로 셀 수 있는 것만 센다.
  */
 import type { 거래, 돌린설정저장 } from "@/api/stocks";
+import { 유니버스들 } from "./결과공유";
 
 /** 수수료까지 뺀 손익 — 승률·평균은 이 수로 센다(서버 승률과 같은 기준) */
 export const 순손익 = (t: 거래) => t.net_pnl_rate ?? t.pnl_rate;
@@ -156,7 +157,7 @@ export function 돌린설정읽기(x: unknown): 돌린설정저장 | null {
     const name = typeof v.name === "string" && v.name.trim() ? v.name.slice(0, 60) : symbol;
     return { ...공통, symbol, market, name };
   }
-  const universe = typeof v.universe === "string" && ["SP500", "KOSPI", "KOSDAQ", "ETF"].includes(v.universe)
+  const universe = typeof v.universe === "string" && 유니버스들.includes(v.universe)
     ? v.universe : null;
   const rank_by = typeof v.rank_by === "string"
     && ["total_return", "annual_return", "sharpe_ratio", "win_rate", "profit_factor", "mdd"].includes(v.rank_by)

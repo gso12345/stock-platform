@@ -39,6 +39,7 @@ vi.mock("@/hooks/useStockSearch", () => ({
 
 import Backtest from "@/pages/Backtest";
 import { 첫설정 } from "../AllocationForm";
+import { 탭으로 } from "./백테스트탭";
 
 const 실험 = {
   id: 11, name: "금 60 · 현금 40", created_at: "2026-09-01",
@@ -87,9 +88,9 @@ beforeEach(() => {
 });
 
 describe("불러오기 창에 둘 다 모인다", () => {
-  it("탭은 셋 — '전략 저장소' 탭이 없다", () => {
+  it("'전략 저장소' 탭이 없다 — 탭은 자산배분 · 종목 전략(단일 종목·유니버스·팩터는 그 안의 칩)", () => {
     그리기();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["자산배분", "단일 종목", "유니버스"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["자산배분", "종목 전략"]);
     expect(screen.queryByRole("tab", { name: "전략 저장소" })).toBeNull();
   });
 
@@ -118,7 +119,7 @@ describe("불러오기 창에 둘 다 모인다", () => {
     상태.실험들 = [실험];
     상태.전략들 = [전략];
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "단일 종목" }));
+    await 탭으로("단일 종목");
     await 불러오기열기(true);
     expect(await screen.findByText(전략.name)).toBeInTheDocument();
     expect(screen.queryByText(실험.name)).toBeNull();
@@ -159,7 +160,7 @@ describe("불러오기 창에 둘 다 모인다", () => {
   it("다른 탭에서 실험을 고르면 자산배분 탭으로 간다", async () => {
     상태.실험들 = [실험];
     그리기();
-    await userEvent.click(screen.getByRole("tab", { name: "유니버스" }));
+    await 탭으로("유니버스");
     await 불러오기열기(true);
     await userEvent.click(칩(/자산배분/));
     await userEvent.click(await screen.findByRole("button", { name: `${실험.name} 자산배분 실험 열기` }));
