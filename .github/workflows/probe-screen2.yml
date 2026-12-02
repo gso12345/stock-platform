@@ -1,0 +1,180 @@
+name: 자료 확인(임시) — 스크리닝 빠진 종목 분석
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen2.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 꾸러미
+        run: pip install -q yfinance==1.7.0 pandas
+      - uses: actions/download-artifact@v4
+        with:
+          name: screen-probe
+          path: in
+          run-id: 46899968382
+          github-token: ${{ github.token }}
+          repository: gso12345/stock-platform
+      - name: 견주기(읽기만)
+        shell: python
+        run: |
+          import os, re
+          _버릴낱말 = (
+              "preferred", "pfd", "warrant", " units", " rights", "when issued",
+              "% notes", "subordinated", "debenture",
+          )
+          # 'depositary' 는 여기 없다. 미국예탁증서(ADR)는 알리바바처럼 멀쩡히 거래되는
+          # 종목이고 294건이나 된다 — 우선주 설명문에도 같은 낱말이 나오지만, 그쪽은
+          # 'preferred' 가 함께 들어 있어 위에서 걸러진다.
+
+
+          def _버릴이름인가(이름: str) -> bool:
+              낮춘것 = 이름.lower()
+              return any(w in 낮춘것 for w in _버릴낱말)
+
+
+          #: 회사 이름에서 주식 종류를 떼는 꼬리 — 'Alphabet Inc. Class C Capital Stock' → 'alphabet'
+          _종류꼬리 = re.compile(
+              r"\b(class|series)\s+[a-z0-9]\b.*$|\b(american\s+)?(common|capital|ordinary|preferred|depositary)\b.*$")
+          _회사꼬리말 = frozenset({"inc", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "the"})
+
+
+          def _회사이름(이름: object) -> str | None:
+              """주식 종류를 뺀 회사 이름 — 'Alphabet Inc. Class A Common Stock' 과 'Alphabet Inc. Class C Capital Stock' 이 같다"""
+              if not isinstance(이름, str) or not 이름.strip():
+                  return None
+              글 = _종류꼬리.sub(" ", re.sub(r"\(.*?\)", " ", 이름.lower()))
+              낱말 = [w for w in re.split(r"[^a-z0-9]+", 글) if w and w not in _회사꼬리말]
+              return " ".join(낱말) or None
+
+
+          def _형제티커인가(a: str, b: str) -> bool:
+              """같은 줄기의 티커인가 — BRK-A·BRK-B, GOOG·GOOGL, FOX·FOXA, LBRDA·LBRDK, Z·ZG(짧은 쪽의 끝 한 글자만 다르거나
+              짧은 쪽이 다른 쪽의 앞머리). 이름만 같은 남남을 잇지 않게"""
+              같은앞 = len(os.path.commonprefix([a, b]))
+              return 같은앞 >= max(1, min(len(a), len(b)) - 1)
+
+
+
+          import csv, json, time, urllib.request
+          from collections import defaultdict
+          import yfinance as yf
+          화면 = {m: json.load(open(f"in/screen_{m}.json")) for m in ("US", "KR", "ETF")}
+          us = 화면["US"]["rows"]
+          print("ETF 23:", [r["symbol"] for r in 화면["ETF"]["rows"]])
+
+          # ── 1) 미국 한 회사 여러 주식 ──
+          회사 = defaultdict(list)
+          for r in us:
+              k = _회사이름(r.get("name_en") or "")
+              if k:
+                  회사[k].append(r)
+          묶음 = []
+          for k, 줄 in 회사.items():
+              if len(줄) < 2:
+                  continue
+              줄.sort(key=lambda r: len(r["symbol"]))
+              무리 = [r for r in 줄 if r is 줄[0] or _형제티커인가(r["symbol"], 줄[0]["symbol"])]
+              if len(무리) >= 2:
+                  묶음.append((max((r.get("market_cap") or 0) for r in 무리), k, 무리))
+          묶음.sort(key=lambda x: -x[0])
+          print(f"\n[한 회사 여러 주식] {len(묶음)}곳")
+          for cap, k, 무리 in 묶음[:45]:
+              print("  " + " | ".join(
+                  f"{r['symbol']}『{r.get('name')}』『{r.get('name_en')}』 cap={(r.get('market_cap') or 0)/1e9:.2f}B vol={r.get('volume')} px={r.get('price')} ex={r.get('exchange')}"
+                  for r in 무리))
+          남남 = [(k, [(r["symbol"], r.get("name_en")) for r in 줄]) for k, 줄 in 회사.items() if len(줄) >= 2
+                  and not all(_형제티커인가(r["symbol"], 줄[0]["symbol"]) for r in 줄)]
+          print(f"\n[이름은 같은데 형제 티커 아님] {len(남남)}")
+          for x in 남남[:40]:
+              print("  ", x)
+
+          # ── 2) 상장 목록에 있는데 스크리닝에 없는 미국 보통주 ──
+          def 읽기(f, 심볼열):
+              줄들 = open(f"in/{f}", encoding="utf-8", errors="replace").read().splitlines()
+              머리 = {n.strip().lower(): i for i, n in enumerate(줄들[0].split("|"))}
+              나옴 = {}
+              for 줄 in 줄들[1:]:
+                  칸 = 줄.split("|")
+                  if len(칸) < len(머리) or 줄.startswith("File Creation"):
+                      continue
+                  if 칸[머리["etf"]].strip() == "Y" or 칸[머리["test issue"]].strip() == "Y":
+                      continue
+                  이름 = 칸[머리["security name"]].strip()
+                  if _버릴이름인가(이름):
+                      continue
+                  나옴[칸[머리[심볼열]].strip().replace(".", "-")] = 이름
+              return 나옴
+          상장 = {**읽기("nasdaqlisted.txt", "symbol"), **읽기("otherlisted.txt", "act symbol")}
+          화면심볼 = {r["symbol"] for r in us}
+          없음 = {s: n for s, n in 상장.items() if s not in 화면심볼}
+          print(f"\n[미국 상장 보통주(우선주·워런트 뺌) {len(상장)} · 스크리닝 {len(화면심볼)} · 목록에만 {len(없음)} · 스크리닝에만 {len(화면심볼 - set(상장))}]")
+          print("스크리닝에만 있는 것 앞 30:", sorted(화면심볼 - set(상장))[:30])
+          sp = list(csv.DictReader(open("in/sp500.csv")))
+          sp심볼 = {r["Symbol"].replace(".", "-"): r.get("Security") for r in sp}
+          print("[S&P 500 가운데 스크리닝에 없는 것]", {s: n for s, n in sp심볼.items() if s not in 화면심볼})
+          낱말 = defaultdict(int)
+          for n in 없음.values():
+              for w in ("acquisition", "trust", "fund", "notes", "class", "ordinary", "depositary", "common stock", "shares", "unit", "beneficial"):
+                  if w in n.lower():
+                      낱말[w] += 1
+          print("[빠진 것 이름 낱말]", dict(낱말))
+          # 야후에서 받아지나·시가총액(빠진 것 전부를 묶음으로)
+          없는심볼 = list(없음)
+          살아있음 = {}
+          for i in range(0, len(없는심볼), 200):
+              조각 = 없는심볼[i:i + 200]
+              d = yf.download(조각, period="5d", interval="1d", group_by="ticker", threads=True, progress=False, auto_adjust=False)
+              for s in 조각:
+                  try:
+                      c = d[s]["Close"].dropna() if len(조각) > 1 else d["Close"].dropna()
+                      if len(c):
+                          v = d[s]["Volume"].dropna() if len(조각) > 1 else d["Volume"].dropna()
+                          살아있음[s] = (float(c.iloc[-1]), float(v.iloc[-1]) if len(v) else 0)
+                  except Exception:
+                      pass
+          print(f"[빠진 것 가운데 야후 시세가 있는 것] {len(살아있음)} / {len(없는심볼)}")
+          값 = []
+          for s in list(살아있음)[:400]:
+              try:
+                  fi = yf.Ticker(s).fast_info
+                  cap = fi.get("marketCap") or 0
+              except Exception:
+                  cap = 0
+              값.append((cap or 0, s, 없음[s], 살아있음[s]))
+          값.sort(key=lambda x: -x[0])
+          print("[빠진 것 시가총액 큰 순 60]")
+          for cap, s, n, (px, vol) in 값[:60]:
+              print(f"  {s} {n[:60]} cap={cap/1e9:.2f}B px={px} vol={vol}")
+          print("[빠진 것 가운데 시가총액 1억 달러 넘는 것 수]", sum(1 for c, *_ in 값 if c > 1e8))
+          print("[야후 시세 없는 빠진 것 보기 40]", [(s, 없음[s][:40]) for s in 없는심볼 if s not in 살아있음][:40])
+
+          # ── 3) 국내: KRX 목록 견주기용 — 스크리닝 국내 코드 전부 ──
+          kr = 화면["KR"]["rows"]
+          print("\n[국내 스크리닝 코드]", ",".join(sorted(str(r["symbol"]).split(".")[0] for r in kr)))
+
+          # ── 4) 대시보드 순위 — 같은 회사가 두 번 나오나 ──
+          for m in ("us", "kr"):
+              d = json.load(open(f"in/rank_{m}.json")) or []
+              print(f"[대시보드 시가총액 순위 {m} 앞 15]", [(x.get("symbol"), x.get("name"), round((x.get("market_cap") or 0) / 1e9, 1)) for x in d[:15]])
+
+          # ── 5) 국내 ETF 목록(네이버) — 한 번에 몇 곳·무슨 칸 ──
+          try:
+              r = urllib.request.Request("https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc",
+                                         headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/sise/etf.naver"})
+              글 = urllib.request.urlopen(r, timeout=30).read().decode("euc-kr", "replace")
+              d = json.loads(글)
+              목록 = d["result"]["etfItemList"]
+              print(f"\n[네이버 국내 ETF] {len(목록)}곳 · 칸 {list(목록[0].keys())}")
+              for x in 목록[:5] + 목록[-3:]:
+                  print("  ", x)
+          except Exception as e:
+              print("네이버 ETF 실패", repr(e)[:200])
