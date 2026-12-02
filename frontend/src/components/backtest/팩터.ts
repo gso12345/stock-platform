@@ -9,7 +9,7 @@ import { 기간에서날짜 } from "./설정값";
    개수는 진행 막대의 어림에만 쓴다(국내는 오늘 시가총액 상위 100 보통주) */
 export const 팩터묶음표: { value: 팩터묶음; label: string; market: "KR" | "US"; 개수: number }[] = [
   { value: "KR_TOP", label: "국내 시가총액 상위 100 (오늘 기준)", market: "KR", 개수: 100 },
-  { value: "SP500", label: "미국 대형주 311 (오늘 기준)", market: "US", 개수: 311 },
+  { value: "SP500", label: "미국 대형주 318 (오늘 기준)", market: "US", 개수: 318 },
 ];
 
 /** 팩터 — 서버의 팩터들과 같은 차례·이름. 설명은 '무엇을 사나' 를 한 줄로 */

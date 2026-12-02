@@ -1248,10 +1248,25 @@ def _해외시총_바로(rows: list[dict]) -> list[dict]:
     return out
 
 
-def _sort_us(rows: list[dict], category: str, 장거름: bool = True) -> list[dict]:
+def _형제_숨길것(rows: list[dict]) -> set[str]:
+    """한 회사의 여러 종류 주식(알파벳 GOOGL·GOOG, 버크셔 BRK-A·BRK-B …) 가운데 순위에서 뺄 것 — 거래대금이 가장 큰
+    종류 하나만 남긴다. 사용자: "알파벳 A와 C같은 거는 합쳐야되는 거 아닌가?" — 시가총액 순위에 알파벳이 3·4위,
+    버크셔가 13·15위로 두 번씩 섰다. 스크리닝(table._종류_묶기)과 같은 규칙(market/형제주식)"""
+    from app.services.market.형제주식 import 묶기, 숨길것
+    try:
+        from app.services.listings.ticker_service import get_us_db
+        상장 = {t["s"]: t.get("n") for t in get_us_db() if t.get("s")}
+    except Exception:
+        상장 = {}
+    return 숨길것(묶기(rows, 상장))
+
+
+def _sort_us(rows: list[dict], category: str, 장거름: bool = True, 숨길: set | None = None) -> list[dict]:
     """미국 순위 하나. 장거름=False 면 이미 한 장으로 거른 줄을 받은 것이다
-    (_미국순위_모두_담기 가 일곱 가지를 만들며 한 번만 거른다)."""
-    sortable = [r for r in rows if r.get("price")]
+    (_미국순위_모두_담기 가 일곱 가지를 만들며 한 번만 거른다). 숨길 — 한 회사의 다른 종류(없으면 여기서 가린다)"""
+    if 숨길 is None:
+        숨길 = _형제_숨길것(rows)
+    sortable = [r for r in rows if r.get("price") and r.get("symbol") not in 숨길]
     if 장거름 and category != "시가총액":
         sortable = _마지막_장만(sortable)
     if category == "상승률":
@@ -1462,10 +1477,12 @@ def _미국순위_모두_담기(rows: list[dict]) -> dict[str, list[dict]]:
     받으므로 0.15 CPU 에서 그게 겹친다. 한 번 풀고 한 번 가른다."""
     가격있는 = [r for r in rows if r.get("price")]
     한장 = _마지막_장만(가격있는)
+    #: 한 회사의 다른 종류는 표 전체로 한 번만 가린다 — 장으로 거른 줄에서 가리면 대표가 빠진 날 남은 종류가 선다
+    숨길 = _형제_숨길것(가격있는)
     모두 = {}
     for c in ALLOWED_CATEGORIES:
-        줄들 = (_sort_us(가격있는, c) if c == "시가총액"
-               else _sort_us(한장, c, 장거름=False))
+        줄들 = (_sort_us(가격있는, c, 숨길=숨길) if c == "시가총액"
+               else _sort_us(한장, c, 장거름=False, 숨길=숨길))
         if 줄들:
             cache.set(f"rank:us:{c}", 줄들, US_SORTED_TTL)
         모두[c] = 줄들

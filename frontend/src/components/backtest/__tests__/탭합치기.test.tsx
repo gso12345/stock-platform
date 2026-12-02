@@ -262,7 +262,7 @@ describe("3) 유니버스에 '국내 시가총액 상위 100'", () => {
   it("목록 이름에 개수와 '오늘 기준' — 팩터 탭과 같은 이름", async () => {
     그리기();
     await 탭으로("유니버스");
-    for (const 이름 of ["미국 대형주 311 (오늘 기준)", "국내 시가총액 상위 100 (오늘 기준)", "KOSPI 대형주 30 (오늘 기준)",
+    for (const 이름 of ["미국 대형주 318 (오늘 기준)", "국내 시가총액 상위 100 (오늘 기준)", "KOSPI 대형주 30 (오늘 기준)",
                        "KOSDAQ 15 (오늘 기준)", "글로벌 ETF 23"]) {
       expect(screen.getByRole("button", { name: 이름 })).toBeInTheDocument();
     }

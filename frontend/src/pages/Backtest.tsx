@@ -45,7 +45,7 @@ const DEFAULT_EXIT: ConditionGroup = {
    오늘 시총 상위로 손으로 고른 목록이다. '오늘 기준' 을 이름에 넣어 두면 결과를 읽을 때 그 사실이 같이 보인다.
    개수는 진행 막대의 어림에만 쓴다(서버가 겹친 종목을 빼고 센 수 — 진짜 개수는 서버가 진행으로 알려 준다). */
 const UNIVERSE_OPTIONS = [
-  { value: "SP500",  label: "미국 대형주 311 (오늘 기준)",          market: "US", 개수: 311 },
+  { value: "SP500",  label: "미국 대형주 318 (오늘 기준)",          market: "US", 개수: 318 },
   /* 팩터 탭과 같은 묶음 — 국내는 KOSPI 30 · KOSDAQ 15 뿐이라 좁았다. 둘은 저장해 둔 전략이 있어 남긴다 */
   { value: "KR_TOP", label: "국내 시가총액 상위 100 (오늘 기준)",   market: "KR", 개수: 100 },
   { value: "KOSPI",  label: "KOSPI 대형주 30 (오늘 기준)",          market: "KR", 개수: 30 },

@@ -20,6 +20,7 @@
 보였다. 같은 일을 반복하지 않으려면 '적으면 안 받은 것으로 친다'가 필요하다.
 """
 import logging
+import re
 
 import httpx
 from app.core.http import SSL
@@ -46,18 +47,33 @@ _허용글자 = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
 #
 # 종목 이름은 사람이 읽으라고 쓴 것이라 훨씬 분명하다. 아래 낱말이 든 것은
 # 야후에서 조회되지 않는 종류라, 검색에 나와도 눌러보면 빈 화면이다.
-_버릴낱말 = (
-    "preferred", "pfd", "warrant", " units", " rights", "when issued",
-    "% notes", "subordinated", "debenture",
-)
-# 'depositary' 는 여기 없다. 미국예탁증서(ADR)는 알리바바처럼 멀쩡히 거래되는
+# 우선주·워런트·유닛·권리·채권 — 'depositary' 는 여기 없다. 미국예탁증서(ADR)는 알리바바처럼 멀쩡히 거래되는
 # 종목이고 294건이나 된다 — 우선주 설명문에도 같은 낱말이 나오지만, 그쪽은
 # 'preferred' 가 함께 들어 있어 위에서 걸러진다.
+#
+# 낱말 사이(\b)로 본다 — 사용자: "스크리닝에 안나오는 종목들 나오도록 해줘". 운영 목록(13,307줄)으로 재 보니
+#   · 빠진 것: 합자회사(MLP)의 지분 'Common Units Representing Limited Partner Interests'(MPLX·CQP·WES·SUN·BEP·
+#     IEP 등 23곳)가 ' units' 에 걸려 주식 목록·스크리닝에 없었다 — 주식처럼 거래되는 지분이다
+#   · 섞인 것: 회사채 'Senior Notes due 2030'(% 와 notes 사이에 senior)·'Mortgage Bonds'·스팩의 'Unit'(단수)·
+#     'Tangible Equity Units'·'Perpetual … Preference Shares' 가 주식으로 들어와 스크리닝에 100곳 넘게 섞였고,
+#     같은 회사가 채권마다 한 줄씩 여러 번 나왔다(PennyMac 셋 · Adamas 다섯)
+_버릴말 = re.compile(
+    r"preferred|\bpfd\b|warrant|\bunits?\b|\brights\b|when issued|\bnotes\b|subordinated|debenture|\bbonds\b"
+    r"|perpetual|preference shares?")   # 'Tangible Equity Units' 는 units 로 걸린다
+#: 지분 단위 — 이 말이 있으면 'units' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다)
+_지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit")
 
 
 def _버릴이름인가(이름: str) -> bool:
     낮춘것 = 이름.lower()
-    return any(w in 낮춘것 for w in _버릴낱말)
+    걸린것 = [m for m in _버릴말.finditer(낮춘것)
+             # 이름 맨 앞의 'Unit'(회사 이름 — Unit Corporation)은 주식 종류가 아니다
+             if not (m.group(0).startswith("unit") and m.start() == 0)]
+    if not 걸린것:
+        return False
+    if _지분말.search(낮춘것) and all(m.group(0).startswith("unit") for m in 걸린것):
+        return False
+    return True
 
 # 목록이 이만큼도 안 되면 받다 만 것으로 본다. 실제 상장 종목은 나스닥만
 # 해도 4,000개가 넘는다.
@@ -117,13 +133,15 @@ def _파싱(본문: str, 기본거래소: str) -> list[dict]:
         if 시험열 is not None and len(칸) > 시험열 and 칸[시험열].strip().upper() == "Y":
             continue                      # 시험용 종목 — 실제로 거래되지 않는다
         이름 = 칸[이름열].strip()
-        if not 이름 or _버릴이름인가(이름):
+        etf = (etf열 is not None and len(칸) > etf열
+               and 칸[etf열].strip().upper() == "Y")
+        # ETF 는 이름으로 거르지 않는다 — 'iShares Preferred and Income Securities ETF'(PFF)·채권 ETF·ETN('Notes')은
+        # 멀쩡한 펀드인데, 우선주·채권을 거르는 낱말에 걸려 검색·ETF 스크리닝에서 빠졌다
+        if not 이름 or (not etf and _버릴이름인가(이름)):
             continue
         sym = _심볼정리(칸[심볼열])
         if not sym:
             continue
-        etf = (etf열 is not None and len(칸) > etf열
-               and 칸[etf열].strip().upper() == "Y")
         거래소 = 기본거래소
         if 거래소열 is not None and len(칸) > 거래소열:
             거래소 = _거래소.get(칸[거래소열].strip().upper(), 기본거래소)

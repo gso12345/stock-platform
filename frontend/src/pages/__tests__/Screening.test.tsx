@@ -183,6 +183,63 @@ describe("시장", () => {
   });
 });
 
+describe("ETF — 상장된 ETF 전부, 해외·국내를 나눠", () => {
+  /* 사용자: "스크리닝에 안나오는 종목들 나오도록 해줘" — ETF 탭이 손으로 적은 23곳뿐이었다. 이제 전부(미국 5천여·국내
+     1천2백여)라, 섞으면 원화(국내)와 달러(해외)의 순자산·가격이 한 줄로 세워진다 — 서버의 국가 칸으로 나눠 묻는다 */
+  it("처음엔 해외 ETF — 칩을 누르면 국내 ETF 만, 쪽은 첫 쪽부터", async () => {
+    // ETF 는 수천 곳 — 쪽이 여럿이다
+    run.mockImplementation(() => Promise.resolve(응답(기본줄들, { total: 5200 })));
+    그리기();
+    await screen.findByText("NVIDIA Corporation");
+    expect(screen.queryByRole("tablist", { name: "ETF 시장" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "ETF" }));
+    await waitFor(() => expect(마지막().market).toBe("ETF"));
+    expect(마지막().filters).toEqual({ country: { eq: "미국" } });
+    const 칩 = screen.getByRole("tablist", { name: "ETF 시장" });
+    expect(within(칩).getAllByRole("tab").map((t) => t.textContent)).toEqual(["해외 ETF", "국내 ETF"]);
+    expect(within(칩).getByRole("tab", { name: "해외 ETF" }).getAttribute("aria-selected")).toBe("true");
+    // 해외 ETF 2쪽을 보다가 국내 ETF 로 — 국내 ETF 의 2쪽이 아니라 첫 쪽
+    fireEvent.click(await screen.findByRole("button", { name: "2" }));
+    await waitFor(() => expect(마지막().offset).toBe(50));
+    fireEvent.click(within(칩).getByRole("tab", { name: "국내 ETF" }));
+    await waitFor(() => expect(마지막().filters).toEqual({ country: { eq: "대한민국" } }));
+    expect(마지막().offset).toBe(0);
+    // 다른 조건과 함께 보낸다
+    fireEvent.click(screen.getByRole("button", { name: "조건" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "배당수익률 (%) 최소" }), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "적용" }));
+    await waitFor(() => expect(마지막().filters).toEqual({ dividend_yield: { min: 3 }, country: { eq: "대한민국" } }));
+  });
+
+  it("주식 탭에는 국가 칩이 없고 국가로 거르지도 않는다", async () => {
+    그리기();
+    await screen.findByText("NVIDIA Corporation");
+    expect(마지막().filters).toEqual({});
+    fireEvent.click(screen.getByRole("tab", { name: "국내" }));
+    await waitFor(() => expect(마지막().market).toBe("KR"));
+    expect(마지막().filters).toEqual({});
+    expect(screen.queryByRole("tablist", { name: "ETF 시장" })).toBeNull();
+  });
+});
+
+describe("한 회사의 여러 종류 주식", () => {
+  /* 사용자: "알파벳 A와 C같은 거는 합쳐야되는 거 아닌가?" — 서버가 한 줄로 묶어 보내고(share_classes), 화면은 티커 옆에
+     함께 상장된 종류를 적는다 */
+  it("묶은 줄은 티커 옆에 다른 종류 — 하나뿐이면 아무것도 안 붙인다", async () => {
+    run.mockResolvedValue(응답([
+      줄({ symbol: "GOOGL", name: "알파벳", market_cap: 3.7e12, share_classes: ["GOOGL", "GOOG"] }),
+      줄({ symbol: "LBTYA", name: "리버티 글로벌", market_cap: 3.5e9, share_classes: ["LBTYA", "LBTYK", "LBTYB"] }),
+      줄({ symbol: "AAPL", name: "애플", market_cap: 5.1e12, share_classes: ["AAPL"] }),
+    ]));
+    그리기();
+    const 알파벳 = (await screen.findByRole("link", { name: /알파벳/ }));
+    expect(알파벳.textContent).toBe("알파벳GOOGL · , 함께 상장된 종류 GOOG");
+    expect(within(알파벳).getByTitle(/같은 회사의 다른 종류 주식 GOOG 도 상장돼 있어요 — 가격·거래량은 GOOGL 의 것/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /리버티 글로벌/ }).textContent).toContain("LBTYK · LBTYB");
+    expect(screen.getByRole("link", { name: /애플/ }).textContent).toBe("애플AAPL");
+  });
+});
+
 describe("찾기", () => {
   it("치는 동안은 묻지 않고 멈추면 마지막 말로 묻는다", async () => {
     그리기();

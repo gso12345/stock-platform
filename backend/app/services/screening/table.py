@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.market import foreign_cap
+from app.services.market import foreign_cap, 형제주식
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.market.yf_service import 스크리닝_숫자키, _SECTOR_KO, _도메인
 from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 산업_이름
@@ -308,26 +308,9 @@ def _원천_흐름_설명(칸들: dict, idx: pd.Index, 원천줄: pd.Series, sec
 #: 시세 ÷ 장부 EPS 가 시가총액 ÷ 순이익과 이만큼(배) 넘게 어긋나면 그 EPS 는 시세 1주의 것이 아니다
 EPS_어긋남 = 3.0
 
-#: 회사 이름에서 주식 종류를 떼는 꼬리 — 'Alphabet Inc. Class C Capital Stock' → 'alphabet'
-_종류꼬리 = re.compile(
-    r"\b(class|series)\s+[a-z0-9]\b.*$|\b(american\s+)?(common|capital|ordinary|preferred|depositary)\b.*$")
-_회사꼬리말 = frozenset({"inc", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "the"})
-
-
-def _회사이름(이름: object) -> str | None:
-    """주식 종류를 뺀 회사 이름 — 'Alphabet Inc. Class A Common Stock' 과 'Alphabet Inc. Class C Capital Stock' 이 같다"""
-    if not isinstance(이름, str) or not 이름.strip():
-        return None
-    글 = _종류꼬리.sub(" ", re.sub(r"\(.*?\)", " ", 이름.lower()))
-    낱말 = [w for w in re.split(r"[^a-z0-9]+", 글) if w and w not in _회사꼬리말]
-    return " ".join(낱말) or None
-
-
-def _형제티커인가(a: str, b: str) -> bool:
-    """같은 줄기의 티커인가 — BRK-A·BRK-B, GOOG·GOOGL, FOX·FOXA, LBRDA·LBRDK, Z·ZG(짧은 쪽의 끝 한 글자만 다르거나
-    짧은 쪽이 다른 쪽의 앞머리). 이름만 같은 남남을 잇지 않게"""
-    같은앞 = len(os.path.commonprefix([a, b]))
-    return 같은앞 >= max(1, min(len(a), len(b)) - 1)
+# 회사 이름·형제 티커 — 대시보드 순위와 같은 규칙이라 한 곳(market/형제주식)에 둔다
+_회사이름 = 형제주식.회사이름
+_형제티커인가 = 형제주식.형제티커인가
 
 
 def _형제_SEC(sec: pd.DataFrame, 기: pd.DataFrame, 풍: pd.DataFrame, idx: pd.Index) -> pd.DataFrame:
@@ -539,8 +522,8 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
         재무들 = [_국내재무(dart, idx, 시총), _국내재무(네이버, idx, 시총, 비율칸=True)]
         for 칸 in ("revenue", "earnings", "operating_margin", "profit_margin", "roe", "roa", "debt_ratio", "ps_ratio"):
             둠(칸, *(재무.get(칸) for 재무 in 재무들))
-    elif 시장 == "US":
-        sec = 원천.get("us_sec")
+    elif 시장 in ("US", "ETF"):
+        sec = 원천.get("us_sec") if 시장 == "US" else None
         if sec is not None:
             매출, 순이익 = _수(sec, "revenue", idx), _수(sec, "earnings", idx)
             자본, eps, dps = _수(sec, "equity", idx), _수(sec, "eps", idx), _수(sec, "dps", idx)
@@ -564,8 +547,8 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
             현금, 설비 = _수(sec, "ocf", idx), _수(sec, "capex", idx)
             if 현금 is not None and 설비 is not None:
                 둠("fcf", 현금 - 설비)
-        # 1년 시세(야후 spark) — 주요 종목 밖의 52주 고저·수익률·RSI
-        시세 = 원천.get("us_px")
+        # 1년 시세(야후 spark) — 주요 종목 밖의 52주 고저·수익률·RSI. ETF 는 미국·국내 ETF 를 함께 돈다(etf_px)
+        시세 = 원천.get("us_px" if 시장 == "US" else "etf_px")
         if 시세 is not None:
             고점, 저점 = _수(시세, "high_52w", idx), _수(시세, "low_52w", idx)
             둠("high_52w", 고점)
@@ -649,6 +632,9 @@ class 스크리닝표:
         """거르고 세운 뒤 앞(offset)부터 몇(limit) 줄. 값 없는 종목은 오름·내림 어느 쪽이든 맨 뒤
         (예전엔 없는 값을 0 으로 쳐서, PER 낮은 순이면 PER 모르는 적자 기업이 1등부터 깔렸다)"""
         고름 = self._거름(filters, q)
+        if "_숨김" in self.df.columns:
+            # 한 회사의 다른 종류(GOOG·BRK-A …) — 대표 줄 하나로 보인다(한줄 은 그대로 찾는다)
+            고름 &= ~self.df["_숨김"].fillna(False).to_numpy(dtype=bool)
         자리 = np.flatnonzero(고름)
         if 세울칸 in self.df.columns and len(자리):
             값 = pd.to_numeric(self.df[세울칸], errors="coerce").to_numpy(dtype=float)[자리]
@@ -678,6 +664,29 @@ def _줄(r: dict) -> dict:
                 continue
         out[k] = v
     return out
+
+
+def _종류_묶기(df: pd.DataFrame, 상장이름: pd.Series | None) -> dict[str, list[str]]:
+    """한 회사의 여러 종류 주식(알파벳 A·C …)을 한 줄로 — 사용자: "알파벳 A와 C같은 거는 합쳐야되는 거 아닌가?".
+    대표(거래대금이 가장 큰 종류) 줄에 함께 상장된 종류(share_classes)를 적고 이름에서 종류를 뗀다('알파벳 Class A'
+    → '알파벳'). 나머지 줄은 지우지 않고 _숨김 — 목록(결과)에만 안 나오고 관심종목·종목 상세(한줄)는 그대로 찾는다.
+    → {대표: [대표, 나머지 …]}"""
+    영문 = df["name_en"] if "name_en" in df.columns else pd.Series(None, index=df.index, dtype=object)
+    가격 = df["price"] if "price" in df.columns else pd.Series(np.nan, index=df.index)
+    양 = df["volume"] if "volume" in df.columns else pd.Series(np.nan, index=df.index)
+    줄들 = [{"symbol": s, "name": n, "price": p, "volume": v}
+            for s, n, p, v in zip(df.index, 영문.tolist(), 가격.tolist(), 양.tolist()) if isinstance(n, str)]
+    상장 = 상장이름.dropna().to_dict() if 상장이름 is not None else {}
+    묶음들 = 형제주식.묶기(줄들, 상장)
+    if not 묶음들:
+        return {}
+    숨김 = 형제주식.숨길것(묶음들)
+    df["_숨김"] = df.index.isin(list(숨김))
+    df["share_classes"] = pd.Series([묶음들.get(s) for s in df.index], index=df.index, dtype=object)
+    if "name" in df.columns:
+        대표 = df.index.isin(list(묶음들))
+        df.loc[대표, "name"] = df.loc[대표, "name"].map(형제주식.보일이름)
+    return {대표: [s for s in 무리 if s != 대표] for 대표, 무리 in 묶음들.items()}
 
 
 def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict | None = None) -> 스크리닝표:
@@ -734,6 +743,9 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             continue
         풍값 = _수(풍, 칸, idx)
         값 = _먼저(idx, 낸.get(칸), 풍값) if 칸 in _원천먼저 else _먼저(idx, 풍값, 낸.get(칸))
+        # 기초 줄이 준 값은 마지막 갈래 — 국내 ETF 목록(네이버)의 3개월 수익률. 주식의 기초 줄에는 이런 칸이 없다
+        if (기값 := _수(기, 칸, idx)) is not None:
+            값 = _먼저(idx, 값, 기값)
         if 값.notna().any():
             칸들[칸] = 값
     if 시총바꿈 and "revenue" in 칸들:
@@ -815,11 +827,15 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
 
     df = pd.DataFrame(칸들, index=idx)
     df.index.name = "symbol"
+    형제 = _종류_묶기(df, _글자(기, "_상장이름", idx)) if 시장 == "US" else {}
     # 찾기 — 티커·이름(한글)·영문 이름. 띄어쓰기·대소문자는 가리지 않는다('bank of' → Bank of America)
     찾기 = df.index.to_series().astype(str)
     for 칸 in ("name", "name_en"):
         if 칸 in df.columns:
             찾기 = 찾기 + "|" + df[칸].fillna("").astype(str)
+    if 형제:
+        # 묶은 줄은 함께 상장된 종류의 티커로도 찾는다('BRK-A' 를 치면 버크셔 줄)
+        찾기 = 찾기 + df.index.to_series().map(lambda s: "|" + "|".join(형제[s]) if s in 형제 else "")
     df["_찾기"] = 찾기.str.replace(r"\s+", "", regex=True).str.lower()
     # 같은 글자가 수천 번 되풀이되는 칸은 범주형으로 — 글자를 한 벌만 든다(1만 줄에서 몇 MB)
     for 칸 in ("market", "exchange", "sector", "industry", "country", "currency", "fin_currency"):

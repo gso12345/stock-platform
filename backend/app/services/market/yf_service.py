@@ -145,32 +145,37 @@ INDEX_NAMES = {
     "US2Y":    "미국 단기 금리",
 }
 
+#: 2026-12 정리(사용자: "스크리닝에 안나오는 종목들 나오도록 해줘") — 상장폐지·인수(DFS·PXD·ANSS·SGEN·HOLX·K·IAS·
+#: COUP·SMAR·SUMO·EVRI·AGS·CFLT·CCCS·WBD·WISH·IRONSRC), 티커가 바뀐 것(SQ→XYZ · GPS→GAP · FI→FISV · ZI→GTM ·
+#: CTRIP→TCOM), 원래 없는 티커(L3H→LHX · HEICO · APPLOVIN · ASMX · GOTO), 장외 해외 주식(SSNLF·IFNNY·TOELY·ARMH),
+#: 두 번 적힌 것(AMZN·NFLX·MRNA·VEEV·NICE)을 고쳤다. 팩터 백테스트(미국 대형주)가 311곳 가운데 29곳의 시세를 못
+#: 받았고, 스크리닝에는 죽은 종목이 지난 값으로 남아 있었다
 SP500_SYMBOLS = [
     # S&P 500 + NASDAQ 100 주요 종목 (약 300개, 시총 기준 상위)
     # 빅테크/성장주
     "AAPL","MSFT","NVDA","GOOGL","AMZN","META","TSLA","AVGO","NFLX","CRM",
     "ADBE","AMD","QCOM","TXN","ADI","AMAT","LRCX","KLAC","MU","MRVL",
-    "PANW","CRWD","FTNT","ZS","SNPS","CDNS","NOW","INTU","ANSS","TEAM",
+    "PANW","CRWD","FTNT","ZS","SNPS","CDNS","NOW","INTU","TEAM",
     # 금융
     "JPM","BAC","WFC","C","GS","MS","BLK","SCHW","AXP","V","MA",
-    "USB","PNC","TFC","COF","DFS","AIG","MET","PRU","AFL","SPGI",
+    "USB","PNC","TFC","COF","AIG","MET","PRU","AFL","SPGI",
     "MCO","ICE","CME","NDAQ","CBOE",
     # 헬스케어/바이오
     "UNH","JNJ","LLY","ABBV","MRK","PFE","ABT","TMO","DHR","BMY",
     "AMGN","GILD","REGN","VRTX","BIIB","MRNA","BSX","SYK","MDT","EW",
-    "ISRG","IDXX","ILMN","DXCM","ZBH","BDX","BAX","HOLX","VEEV","ALGN",
+    "ISRG","IDXX","ILMN","DXCM","ZBH","BDX","BAX","VEEV","ALGN",
     # 소비재/유통
     "WMT","COST","TGT","HD","LOW","MCD","SBUX","CMG","YUM","DRI",
-    "NKE","PG","KO","PEP","PM","MO","MDLZ","GIS","K","CPB",
-    "CL","CHD","EL","ULTA","LULU","TJX","ROST","BURL","M","GPS",
+    "NKE","PG","KO","PEP","PM","MO","MDLZ","GIS","CPB",
+    "CL","CHD","EL","ULTA","LULU","TJX","ROST","BURL","M","GAP",
     # 에너지
-    "XOM","CVX","COP","OXY","SLB","HAL","EOG","PXD","DVN","MPC",
+    "XOM","CVX","COP","OXY","SLB","HAL","EOG","DVN","MPC",
     "VLO","PSX","KMI","WMB","OKE","LNG","ET","EPD","PAA","TRGP",
     # 통신/미디어
-    "T","VZ","TMUS","DIS","CMCSA","CHTR","NFLX","PARA","WBD","FOXA",
+    "T","VZ","TMUS","DIS","CMCSA","CHTR","PARA","FOXA",
     # 산업재
     "CAT","DE","EMR","ETN","HON","GE","MMM","ITW","PH","DOV",
-    "BA","LMT","RTX","NOC","GD","TDG","HEI","HEICO","L3H","TXT",
+    "BA","LMT","RTX","NOC","GD","TDG","HEI","LHX","TXT",
     "UPS","FDX","CSX","UNP","NSC","JBHT","CHRW","EXPD","XPO","ODFL",
     # 부동산
     "AMT","CCI","EQIX","DLR","PLD","PSA","EXR","SPG","O","WELL",
@@ -178,17 +183,22 @@ SP500_SYMBOLS = [
     "NEE","DUK","SO","AEP","EXC","SRE","PCG","ED","XEL","WEC",
     # 기타 대형주
     "BRK-B","ORCL","IBM","ACN","CSCO","DELL","HPQ","HPE","NTAP","WDC",
-    "PYPL","SQ","FIS","FI","GPN","COIN","HOOD","SOFI","AFRM","UPST",
-    "UBER","LYFT","ABNB","BKNG","EXPE","TRIP","CTRIP","EBAY","ETSY","W",
-    "SHOP","AMZN","WISH","CHWY","CPNG","SE","GRAB","GOTO","BABA","JD",
+    "PYPL","XYZ","FIS","FISV","GPN","COIN","HOOD","SOFI","AFRM","UPST",
+    "UBER","LYFT","ABNB","BKNG","EXPE","TRIP","TCOM","EBAY","ETSY","W",
+    "SHOP","CHWY","CPNG","SE","GRAB","BABA","JD",
     "NIO","XPEV","LI","RIVN","LCID","GM","F","STLA","TM","HMC",
     "PLTR","SNOW","DDOG","NET","MDB","OKTA","ZM","DOCU","BILL","HUBS",
-    "TTD","PUBM","MGNI","IAS","DV","APPS","IRONSRC","APPLOVIN","APP","IREN",
-    "WDAY","VEEV","COUP","SMAR","PCTY","PAYC","ADP","PAYX","BSY","GWRE",
-    "ZI","S","CFLT","ESTC","SUMO","PD","FIVN","NICE","NICE","CCCS",
-    "DKNG","CZR","MGM","WYNN","LVS","PENN","RSI","EVRI","AGS","SGMS",
-    "MRNA","BNTX","NVAX","ARCT","SGEN","EXEL","INCY","NKTR","ALNY","SRPT",
-    "TSM","ASML","ASMX","STM","IFNNY","SSNLF","TOELY","ARMH","ARM","MCHP",
+    "TTD","PUBM","MGNI","DV","APPS","APP","IREN",
+    "WDAY","PCTY","PAYC","ADP","PAYX","BSY","GWRE",
+    "GTM","S","ESTC","PD","FIVN","NICE",
+    "DKNG","CZR","MGM","WYNN","LVS","PENN","RSI",
+    "BNTX","NVAX","ARCT","EXEL","INCY","NKTR","ALNY","SRPT",
+    "TSM","ASML","STM","ARM","MCHP",
+    # 2023 년 뒤로 시가총액 상위에 든 종목·빠져 있던 대형주(2026-12 목록 정리 때 — 야후에서 받아지는 것만)
+    "GEV","CEG","VRT","ANET","KKR","BX","APO","SPOT","DASH","AXON",
+    "MSTR","RBLX","FICO","TT","WM","RSG","MCK","COR","CAH","HCA",
+    "ELV","CI","CVS","HUM","ZTS","CTAS","ORLY","AZO","ROP","MSI",
+    "TEL","CARR","OTIS",
 ]
 
 KOSPI_SYMBOLS = [
@@ -245,11 +255,37 @@ def _메모리_빠듯함() -> bool:
     return 비율 is not None and 비율 >= SCREEN_MEMORY_STOP
 
 
+#: ETF 탭에서 종목마다 야후에 물을(순자산·배당·베타·1년 시세) 주요 ETF 수 — 사용자: "스크리닝에 안나오는 종목들 나오도록
+#  해줘". ETF 탭이 이 목록(손으로 적은 23곳)뿐이었다. 이제 전 ETF 가 기초 줄(시세)로 나오고(screening.service._ETF기초),
+#  종목마다 묻는 것은 거래가 많은 미국 ETF·순자산이 큰 국내 ETF 몇십 곳만 — 종목마다 묻는 일은 무겁다(0.15 CPU)
+ETF_주요_미국 = int(os.getenv("SCREEN_ETF_US_TOP", 60))
+ETF_주요_국내 = int(os.getenv("SCREEN_ETF_KR_TOP", 20))
+
+
+def _주요ETF() -> list[str]:
+    """거래대금 큰 미국 ETF · 순자산 큰 국내 ETF(.KS). 순위표·국내 ETF 목록이 아직 없으면(서버가 막 떴다) 빈 것"""
+    out: list[str] = []
+    try:
+        from app.services.listings.ticker_service import get_us_db
+        from app.services.market.ranking_service import US_ROWS_CK
+        from app.services.screening.service import _국내ETF_열쇠
+    except Exception:
+        return out
+    ETF들 = {t["s"] for t in get_us_db() if t.get("s") and t.get("m") == "ETF"}
+    줄들 = [r for r in (cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or [])
+            if r.get("symbol") in ETF들 and (r.get("amount") or 0) > 0]
+    줄들.sort(key=lambda r: -(r.get("amount") or 0))
+    out += [r["symbol"] for r in 줄들[:ETF_주요_미국]]
+    국내 = cache.get(_국내ETF_열쇠) or cache.get_stale(_국내ETF_열쇠) or {}
+    out += [f"{c}.KS" for c, _ in sorted(국내.items(), key=lambda kv: -(kv[1].get("market_cap") or 0))[:ETF_주요_국내]]
+    return out
+
+
 def 스크리닝_종목들(market: str) -> list[str]:
     if market == "KR":
         return KOSPI_SYMBOLS + KOSDAQ_SYMBOLS
     if market == "ETF":
-        return ETF_SYMBOLS
+        return list(dict.fromkeys(ETF_SYMBOLS + _주요ETF()))
     return SP500_SYMBOLS
 
 

@@ -55,21 +55,23 @@ _남길수, _남길때 = 400, 3600
     "us_ko": ("US_KO", 7 * 86400, 12 * 3600, "US"),
     "us_fx": ("US_FX", 12 * 3600, 3600, "US"),
     "us_px": ("US_PX", 0, 시세_간격, "US"),
+    #: ETF 의 1년 시세(52주 고저·수익률·RSI) — 종목별 야후 줄이 있는 주요 ETF 밖의 전 ETF(미국·국내)
+    "etf_px": ("ETF_PX", 0, 시세_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
 _원천판들 = {"us_sec": sources.SEC_판}
 _줄판들 = {"kr_naver": sources.네이버_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
 돌아가며 = {"kr_naver": ("KR", "네이버_한번", "네이버_수명"), "kr_px": ("KR", "시세_한번", "시세_수명"),
-           "us_px": ("US", "시세_한번", "시세_수명")}
+           "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명")}
 #: 1년 시세 원천 — 종목별 야후 줄이 이미 RSI 를 주는 주요 종목은 건너뛴다(그 줄이 52주 고저·수익률도 준다)
-_시세원천 = ("kr_px", "us_px")
+_시세원천 = ("kr_px", "us_px", "etf_px")
 #: KRX 가 로그인을 요구하는데 회원 아이디(KRX_ID)가 없으면 다시 물어도 같다 — 이만큼 쉰다
 KRX_로그인_쉼 = 12 * 3600
 #: 검사에서는 바깥 원천을 받지 않는다(conftest 가 끈다)
 원천_받기 = True
 #: 표의 종목으로 묻는 원천 — 표가 생기기 전에 맡기면 빈손으로 끝나 쉼(3분·6시간)에 걸린다
-_표가_필요 = frozenset({"kr_naver", "kr_px", "kr_dart", "us_px"})
+_표가_필요 = frozenset({"kr_naver", "kr_px", "kr_dart", "us_px", "etf_px"})
 
 _표: dict[str, 스크리닝표] = {}
 _표판: dict[str, tuple] = {}
@@ -153,7 +155,48 @@ def _미국기초() -> list[dict]:
                     "change_rate": r.get("change_rate"), "volume": r.get("volume"),
                     "market_cap": r.get("market_cap") or None, "currency": "USD",
                     "sector": 업종 or None, "industry": 산업 or None, "country": 나라 or None,
-                    "ipo_year": 상장해.get(sym)})
+                    "ipo_year": 상장해.get(sym),
+                    #: 나스닥 목록의 이름('… American Depositary Shares') — 한 회사의 여러 종류를 묶을 때 예탁증서를
+                    #  가린다(table._종류_묶기). 영문 이름(야후)은 'Banco Bradesco S.A.' 로만 와서 우선주 ADR 인지 모른다
+                    "_상장이름": (t or {}).get("n")})
+    return out
+
+
+#: 국내 ETF 목록(네이버)을 들고 있는 시간(초) — 기초 줄은 표를 지을 때마다(표_수명) 읽는다
+국내ETF_수명 = 600
+_국내ETF_열쇠 = "screen:kr_etf"
+
+
+def _국내ETF줄들() -> dict[str, dict]:
+    if (있음 := cache.get(_국내ETF_열쇠)) is not None:
+        return 있음
+    if 원천_받기 and (받음 := sources.국내_ETF()):
+        cache.set(_국내ETF_열쇠, 받음, 국내ETF_수명)
+        return 받음
+    return cache.get_stale(_국내ETF_열쇠) or {}
+
+
+def _ETF기초() -> list[dict]:
+    """ETF 탭의 기초 줄 — 미국 상장 ETF 전부(나스닥 목록의 ETF + 순위표가 받아 둔 시세)와 국내 상장 ETF 전부(네이버
+    목록). 사용자: "스크리닝에 안나오는 종목들 나오도록 해줘" — 예전엔 손으로 적은 23곳(야후 줄)뿐이었다.
+    거래대금 큰 차례로 둔다 — 순자산(시가총액 칸)을 모르는 미국 ETF(종목별 야후 줄이 없는 것)는 표의 기본 차례(순자산
+    순)에서 맨 뒤에 이 차례로 선다. 순자산은 거래가 많은 주요 ETF 부터 종목별 야후 줄(yf_service.스크리닝_종목들)로 찬다"""
+    from app.services.listings.ticker_service import get_us_db
+    from app.services.market.ranking_service import US_ROWS_CK
+    목록 = {t["s"]: t for t in get_us_db() if t.get("s") and t.get("m") == "ETF"}
+    out = []
+    for r in cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or []:
+        sym = r.get("symbol")
+        t = 목록.get(sym)
+        if t is None or not r.get("price") or r.get("_demo"):
+            continue
+        영문 = r.get("name") if r.get("name") not in (None, "", sym) else t.get("n")
+        out.append({"symbol": sym, "name": 한글이름(sym) or 영문 or sym, "name_en": 영문, "market": "ETF",
+                    "exchange": t.get("x"), "price": r.get("price"), "change_rate": r.get("change_rate"),
+                    "volume": r.get("volume"), "currency": "USD", "country": "미국",
+                    "_거래대금": float(r.get("amount") or 0)})
+    out += [dict(줄) for 줄 in _국내ETF줄들().values()]
+    out.sort(key=lambda 줄: -(줄.get("_거래대금") or 0))
     return out
 
 
@@ -164,6 +207,8 @@ def 기초줄(시장: str) -> list[dict]:
             return _국내기초()
         if 시장 == "US":
             return _미국기초()
+        if 시장 == "ETF":
+            return _ETF기초()
     except Exception as e:
         log.warning("스크리닝 %s 기초 줄 실패: %s", 시장, type(e).__name__)
     return []
@@ -204,7 +249,8 @@ def _원천_불러오기() -> None:
 
 
 def _원천_모음() -> dict:
-    return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_px", "us_fx")}
+    return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_px", "us_fx",
+                                       "etf_px")}
 
 
 def _돌아가며_받기(칸: str) -> dict | None:
@@ -230,8 +276,15 @@ def _돌아가며_받기(칸: str) -> dict | None:
                  or (판 is not None and (있던.get(c) or {}).get("v") != 판))][:한번]
     if not 고를:
         return None
-    받음 = (sources.국내_네이버(고를) if 칸 == "kr_naver" else
-           sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else sources.미국_시세흐름(고를))
+    if 칸 == "etf_px":
+        # 국내 ETF 는 코스피에 상장돼 있다(야후 .KS), 미국 ETF 는 그대로
+        시장칸 = 표.df["market"].astype(str).to_dict() if "market" in 표.df.columns else {}
+        국내 = [c for c in 고를 if 시장칸.get(c) == "KR"]
+        받음 = {**sources.국내_시세흐름({c: "KOSPI" for c in 국내}),
+               **sources.미국_시세흐름([c for c in 고를 if 시장칸.get(c) != "KR"])}
+    else:
+        받음 = (sources.국내_네이버(고를) if 칸 == "kr_naver" else
+               sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else sources.미국_시세흐름(고를))
     if not 받음:
         return None
     # 물었는데 안 온 종목도 받은 때를 남긴다(있던 값은 둔다) — 안 남기면 그 종목은 늘 '오래된 것' 이라 차례마다
@@ -312,11 +365,12 @@ def 원천_돌리기() -> None:
     if not 원천_받기:
         return
     from app.core import memory
-    for 시장 in ("KR", "US"):
+    for 시장 in ("KR", "US", "ETF"):
         if 시장 in _표:
             _원천_챙기기(시장)
-        elif memory.has_headroom(f"스크리닝 표({시장}) 미리 짓기"):
-            _뒤에서_새로(시장)              # 기다리는 사람이 없다 — 메모리가 빠듯하면 사람이 열 때 짓는다
+        elif 시장 != "ETF" and memory.has_headroom(f"스크리닝 표({시장}) 미리 짓기"):
+            # 기다리는 사람이 없다 — 메모리가 빠듯하면 사람이 열 때 짓는다. ETF 표는 누가 ETF 탭을 열 때만 짓는다
+            _뒤에서_새로(시장)
 
 
 _DART_알림 = [False]

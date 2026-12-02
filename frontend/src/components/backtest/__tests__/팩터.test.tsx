@@ -124,7 +124,7 @@ describe("글귀", () => {
       universe: "KR_TOP", factor: "mom_12_1", pick_pct: 20, rebalance: "monthly",
       start_date: 기간.start_date, end_date: 기간.end_date, cost_rate: 0 });
     expect(팩터요약({ ...s, universe: "SP500", factor: "low_vol", rebalance: "quarterly", pick_pct: 30 }))
-      .toEqual(["낮은 변동성 위쪽 30%", `미국 대형주 311 · ${기간.start_date.slice(0, 4)}~${기간.end_date.slice(0, 4)} · 석 달마다 갈아타기`]);
+      .toEqual(["낮은 변동성 위쪽 30%", `미국 대형주 318 · ${기간.start_date.slice(0, 4)}~${기간.end_date.slice(0, 4)} · 석 달마다 갈아타기`]);
   });
 });
 
@@ -145,7 +145,7 @@ describe("팩터 탭", () => {
 
   it("고른 대로 보낸다 — 묶음을 바꾸면 비용도 그 시장 어림으로, 진행 열쇠를 함께", async () => {
     그리기();
-    await userEvent.click(screen.getByRole("button", { name: "미국 대형주 311 (오늘 기준)" }));
+    await userEvent.click(screen.getByRole("button", { name: "미국 대형주 318 (오늘 기준)" }));
     expect(screen.getByLabelText("거래 비용 (%, 사고팔 때마다)")).toHaveValue(0.05);
     await userEvent.click(screen.getByRole("button", { name: "낮은 변동성" }));
     expect(screen.getByTestId("팩터설명")).toHaveTextContent("지난 1년 하루하루 덜 출렁인 종목을 사요");

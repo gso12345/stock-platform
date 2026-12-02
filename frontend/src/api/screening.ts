@@ -73,6 +73,8 @@ export interface 스크리닝줄 {
   /** 회사 누리집 주소 — 화면이 로고를 그 아이콘으로 */
   domain?: string | null;
   fin_years?: number[];
+  /** 한 회사의 여러 종류 주식을 한 줄로 묶었으면 [이 줄(대표), 함께 상장된 종류 …] — 알파벳 ['GOOGL', 'GOOG'] */
+  share_classes?: string[];
   [칸: string]: unknown;
 }
 

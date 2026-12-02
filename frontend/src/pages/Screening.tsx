@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { screeningApi, stocksApi, type 스크리닝요청, type 스크리닝줄 } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
-import { Button, Card, InlineSpinner, INPUT_CLASS, Tabs, Toast, cn, 빈화면, 못불러옴 } from "@/components/ui";
+import { Button, Card, ChipTabs, InlineSpinner, INPUT_CLASS, Tabs, Toast, cn, 빈화면, 못불러옴 } from "@/components/ui";
 import Pagination from "@/components/ui/Pagination";
 import { 읽을수있는오류 } from "@/utils/errors";
 import { csv내려받기 } from "@/utils/csv";
@@ -50,6 +50,13 @@ const 시장들 = [
   { id: "ETF", label: "ETF" },
 ];
 
+/* ETF 는 해외·국내를 나눠 본다 — 상장된 ETF 전부(미국 5천여·국내 1천2백여)라 섞으면 원화(국내)와 달러(해외)의
+   순자산·가격이 한 줄로 세워져 국내 ETF 가 늘 위로 간다. 서버의 국가 칸으로 거른다 */
+const ETF나라들 = [
+  { id: "미국", label: "해외 ETF" },
+  { id: "대한민국", label: "국내 ETF" },
+];
+
 type 판 = "묶음" | "조건" | "칸" | "저장";
 
 /** 한 쪽에 몇 곳 — 서버 limit 상한(100) 안에서, 휴대폰에서도 표가 무겁지 않게 */
@@ -76,6 +83,21 @@ function 칸읽기(): string[] {
   return 처음칸;
 }
 
+/** 함께 상장된 주식 종류 — 한 회사의 종류를 한 줄로 묶었을 때 티커 옆에 '· GOOG'(사용자: "알파벳 A와 C같은 거는
+ *  합쳐야되는 거 아닌가?"). 가격·등락·거래량은 거래가 가장 많은 종류(이 줄의 티커)의 것이다 */
+export function 함께상장({ 종류들 }: { 종류들?: unknown }) {
+  if (!Array.isArray(종류들)) return null;
+  const 나머지 = 종류들.slice(1).filter((x): x is string => typeof x === "string");
+  if (!나머지.length) return null;
+  return (
+    <span className="text-text-dim" title={`같은 회사의 다른 종류 주식 ${나머지.join(", ")} 도 상장돼 있어요 — 가격·거래량은 ${String(종류들[0])} 의 것이에요`}>
+      <span aria-hidden> · </span>
+      <span className="sr-only">, 함께 상장된 종류 </span>
+      {나머지.join(" · ")}
+    </span>
+  );
+}
+
 /** 올해 상장한 종목 표시 — 첫 연간 공시(10-K·20-F) 전이라 매출·이익·PER 칸이 비는 까닭(사용자: "스크리닝 지표가
  *  아예 안나오는 종목이 있어(… 스페이스x …)"). 지난해 상장한 종목은 연간 공시가 나와 있어 붙이지 않는다 */
 export function 새상장표({ 상장해, 올해 = new Date().getFullYear() }: { 상장해?: unknown; 올해?: number }) {
@@ -95,6 +117,7 @@ export default function Screening() {
   const { isLoggedIn } = useAuthStore();
 
   const [시장, set시장] = useState<Market>("US");
+  const [ETF나라, setETF나라] = useState<string>("미국");
   const [조건, set조건] = useState<조건모음>({});
   const [정렬, set정렬] = useState("market_cap");
   const [순서, set순서] = useState<"asc" | "desc">("desc");
@@ -123,16 +146,18 @@ export default function Screening() {
 
   /* 시장·조건·정렬·찾기가 바뀌면 첫 쪽부터 — 다른 목록의 3쪽은 뜻이 없다. 쪽을 그 목록의 열쇠와
      함께 들어, 바뀐 목록으로 앞 목록의 3쪽을 한 번 묻는 일도 없게 한다 */
-  const 목록열쇠 = JSON.stringify([시장, 조건, 정렬, 순서, 찾는말]);
+  const 목록열쇠 = JSON.stringify([시장, 조건, 정렬, 순서, 찾는말, 시장 === "ETF" ? ETF나라 : null]);
   const [쪽기억, set쪽기억] = useState({ 열쇠: 목록열쇠, 쪽: 1 });
   const 쪽 = 쪽기억.열쇠 === 목록열쇠 ? 쪽기억.쪽 : 1;
   const 표자리 = useRef<HTMLDivElement>(null);
   const 머리자리 = useRef<HTMLDivElement>(null);
 
   const 요청: 스크리닝요청 = useMemo(() => ({
-    market: 시장, filters: 보낼조건(조건), sort_by: 정렬, sort_order: 순서,
+    market: 시장,
+    filters: 시장 === "ETF" ? { ...보낼조건(조건), country: { eq: ETF나라 } } : 보낼조건(조건),
+    sort_by: 정렬, sort_order: 순서,
     limit: 쪽크기, offset: (쪽 - 1) * 쪽크기, q: 찾는말,
-  }), [시장, 조건, 정렬, 순서, 찾는말, 쪽]);
+  }), [시장, 조건, 정렬, 순서, 찾는말, 쪽, ETF나라]);
 
   const 결과 = useQuery({
     queryKey: ["screening", 요청],
@@ -269,6 +294,9 @@ export default function Screening() {
         </div>
         <Tabs tabs={시장들} active={시장} onChange={(id) => set시장(id as Market)} fill={false} ariaLabel="시장" />
       </div>
+      {시장 === "ETF" && (
+        <ChipTabs ariaLabel="ETF 시장" tabs={ETF나라들} active={ETF나라} onChange={setETF나라} />
+      )}
 
       {/* ── 도구 줄 ─────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row gap-2">
@@ -435,7 +463,7 @@ export default function Screening() {
                       <tr key={`${s.market}:${s.symbol}`} onMouseEnter={() => 미리받기(s)} className={표줄}>
                         <td className={붙박이칸}>
                           <종목칸 순위={보인앞 + i + 1} symbol={s.symbol} name={이름} market={s.market} domain={s.domain}
-                            덧붙임={<새상장표 상장해={s.ipo_year} />} />
+                            덧붙임={<><함께상장 종류들={s.share_classes} /><새상장표 상장해={s.ipo_year} /></>} />
                         </td>
                         {보일칸.map((c) => (
                           <td key={c.key} className={표칸}>

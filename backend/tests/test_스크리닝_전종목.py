@@ -725,7 +725,9 @@ class Test표_미국:
              "interest in a share of 5.875% Non-Cumulative Preferred Stock, Series L", "price": 25.0, "market_cap": 1e9}]
         # 기초 줄이 없는 종목(야후 줄만) — 야후의 이름으로 회사를 맞춘다
         야후 = [{"symbol": "FOXA", "name": "Fox Corporation Class A Common Stock", "price": 60.0, "market_cap": 2.5e10}]
-        r = {x["symbol"]: x for x in 만들기("US", 기초, 야후, {"us_sec": sec}).결과({}, "", "price", True, 0, 19)[0]}
+        # 종목마다(한줄) 본다 — 목록(결과)에는 한 회사의 종류가 한 줄로 묶여 나온다(아래 Test한회사_여러종류)
+        표 = 만들기("US", 기초, 야후, {"us_sec": sec})
+        r = {s: 표.한줄(s) for s in ("BRK-A", "BRK-B", "GOOG", "HATH", "FOXA", "BAC-PL")}
         b = r["BRK-B"]
         assert b["revenue"] == 3.7e11 and b["pbr"] == round(1.035e12 / 6.5e11, 2)
         assert (b["eps"], b["per"]) == (round(480 * 8.9e10 / 1.035e12, 4), 11.63), "A 주 EPS 는 B 주 1주로"

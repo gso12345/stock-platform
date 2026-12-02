@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 이름_SEC = "스크리닝 · 미국 재무(SEC)"
 이름_한글 = "스크리닝 · 해외 한글 이름(네이버)"
 이름_환율 = "스크리닝 · 해외 회사 장부 돈 환율(야후 시세)"
+이름_국내ETF = "스크리닝 · 국내 ETF 목록(네이버)"
 
 #: 받는 법이 바뀐 원천의 판 — DB 에 남은 옛 판은 곧바로 새로 받는다(service). 예전엔 SEC 를 받은 지 7일이 안 됐으면
 #: 새 받는 법(해외 상장사·대체 태그·해마다 순이익)이 배포 뒤 최대 7일 동안 안 들어왔다
@@ -267,6 +268,62 @@ def 국내_시세흐름(거래소: dict[str, str]) -> dict[str, dict]:
     KRX 가 로그인을 요구한 뒤로 1년 수익률·RSI 는 주요 종목(야후 줄)에만 있었다(GitHub 에는 1년 전 표가 없다)"""
     야후 = {f"{c}{야후꼬리[x]}": c for c, x in 거래소.items() if x in 야후꼬리}
     return {야후[s]: v for s, v in _시세흐름(list(야후), 이름_국내시세).items() if s in 야후}
+
+
+#: 네이버 국내 ETF 목록 — 한 번에 국내 상장 ETF 전부(1,200곳 남짓)
+NAVER_ETF = "https://finance.naver.com/api/sise/etfItemList.nhn"
+
+
+def 국내_ETF_읽기(본문: object) -> dict[str, dict]:
+    """네이버 ETF 목록 응답 → {코드: 스크리닝 기초 줄}. 시가총액(marketSum, 억원)은 ETF 의 순자산에 가깝다(스크리닝
+    ETF 칸 이름 '순자산'), 거래대금(amonut)은 백만원, 3개월 수익률은 %. 모르는 꼴은 빈 것"""
+    try:
+        목록 = 본문["result"]["etfItemList"]  # type: ignore[index]
+    except (KeyError, TypeError):
+        return {}
+    out: dict[str, dict] = {}
+    for x in 목록 if isinstance(목록, list) else []:
+        if not isinstance(x, dict):
+            continue
+        code = str(x.get("itemcode") or "").strip().upper()
+        가격 = x.get("nowVal")
+        if len(code) != 6 or not code.isalnum() or not isinstance(가격, (int, float)) or 가격 <= 0:
+            continue
+
+        def 수(k: str) -> float | None:
+            v = x.get(k)
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        시총, 대금 = 수("marketSum"), 수("amonut")
+        out[code] = {
+            "symbol": code, "name": str(x.get("itemname") or code).strip(), "market": "KR", "exchange": "KOSPI",
+            "price": float(가격), "change_rate": 수("changeRate"), "volume": 수("quant"),
+            "market_cap": 시총 * 1e8 if 시총 else None, "return_3m": 수("threeMonthEarnRate"),
+            "currency": "KRW", "country": "대한민국", "_거래대금": 대금 * 1e6 if 대금 else 0.0,
+        }
+    return out
+
+
+def 국내_ETF() -> dict[str, dict] | None:
+    """국내 상장 ETF 전부 — 사용자: "스크리닝에 안나오는 종목들 나오도록 해줘". 스크리닝 ETF 탭이 손으로 적은 23곳뿐
+    이었다(국내는 KODEX 200 등 넷). 못 받으면 None"""
+    import json
+    import httpx
+    from app.core.http import SSL
+    시작 = time.time()
+    try:
+        r = httpx.get(NAVER_ETF, params={"etfType": 0, "targetColumn": "market_sum", "sortOrder": "desc"},
+                      headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/sise/etf.naver"},
+                      timeout=15, verify=SSL)
+        r.raise_for_status()
+        줄들 = 국내_ETF_읽기(json.loads(r.content.decode("euc-kr", "replace")))
+    except Exception as e:
+        health.record_fail(이름_국내ETF, f"{type(e).__name__}")
+        return None
+    if not 줄들:
+        health.record_fail(이름_국내ETF, "목록이 비었음(응답 모양이 바뀜)")
+        return None
+    health.record_ok(이름_국내ETF, _재기(시작), f"{len(줄들):,}곳")
+    return 줄들
 
 
 def DART_해(오늘: date | None = None) -> str:
