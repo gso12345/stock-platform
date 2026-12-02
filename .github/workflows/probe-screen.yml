@@ -1,0 +1,114 @@
+name: 자료 확인(임시) — 스크리닝에 빠지는 종목·한 회사 여러 주식
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 꾸러미
+        run: pip install -q yfinance==1.7.0 pandas lxml html5lib requests
+      - name: 운영 스크리닝·목록·야후를 읽기만 해서 모으기
+        shell: python
+        run: |
+          import io, json, os, time, urllib.request, urllib.error
+          import pandas as pd
+          os.makedirs("out", exist_ok=True)
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 보내기(길, 몸=None, 기다림=300):
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              for 번 in range(4):
+                  try:
+                      with urllib.request.urlopen(r, timeout=기다림) as 응답:
+                          return json.loads(응답.read())
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(30); continue
+                      print("HTTP", e.code, 길, e.read()[:200]); return None
+                  except Exception as e:
+                      print("실패", 길, repr(e)[:120]); time.sleep(10)
+              return None
+
+          # ── 1) 운영 스크리닝 전 종목(시가총액 순) ──
+          칸 = ("symbol", "name", "name_en", "market", "exchange", "price", "change_rate", "volume", "market_cap",
+               "sector", "industry", "country", "currency", "per", "eps")
+          for 시장 in ("US", "KR", "ETF"):
+              # 표가 짓는 중이면 기다린다
+              for i in range(20):
+                  d = 보내기("/screening/run", {"market": 시장, "filters": {}, "sort_by": "market_cap", "sort_order": "desc",
+                                                 "limit": 100, "offset": 0, "q": ""})
+                  if d and not d.get("building") and d.get("total", 0) > 50:
+                      break
+                  print(시장, "표 짓는 중…", d and d.get("building"), d and d.get("total")); time.sleep(15)
+              전체 = d["total"]; 줄들 = []
+              for 앞 in range(0, 전체, 100):
+                  d = 보내기("/screening/run", {"market": 시장, "filters": {}, "sort_by": "market_cap", "sort_order": "desc",
+                                                 "limit": 100, "offset": 앞, "q": ""})
+                  if not d: break
+                  줄들 += [{k: r.get(k) for k in 칸} for r in d["results"]]
+                  time.sleep(1.7)
+              json.dump({"total": 전체, "rows": 줄들, "as_of": d and d.get("as_of")}, open(f"out/screen_{시장}.json", "w"), ensure_ascii=False)
+              print(f"스크리닝 {시장}: 전체 {전체} · 받은 줄 {len(줄들)}")
+
+          # ── 2) 대시보드 순위(시가총액) ──
+          for 시장 in ("us", "kr"):
+              d = 보내기(f"/dashboard/rankings/{시장}?category=%EC%8B%9C%EA%B0%80%EC%B4%9D%EC%95%A1")
+              json.dump(d, open(f"out/rank_{시장}.json", "w"), ensure_ascii=False)
+              print(f"순위 {시장}: {len(d or [])}")
+
+          # ── 3) 나스닥 상장 목록(앱이 쓰는 것과 같은 곳) ──
+          for f in ("nasdaqlisted.txt", "otherlisted.txt"):
+              t = urllib.request.urlopen(urllib.request.Request(f"https://www.nasdaqtrader.com/dynamic/SymDir/{f}",
+                                                                headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+              open(f"out/{f}", "wb").write(t)
+              print(f, len(t))
+
+          # ── 4) S&P 500 · 나스닥 100 구성 종목(위키백과) ──
+          import requests
+          def 위키(주소, 열):
+              html = requests.get(주소, headers={"User-Agent": "Mozilla/5.0"}, timeout=60).text
+              for 표 in pd.read_html(io.StringIO(html)):
+                  if 열 in 표.columns:
+                      return 표
+          sp = 위키("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", "Symbol")
+          sp.to_csv("out/sp500.csv", index=False); print("S&P 500", len(sp))
+          nq = 위키("https://en.wikipedia.org/wiki/Nasdaq-100", "Ticker")
+          if nq is not None:
+              nq.to_csv("out/ndx.csv", index=False); print("나스닥 100", len(nq))
+
+          # ── 5) 백테스트 미국 311 목록 + 바꿀 후보가 야후에서 받아지나 ──
+          import yfinance as yf
+          목록 = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "NFLX", "CRM", "ADBE", "AMD", "QCOM", "TXN", "ADI", "AMAT", "LRCX", "KLAC", "MU", "MRVL", "PANW", "CRWD", "FTNT", "ZS", "SNPS", "CDNS", "NOW", "INTU", "ANSS", "TEAM", "JPM", "BAC", "WFC", "C", "GS", "MS", "BLK", "SCHW", "AXP", "V", "MA", "USB", "PNC", "TFC", "COF", "DFS", "AIG", "MET", "PRU", "AFL", "SPGI", "MCO", "ICE", "CME", "NDAQ", "CBOE", "UNH", "JNJ", "LLY", "ABBV", "MRK", "PFE", "ABT", "TMO", "DHR", "BMY", "AMGN", "GILD", "REGN", "VRTX", "BIIB", "MRNA", "BSX", "SYK", "MDT", "EW", "ISRG", "IDXX", "ILMN", "DXCM", "ZBH", "BDX", "BAX", "HOLX", "VEEV", "ALGN", "WMT", "COST", "TGT", "HD", "LOW", "MCD", "SBUX", "CMG", "YUM", "DRI", "NKE", "PG", "KO", "PEP", "PM", "MO", "MDLZ", "GIS", "K", "CPB", "CL", "CHD", "EL", "ULTA", "LULU", "TJX", "ROST", "BURL", "M", "GPS", "XOM", "CVX", "COP", "OXY", "SLB", "HAL", "EOG", "PXD", "DVN", "MPC", "VLO", "PSX", "KMI", "WMB", "OKE", "LNG", "ET", "EPD", "PAA", "TRGP", "T", "VZ", "TMUS", "DIS", "CMCSA", "CHTR", "PARA", "WBD", "FOXA", "CAT", "DE", "EMR", "ETN", "HON", "GE", "MMM", "ITW", "PH", "DOV", "BA", "LMT", "RTX", "NOC", "GD", "TDG", "HEI", "HEICO", "L3H", "TXT", "UPS", "FDX", "CSX", "UNP", "NSC", "JBHT", "CHRW", "EXPD", "XPO", "ODFL", "AMT", "CCI", "EQIX", "DLR", "PLD", "PSA", "EXR", "SPG", "O", "WELL", "NEE", "DUK", "SO", "AEP", "EXC", "SRE", "PCG", "ED", "XEL", "WEC", "BRK-B", "ORCL", "IBM", "ACN", "CSCO", "DELL", "HPQ", "HPE", "NTAP", "WDC", "PYPL", "SQ", "FIS", "FI", "GPN", "COIN", "HOOD", "SOFI", "AFRM", "UPST", "UBER", "LYFT", "ABNB", "BKNG", "EXPE", "TRIP", "CTRIP", "EBAY", "ETSY", "W", "SHOP", "WISH", "CHWY", "CPNG", "SE", "GRAB", "GOTO", "BABA", "JD", "NIO", "XPEV", "LI", "RIVN", "LCID", "GM", "F", "STLA", "TM", "HMC", "PLTR", "SNOW", "DDOG", "NET", "MDB", "OKTA", "ZM", "DOCU", "BILL", "HUBS", "TTD", "PUBM", "MGNI", "IAS", "DV", "APPS", "IRONSRC", "APPLOVIN", "APP", "IREN", "WDAY", "COUP", "SMAR", "PCTY", "PAYC", "ADP", "PAYX", "BSY", "GWRE", "ZI", "S", "CFLT", "ESTC", "SUMO", "PD", "FIVN", "NICE", "CCCS", "DKNG", "CZR", "MGM", "WYNN", "LVS", "PENN", "RSI", "EVRI", "AGS", "SGMS", "BNTX", "NVAX", "ARCT", "SGEN", "EXEL", "INCY", "NKTR", "ALNY", "SRPT", "TSM", "ASML", "ASMX", "STM", "IFNNY", "SSNLF", "TOELY", "ARMH", "ARM", "MCHP"]
+          후보 = ["XYZ", "GAP", "LHX", "HEI-A", "TCOM", "LNW", "GTM", "PSKY", "FISV", "FI", "LOGC", "GOOG", "BRK-A",
+                 "FOX", "NWSA", "NWS", "TEL", "ARM", "KVUE", "GEV", "SOLV", "VLTO", "CEG", "CARR", "OTIS", "LHX", "MSTR",
+                 "SPOT", "SNPS", "CDNS", "KKR", "BX", "APO", "ANET", "VRT", "FICO", "AXON", "DASH", "RBLX", "TT", "WM",
+                 "RSG", "MCK", "COR", "CAH", "HCA", "ELV", "CI", "CVS", "HUM", "ZTS", "CTAS", "ORLY", "AZO", "ROP", "MSI"]
+          시험할 = list(dict.fromkeys(목록 + 후보))
+          받음 = yf.download(시험할, period="1mo", interval="1d", group_by="ticker", threads=True, progress=False, auto_adjust=False)
+          결과 = {}
+          for s in 시험할:
+              try:
+                  c = 받음[s]["Close"].dropna()
+                  결과[s] = {"rows": int(len(c)), "last": float(c.iloc[-1]) if len(c) else None,
+                             "last_date": str(c.index[-1].date()) if len(c) else None}
+              except Exception as e:
+                  결과[s] = {"rows": 0, "err": type(e).__name__}
+          json.dump(결과, open("out/yahoo_311.json", "w"))
+          없음 = [s for s in 목록 if 결과.get(s, {}).get("rows", 0) == 0]
+          print("311 중 야후에서 못 받는 것", len(없음), 없음)
+          print("후보", {s: 결과[s].get("rows") for s in 후보})
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-probe
+          path: out/
+          retention-days: 3
