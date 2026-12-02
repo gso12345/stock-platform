@@ -1,0 +1,105 @@
+name: 자료 확인(임시) — 스크리닝 배포 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen5.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: 운영 서버·화면을 읽기만 해서 재기
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 보내기(길, 몸=None, 기다림=300):
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              t = time.time()
+              for 번 in range(3):
+                  try:
+                      with urllib.request.urlopen(r, timeout=기다림) as 응답:
+                          return 응답.status, json.loads(응답.read()), time.time() - t
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(20); continue
+                      return e.code, e.read()[:300].decode("utf-8", "replace"), time.time() - t
+                  except Exception as e:
+                      if 번 == 2:
+                          return None, repr(e)[:200], time.time() - t
+                      time.sleep(10)
+
+          def 받기(주소):
+              return urllib.request.urlopen(urllib.request.Request(주소, headers={"User-Agent": "deploy-probe"}), timeout=60).read().decode("utf-8", "replace")
+
+          def 스크리닝(시장, **k):
+              몸 = {"market": 시장, "filters": k.pop("filters", {}), "sort_by": "market_cap", "sort_order": "desc",
+                    "limit": k.pop("limit", 20), "offset": 0, "q": k.pop("q", "")}
+              return 보내기("/screening/run", 몸)
+
+          # ── 1) 서버 새 버전 — 알파벳 줄에 함께 상장된 종류가 붙었나 ──
+          for i in range(80):
+              s, d, t = 스크리닝("US", q="GOOGL", limit=5)
+              if isinstance(d, dict) and any(r.get("share_classes") for r in d.get("results", [])):
+                  print(f"서버 새 버전 확인 ({i * 20}초)")
+                  break
+              time.sleep(20)
+          else:
+              print("!! 서버 새 버전이 안 보인다", s, str(d)[:200])
+
+          # ── 2) 화면 새 버전 ──
+          for i in range(40):
+              try:
+                  첫 = 받기(WEB + "/screening")
+                  본 = re.findall(r'src="(/assets/index-[^"]+\.js)"', 첫)
+                  묶음 = 받기(WEB + 본[0]) if 본 else ""
+                  이름 = re.findall(r"(Screening-[A-Za-z0-9_-]+\.js)", 묶음)
+                  글 = 받기(f"{WEB}/assets/{이름[0]}") if 이름 else ""
+                  if "ETF 시장" in 글:
+                      print(f"화면 새 버전 확인 ({i * 20}초) — {이름[0]} · 해외 ETF {'해외 ETF' in 글} · 함께 상장 {'함께 상장된 종류' in 글}")
+                      break
+              except Exception as e:
+                  print("화면 받기 실패", repr(e)[:120])
+              time.sleep(20)
+          else:
+              print("!! 화면 새 버전이 안 보인다")
+
+          # ── 3) 해외 주식 — 시가총액 위 15 · 한 회사 한 줄 ──
+          s, d, t = 스크리닝("US", limit=15)
+          print(f"\n[해외 주식] {s} {t:.1f}초 · 전체 {d.get('total') if isinstance(d, dict) else d}")
+          for r in (d.get("results") or [] if isinstance(d, dict) else []):
+              print("  ", r["symbol"], r.get("name"), r.get("share_classes") or "", round((r.get("market_cap") or 0) / 1e9), "B")
+          for 말 in ("GOOG", "BRK-A", "FOX", "MPLX", "CQP", "PMTU", "ADAMG"):
+              s, d, t = 스크리닝("US", q=말, limit=5)
+              print(f"  찾기 {말}: {[(r['symbol'], r.get('share_classes')) for r in (d.get('results') or [])] if isinstance(d, dict) else d}")
+              time.sleep(1.6)
+
+          # ── 4) ETF — 해외·국내 ──
+          for 나라 in ("미국", "대한민국"):
+              t0 = time.time()
+              for i in range(12):
+                  s, d, t = 스크리닝("ETF", filters={"country": {"eq": 나라}}, limit=15)
+                  if isinstance(d, dict) and not d.get("building"):
+                      break
+                  time.sleep(10)
+              print(f"\n[ETF {나라}] {s} 첫 응답까지 {time.time() - t0:.1f}초 · 전체 {d.get('total') if isinstance(d, dict) else d}")
+              for r in (d.get("results") or [] if isinstance(d, dict) else []):
+                  print("  ", r["symbol"], r.get("name"), r.get("market"), round((r.get("market_cap") or 0) / (1e9 if 나라 == "미국" else 1e8)), "B" if 나라 == "미국" else "억", r.get("return_3m"))
+          s, d, t = 스크리닝("ETF", q="SCHD", limit=5)
+          print("  찾기 SCHD:", [(r["symbol"], r.get("country")) for r in (d.get("results") or [])] if isinstance(d, dict) else d)
+          s, d, t = 스크리닝("ETF", q="TIGER", limit=5, filters={"country": {"eq": "대한민국"}})
+          print("  찾기 TIGER:", d.get("total") if isinstance(d, dict) else d)
+
+          # ── 5) 대시보드 미국 시가총액 순위 ──
+          s, d, t = 보내기("/dashboard/rankings/us?category=%EC%8B%9C%EA%B0%80%EC%B4%9D%EC%95%A1")
+          print("\n[대시보드 미국 시가총액 15]", [(x.get("symbol"), x.get("name_ko") or x.get("name")) for x in (d or [])[:15]] if isinstance(d, list) else d)
+          try:
+              print("\n끝난 뒤 서버:", 받기("https://stock-platform-ksmu.onrender.com/health"))
+          except Exception as e:
+              print("\n끝난 뒤 서버: 응답 없음", repr(e)[:120])
