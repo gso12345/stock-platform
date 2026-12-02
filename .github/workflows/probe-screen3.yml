@@ -1,0 +1,110 @@
+name: 자료 확인(임시) — ETF 크기·목록 낱말
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen3.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 꾸러미
+        run: pip install -q yfinance==1.7.0 pandas
+      - uses: actions/download-artifact@v4
+        with:
+          name: screen-probe
+          path: in
+          run-id: 46899968382
+          github-token: ${{ github.token }}
+          repository: gso12345/stock-platform
+      - name: 견주기(읽기만)
+        shell: python
+        run: |
+          import os, re
+          _버릴낱말 = (
+              "preferred", "pfd", "warrant", " units", " rights", "when issued",
+              "% notes", "subordinated", "debenture",
+          )
+          # 'depositary' 는 여기 없다. 미국예탁증서(ADR)는 알리바바처럼 멀쩡히 거래되는
+          # 종목이고 294건이나 된다 — 우선주 설명문에도 같은 낱말이 나오지만, 그쪽은
+          # 'preferred' 가 함께 들어 있어 위에서 걸러진다.
+
+
+          def _버릴이름인가(이름: str) -> bool:
+              낮춘것 = 이름.lower()
+              return any(w in 낮춘것 for w in _버릴낱말)
+
+
+          #: 회사 이름에서 주식 종류를 떼는 꼬리 — 'Alphabet Inc. Class C Capital Stock' → 'alphabet'
+          _종류꼬리 = re.compile(
+              r"\b(class|series)\s+[a-z0-9]\b.*$|\b(american\s+)?(common|capital|ordinary|preferred|depositary)\b.*$")
+          _회사꼬리말 = frozenset({"inc", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "the"})
+
+
+          def _회사이름(이름: object) -> str | None:
+              """주식 종류를 뺀 회사 이름 — 'Alphabet Inc. Class A Common Stock' 과 'Alphabet Inc. Class C Capital Stock' 이 같다"""
+              if not isinstance(이름, str) or not 이름.strip():
+                  return None
+              글 = _종류꼬리.sub(" ", re.sub(r"\(.*?\)", " ", 이름.lower()))
+              낱말 = [w for w in re.split(r"[^a-z0-9]+", 글) if w and w not in _회사꼬리말]
+              return " ".join(낱말) or None
+
+
+          def _형제티커인가(a: str, b: str) -> bool:
+              """같은 줄기의 티커인가 — BRK-A·BRK-B, GOOG·GOOGL, FOX·FOXA, LBRDA·LBRDK, Z·ZG(짧은 쪽의 끝 한 글자만 다르거나
+              짧은 쪽이 다른 쪽의 앞머리). 이름만 같은 남남을 잇지 않게"""
+              같은앞 = len(os.path.commonprefix([a, b]))
+              return 같은앞 >= max(1, min(len(a), len(b)) - 1)
+
+
+
+          import json, re
+          from collections import defaultdict
+          import yfinance as yf
+          # 1) 대시보드 순위 50 — ETF 가 시가총액으로 서 있나
+          d = json.load(open("in/rank_us.json")) or []
+          print("[순위 us 50]", [(x.get("symbol"), round((x.get("market_cap") or 0) / 1e9)) for x in d])
+          # 2) 야후 v7 묶음 시세가 ETF 에 시가총액을 주나(앱 순위표가 쓰는 길)
+          from yfinance.data import YfData
+          yd = YfData()
+          r = yd.get("https://query1.finance.yahoo.com/v7/finance/quote",
+                     params={"symbols": "SPY,QQQ,SCHD,JEPI,TQQQ,VOO,IVV,SOXL,ARKK,BITO", "fields": "marketCap,netAssets,totalAssets,sharesOutstanding,quoteType,shortName"})
+          try:
+              for q in r.json()["quoteResponse"]["result"]:
+                  print("  v7", q.get("symbol"), q.get("quoteType"), "marketCap", q.get("marketCap"), "netAssets", q.get("netAssets"), "totalAssets", q.get("totalAssets"), "shares", q.get("sharesOutstanding"))
+          except Exception as e:
+              print("v7 실패", repr(e)[:200], r.text[:300])
+          # 3) 나스닥 목록 — 'unit' · 'notes' · 'preferred' 가 든 이름(어떤 것을 살리고 뺄지)
+          def 줄들(f, 심볼열):
+              t = open(f"in/{f}", encoding="utf-8", errors="replace").read().splitlines()
+              머리 = {n.strip().lower(): i for i, n in enumerate(t[0].split("|"))}
+              for 줄 in t[1:]:
+                  칸 = 줄.split("|")
+                  if len(칸) < len(머리) or 줄.startswith("File Creation"):
+                      continue
+                  yield 칸[머리[심볼열]].strip(), 칸[머리["security name"]].strip(), 칸[머리["etf"]].strip(), 칸[머리["test issue"]].strip()
+          모두 = list(줄들("nasdaqlisted.txt", "symbol")) + list(줄들("otherlisted.txt", "act symbol"))
+          print("[목록 전체]", len(모두), "ETF", sum(1 for x in 모두 if x[2] == "Y"), "시험종목", sum(1 for x in 모두 if x[3] == "Y"))
+          화면 = {r["symbol"] for r in json.load(open("in/screen_US.json"))["rows"]}
+          for 낱말 in (" units", " unit", "notes", "debenture", "preferred", "depositary", "perpetual", "preference", "% senior", "% notes", "subordinated", "fixed-to"):
+              맞음 = [(s, n) for s, n, e, t in 모두 if e != "Y" and t != "Y" and 낱말 in n.lower()]
+              print(f"\n[{낱말!r}] {len(맞음)} — 스크리닝에 있음 {sum(1 for s, n in 맞음 if s.replace('.', '-') in 화면)}")
+              for s, n in 맞음[:14]:
+                  print("   ", s, "|", n[:110], "| 화면" if s.replace('.', '-') in 화면 else "")
+          # MLP·합자회사 줄 — 'common units' · 'limited partner' · 'partnership units' · 'depositary units'
+          for 낱말 in ("common units", "limited partner", "partnership units", "depositary units", "tangible equity units", "units, each"):
+              맞음 = [(s, n) for s, n, e, t in 모두 if e != "Y" and t != "Y" and 낱말 in n.lower()]
+              print(f"\n[{낱말!r}] {len(맞음)} — 스크리닝에 있음 {sum(1 for s, n in 맞음 if s.replace('.', '-') in 화면)}")
+              for s, n in 맞음[:25]:
+                  print("   ", s, "|", n[:100], "| 화면" if s.replace('.', '-') in 화면 else "")
+          # 4) 스크리닝 미국 줄 가운데 이름(한글)에 '우선주'·'채권'·'만기' 가 든 것 수
+          us = json.load(open("in/screen_US.json"))["rows"]
+          for w in ("우선주", "채권", "만기", "워런트", "유닛", "권리"):
+              맞음 = [(r["symbol"], r.get("name")) for r in us if w in (r.get("name") or "")]
+              print(f"\n[스크리닝 미국 이름에 {w}] {len(맞음)}", 맞음[:12])
