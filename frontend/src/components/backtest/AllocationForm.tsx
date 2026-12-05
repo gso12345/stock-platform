@@ -137,10 +137,23 @@ export function 첫설정(오늘 = new Date()): 설정 {
  *  안 골랐다' 라서 특히 그렇다. */
 export function 못돌리는이유(s: 설정): string | null {
   if (!s.assets.length) return "테스트할 자산을 하나 이상 골라 주세요";
+  /* 비중은 퍼센트(0~100). 음수는 서버가 422 로 막는데 자던 서버면 30초를 기다린 뒤에야 알았고, 100 을 넘으면
+     그 결과의 공유 주소를 받은 쪽이 못 열었다 */
+  if (s.assets.some((a) => !(Number(a.weight) >= 0) || Number(a.weight) > 100)) {
+    return "비중은 0~100% 사이로 적어 주세요";
+  }
+  /* 다 0% 면 서버는 똑같이 나눠 돌린다 — 그런데 화면은 '0% 는 결과에 안 들어가요' 라고 적는다. 어느 쪽이든
+     하나는 틀린 말이 되므로 돌리기 전에 고르게 한다 */
+  if (!s.equal_weight && !s.assets.some((a) => Number(a.weight) > 0)) {
+    return "비중을 적거나 ‘동일비중’을 눌러 주세요";
+  }
   if (!s.initial_amount || Number(s.initial_amount) <= 0) return "테스트 금액을 넣어 주세요";
-  if (s.contribution_period !== "none" && !s.contribution_amount) {
+  /* 0 보다 커야 한다 — 음수(-50000)는 '넣었다' 로 통과해 서버에서 422 가 났다 */
+  if (s.contribution_period !== "none" && !(Number(s.contribution_amount) > 0)) {
     return "추가 납입 금액을 넣거나 주기를 '없음' 으로 바꿔 주세요";
   }
+  /* 빈 날짜는 '' >= '2024-…' 가 거짓이라 그대로 보내졌다 */
+  if (!s.start_date || !s.end_date) return "시작일과 종료일을 넣어 주세요";
   if (s.start_date >= s.end_date) return "종료일이 시작일보다 뒤여야 해요";
   return null;
 }
@@ -915,7 +928,10 @@ export default function 자산배분설정({
   /** 포트폴리오를 통째로 담을 때 열둘을 넘어 잘렸으면 **반드시 적는다.**
    *  조용히 자르면 스무 종목을 담은 줄 알고 열두 종목짜리 결과를 본다. */
   const [잘림, set잘림] = useState<
-    { 전체수: number; 담은수: number; 담은비율: number } | null>(null);
+    { 전체수: number; 담은수: number; 담은비율: number; 심볼들: string } | null>(null);
+  /* 그 담기로 들어온 종목들이 그대로일 때만 적는다 — 실험을 불러오거나 종목을 바꾼 뒤에도 '스무 개만 담았어요' 가
+     남아 있었다(비중만 고친 것은 같은 담기다) */
+  const 잘림보임 = !!잘림 && 잘림.심볼들 === 값.assets.map((a) => a.symbol).join(",");
   const { 묻기, 화면: 확인창 } = use확인();
   const 못하는이유 = 못돌리는이유(값);
 
@@ -926,11 +942,12 @@ export default function 자산배분설정({
     [값.assets],
   );
 
-  /** 비중이 0 인 자산 이름들 — 담겼는데 계산에는 안 들어가는 것들 */
+  /** 비중이 0 인 자산 이름들 — 담겼는데 계산에는 안 들어가는 것들. '동일 비중' 이면 적은 비중을 안 보므로
+   *  0% 여도 들어간다 — 그때 '안 들어가요' 라고 적으면 틀린 말이다 */
   const 비중없는것 = useMemo(
-    () => 값.assets.filter((x) => !(Number(x.weight) > 0))
+    () => 값.equal_weight ? [] : 값.assets.filter((x) => !(Number(x.weight) > 0))
                    .map((x) => x.name || x.symbol),
-    [값.assets],
+    [값.assets, 값.equal_weight],
   );
 
   /** 고급 설정 중 기본값(첫설정)에서 바꾼 수 — 접혀 있어도 제목 옆에 보인다 */
@@ -994,7 +1011,7 @@ export default function 자산배분설정({
             포트폴리오는 여덟이 빠진다. 조용히 자르면 스무 종목을 담은
             줄 알고 열두 종목짜리 결과를 보게 되는데, 그건 이 기능에서
             제일 나쁜 실패다. */}
-        {잘림 && (
+        {잘림 && 잘림보임 && (
           <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-accent-yellow/10 border border-accent-yellow/30">
             <p className="text-2xs text-text-secondary break-keep flex-1">
               종목이 {잘림.전체수}개라 비중이 큰 {잘림.담은수}개만 담았어요
@@ -1071,7 +1088,8 @@ export default function 자산배분설정({
                    상태가 된다. 오류도 안 나고 표시도 없다. */
                 바꾸기({ ...값, assets: r.자산들, equal_weight: false });
                 set잘림(r.전체수 > r.자산들.length
-                  ? { 전체수: r.전체수, 담은수: r.자산들.length, 담은비율: r.담은비율 }
+                  ? { 전체수: r.전체수, 담은수: r.자산들.length, 담은비율: r.담은비율,
+                      심볼들: r.자산들.map((a) => a.symbol).join(",") }
                   : null);
                 set검색열림(false);
               };

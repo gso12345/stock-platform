@@ -12,7 +12,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
+from app.core.본문제한 import 본문크기제한
 from slowapi.errors import RateLimitExceeded
 from app.core.config import settings
 from app.db.database import Base, engine
@@ -68,7 +69,7 @@ except Exception as _db_init_err:
 # 프록시 뒤에서 X-Forwarded-For 가 안 잡히면 모든 사용자가 한 IP 로 보여
 # 이 값이 '서비스 전체 상한'이 된다. 그때 서비스가 멈추지 않도록 넉넉히 둔다.
 # 비싼 라우트(퀀트 비교 등)는 각자 @limiter.limit 으로 따로 조인다.
-limiter = Limiter(key_func=get_remote_address, default_limits=["300/minute"])
+limiter = Limiter(key_func=제한열쇠, default_limits=["300/minute"])
 
 _is_prod = settings.APP_ENV == "production"
 
@@ -678,6 +679,8 @@ app.add_middleware(
     # 크롬이 받아 주는 최대가 2시간이라 그만큼 기억하게 한다.
     max_age=7200,
 )
+# 맨 바깥 — 너무 큰 본문은 다른 무엇보다 먼저, 앱이 읽기 전에 거른다(app/core/본문제한.py)
+app.add_middleware(본문크기제한)
 
 app.include_router(auth.router,      prefix="/api/v1")
 app.include_router(search.router,    prefix="/api/v1")

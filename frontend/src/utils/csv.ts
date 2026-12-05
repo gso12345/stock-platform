@@ -9,9 +9,19 @@
  */
 export type CSV칸 = string | number | null | undefined;
 
+/** 수처럼 생긴 글 — '-12.34', '+5%', '1,234' 같은 것. 이건 수식이 아니라 값이다 */
+const 수꼴 = /^[-+]?\d[\d,]*(\.\d+)?%?$/;
+
+/** **수식으로 읽히지 않게.** 엑셀·구글 시트는 =·+·-·@ 로 시작하는 칸을 수식으로 실행한다 — 종목·실험 이름처럼
+ *  남이 적은 글이 '=HYPERLINK(…)' 이면 파일을 연 사람의 시트에서 그대로 돈다(CSV 수식 주입). 그런 글 앞에 '
+ *  를 붙여 글자로 남긴다. 수처럼 생긴 글(-12.3%)은 그대로 둔다 — 음수가 글자가 되면 시트에서 셈이 안 된다 */
+function 수식막기(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) && !수꼴.test(s) ? `'${s}` : s;
+}
+
 export function csv칸(v: CSV칸): string {
   if (v == null || (typeof v === "number" && !Number.isFinite(v))) return "";
-  const s = String(v);
+  const s = typeof v === "string" ? 수식막기(v) : String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

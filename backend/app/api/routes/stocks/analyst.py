@@ -454,4 +454,5 @@ async def get_stock_dividends(
         # 배당을 안 주는 종목이거나 아직 못 받았다. 404 로 만들면 화면이
         # 오류 상자를 띄우는데, '배당이 없다' 는 오류가 아니다
         return {}
-    return 정보
+    #: 전부(history)는 백테스트 재투자용이다 — 화면은 recent 로 충분하고, 오래 준 종목은 수백 건이라 무겁다
+    return {k: v for k, v in 정보.items() if k != "history"}

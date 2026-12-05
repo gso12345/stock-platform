@@ -73,6 +73,9 @@ log = logging.getLogger(__name__)
 #  104건이라 넉넉히 잡는다.
 최근_건수 = 120
 
+#: 달력 응답에서 빼는 칸 — 지난 내역 원본(recent)과 전부(history). 종목 상세는 history 만 뺀다
+화면에_안_보낼것 = ("recent", "history")
+
 #: 달별 금액·날짜를 뽑을 때 몇 해까지 거슬러 보나
 되짚는_해 = 2
 
@@ -377,21 +380,22 @@ def _가져오기(symbol: str, market: str) -> dict:
     야후 = _야후심볼(symbol, market)
     t = yf.Ticker(야후)
 
-    최근: list[dict] = []
+    전체: list[dict] = []
     try:
         s = t.dividends
         if s is not None and len(s):
-            for 날, 금액 in list(s.items())[-최근_건수:]:
+            for 날, 금액 in s.items():
                 try:
                     d = 날.date() if hasattr(날, "date") else 날
-                    최근.append({"date": d.isoformat(), "amount": float(금액)})
+                    전체.append({"date": d.isoformat(), "amount": float(금액)})
                 except Exception:
                     continue
     except Exception as e:
         log.debug("배당 내역 실패 %s: %s", 야후, type(e).__name__)
 
-    if not 최근:
+    if not 전체:
         return {}                      # 배당을 안 주는 종목이거나 못 받았다
+    최근 = 전체[-최근_건수:]
 
     날들 = [date.fromisoformat(x["date"]) for x in 최근]
     주기 = _주기(날들)
@@ -503,6 +507,10 @@ def _가져오기(symbol: str, market: str) -> dict:
     return {
         "symbol": symbol, "market": market,
         "recent": 최근,
+        #: 받은 배당 **전부**(오래된 것부터). 자산배분 백테스트가 재투자에 쓴다 — recent(최근 120건)만 쓰면
+        #  월배당은 10년, 분기배당은 30년보다 앞의 배당이 통째로 빠져 긴 기간의 토탈 리턴이 낮게 나왔다.
+        #  화면으로 내보내는 길(달력·종목 상세)에서는 뺀다 — 그쪽은 쓰지 않는 무게다
+        "history": 전체,
         #: 해·달마다 실제로 받은 합계. 화면이 '그 달에 해마다 얼마였나'
         #: 를 적는 데 쓴다 — recent 를 통째로 보낼 이유가 없다
         "월별지난": _해달별합(최근, 날들),
@@ -708,7 +716,7 @@ def 달력(보유: list) -> dict:
         종목 상세의 공개 경로(/stocks/{market}/{symbol}/dividends)에는
         그대로 남긴다. 거기는 한 종목뿐이라 값이 싸고, 앞으로 원본이
         필요한 화면이 생길 수 있다."""
-        가벼운것 = {k: v for k, v in 정보.items() if k != "recent"}
+        가벼운것 = {k: v for k, v in 정보.items() if k not in 화면에_안_보낼것}
         줄들.append({
             **가벼운것,
             "name": it.get("name") or sym,

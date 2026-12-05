@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 # 프로세스가 시작된 시각 — 재시작이 잦은지 판단하는 데 쓴다
 _STARTED_AT = time.time()
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 from fastapi import Request
 
 router = APIRouter(prefix="/admin", tags=["관리자"])
@@ -32,7 +32,7 @@ router = APIRouter(prefix="/admin", tags=["관리자"])
 인가로 이미 막혀 있지만, 잘못 짠 스크립트가 관리자 토큰으로 돌면
 0.15 CPU 서버가 그대로 멈춘다. 사람이 손으로 누르는 속도보다는 넉넉하게,
 자동 반복은 걸리도록 잡는다."""
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 def require_admin(current_user: User = Depends(require_user)):

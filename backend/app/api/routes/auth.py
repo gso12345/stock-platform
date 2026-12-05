@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from typing import Optional
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ OAUTH_EXCHANGE_TTL = 60  # 교환 코드 유효 시간(초)
 _DUMMY_HASH = "pbkdf2:sha256:260000:dummy:0000000000000000000000000000000000000000000000000000000000000000"
 
 router = APIRouter(prefix="/auth", tags=["인증"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 # ── Pydantic 스키마 ──────────────────────────────────────────────

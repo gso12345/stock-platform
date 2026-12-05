@@ -9,7 +9,7 @@ import logging
 
 from fastapi import APIRouter
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.core.cache import cache
 from app.core.config import settings
@@ -81,7 +81,7 @@ def _퀀트지표_뒤로미루기(sym: str, mkt: str, ck: str) -> None:
         _퀀트갱신중.discard(ck)
 
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 def router_새로() -> APIRouter:

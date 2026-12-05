@@ -54,6 +54,16 @@ export function 보낼것(s: 설정): 자산배분요청 {
   };
 }
 
+/** 돌릴 때 보내는 것 — 저장·공유할 때(보낼것)와 하나만 다르다: 비중 0% 인 자산은 뺀다(동일 비중이 아니면).
+ *
+ *  화면은 '0% 는 결과에 안 들어가요' 라고 적는데, 보내면 그 자산이 **겹치는 기간을 줄였다** — 0 으로 사도 날짜는
+ *  모든 자산에 값이 있는 날만 쓰기 때문이다. 0% 로 담아 둔 2024년 상장 ETF 하나가 20년 백테스트를 1년으로
+ *  만들었다. 저장·공유는 담은 그대로 둔다 — 다시 열었을 때 비중을 채울 수 있게. */
+export function 돌릴것(s: 설정): 자산배분요청 {
+  const 몸 = 보낼것(s);
+  return s.equal_weight ? 몸 : { ...몸, assets: 몸.assets.filter((a) => Number(a.weight) > 0) };
+}
+
 /* 진행 열쇠·어림 비율·걸린 시간 말은 세 탭(자산배분·단일 종목·유니버스)이 같이 쓴다 — 진행막대.tsx 로 옮겼다 */
 export { 새열쇠, 어림비율, 지난말 } from "./진행막대";
 
@@ -224,8 +234,13 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
   const 접힘 = 접음 && !!결과 && !나란히;
   const [결과자리, 결과로] = use결과로();
   const 판 = useRef<HTMLDivElement>(null);
-  /** 이 결과를 낸 설정 — 공유는 '지금 칸에 적힌 것' 이 아니라 결과를 낸 것을 보낸다 */
+  /** 화면에 있는 결과를 **낸** 설정 — 공유·저장·접힌 요약은 '지금 칸에 적힌 것' 도, '돌리다 실패한 것' 도 아니라
+   *  이것을 쓴다. 예전엔 돌리기 시작할 때 적어 두어서, 다시 돌리다 실패하면(앞 결과는 그대로 화면에 남는다)
+   *  '결과 저장'·'결과 공유' 가 실패한 설정을 담았다 — 2,000만원 결과를 보며 저장했는데 500만원이 저장됐다 */
   const 돌린설정 = useRef<설정 | null>(null);
+  /** 몇 번째 돌리기인가. 돌리는 도중 실험을 불러오거나 공유 주소가 오면 올린다 — 그 앞에 보낸 요청의 답은 버린다.
+   *  안 버리면 불러온 설정(QQQ) 옆에 앞 결과(SPY·TLT)가 다시 붙었다 */
+  const 세대 = useRef(0);
   const [자동, set자동] = useState(false);
 
   const { data: 실험들 = [] } = useQuery({
@@ -245,26 +260,49 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
   const [처음인가, set처음인가] = useState(true);
 
   const 돌리기 = useMutation({
-    mutationFn: () => {
+    /* 무엇을 몇 번째로 돌렸는지를 같이 넘긴다 — 답이 왔을 때 '이 답이 어느 설정의 것인가' 를 그것으로 안다 */
+    mutationFn: ({ s }: { s: 설정; 몇째: number }) => {
       const 열쇠 = 새열쇠();
       set진행열쇠(열쇠);
-      돌린설정.current = 설정값;
       돌림?.();
-      return backtestApi.runPortfolio({ ...보낼것(설정값), progress_key: 열쇠 });
+      return backtestApi.runPortfolio({ ...돌릴것(s), progress_key: 열쇠 });
     },
-    onSuccess: (d) => { set결과(d); set오류(null); set처음인가(false); set접음(true); },
+    onSuccess: (d, { s, 몇째 }) => {
+      if (몇째 !== 세대.current) return;          // 그 사이 다른 설정을 불러왔다 — 앞 답은 버린다
+      돌린설정.current = s;
+      set결과(d); set오류(null); set처음인가(false); set접음(true);
+    },
     /* **끊긴 것과 실패한 것을 가른다.**
        '계산에 실패했어요' 만 띄우면 서버가 고장 난 줄 알고 떠난다.
        대개는 자던 서버가 깨느라 오래 걸렸을 뿐이고(무료 서버는 20~50초),
        다시 누르면 훨씬 빠르다. detail 을 그대로 넣지 않는 것도 그대로다 —
        FastAPI 422 는 객체 배열이라 React 자식으로 들어가면 화면이 죽는다
        (utils/errors 의 요청실패말이 둘 다 맡는다). */
-    onError: (e: any) => set오류(
-      요청실패말(e, "계산에 실패했어요. 잠시 후 다시 시도해 주세요")),
+    onError: (e: any, { 몇째 }) => {
+      if (몇째 !== 세대.current) return;
+      set오류(요청실패말(e, "계산에 실패했어요. 잠시 후 다시 시도해 주세요"));
+    },
   });
 
+  /** 지금 칸의 설정으로 돌린다 */
+  const 돌려보기 = () => {
+    세대.current += 1;
+    돌리기.mutate({ s: 설정값, 몇째: 세대.current });
+  };
   /** '결과 확인' — 돌리고, 진행 막대가 있는 곳으로 데려간다(폰에서는 설정 세 장 밑이었다) */
-  const 확인누름 = () => { 돌리기.mutate(); 결과로(); };
+  const 확인누름 = () => { 돌려보기(); 결과로(); };
+  /** 오류 카드의 '다시 시도' — '결과 확인' 과 같은 검사를 거친다. 예전엔 검사 없이 보내서, 단추가 막혀 있던
+   *  설정(자산 0개)도 서버로 갔다 */
+  const 다시돌리기 = () => {
+    const 이유 = 못돌리는이유(설정값);
+    if (이유) 보이기(이유, "error");
+    else 확인누름();
+  };
+  /** 도는 중이던 것을 버린다 — 실험을 불러오거나 공유 주소가 왔을 때. 답이 와도 안 쓰고, 막대도 바로 내린다 */
+  const 돌던것버리기 = () => {
+    세대.current += 1;
+    돌리기.reset();
+  };
 
   /** 결과 머리의 '결과 저장' 으로 연 이름 창 */
   const [결과저장창, set결과저장창] = useState(false);
@@ -298,18 +336,25 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
   useEffect(() => {
     const x = 고른실험 ?? (불러올실험 == null ? undefined : 실험들.find((e) => e.id === 불러올실험));
     if (!x) return;
+    돌던것버리기();
     set설정값((앞) => 실험을설정으로(x, 앞));
-    set결과(null);
+    /* 앞 오류도 내린다 — '겹치는 기간이 너무 짧습니다' 가 새로 불러온 설정 위에 남아 빈 화면 안내를 가렸다 */
+    set결과(null); set오류(null);
+    돌린설정.current = null;
     불러옴?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [고른실험, 불러올실험, 실험들, 불러옴]);
 
   /* 공유받은 설정 — 넣고, 넣은 다음 그림에서 돌린다(같은 그림에서 돌리면 앞 설정으로 돈다) */
   useEffect(() => {
     if (!공유받은설정) return;
+    돌던것버리기();
     set설정값(공유받은설정);
-    set결과(null);
+    set결과(null); set오류(null);
+    돌린설정.current = null;
     if (!못돌리는이유(공유받은설정)) set자동(true);
     공유받음?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [공유받은설정, 공유받음]);
   useEffect(() => {
     if (!자동) return;
@@ -322,6 +367,15 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
   useEffect(() => {
     if (접힘) 부드럽게가기(판.current);
   }, [접힘]);
+
+  /* 결과가 오면 초점을 결과 자리로 — 좁은 화면은 설정이 접히며 방금 누른 '결과 확인' 단추가 사라져, 초점이 문서
+     맨 앞(body)으로 떨어졌다. 키보드로 쓰는 사람은 처음부터 다시 훑어야 했다. 다른 곳에 초점이 살아 있으면
+     뺏지 않는다(넓은 화면은 단추가 그대로 있다) */
+  useEffect(() => {
+    if (!결과) return;
+    const 지금 = document.activeElement;
+    if (!지금 || 지금 === document.body) 결과자리.current?.focus({ preventScroll: true });
+  }, [결과, 결과자리]);
 
   const 공유하기 = async () => {
     const s = 돌린설정.current;
@@ -351,11 +405,14 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
         </>)}
       </div>
 
-      <div ref={결과자리} className="flex flex-col gap-4 min-w-0 scroll-mt-3">
+      <div ref={결과자리} tabIndex={-1} aria-label="백테스트 결과"
+        className="flex flex-col gap-4 min-w-0 scroll-mt-3 focus:outline-none">
+        {/* 결과가 왔다고 읽어 준다 — 넓은 화면은 초점이 '결과 확인' 에 남아 있어 아무 말 없이 결과만 바뀌었다 */}
+        <p className="sr-only" aria-live="polite">{결과 && !돌리기.isPending ? "결과가 나왔어요" : ""}</p>
         {/* 다시 돌리는 동안에는 앞 오류를 내린다 — 오류 카드와 진행 막대가 한꺼번에 떠 있었다 */}
         {오류 && !돌리기.isPending && (
           <Card className="border-accent-red/40">
-            <못불러옴 사유={오류} 다시={() => 돌리기.mutate()} compact />
+            <못불러옴 사유={오류} 다시={다시돌리기} compact />
           </Card>
         )}
         {!오류 && !결과 && !돌리기.isPending && (
@@ -366,7 +423,8 @@ export default function 자산배분탭({ 불러올실험, 고른실험, 불러�
           </Card>
         )}
         {돌리기.isPending && (
-          <진행바 설정={설정값} 열쇠={진행열쇠} 깨우기={처음인가} />
+          /* 도는 설정으로 어림한다 — 지금 칸(돌리는 사이 고친 것)으로 그리면 자산 둘을 돌리는데 '자산 1개' 라고 적었다 */
+          <진행바 설정={돌리기.variables?.s ?? 설정값} 열쇠={진행열쇠} 깨우기={처음인가} />
         )}
         {결과 && !돌리기.isPending && (
           <자산배분결과화면 r={결과} 공유하기={공유하기}

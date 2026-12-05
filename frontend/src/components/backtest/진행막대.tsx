@@ -80,20 +80,23 @@ export function 진행막대({ 열쇠, 예상, 어림글, 아래글, 물어보�
     return () => clearInterval(t);
   }, []);
 
-  /* 0.8초마다 묻는다 — 더 자주 물으면 0.15 CPU 서버에 부담이고, 더 뜸하면 막대가 뚝뚝 끊겨 보인다 */
+  /* 0.8초마다 묻는다 — 더 자주 물으면 0.15 CPU 서버에 부담이고, 더 뜸하면 막대가 뚝뚝 끊겨 보인다.
+     **답이 온 뒤에** 다음을 잡는다. 예전엔 0.8초마다 무조건 보내서, 자던 서버가 깨는 30초 동안 답 없는 요청이
+     서른 개 넘게 쌓였다(8초 만에 열한 개가 한꺼번에 열려 있었다) — 깨어난 서버가 그걸 다 받아야 했다 */
   useEffect(() => {
     if (!열쇠) return;
     let 살아있나 = true;
+    let 다음: ReturnType<typeof setTimeout> | undefined;
     const 묻기 = async () => {
       /* 진행 표시는 덤이다 — 묻다가 터져도(옛 서버·끊김) 막대는 어림으로 계속 간다 */
       try {
         const x = await 물어보기?.(열쇠);
         if (살아있나 && x) set서버(x);
       } catch { /* 어림으로 */ }
+      if (살아있나) 다음 = setTimeout(묻기, 800);
     };
     묻기();
-    const t = setInterval(묻기, 800);
-    return () => { 살아있나 = false; clearInterval(t); };
+    return () => { 살아있나 = false; if (다음) clearTimeout(다음); };
   }, [열쇠, 물어보기]);
 
   /* 서버 값이 있으면 그것을 쓴다. 다만 **뒤로는 안 간다** — 어림이 앞서 있었는데 서버 값이 낮게 오면 막대가

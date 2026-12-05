@@ -35,10 +35,19 @@ type Recharts = typeof import("recharts");
 let 받아둔것: Recharts | null = null;
 let 받는중: Promise<Recharts> | null = null;
 
-function 받기(): Promise<Recharts> {
-  if (!받는중) 받는중 = import("recharts").then((m) => (받아둔것 = m));
+/** recharts 를 받는다(한 번 받으면 그것을 쓴다). 가져오기는 시험이 바꿔 끼운다 */
+export function 그래프받기(가져오기: () => Promise<Recharts> = () => import("recharts")): Promise<Recharts> {
+  /* 실패하면 잊는다 — 실패한 약속을 들고 있으면 한 번 끊긴 뒤로(폰 망이 잠깐 끊겼거나, 배포로 옛 조각 파일이
+     사라졌거나) 모든 그래프가 새로 고칠 때까지 깜빡이는 빈 자리로 남았다. 다음에 그리는 그래프가 다시 받는다 */
+  if (!받는중) {
+    받는중 = 가져오기().then((m) => (받아둔것 = m)).catch((e) => {
+      받는중 = null;
+      throw e;
+    });
+  }
   return 받는중;
 }
+const 받기 = () => 그래프받기();
 
 /** 그래프 코드를 미리 받아 둔다. 데이터를 기다리는 동안 부르면 둘이 동시에
  *  내려온다 — 안 부르면 데이터가 온 뒤에야 받기 시작해 왕복이 하나 더 붙는다 */

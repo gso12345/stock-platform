@@ -5,7 +5,7 @@ from typing import Optional
 import asyncio
 import re
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.db.database import get_db
 from app.models.stock import ScreeningPreset
@@ -16,7 +16,7 @@ from app.services.screening import service as 스크리닝
 from app.core.cache import cache
 
 router = APIRouter(prefix="/screening", tags=["스크리닝"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 _SORT_PATTERN = "^(" + "|".join(sorted(스크리닝_숫자키)) + ")$"
 

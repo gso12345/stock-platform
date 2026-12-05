@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { 공유주소, 공유읽기, 공유열쇠, type 공유할것 } from "../결과공유";
 import { 첫설정, type 설정 } from "../AllocationForm";
+import { 조건최대 } from "../ConditionBuilder";
 
 const 배분설정: 설정 = {
   ...첫설정(new Date(2026, 10, 4)),
@@ -44,6 +45,24 @@ describe("공유 주소", () => {
   it("주소에 그대로 들어가는 글자만 쓴다 — 한글 이름이 있어도", () => {
     expect(값(공유주소(배분, "https://x.test"))).toMatch(/^[A-Za-z0-9_-]+$/);
   });
+
+  it("긴 이름은 보낼 때 줄인다 — 받은 쪽이 못 여는 주소를 만들지 않는다", () => {
+    /* 받는 쪽은 이름을 60자까지만 받는다. 긴 영문 ETF 이름 하나 때문에 '공유 주소를 읽지 못했어요' 가 떴다 */
+    const 긴이름 = "iShares Core MSCI Total International Stock ETF ".padEnd(80, "가");
+    const 긴배분: 공유할것 = { 탭: "alloc", 설정: { ...배분설정, assets: [{ symbol: "IXUS", market: "US", name: 긴이름, weight: 100 }] } };
+    const 받은것 = 공유읽기(값(공유주소(긴배분, "https://x.test")));
+    expect(받은것?.탭).toBe("alloc");
+    expect(받은것?.탭 === "alloc" && 받은것.설정.assets[0].name).toBe(긴이름.slice(0, 60));
+    const 긴단일: 공유할것 = { 탭: "single", 설정: { ...(단일.설정 as any), name: 긴이름 } };
+    const 받은단일 = 공유읽기(값(공유주소(긴단일, "https://x.test")));
+    expect(받은단일?.탭 === "single" && 받은단일.설정.name).toBe(긴이름.slice(0, 60));
+  });
+
+  it("조건은 서버와 같은 수(20개)까지 연다", () => {
+    const 꽉찬: 공유할것 = { 탭: "single", 설정: { ...(단일.설정 as any),
+      entry: { logic: "AND", conditions: Array(조건최대).fill(조건.conditions[0]) } } };
+    expect(공유읽기(값(공유주소(꽉찬, "https://x.test")))?.탭).toBe("single");
+  });
 });
 
 describe("받은 주소는 검사하고 쓴다", () => {
@@ -66,7 +85,7 @@ describe("받은 주소는 검사하고 쓴다", () => {
     ["값에 모르는 지표 이름", 바꾼(단일, { entry: { logic: "AND", conditions: [{ indicator: "MA", operator: ">", value: "alert(1)" }] } })],
     ["모르는 비교", 바꾼(단일, { exit: { logic: "OR", conditions: [{ indicator: "RSI", operator: "!=", value: 1 }] } })],
     ["모르는 논리", 바꾼(단일, { exit: { logic: "XOR", conditions: [] } })],
-    ["조건이 너무 많음", 바꾼(단일, { entry: { logic: "AND", conditions: Array(11).fill(조건.conditions[0]) } })],
+    ["조건이 너무 많음", 바꾼(단일, { entry: { logic: "AND", conditions: Array(조건최대 + 1).fill(조건.conditions[0]) } })],
     ["심볼에 이상한 글자", 바꾼(단일, { symbol: "../etc" })],
     ["모르는 시장", 바꾼(단일, { market: "JP" })],
     ["자본이 서버 하한보다 작음", 바꾼(단일, { capital: 1000 })],

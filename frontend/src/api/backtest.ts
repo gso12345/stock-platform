@@ -251,7 +251,12 @@ export interface 롤링수익 {
 export interface 벤치마크결과 {
   key: string;
   name: string;
-  /** 같은 기간을 1·3·5년씩 잰 것 — 내 것과 나란히 그린다 */
+  /** 벤치마크가 실제로 잰 기간 — 자료가 늦게 시작하면 내 조합보다 짧다(6040 의 AGG 는 2003년부터).
+   *  옛 서버는 안 준다 */
+  start_date?: string;
+  end_date?: string;
+  years?: number;
+  /** 같은 기간을 1·3·5·10년씩 잰 것 — 내 것과 나란히 그린다 */
   rolling?: 롤링수익[];
   contributed: number;
   final_value: number;
@@ -323,7 +328,7 @@ export interface 자산배분결과 {
   cash_interest?: number | null;
   /** 위험자산이 둘 이상이고 달이 넉넉할 때만 */
   correlation?: 상관표 | null;
-  /** 1·3·5년 — 기간이 짧으면 그 해는 없다 */
+  /** 1·3·5·10년 — 기간이 짧으면 그 해는 없다 */
   rolling?: 롤링수익[];
   /** 시세를 못 받아 뺀 자산 — 조용히 빼면 사용자가 다 담은 줄 안다 */
   skipped: string[];

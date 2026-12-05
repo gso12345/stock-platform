@@ -58,6 +58,7 @@ backtest_engine.py 는 **한 종목**에 **매매 신호**(RSI < 30 에 사고 �
 """
 from __future__ import annotations
 
+import bisect
 import logging
 from datetime import date
 from datetime import date as _date
@@ -102,8 +103,23 @@ def 정규화(자산들: list[dict]) -> list[dict]:
 
     비중을 아예 안 주면 똑같이 나눈다. '일단 세 개 넣어 보자' 가
     가장 흔한 첫 사용이라, 거기서 막히면 안 된다.
+
+    **같은 종목이 두 번 오면 비중을 합쳐 한 줄로 만든다.** 보유는 종목으로
+    묶여 있어서, 두 줄을 그대로 두면 둘째 줄이 첫째 줄의 주식 수를 덮어써
+    첫째 몫의 돈이 통째로 사라졌다(SPY 50 · SPY 50 이면 초기 금액의 절반만
+    굴렀다). 화면은 같은 종목을 두 번 못 담게 막지만 API 로는 들어온다.
     """
-    쓸것 = [a for a in 자산들 if a.get("symbol")][:최대자산]
+    합친것: dict[str, dict] = {}
+    for a in 자산들:
+        s = a.get("symbol")
+        if not s:
+            continue
+        if s in 합친것:
+            앞 = 합친것[s]
+            합친것[s] = {**앞, "weight": float(앞.get("weight") or 0) + float(a.get("weight") or 0)}
+        else:
+            합친것[s] = dict(a)
+    쓸것 = list(합친것.values())[:최대자산]
     if not 쓸것:
         return []
     합 = sum(float(a.get("weight") or 0) for a in 쓸것)
@@ -111,6 +127,28 @@ def 정규화(자산들: list[dict]) -> list[dict]:
         고른비중 = 1.0 / len(쓸것)
         return [{**a, "weight": 고른비중} for a in 쓸것]
     return [{**a, "weight": float(a.get("weight") or 0) / 합} for a in 쓸것]
+
+
+def 배당_거래일로(배당: dict[str, dict[date, float]], 날들: list[date]) -> dict[str, dict[date, float]]:
+    """배당락일을 **굴리는 날(모든 자산에 값이 있는 날) 가운데 그날이거나 그 뒤 첫날**로 옮긴다.
+
+    엔진은 굴리는 날에만 배당을 찾는다. 국내·미국을 섞으면 굴리는 날은 두 시장이 다 연 날뿐이라,
+    미국 배당락일이 한국 휴장일이면 그 배당이 **통째로 사라졌다**(값은 떨어진 채로 다음 날
+    잡히는데 받은 돈은 없다). 빠진 날의 하락은 다음 굴리는 날에 잡히므로 배당도 그날 받는다.
+
+    첫날과 그 앞의 배당은 버린다 — 첫날 종가로 산 주식은 그날이 배당락일이면 배당을 못 받는다
+    (이미 배당만큼 떨어진 값에 샀다). 마지막 날 뒤의 것도 버린다. 같은 날로 모인 것은 더한다.
+    """
+    나온것: dict[str, dict[date, float]] = {}
+    for 심볼, 표 in 배당.items():
+        새표: dict[date, float] = {}
+        for d, 금액 in (표 or {}).items():
+            칸 = bisect.bisect_left(날들, d)
+            if 칸 == 0 or 칸 >= len(날들) or not 금액:
+                continue
+            새표[날들[칸]] = 새표.get(날들[칸], 0.0) + 금액
+        나온것[심볼] = 새표
+    return 나온것
 
 
 def 주기날들(날들: list[date], 주기: str, 기준일: int = 1) -> set[date]:
@@ -398,64 +436,48 @@ def _낙폭순위(날들: list[date], 값들: list[float], 개수: int = 5) -> l
     return 나온것[:개수]
 
 
-def _달마다(날들: list[date], 값들: list[float],
-            납입: dict[date, float]) -> list[tuple[str, float]]:
-    """달마다 얼마나 벌었나 — [("2020-03", -12.4), ...].
+#  ── 해마다·달마다·최근 구간은 **납입을 지운 곡선**(순곡선)의 비로 잰다 ──
+#
+#  예전에는 평가액에서 '그 기간에 넣은 돈' 을 기간 첫날에 한꺼번에 넣은 것으로 치고 뺐다.
+#  12월에 넣은 돈도 1년 내내 굴린 것으로 쳐서 분모만 커지니, 적립식이면 수익률이 늘 낮게
+#  나왔다 — 해마다 +20% 오른 시장에 매달 넣으면 그해가 +14% 남짓으로 적혔다. 낙폭·롤링·
+#  연환산(TWR)은 이미 순곡선에서 쟀으니 한 화면에서 기준이 둘이었다. 순곡선의 비는 그 기간에
+#  시장이 내 조합에 준 수익률(시간가중) 그 자체라, 넣은 돈이 수익으로 둔갑하지도 않고 덜
+#  굴린 돈 때문에 깎이지도 않는다. 거치식이면 순곡선의 비가 평가액의 비와 같아 값이 그대로다.
 
-    **납입을 빼고** 센다. 안 빼면 매달 넣는 사람은 어떤 달이든 '플러스'
-    가 나온다 — 해마다(_해마다)와 같은 이유다.
+def _달마다(날들: list[date], 곡선: list[float]) -> list[tuple[str, float]]:
+    """달마다 얼마나 벌었나 — [("2020-03", -12.4), ...]. 곡선은 납입을 지운 곡선(거치식이면 평가액).
 
     이 수로 '월 최고·최저' 와 '수익 월 비중' 을 낸다. 연 수익률만 보면
     한 해 안에서 얼마나 출렁였는지가 통째로 사라진다 — +20% 인 해도
     한 달에 -12% 를 맞았을 수 있고, 그걸 견디는 것이 실제 경험이다.
-    """
-    if not 값들:
-        return []
-    달별: dict[str, list[int]] = {}
-    for i, d in enumerate(날들):
-        달별.setdefault(f"{d.year:04d}-{d.month:02d}", []).append(i)
 
+    첫 달은 안 센다 — 그 앞 달의 끝값이 없다. 첫날 값을 쓰면 그 달만 0% 에 가까워져
+    '한 번도 안 움직인 달' 로 잡힌다.
+    """
+    달값 = 달말값(날들, 곡선)
     나온것 = []
-    for 달 in sorted(달별):
-        칸 = 달별[달]
-        앞칸 = 칸[0] - 1
-        if 앞칸 < 0:
-            #: 첫 달은 시작값이 없다. 값들[0] 을 쓰면 그 달만 0% 가 되어
-            #  '한 번도 안 움직인 달' 로 잡힌다 — 아예 안 센다.
+    for (_, 앞), (달, 끝) in zip(달값, 달값[1:]):
+        if 앞 <= 0:
             continue
-        시작 = 값들[앞칸]
-        그달납입 = sum(금액 for d, 금액 in 납입.items()
-                       if f"{d.year:04d}-{d.month:02d}" == 달)
-        밑 = 시작 + 그달납입
-        if 밑 <= 0:
-            continue
-        나온것.append((달, round((값들[칸[-1]] - 밑) / 밑 * 100, 2)))
+        나온것.append((달, round((끝 / 앞 - 1) * 100, 2)))
     return 나온것
 
 
-def _구간수익(날들: list[date], 값들: list[float], 납입: dict[date, float],
-              시작: date) -> Optional[float]:
-    """`시작` 부터 끝까지의 수익률(%). 자료가 거기까지 없으면 None.
+def _구간수익(날들: list[date], 곡선: list[float], 시작: date) -> Optional[float]:
+    """`시작` 부터 끝까지의 수익률(%). 자료가 거기까지 없으면 None. 곡선은 납입을 지운 곡선.
 
     '1년 수익률' 처럼 **최근 얼마** 를 재는 수다. 자료가 짧은데 억지로
     내면 3개월치를 '1년 수익률' 이라 적는 셈이라, 없으면 없다고 한다.
-
-    납입은 빼고 센다 — 안 빼면 그 사이 넣은 돈이 수익으로 둔갑한다.
     """
-    칸 = None
-    for i, d in enumerate(날들):
-        if d >= 시작:
-            칸 = i
-            break
-    if 칸 is None or 칸 == 0:
+    칸 = bisect.bisect_left(날들, 시작)
+    if 칸 >= len(날들) or 칸 == 0:
         #: 시작점이 자료 밖이거나 맨 앞이면 '그만큼 거슬러 갈 수 없다'
         return None
-    앞 = 값들[칸 - 1]
-    그사이납입 = sum(금액 for d, 금액 in 납입.items() if d >= 시작)
-    밑 = 앞 + 그사이납입
-    if 밑 <= 0:
+    앞 = 곡선[칸 - 1]
+    if 앞 <= 0:
         return None
-    return round((값들[-1] - 밑) / 밑 * 100, 2)
+    return round((곡선[-1] / 앞 - 1) * 100, 2)
 
 
 def _표준편차(수들: list[float]) -> Optional[float]:
@@ -538,37 +560,25 @@ def _폭락때(날들: list[date], 순곡선: list[float]) -> list[dict]:
     return 나온것
 
 
-def _해마다(날들: list[date], 값들: list[float],
-            납입: dict[date, float]) -> list[dict]:
-    """해마다 얼마나 벌었나.
+def _해마다(날들: list[date], 곡선: list[float], 첫밑: Optional[float]) -> list[dict]:
+    """해마다 얼마나 벌었나. 곡선은 납입을 지운 곡선(거치식이면 평가액).
 
-    **납입을 빼고** 센다. 안 빼면 매달 넣는 사람은 어떤 해든 '플러스' 가
-    나온다 — 넣은 돈이 수익으로 둔갑한다. 그해에 넣은 돈을 뺀 나머지가
-    실제로 시장에서 난 몫이다.
+    첫밑 — 첫해의 시작값(곡선과 같은 단위). **사기 전** 의 돈이다. 곡선[0] 은 첫날 사고 난 뒤라
+    첫날 낸 수수료가 이미 빠져 있다 — 그걸 밑으로 쓰면 첫해만 수수료를 안 낸 셈이 된다.
+    None 이면 첫해는 안 센다.
     """
-    if not 날들:
-        return []
-    해별: dict[int, list[int]] = {}
-    for i, d in enumerate(날들):
-        해별.setdefault(d.year, []).append(i)
-
+    해끝: list[tuple[int, float]] = []
+    for d, v in zip(날들, 곡선):
+        if 해끝 and 해끝[-1][0] == d.year:
+            해끝[-1] = (d.year, v)
+        else:
+            해끝.append((d.year, v))
     나온것 = []
-    for 해 in sorted(해별):
-        칸 = 해별[해]
-        """첫해의 시작값은 **0** 이다.
-
-        값들[0] 을 쓰면 안 된다. 그 값은 이미 초기 투자가 들어간 뒤의
-        평가액인데, 초기 투자는 아래 그해납입에도 들어 있다 — 같은 돈을
-        두 번 세는 셈이라 첫해가 늘 큰 마이너스로 나온다.
-        (실제로 그렇게 짰다가 '값이 하나도 안 변했는데 -23.8%' 가
-         나오는 것을 검사가 잡았다.)"""
-        시작 = 값들[칸[0] - 1] if 칸[0] > 0 else 0.0
-        끝 = 값들[칸[-1]]
-        그해납입 = sum(금액 for d, 금액 in 납입.items() if d.year == 해)
-        밑 = 시작 + 그해납입
-        if 밑 <= 0:
-            continue
-        나온것.append({"year": 해, "return": round((끝 - 밑) / 밑 * 100, 2)})
+    앞 = 첫밑
+    for 해, 끝 in 해끝:
+        if 앞 is not None and 앞 > 0:
+            나온것.append({"year": 해, "return": round((끝 / 앞 - 1) * 100, 2)})
+        앞 = 끝
     return 나온것
 
 
@@ -673,8 +683,8 @@ def 상관표(날들: list[date], 지수들: dict[str, list[float]]) -> Optional
     return {"symbols": 심볼들, "matrix": 표, "months": 달수}
 
 
-#: 몇 년씩 들고 있었다고 볼까
-롤링해들 = (1, 3, 5)
+#: 몇 년씩 들고 있었다고 볼까 — 10년(사용자: "기간별 언제샀느냐에 따라 10년도 추가해줘")은 기간이 10년을 넘어야 나온다
+롤링해들 = (1, 3, 5, 10)
 
 
 def 롤링(날들: list[date], 순곡선: list[float]) -> list[dict]:
@@ -795,6 +805,9 @@ def 돌리기(
 
     if len(날들) < 20:
         return {}
+
+    if 배당:
+        배당 = 배당_거래일로(배당, 날들)
 
     # ── 첫날: 비중대로 산다 ──
     #
@@ -1011,16 +1024,18 @@ def 돌리기(
     연 수익률만 보면 한 해 안에서 얼마나 출렁였는지가 통째로 사라진다.
     +20% 인 해도 한 달에 -12% 를 맞았을 수 있고, 그걸 견디는 것이
     실제 경험이다."""
-    달수익 = _달마다(날들, 값들, 납입기록)
+    달수익 = _달마다(날들, 순곡선)
     달값 = [v for _, v in 달수익]
     끝날 = 날들[-1]
+    #: 첫해의 밑 — 사기 전의 돈(초기 금액)을 순곡선 단위로. 순곡선의 1.0 은 첫날 사고 난 뒤의 값이다
+    첫밑 = 초기금액 / 값들[0] if 값들[0] > 0 else None
 
     def _거슬러(년: int) -> Optional[float]:
         try:
             그날 = 끝날.replace(year=끝날.year - 년)
         except ValueError:            # 2월 29일
             그날 = 끝날.replace(year=끝날.year - 년, day=28)
-        return _구간수익(날들, 값들, 납입기록, 그날)
+        return _구간수익(날들, 순곡선, 그날)
 
     def _구간표준(년: int) -> Optional[float]:
         """그 구간의 **월** 수익률 표준편차를 연으로 늘린 값.
@@ -1032,7 +1047,9 @@ def 돌리기(
             그날 = 끝날.replace(year=끝날.year - 년)
         except ValueError:
             그날 = 끝날.replace(year=끝날.year - 년, day=28)
-        자른것 = [v for 달, v in 달수익 if 달 >= f"{그날.year:04d}-{그날.month:02d}"]
+        #: 그날이 든 달은 뺀다 — 그 달의 수익률은 그날 **앞**(전 달 끝)부터 잰 것이라, 넣으면 1년 표준편차가
+        #  열석 달로 재졌다(같은 자리의 1년 수익률은 열두 달이다)
+        자른것 = [v for 달, v in 달수익 if 달 > f"{그날.year:04d}-{그날.month:02d}"]
         #: 달이 모자라면 못 잰다 — 석 달치로 '1년 표준편차' 를 적을 수 없다
         if len(자른것) < 년 * 12 - 1:
             return None
@@ -1115,7 +1132,7 @@ def 돌리기(
         "total_months": len(달값),
         #: 이번 달 · 올해 — 사람이 제일 먼저 확인하는 두 수
         "this_month": _수(달값[-1]) if 달값 else None,
-        "ytd": _구간수익(날들, 값들, 납입기록, date(끝날.year, 1, 1)),
+        "ytd": _구간수익(날들, 순곡선, date(끝날.year, 1, 1)),
         #: 최근 1·3·5년. 자료가 거기까지 없으면 None 이다 —
         #  3개월치를 '1년 수익률' 이라 적으면 안 된다.
         "return_1y": _거슬러(1),
@@ -1142,7 +1159,7 @@ def 돌리기(
         #  '안 넣었다' 와 '넣었는데 0원' 은 다른 말이다.
         "costs": _수(비용합) if 비용률 > 0 else None,
         "cost_rate": 비용률 if 비용률 > 0 else None,
-        "yearly": _해마다(날들, 값들, 납입기록),
+        "yearly": _해마다(날들, 순곡선, 첫밑),
         "curve": 곡선,
         #: 자산마다 — 비중·번 돈(기여)·따로 들고 있었으면의 성적.
         #  기여를 다 더하고 수수료를 빼면 profit 이 된다
@@ -1151,6 +1168,6 @@ def 돌리기(
         "cash_interest": _수(이자합),
         #: 자산끼리 달마다 수익률의 상관. 위험자산이 둘 이상일 때만
         "correlation": 상관표(날들, 지수들),
-        #: 아무 달에나 사서 1·3·5년 들고 있었으면 — 연 % 의 모든 경우
+        #: 아무 달에나 사서 1·3·5·10년 들고 있었으면 — 연 % 의 모든 경우
         "rolling": 롤링(날들, 순곡선),
     }

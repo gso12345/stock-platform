@@ -662,6 +662,20 @@ describe("롤링 — 언제 샀느냐에 따라", () => {
     expect(within(칸).queryByRole("tablist")).toBeNull();
   });
 
+  it("10년 — 서버가 주면 칩이 1·3·5·10년, 누르면 10년 들고 있었던 경우", async () => {
+    /* 사용자: "백테스팅 자산배분 결과에서 기간별 언제샀느냐에 따라 10년도 추가해줘" — 기간이 10년을 넘으면 서버가 준다 */
+    const 롤링10 = { years: 10, series: [{ month: "2025-01", return: 8.1 }, { month: "2025-02", return: 7.4 }],
+                     best: 8.1, worst: 7.4, median: 7.75, positive_ratio: 100, count: 2 };
+    render(<롤링칸 r={{ ...기본, rolling: [롤링1, 롤링3, { ...롤링3, years: 5 }, 롤링10] } as never} />);
+    const 칩줄 = screen.getByRole("tablist", { name: "들고 있은 기간" });
+    expect(within(칩줄).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1년", "3년", "5년", "10년"]);
+    expect(screen.getByRole("tab", { name: "3년" }).getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(screen.getByRole("tab", { name: "10년" }));
+    expect(screen.getByText("아무 달에나 사서 10년 들고 있었으면")).toBeInTheDocument();
+    expect(screen.getByText("2번 중 2번")).toBeInTheDocument();
+    expect(screen.getByText("가장 나빴을 때").nextSibling!.textContent).toBe("+7.4%");
+  });
+
   it("고른 기간이 없는 결과를 새로 받아도 카드가 사라지지 않는다", async () => {
     const { rerender } = render(<롤링칸 r={{ ...기본, rolling: [롤링1, 롤링3, { ...롤링3, years: 5 }] } as never} />);
     await userEvent.click(screen.getByRole("tab", { name: "5년" }));

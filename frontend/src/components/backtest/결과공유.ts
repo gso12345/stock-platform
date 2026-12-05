@@ -10,6 +10,7 @@
 import type { 배분자산, 주기, 벤치마크키 } from "@/api/stocks";
 import type { Condition, ConditionGroup, Market } from "@/types";
 import type { 설정 } from "./AllocationForm";
+import { 조건최대 } from "./ConditionBuilder";
 
 /** 단일 종목 탭의 설정 */
 export interface 단일설정 {
@@ -52,8 +53,18 @@ function 풀기(글: string): string {
   return new TextDecoder().decode(Uint8Array.from(이진, (c) => c.charCodeAt(0)));
 }
 
+/** 받는 쪽이 읽는 이름 길이(아래 검사). 보낼 때 이만큼으로 줄인다 — 긴 영문 회사 이름 하나 때문에 받은 쪽이
+ *  '공유 주소를 읽지 못했어요' 를 봤다(이름은 보여 주기만 하는 칸이라 줄여도 결과는 같다) */
+const 이름최대 = 60;
+
 export function 공유주소(것: 공유할것, 바탕 = window.location.origin): string {
-  return `${바탕}/backtest?${공유열쇠}=${감싸기(JSON.stringify(것))}`;
+  const 줄인것: 공유할것 =
+    것.탭 === "alloc"
+      ? { ...것, 설정: { ...것.설정, assets: 것.설정.assets.map((a) => ({ ...a, name: (a.name || a.symbol).slice(0, 이름최대) })) } }
+      : 것.탭 === "single"
+        ? { ...것, 설정: { ...것.설정, name: 것.설정.name.slice(0, 이름최대) } }
+        : 것;
+  return `${바탕}/backtest?${공유열쇠}=${감싸기(JSON.stringify(줄인것))}`;
 }
 
 /* ── 받은 것 검사 ── */
@@ -90,7 +101,8 @@ function 조건묶음(v: unknown): ConditionGroup {
   확인(v && typeof v === "object");
   const g = v as Record<string, unknown>;
   const logic = 하나(g.logic, ["AND", "OR"] as const);
-  확인(Array.isArray(g.conditions) && (g.conditions as unknown[]).length <= 10);
+  /* 서버·조건 만들기와 같은 상한 — 10 이었을 때는 열한 개짜리 전략의 공유 주소를 받은 쪽이 못 열었다 */
+  확인(Array.isArray(g.conditions) && (g.conditions as unknown[]).length <= 조건최대);
   const conditions = (g.conditions as unknown[]).map((c): Condition => {
     확인(c && typeof c === "object");
     const x = c as Record<string, unknown>;
@@ -128,7 +140,7 @@ function 배분설정(x: Record<string, unknown>): 설정 {
     const y = a as Record<string, unknown>;
     const symbol = 글(y.symbol, 20);
     확인(심볼꼴.test(symbol));
-    return { symbol, market: 하나(y.market, 시장들), name: 글(y.name ?? symbol, 60), weight: 수(y.weight, 0, 100) };
+    return { symbol, market: 하나(y.market, 시장들), name: 글(y.name ?? symbol, 이름최대), weight: 수(y.weight, 0, 100) };
   });
   const start_date = 날짜(x.start_date), end_date = 날짜(x.end_date);
   확인(start_date < end_date);
@@ -163,7 +175,7 @@ export function 공유읽기(값: string | null | undefined): 공유할것 | nul
     if (것.탭 === "single") {
       const symbol = 글(x.symbol, 20);
       확인(심볼꼴.test(symbol));
-      return { 탭: "single", 설정: { symbol, market: 하나(x.market, 시장들), name: 글(x.name ?? symbol, 60), ...매매칸(x) } };
+      return { 탭: "single", 설정: { symbol, market: 하나(x.market, 시장들), name: 글(x.name ?? symbol, 이름최대), ...매매칸(x) } };
     }
     if (것.탭 === "universe") {
       return { 탭: "universe", 설정: {

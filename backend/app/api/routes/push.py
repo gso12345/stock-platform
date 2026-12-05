@@ -4,7 +4,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 from sqlalchemy.orm import Session
 
 from app.core.deps import require_user
@@ -12,7 +12,7 @@ from app.db.database import get_db
 from app.services import push_service
 
 router = APIRouter(prefix="/push", tags=["웹 푸시"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 class 열쇠들(BaseModel):

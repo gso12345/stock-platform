@@ -10,14 +10,14 @@ from app.core.http import SSL
 import asyncio
 import re
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 from app.services.listings.ticker_service import search_stocks
 from app.services.market.finnhub_service import finnhub_service
 from app.core.cache import cache
 from app.core.config import settings
 
 router = APIRouter(prefix="/search", tags=["검색"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 NAVER_AC_URL = "https://ac.stock.naver.com/ac"
 NAVER_HEADERS = {

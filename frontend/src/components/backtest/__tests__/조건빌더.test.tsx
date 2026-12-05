@@ -25,7 +25,7 @@ import userEvent from "@testing-library/user-event";
 import fs from "fs";
 import path from "path";
 
-import { ConditionBuilder } from "../ConditionBuilder";
+import { ConditionBuilder, 조건최대 } from "../ConditionBuilder";
 import type { ConditionGroup } from "@/types";
 
 const 소스 = fs.readFileSync(
@@ -195,5 +195,26 @@ describe("삭제 단추가 몇 번째인지 말한다", () => {
     그리기(둘);
     expect(screen.getByLabelText("1번째 조건 삭제")).toBeInTheDocument();
     expect(screen.getByLabelText("2번째 조건 삭제")).toBeInTheDocument();
+  });
+});
+
+describe("한 묶음에 서버가 받는 수(20개)까지", () => {
+  it("스무 개가 차면 '조건 추가' 가 막히고 왜인지 적는다 — 넘기면 서버가 422 로 막는다", async () => {
+    const 꽉찬: ConditionGroup = { logic: "AND", conditions: Array(조건최대).fill(하나.conditions[0]) };
+    const 바뀜 = vi.fn();
+    render(<ConditionBuilder label="진입" group={꽉찬} onChange={바뀜} />);
+    const 단추 = screen.getByRole("button", { name: /조건 추가/ });
+    expect(단추).toBeDisabled();
+    expect(단추.textContent).toContain(`${조건최대}개까지`);
+    await userEvent.click(단추);
+    expect(바뀜).not.toHaveBeenCalled();
+  });
+
+  it("하나 모자라면 더할 수 있다", async () => {
+    const 바뀜 = vi.fn();
+    render(<ConditionBuilder label="진입"
+      group={{ logic: "AND", conditions: Array(조건최대 - 1).fill(하나.conditions[0]) }} onChange={바뀜} />);
+    await userEvent.click(screen.getByRole("button", { name: "조건 추가" }));
+    expect(바뀜.mock.calls[0][0].conditions).toHaveLength(조건최대);
   });
 });

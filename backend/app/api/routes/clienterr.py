@@ -16,12 +16,12 @@
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.core import errors
 
 router = APIRouter(prefix="/client-errors", tags=["오류"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 class 화면오류(BaseModel):

@@ -5,12 +5,12 @@ from typing import Optional
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field, model_validator
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.services import ipo_calendar, ipo_service
 
 router = APIRouter(prefix="/ipo", tags=["공모주"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 @router.get("")

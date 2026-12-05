@@ -110,7 +110,12 @@ interface Props {
   onChange: (g: ConditionGroup) => void;
 }
 
+/** 한 묶음에 담을 수 있는 조건 수 — 서버(backtest.py 조건최대)와 같다. 넘으면 서버가 422 로 막는다 */
+export const 조건최대 = 20;
+
 export function ConditionBuilder({ label, color = "blue", group, onChange }: Props) {
+  /* 차면 '조건 추가' 단추를 끈다(꺼진 단추는 눌리지 않는다) */
+  const 꽉참 = group.conditions.length >= 조건최대;
   const addCondition = () => {
     onChange({
       ...group,
@@ -240,10 +245,12 @@ export function ConditionBuilder({ label, color = "blue", group, onChange }: Pro
 
       <button
         onClick={addCondition}
-        className="flex items-center gap-1.5 text-xs text-accent-blue hover:text-accent-blue transition-colors py-1"
+        disabled={꽉참}
+        title={꽉참 ? `조건은 한 묶음에 ${조건최대}개까지예요` : undefined}
+        className="flex items-center gap-1.5 text-xs text-accent-blue hover:text-accent-blue transition-colors py-1 disabled:opacity-40 disabled:cursor-not-allowed"
       >
         <Plus size={13} />
-        조건 추가
+        {꽉참 ? `조건 추가 (${조건최대}개까지)` : "조건 추가"}
       </button>
 
       {/* 예시 힌트 */}

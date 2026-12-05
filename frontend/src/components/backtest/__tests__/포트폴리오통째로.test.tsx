@@ -273,6 +273,20 @@ describe("잘렸으면 화면에 적는다", () => {
     expect(글.textContent, "원래 비중의 얼마인지를 안 적는다").toMatch(/%/);
   });
 
+  it("비중만 고치면 그 말이 남고, 종목이 바뀌면(빼기·실험 불러오기) 사라진다", async () => {
+    /* 예전엔 한 번 뜨면 실험을 불러와 종목이 통째로 바뀐 뒤에도 '스무 개만 담았어요' 가 남았다 */
+    그리기();
+    await 내자산칸열기();
+    await userEvent.click(
+      await screen.findByLabelText("이 포트폴리오를 비중 그대로 담기"));
+    const 말 = new RegExp(`비중이 큰 ${최대자산수}개만 담았어요`);
+    await screen.findByText(말);
+    fireEvent.change(screen.getAllByLabelText(/비중 \(%\)/)[0], { target: { value: "7" } });
+    expect(screen.getByText(말), "같은 담기인데 비중을 고쳤다고 사라졌다").toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: / 빼기$/ })[0]);
+    expect(screen.queryByText(/만 담았어요/), "종목이 바뀌었는데 남았다").toBeNull();
+  });
+
   it("열둘 안쪽이면 그 안내를 안 띄운다", async () => {
     상태.보유들 = [보유줄("A", 30), 보유줄("B", 10)];
     상태.시세들 = [{ symbol: "A", market: "KR", price: 1000 },

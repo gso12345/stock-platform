@@ -1,14 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import or_, and_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 from typing import Annotated, Optional
 from datetime import datetime, timedelta
 import asyncio
+import bisect
+import re
 from starlette.concurrency import run_in_threadpool
 import logging
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.db.database import get_db
 from app.models.stock import Strategy, BacktestResult
@@ -23,17 +25,25 @@ from app.core.cache import cache
 
 log = logging.getLogger(__name__)
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 router = APIRouter(prefix="/backtest", tags=["백테스트"])
 
 
+#: 받는 날짜의 범위. 시세는 1920년대(지수)보다 앞이 없다. 아래 끝이 없어서 0001-01-01 이 들어오면 '지표를 데울
+#  만큼 앞당기기'(400일 빼기)에서 OverflowError 가 나 500 으로 끝났다
+날짜아래, 날짜위 = 1900, 2100
+
+
 def _parse_date(v: str) -> str:
     try:
-        datetime.strptime(v, "%Y-%m-%d")
+        d = datetime.strptime(v, "%Y-%m-%d")
     except ValueError:
         raise ValueError("날짜 형식은 YYYY-MM-DD여야 합니다")
-    return v
+    if not 날짜아래 <= d.year <= 날짜위:
+        raise ValueError(f"날짜는 {날짜아래}년부터 {날짜위}년 사이여야 합니다")
+    #: 2020-1-5 처럼 와도 2020-01-05 로 — 뒤에서 날짜를 글자로 견주는 자리가 많다
+    return d.date().isoformat()
 
 
 #: 지표를 데우려고 **요청한 시작일보다 앞서** 더 받아 오는 날 수.
@@ -60,14 +70,42 @@ def _parse_date(v: str) -> str:
 심볼 = Annotated[str, Field(min_length=1, max_length=20, pattern=심볼모양)]
 
 
+#: 진입·청산 조건 한 묶음에 담을 수 있는 수. 화면은 많아야 서넛이다.
+#
+#  상한이 없었다. 엔진은 봉마다 조건을 하나씩 재므로, 조건 5,000개짜리 요청 하나가 서버(0.15 CPU)를
+#  27초 붙잡았다(점검 실측) — 분당 20번이면 서버가 통째로 선다.
+조건최대 = 20
+#: 조건 한 묶음의 크기 상한(JSON 글자 수). 전략으로 저장되는 값이라, 칸 안에 긴 글을 못 넣게 한다
+조건묶음최대 = 4000
+
+
+def _조건묶음확인(v: dict) -> dict:
+    """{"logic": "AND"|"OR", "conditions": [{...}, ...]} 모양 · 개수 · 크기만 본다. 모르는 지표·연산자는
+    엔진이 '안 맞음' 으로 넘기므로 여기서 막지 않는다(예전에 저장한 전략이 못 열리면 안 된다)."""
+    import json as _json
+    if v.get("logic", "AND") not in ("AND", "OR"):
+        raise ValueError("조건을 묶는 방법은 AND 또는 OR 이어야 해요")
+    목록 = v.get("conditions", [])
+    if not isinstance(목록, list) or not all(isinstance(c, dict) for c in 목록):
+        raise ValueError("조건 모양이 맞지 않아요")
+    if len(목록) > 조건최대:
+        raise ValueError(f"조건은 한 묶음에 {조건최대}개까지 담을 수 있어요")
+    if len(_json.dumps(v, ensure_ascii=False, default=str)) > 조건묶음최대:
+        raise ValueError("조건이 너무 커요")
+    return v
+
+
+조건묶음 = Annotated[dict, AfterValidator(_조건묶음확인)]
+
+
 class BacktestRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20, pattern=심볼모양)
     market: str = Field("US", pattern="^(KR|US|ETF)$")
     start_date: str
     end_date: str
     initial_capital: float = Field(10_000_000, ge=100_000, le=100_000_000_000)
-    entry_conditions: dict
-    exit_conditions: dict
+    entry_conditions: 조건묶음
+    exit_conditions: 조건묶음
     stop_loss: Optional[float] = Field(None, ge=0.1, le=99.0)
     take_profit: Optional[float] = Field(None, ge=0.1, le=999.0)
     #: 한 번에 자본의 몇 %를 넣을까. 화면에 '투자비중' 슬라이더로 있다.
@@ -107,8 +145,8 @@ class UniverseBacktestRequest(BaseModel):
     start_date: str
     end_date: str
     initial_capital: float = Field(10_000_000, ge=100_000, le=100_000_000_000)
-    entry_conditions: dict
-    exit_conditions: dict
+    entry_conditions: 조건묶음
+    exit_conditions: 조건묶음
     stop_loss: Optional[float] = Field(None, ge=0.1, le=99.0)
     take_profit: Optional[float] = Field(None, ge=0.1, le=999.0)
     position_size: float = Field(0.95, gt=0, le=1.0)
@@ -130,13 +168,18 @@ class UniverseBacktestRequest(BaseModel):
 #: 저장한 전략에 같이 담는 '돌린 설정'(종목·기간·자본…)의 크기 상한(JSON 글자 수). 화면이 만드는 것은 몇백 자다
 돌린설정최대 = 4000
 
+#: 한 사람이 저장해 둘 수 있는 전략·자산배분 실험 수(각각). 상한이 없어 한 계정이 끝없이 쌓을 수 있었고, 실험
+#  목록은 최근 50개만 보여 줘서 그 앞의 것은 저장돼 있는데도 조용히 안 보였다 — 목록도 이 수만큼 보여 준다
+저장최대 = 200
+
 
 class StrategySaveRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    description: Optional[str] = None
+    #: 설명 — 글자 수 상한이 없었다(DB 의 Text 칸이라 한 번에 몇 MB 도 들어갔다)
+    description: Optional[str] = Field(None, max_length=2000)
     market: str = Field(..., pattern="^(KR|US|ETF)$")
-    entry_conditions: dict
-    exit_conditions: dict
+    entry_conditions: 조건묶음
+    exit_conditions: 조건묶음
     stop_loss: Optional[float] = None
     take_profit: Optional[float] = None
     #: 이 전략을 **무엇으로 돌려 봤나** — 종목(또는 유니버스)·기간·자본·투자비중·거래비용.
@@ -223,18 +266,17 @@ def _신호분석(곡선: list, 기준곡선: Optional[list], 자본: float) -> 
     상세분석할 수 있도록").
 
     자산배분과 **같은 함수**로 잰다(portfolio_backtest). 낙폭·해마다의 정의를 두 군데 두면 같은 화면의 두 탭이
-    다른 숫자를 말한다. 신호 백테스트는 넣는 돈이 처음 한 번뿐이라 '납입' 은 첫날의 초기 자본 하나다 — 그래서
-    첫해는 초기 자본에서 잰다(_해마다 의 첫해 규칙과 같다).
+    다른 숫자를 말한다. 신호 백테스트는 넣는 돈이 처음 한 번뿐이라 평가액 곡선이 곧 납입을 지운 곡선이다 — 첫해는
+    초기 자본에서 잰다(_해마다 의 첫밑).
 
     '그냥 들고 있기' 도 같은 것을 재서 낙폭·해마다를 나란히 그린다(값이 없는 날은 빼고 잰다)."""
     from datetime import date as _date
     from app.services.backtest.portfolio_backtest import _낙폭곡선, _낙폭순위, _달마다, _해마다
 
     def _잴것(날들: list, 값들: list) -> dict:
-        납입 = {날들[0]: float(자본)}
         return {"drawdown": _낙폭곡선(날들, 값들), "drawdowns": _낙폭순위(날들, 값들),
-                "yearly": _해마다(날들, 값들, 납입),
-                "monthly": [{"month": m, "return": v} for m, v in _달마다(날들, 값들, 납입)]}
+                "yearly": _해마다(날들, 값들, float(자본)),
+                "monthly": [{"month": m, "return": v} for m, v in _달마다(날들, 값들)]}
 
     날들 = [_date.fromisoformat(x["date"]) for x in 곡선]
     값들 = [float(x["value"]) for x in 곡선]
@@ -362,6 +404,11 @@ async def run_backtest(request: Request, req: BacktestRequest, db: Session = Dep
             trades=result.get("trades"),
         )
         def _저장():
+            #: 내 전략이 아니면(남의 것이거나 없는 번호) 결과를 그 전략에 붙이지 않는다 — 번호만 적어 보내면
+            #  남의 전략에 내 결과가 매달렸다
+            if bt_record.strategy_id is not None and db.query(Strategy.id).filter(
+                    Strategy.id == bt_record.strategy_id, Strategy.user_id == current_user.id).first() is None:
+                bt_record.strategy_id = None
             db.add(bt_record)
             db.commit()
             db.refresh(bt_record)
@@ -735,6 +782,10 @@ def get_strategies(
 @router.post("/strategies")
 def save_strategy(req: StrategySaveRequest, db: Session = Depends(get_db), current_user: User = Depends(require_user)):
     """전략 저장"""
+    if db.query(func.count(Strategy.id)).filter(
+            Strategy.user_id == current_user.id, Strategy.is_active == True).scalar() >= 저장최대:  # noqa: E712
+        raise HTTPException(status_code=400,
+                            detail=f"전략은 {저장최대}개까지 저장할 수 있어요. 안 쓰는 전략을 지워 주세요")
     strategy = Strategy(
         name=req.name,
         description=req.description,
@@ -1098,7 +1149,9 @@ async def _시세모으기(자산들: list, 기간: str, 시작: str, 끝: str,
         mkt = "KR" if a.market == "KR" else "US"
         표 = await 받기(a.symbol, mkt)
         이은날 = None
-        지수 = 지수잇기.get(a.symbol.upper()) if 확장 else None
+        #: 꼬리(.KS·.KQ)를 떼고 찾는다 — 화면의 'KODEX 200' 은 069500.KS 로 와서, 표의 069500 과 안 맞아
+        #  '확장' 을 켜도 조용히 안 이어졌다
+        지수 = 지수잇기.get(re.sub(r"\.(KS|KQ)$", "", a.symbol.upper())) if 확장 else None
         if 지수 and 표:
             """지수를 받는 데 실패해도 원래 시세는 그대로 쓴다.
             '확장' 은 더 보여 주려는 것이지 없으면 못 쓰는 것이 아니다."""
@@ -1204,6 +1257,17 @@ async def _배당표(자산들: list, 시작: str, 끝: str, 표시통화: str, 
 
     loop = asyncio.get_running_loop()
     sem = asyncio.Semaphore(4)
+    환율날들 = sorted(환율)
+
+    def 그날환율(날) -> Optional[float]:
+        """배당락일의 환율 — 그날 값이 없으면(환율 시세가 빈 날) 앞 이레 안의 가장 가까운 값.
+        예전엔 그날 값이 없으면 그 배당을 통째로 버렸다."""
+        if fx := 환율.get(날):
+            return fx
+        칸 = bisect.bisect_right(환율날들, 날) - 1
+        if 칸 >= 0 and (날 - 환율날들[칸]).days <= 7:
+            return 환율[환율날들[칸]] or None
+        return None
 
     async def 하나(a):
         if a.symbol in 현금류:
@@ -1215,7 +1279,10 @@ async def _배당표(자산들: list, 시작: str, 끝: str, 표시통화: str, 
                 return a.symbol, {}
         원래통화 = "KRW" if a.market == "KR" else "USD"
         표 = {}
-        for x in (받은것 or {}).get("recent", []):
+        #: 전부(history)를 쓴다 — recent 는 최근 120건뿐이라 긴 기간의 앞쪽 배당이 빠진다. 전부가 없는
+        #  지난 캐시 값이면 recent 로 대신한다
+        받은것 = 받은것 or {}
+        for x in 받은것.get("history") or 받은것.get("recent") or []:
             d, 금액 = x.get("date"), x.get("amount")
             if not d or not 금액 or not (시작 <= d <= 끝):
                 continue
@@ -1225,7 +1292,7 @@ async def _배당표(자산들: list, 시작: str, 끝: str, 표시통화: str, 
                 continue
             값 = float(금액)
             if 원래통화 != 표시통화:
-                fx = 환율.get(날)
+                fx = 그날환율(날)
                 if not fx:
                     continue
                 값 = 값 * fx if 표시통화 == "KRW" else 값 / fx
@@ -1245,12 +1312,27 @@ async def _배당표(자산들: list, 시작: str, 끝: str, 표시통화: str, 
     return {심볼: 표 for 심볼, 표 in 나온것 if 표}
 
 
+def 같은종목_합치기(자산들: list) -> list:
+    """같은 종목이 두 번 오면 비중을 더해 한 줄로(처음 것의 시장·이름을 쓴다).
+
+    엔진도 합치지만(정규화) 여기서 먼저 합쳐야 시세·배당을 두 번 받지 않고, 응답의 assets 가
+    엔진이 실제로 굴린 줄과 하나씩 맞는다."""
+    칸: dict[str, 자산칸] = {}
+    for a in 자산들:
+        if a.symbol in 칸:
+            칸[a.symbol] = 칸[a.symbol].model_copy(update={"weight": 칸[a.symbol].weight + a.weight})
+        else:
+            칸[a.symbol] = a
+    return list(칸.values())
+
+
 @router.post("/portfolio")
 @limiter.limit("10/minute")
 async def run_portfolio_backtest(request: Request, req: 자산배분요청):
     """자산배분 백테스트 실행."""
     from app.services.backtest import portfolio_backtest as PB
 
+    req.assets = 같은종목_합치기(req.assets)
     시작dt = datetime.strptime(req.start_date, "%Y-%m-%d")
     끝dt = datetime.strptime(req.end_date, "%Y-%m-%d")
     if 끝dt <= 시작dt:
@@ -1418,7 +1500,11 @@ async def _자산배분_본문(req, PB, 기간, 열쇠, 고른벤치, _통화, �
                             #  기준으로 견준 줄 안다.
                             "index_only": bool(고른벤치.get("index_only")),
                             **{k: 벤치결과.get(k) for k in
-                               ("final_value", "total_return", "twr_annual",
+                               #: 벤치마크가 실제로 잰 기간 — 내 조합보다 늦게 시작할 수 있다(6040 의 AGG 는
+                               #  2003년부터라 1993년부터 잰 SPY 조합과 견주면 벤치마크만 열 해 짧다). 화면이
+                               #  기간이 다르다고 말할 수 있게 싣는다
+                               ("start_date", "end_date", "years",
+                                "final_value", "total_return", "twr_annual",
                                 "irr_annual", "mdd", "volatility", "sharpe",
                                 #: 낙폭 곡선까지 준다 — 화면이 내 것과
                                 #  나란히 그린다. 'mdd 는 6040 이 더
@@ -1544,6 +1630,10 @@ def save_experiment(req: 실험저장요청, db: Session = Depends(get_db),
     """
     from app.models.stock import PortfolioExperiment
 
+    if db.query(func.count(PortfolioExperiment.id)).filter(
+            PortfolioExperiment.user_id == current_user.id).scalar() >= 저장최대:
+        raise HTTPException(status_code=400,
+                            detail=f"실험은 {저장최대}개까지 저장할 수 있어요. 안 쓰는 실험을 지워 주세요")
     exp = PortfolioExperiment(
         user_id=current_user.id,
         name=req.name,
@@ -1606,7 +1696,7 @@ def list_experiments(db: Session = Depends(get_db),
     줄들 = (db.query(PortfolioExperiment)
             .filter(PortfolioExperiment.user_id == current_user.id)
             .order_by(PortfolioExperiment.created_at.desc())
-            .limit(50).all())
+            .limit(저장최대).all())
     #: 옛날 줄은 비중이 나눠진 채로 들어 있다. 보낼 때 되돌린다.
     #
     #  ORM 객체의 assets 를 그 자리에서 고치지 않고 **평범한 dict 로

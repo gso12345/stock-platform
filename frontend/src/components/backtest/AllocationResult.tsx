@@ -305,12 +305,18 @@ export function 낙폭칸({ r, 내이름 = "내 조합" }: { r: 낙폭자료; �
   const { pnlColor } = usePnlColors(배색);
   const [벤치보기, set벤치보기] = useState(true);
 
+  /* **두 줄의 날을 다 모은다.** 서버는 두 줄을 따로 솎는다(묶음마다 제일 깊은 날) — 그래서 고른 날이 대개 다르다.
+     예전엔 내 날짜에만 맞춰서 벤치마크 점이 거의 다 빠졌고, 벤치마크의 바닥(2009년 -55% 같은)이 그래프에서
+     사라져 실제보다 덜 빠진 선으로 그려졌다. 없는 쪽은 비워 두고 선은 이어 그린다(connectNulls). */
   const 합친것 = useMemo(() => {
-    const 표 = new Map((r.benchmark?.drawdown ?? []).map((x) => [x.date, x.dd]));
-    return (r.drawdown ?? []).map((x) => {
-      const b = 표.get(x.date);
-      return b == null ? { date: x.date, 내것: x.dd } : { date: x.date, 내것: x.dd, 벤치: b };
-    });
+    const 칸 = new Map<string, { date: string; 내것?: number; 벤치?: number }>();
+    for (const x of r.drawdown ?? []) 칸.set(x.date, { date: x.date, 내것: x.dd });
+    for (const x of r.benchmark?.drawdown ?? []) {
+      const 있던것 = 칸.get(x.date);
+      if (있던것) 있던것.벤치 = x.dd;
+      else 칸.set(x.date, { date: x.date, 벤치: x.dd });
+    }
+    return [...칸.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }, [r.drawdown, r.benchmark]);
   const 벤치있음 = 합친것.some((x) => x.벤치 != null);
   const 순위 = r.drawdowns ?? [];
@@ -359,7 +365,7 @@ export function 낙폭칸({ r, 내이름 = "내 조합" }: { r: 낙폭자료; �
                                      글: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)}%p` } : undefined} />} />
                 {바닥 != null && 바닥 < 0 && <R.ReferenceLine y={바닥} {...기준점선} />}
                 <R.Area type="monotone" dataKey="내것" name="내것" stroke={견줌색.내것}
-                        fill="url(#bt-dd)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                        fill="url(#bt-dd)" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
                 {벤치그림 && (
                   <R.Area type="monotone" dataKey="벤치" name="벤치" stroke={견줌색.견줄것}
                           fill="none" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
@@ -455,7 +461,7 @@ function 비교줄({ 이름, 내것, 벤것, 색 }: {
  *  ── 어떻게 그리나 ─────────────────────────────────────────
  *
  *  내 것은 **막대**, 벤치마크는 그 위의 **점**이다. 점이 막대 끝보다
- *  안쪽이면 내가 앞선 해, 바깥이면 뒤진 해 — 한눈에 읽힌다. 막대 둘을
+ *  왼쪽이면 내가 앞선 해, 오른쪽이면 뒤진 해 — 한눈에 읽힌다. 막대 둘을
  *  위아래로 쌓으면 길이 차이를 눈으로 재야 하는데, 같은 자 위의 점은
  *  잴 것도 없이 보인다.
  *
@@ -542,9 +548,11 @@ export function 해마다칸({ r, 내이름 = "내 조합", 설명 }: {
       </div>
 
       <p className="text-2xs text-text-dim break-keep -mt-2">
-        {설명 ?? "그해에 넣은 돈은 빼고 잰 값이에요 — 안 빼면 매달 넣는 사람은 어떤 해든 플러스가 나와요."}
+        {설명 ?? "넣은 돈의 영향을 지우고 잰 값이에요(시간가중) — 그해 시장이 준 만큼이라, 매달 넣어도 넣은 돈이 수익으로 섞이거나 늦게 넣은 돈 때문에 깎이지 않아요."}
         {" 가운데 선이 0%예요."}
-        {견줄수있나 && ` 점이 막대 끝보다 안쪽이면 그해는 ${내이름}이 더 높았어요.`}
+        {/* '안쪽' 이 아니라 '왼쪽' — 둘 다 마이너스인 해(2008·2022)에 벤치마크가 덜 빠졌으면 점이 막대 **안쪽**에
+            찍히는데 그해는 벤치마크가 높았다. 자는 왼쪽이 낮은 쪽이라 '점이 막대 끝보다 왼쪽' 이 늘 맞는다 */}
+        {견줄수있나 && ` 점이 막대 끝보다 왼쪽이면 그해는 ${내이름}이 더 높았어요.`}
       </p>
 
       {/* 막대와 점이 뭘 뜻하는지 — 안 적으면 보고 추측하게 되고,
@@ -710,6 +718,9 @@ export function 지표칸({ r }: { r: 자산배분결과 }) {
   const { pnlColor } = usePnlColors(배색);
   const [다보기, set다보기] = useState(false);
   const b = r.benchmark;
+  /* 벤치마크 자료가 내 조합보다 늦게 시작했나 — 그러면 '같은 기간' 이 아니다. 최종 평가액·연환산이 서로 다른 기간의
+     수라 그대로 견주면 틀린 결론이 난다(1993년부터 잰 SPY 조합 대 2003년부터 잰 6040) */
+  const 벤치짧음 = !!b?.start_date && b.start_date > r.start_date;
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2 flex-wrap">
@@ -717,9 +728,17 @@ export function 지표칸({ r }: { r: 자산배분결과 }) {
           {/* 조사는 이름의 받침에 맞춘다 — 'S&P500 와' 처럼 박아 두면 절반은 틀린다 */}
           {b ? `${과와(b.name)} 견주기` : "주요 지표"}
         </span>
-        {/* 같은 기간·같은 납입·같은 비용으로 돌린 것이라고 말해 준다 */}
-        {b && <span className="text-2xs text-text-dim">같은 기간 · 같은 납입</span>}
+        {/* 같은 기간·같은 납입·같은 비용으로 돌린 것이라고 말해 준다 — 기간이 다르면 그렇다고 */}
+        {b && <span className="text-2xs text-text-dim">{벤치짧음 ? "같은 납입 · 기간은 다름" : "같은 기간 · 같은 납입"}</span>}
       </div>
+      {b && 벤치짧음 && (
+        <p className="text-2xs text-accent-yellow/90 break-keep">
+          {은는(b.name)} 자료가 {b.start_date!.replace(/-/g, ".")}부터 있어서 그때부터 잰 값이에요
+          {b.years != null && r.years != null && r.years - b.years >= 0.1
+            ? ` — 내 조합보다 ${(r.years - b.years).toFixed(1)}년 짧아요` : ""}.
+          최종 평가액·연환산은 기간이 달라 그대로 견주기 어려워요.
+        </p>
+      )}
       {b && (
         <div className="grid grid-cols-[1fr_1fr_1fr] gap-x-2 gap-y-1.5 items-baseline">
           <span className="text-2xs text-text-dim" />

@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Path, Request
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 from app.api.routes.stocks._공용 import _SYMBOL_PATTERN
 from app.core.cache import cache
@@ -24,7 +24,7 @@ from app.services.market.yf_service import yf_service
 from app.services.predict import forecast, technical, valuation
 
 router = APIRouter(prefix="/predict", tags=["주가예측"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 log = logging.getLogger(__name__)
 
 #: 셈한 결과를 들고 있는 시간(초) — 종가가 하루 한 번 바뀌니 한 시간이면 넉넉하다

@@ -6,7 +6,7 @@ from sqlalchemy import case, exists, func, select, text
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, field_validator, model_validator, Field, ConfigDict
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 from typing import Literal, Optional
 from app.db.database import get_db, engine
 from fastapi import Body
@@ -69,7 +69,7 @@ def _account_key(request: Request) -> str:
         data = decode_token(auth[7:].strip())
         if data and data.get("sub"):
             return f"community-user:{data['sub']}"
-    return get_remote_address(request)
+    return 제한열쇠(request)
 
 
 # 쓰기 엔드포인트에는 아무 제한이 없었다. 자동화 도구로 글·댓글·좋아요를
