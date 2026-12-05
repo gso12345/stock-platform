@@ -209,14 +209,20 @@ def _요청(헤더: dict, 주소: str = "10.0.0.9"):
 
 
 class Test제한열쇠:
-    def test_Cloudflare_가_넣은_주소가_있으면_그것(self):
+    def test_앞단이_덮어쓰는_True_Client_IP_가_있으면_그것(self):
         from app.core.제한열쇠 import 제한열쇠
-        assert 제한열쇠(_요청({"CF-Connecting-IP": " 203.0.113.7 ", "X-Forwarded-For": "1.1.1.1"})) == "203.0.113.7"
+        assert 제한열쇠(_요청({"True-Client-IP": " 203.0.113.7 ", "X-Forwarded-For": "1.1.1.1"})) == "203.0.113.7"
+
+    def test_CF_Connecting_IP_는_믿지_않는다(self):
+        """운영에서 요청마다 다른 CF-Connecting-IP 를 적어 보내니 서른여섯 번이 다 통과했다 — 적은 값이 그대로 왔다"""
+        from app.core.제한열쇠 import 제한열쇠
+        assert 제한열쇠(_요청({"CF-Connecting-IP": "203.0.113.7"})) == "10.0.0.9"
+        assert 제한열쇠(_요청({"CF-Connecting-IP": "203.0.113.7", "True-Client-IP": "198.51.100.4"})) == "198.51.100.4"
 
     def test_없으면_예전대로(self):
         from app.core.제한열쇠 import 제한열쇠
         assert 제한열쇠(_요청({"X-Forwarded-For": "1.1.1.1"})) == "10.0.0.9"
-        assert 제한열쇠(_요청({"CF-Connecting-IP": "  "})) == "10.0.0.9"
+        assert 제한열쇠(_요청({"True-Client-IP": "  "})) == "10.0.0.9"
 
     def test_열두_곳이_다_이_열쇠로_센다(self):
         """하나라도 예전 열쇠로 남으면 그 문으로 다 피한다"""
@@ -230,20 +236,21 @@ class Test제한열쇠:
 
     def test_커뮤니티는_토큰이_없을_때만_주소로(self):
         from app.api.routes.community import _account_key
-        assert _account_key(_요청({"CF-Connecting-IP": "203.0.113.8"})) == "203.0.113.8"
+        assert _account_key(_요청({"True-Client-IP": "203.0.113.8"})) == "203.0.113.8"
 
-    def test_X_Forwarded_For_를_바꿔도_같은_사람이면_막힌다(self):
+    def test_X_Forwarded_For_나_CF_Connecting_IP_를_바꿔도_같은_사람이면_막힌다(self):
         from app.api.routes import clienterr
         clienterr.limiter._storage.reset()
         try:
             c = TestClient(app)
             답들 = [c.post("/api/v1/client-errors", json={"무엇": "t"},
-                           headers={"CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": f"10.1.0.{i}"}).status_code
+                           headers={"True-Client-IP": "203.0.113.9", "X-Forwarded-For": f"10.1.0.{i}",
+                                    "CF-Connecting-IP": f"198.51.100.{i}"}).status_code
                     for i in range(21)]
             assert 답들[:20] == [200] * 20 and 답들[20] == 429
             # 다른 사람(다른 접속 주소)은 따로 센다
             assert c.post("/api/v1/client-errors", json={"무엇": "t"},
-                          headers={"CF-Connecting-IP": "203.0.113.10"}).status_code == 200
+                          headers={"True-Client-IP": "203.0.113.10"}).status_code == 200
         finally:
             clienterr.limiter._storage.reset()
 
