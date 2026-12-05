@@ -181,6 +181,19 @@ class Test대시보드_순위:
         assert [r["symbol"] for r in 순위] == ["AAPL", "GOOGL", "BRK-B"]
         assert [r["rank"] for r in 순위] == [1, 2, 3]
 
+    def test_묶은_대표의_한글_이름은_종류를_뗀다(self, monkeypatch):
+        """배포 뒤 운영 대시보드에 '알파벳 Class C' 로 나왔다 — 스크리닝처럼 '알파벳'"""
+        from app.services.market import ranking_service as R
+        from app.services.screening import service as SV
+        monkeypatch.setattr(R, "_해외시총_바로", lambda 줄들: 줄들)
+        이름들 = {"GOOGL": "알파벳 Class A", "GOOG": "알파벳 Class C", "AAPL": "애플", "BRK-B": "버크셔해서웨이 Class B"}
+        monkeypatch.setattr(SV, "한글이름", lambda s: 이름들.get(s))
+        순위 = {r["symbol"]: r for r in R._sort_us(self._줄들(), "시가총액")}
+        assert 순위["GOOGL"]["name_ko"] == "알파벳" and 순위["BRK-B"]["name_ko"] == "버크셔해서웨이"
+        assert 순위["AAPL"]["name_ko"] == "애플"
+        혼자 = R._sort_us([r for r in self._줄들() if r["symbol"] == "GOOG"], "시가총액")
+        assert 혼자[0]["name_ko"] == "알파벳 Class C", "묶을 형제가 없으면 이름 그대로"
+
     def test_모든_순위를_한_번에_만들_때도(self, monkeypatch):
         from app.services.market import ranking_service as R
         monkeypatch.setattr(R, "_해외시총_바로", lambda 줄들: 줄들)
@@ -303,6 +316,22 @@ class TestETF탭:
         assert set(표.고를값들()["country"]) == {"대한민국", "미국"}
         # 찾기 — 'SCHD' 를 치면 나온다(예전엔 ETF 탭에 없었다)
         assert [r["symbol"] for r in 표.결과({}, "schd", "market_cap", True, 0, 5)[0]] == ["SCHD"]
+
+    def test_기초_줄이_없는_ETF_도_나라로_거른다(self):
+        """배포 직후 운영 — 미국 시세표가 순위 사진(344곳)부터 다시 차는 동안 SPY·QQQ 는 종목별 야후 줄에만 있었고, 그 줄에는
+        나라가 없어 '해외 ETF' 칩에 4곳만 나왔다"""
+        기초 = [{"symbol": "EDEN", "market": "ETF", "price": 130.0, "country": "미국", "currency": "USD"},
+                {"symbol": "069500", "market": "KR", "price": 84135.0, "market_cap": 2.16e13, "country": "대한민국"}]
+        풍부 = [{"symbol": "SPY", "market": "ETF", "price": 739.0, "market_cap": 7.97e11},
+                {"symbol": "QQQ", "market": "ETF", "price": 600.0, "market_cap": 4.64e11},
+                {"symbol": "114800", "market": "KR", "price": 950.0, "market_cap": 1.0e12}]
+        표 = 만들기("ETF", 기초, 풍부)
+        해외, n = 표.결과({"country": {"eq": "미국"}}, "", "market_cap", True, 0, 10)
+        assert [r["symbol"] for r in 해외] == ["SPY", "QQQ", "EDEN"] and n == 3
+        국내, n = 표.결과({"country": {"eq": "대한민국"}}, "", "market_cap", True, 0, 10)
+        assert [r["symbol"] for r in 국내] == ["069500", "114800"]
+        # 주식 표는 그대로 — 나라를 모르면 비운다
+        assert "country" not in 만들기("US", [{"symbol": "AAA", "price": 1.0}], []).한줄("AAA")
 
     def test_ETF_1년_시세는_etf_px_에서(self):
         idx = pd.Index(["SPY", "069500"])

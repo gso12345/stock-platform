@@ -787,6 +787,11 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         if 값.notna().any():
             칸들[칸] = 값
     칸들.setdefault("market", pd.Series(시장, index=idx, dtype=object))
+    if 시장 == "ETF":
+        # 나라 — 기초 줄이 없는 ETF(종목별 야후 줄만)도 '해외·국내 ETF' 칩(국가 칸)으로 거른다. 배포·재시작 직후엔
+        # 미국 시세표가 순위 사진(수백 곳)부터 다시 차서 SPY·QQQ 가 기초 줄에 없었다 — 나라가 비어 해외 ETF 가 4곳만 나왔다
+        나라 = 칸들.get("country", pd.Series(None, index=idx, dtype=object))
+        칸들["country"] = 나라.where(나라.notna(), 칸들["market"].map(lambda m: "대한민국" if m == "KR" else "미국"))
     for 칸 in 목록칸:
         if 칸 in 풍.columns:
             # 원천의 흐름을 쓰는 줄에는 야후 흐름을 두지 않는다(_줄 이 원천 흐름 위에 덮어쓴다)
