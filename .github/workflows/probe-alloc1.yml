@@ -1,0 +1,193 @@
+name: 자료 확인(임시) — 자산배분 점검 배포 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-alloc1.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 운영 서버·화면을 읽기만 해서 재기
+        shell: python
+        run: |
+          import json, random, re, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 보내기(길, 몸=None, 기다림=300, 더머리=None, 날몸=None, 다시=True):
+              h = dict(머리, **(더머리 or {}))
+              data = 날몸 if 날몸 is not None else (None if 몸 is None else json.dumps(몸).encode())
+              r = urllib.request.Request(API + 길, data=data, headers=h, method="GET" if data is None else "POST")
+              t = time.time()
+              for 번 in range(3):
+                  try:
+                      with urllib.request.urlopen(r, timeout=기다림) as 응답:
+                          본 = 응답.read()
+                          try:
+                              return 응답.status, json.loads(본), time.time() - t, dict(응답.headers)
+                          except Exception:
+                              return 응답.status, 본[:200], time.time() - t, dict(응답.headers)
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429 and 다시:
+                          time.sleep(25); continue
+                      return e.code, e.read()[:300].decode("utf-8", "replace"), time.time() - t, dict(e.headers)
+                  except Exception as e:
+                      if 번 == 2:
+                          return None, repr(e)[:200], time.time() - t, {}
+                      time.sleep(10)
+
+          def 받기(주소):
+              return urllib.request.urlopen(urllib.request.Request(주소, headers={"User-Agent": "deploy-probe"}), timeout=60).read().decode("utf-8", "replace")
+
+          조건 = {"logic": "AND", "conditions": [{"indicator": "RSI", "operator": "<", "value": 30, "period": 14}]}
+          def 신호몸(**더):
+              몸 = {"symbol": "AAPL", "market": "US", "start_date": "2024-01-02", "end_date": "2024-12-31",
+                    "entry_conditions": 조건, "exit_conditions": 조건}
+              몸.update(더)
+              return 몸
+
+          # ── 1) 서버 새 버전 — 0001-01-01 이 500 이 아니라 422 ──
+          for i in range(90):
+              s, d, t, h = 보내기("/backtest/run", 신호몸(start_date="0001-01-01"), 기다림=120)
+              if s == 422:
+                  print(f"서버 새 버전 확인 ({i * 20}초) — 0001-01-01 → 422 {str(d)[:120]}")
+                  break
+              time.sleep(20)
+          else:
+              print("!! 서버 새 버전이 안 보인다", s, str(d)[:200])
+
+          s, d, t, h = 보내기("/health")
+          print("\n[앞단 머리]", {k: v for k, v in h.items() if k.lower() in ("server", "cf-ray", "via", "rndr-id", "x-render-origin-server", "cf-cache-status")})
+
+          # ── 2) 보안 — 조건 상한·본문 크기 ──
+          s, d, t, h = 보내기("/backtest/run", 신호몸(entry_conditions={"logic": "AND", "conditions": 조건["conditions"] * 21}))
+          print(f"\n[조건 21개] {s} {str(d)[:160]}")
+          s, d, t, h = 보내기("/client-errors", 날몸=b"x" * (1024 * 1024 + 10))
+          print(f"[본문 1MB 넘음] {s} {str(d)[:100]}")
+
+          # ── 3) 요청 제한 — X-Forwarded-For 를 바꿔 보내도 같은 사람이면 막히나 (찾기 제안: 분당 30) ──
+          time.sleep(65)
+          답들 = []
+          for i in range(36):
+              s, d, t, h = 보내기("/search/suggest?q=a", 더머리={"X-Forwarded-For": f"10.{random.randint(0, 255)}.{random.randint(0, 255)}.{i + 1}"}, 다시=False)
+              답들.append(s)
+          print(f"\n[요청 제한 · X-Forwarded-For 를 매번 바꿈] 429 {답들.count(429)}번 · 처음 429 가 {답들.index(429) + 1 if 429 in 답들 else '-'}번째 · {답들}")
+          time.sleep(65)
+          답들 = []
+          for i in range(36):
+              s, d, t, h = 보내기("/search/suggest?q=a", 다시=False)
+              답들.append(s)
+          print(f"[요청 제한 · 헤더 없이(대조)] 429 {답들.count(429)}번 · 처음 429 가 {답들.index(429) + 1 if 429 in 답들 else '-'}번째")
+          time.sleep(65)
+          답들 = []
+          for i in range(36):
+              s, d, t, h = 보내기("/search/suggest?q=a", 더머리={"CF-Connecting-IP": f"198.51.100.{i + 1}"}, 다시=False)
+              답들.append(s)
+          print(f"[요청 제한 · CF-Connecting-IP 를 매번 바꿈] 429 {답들.count(429)}번 · 처음 429 가 {답들.index(429) + 1 if 429 in 답들 else '-'}번째")
+          time.sleep(65)
+
+          # ── 4) 자산배분 ──
+          def 배분(자산, **더):
+              몸 = {"assets": 자산, "currency": "USD", "initial_amount": 10000, "start_date": "2000-01-03",
+                    "end_date": "2026-12-01", "contribution_period": "none", "contribution_amount": 0,
+                    "rebalance_period": "none", "total_return": True, "benchmark": "none"}
+              몸.update(더)
+              s, d, t, h = 보내기("/backtest/portfolio", 몸)
+              time.sleep(7)
+              return s, d, t
+          SPY = [{"symbol": "SPY", "market": "US", "name": "S&P 500", "weight": 100}]
+
+          s, d, t = 배분([{"symbol": "SPY", "market": "US", "name": "S&P 500", "weight": 60},
+                          {"symbol": "IEF", "market": "US", "name": "미국 중기국채", "weight": 40}],
+                         contribution_period="monthly", contribution_amount=500, rebalance_period="yearly", benchmark="6040")
+          if isinstance(d, dict):
+              b = d.get("benchmark") or {}
+              print(f"\n[60/40 적립·벤치 6040] {s} {t:.1f}초 · 내 {d['start_date']}~{d['end_date']} ({d['years']}년) · 벤치 {b.get('start_date')}~{b.get('end_date')} ({b.get('years')}년)")
+              print("  해마다(앞 5)", [(y["year"], y["return"]) for y in d["yearly"][:5]], "· 벤치", [(y["year"], y["return"]) for y in (b.get("yearly") or [])[:4]])
+              print("  배당", d.get("dividends"), "· 1년", d.get("return_1y"), "· 올해", d.get("ytd"), "· 1년 표준편차", d.get("std_1y"), "· 롤링", [x["years"] for x in d.get("rolling") or []])
+          else:
+              print("\n[60/40] 실패", s, str(d)[:300])
+
+          s1, 거치, t1 = 배분(SPY)
+          s2, 적립, t2 = 배분(SPY, contribution_period="monthly", contribution_amount=500)
+          if isinstance(거치, dict) and isinstance(적립, dict):
+              가 = {y["year"]: y["return"] for y in 거치["yearly"]}
+              나 = {y["year"]: y["return"] for y in 적립["yearly"]}
+              차 = [round(abs(가[k] - 나[k]), 2) for k in 가 if k in 나 and k != min(가)]
+              print(f"\n[SPY 거치 대 적립 — 해마다] 가장 큰 차이 {max(차) if 차 else '-'}%p (시간가중이면 0 에 가깝다) · 2008 {가.get(2008)} / {나.get(2008)} · 2022 {가.get(2022)} / {나.get(2022)}")
+          else:
+              print("\n[SPY 거치·적립] 실패", s1, s2)
+
+          s, 두번, t = 배분([{"symbol": "SPY", "market": "US", "name": "S&P 500", "weight": 50},
+                             {"symbol": "SPY", "market": "US", "name": "S&P 500", "weight": 50}])
+          if isinstance(두번, dict) and isinstance(거치, dict):
+              print(f"\n[SPY 두 줄] {s} · 자산 {[(a['symbol'], a['weight']) for a in 두번['assets']]} · 최종 {두번['final_value']} / 한 줄 {거치['final_value']}")
+          else:
+              print("\n[SPY 두 줄] 실패", s, str(두번)[:200])
+
+          s1, 배당, _ = 배분([{"symbol": "AGG", "market": "US", "name": "종합채권", "weight": 100}], start_date="2004-01-02")
+          s2, 무배당, _ = 배분([{"symbol": "AGG", "market": "US", "name": "종합채권", "weight": 100}], start_date="2004-01-02", total_return=False)
+          if isinstance(배당, dict) and isinstance(무배당, dict):
+              가 = {y["year"]: y["return"] for y in 배당["yearly"]}
+              나 = {y["year"]: y["return"] for y in 무배당["yearly"]}
+              print(f"\n[AGG 배당 재투자 — 해마다 배당 몫(%p)] " + ", ".join(f"{k}:{round(가[k] - 나[k], 2)}" for k in sorted(가) if k in 나 and k in (2005, 2006, 2008, 2010, 2012, 2014, 2016, 2020, 2024)))
+              print(f"  받은 배당 합 {배당.get('dividends')} · 최종 {배당['final_value']} / 배당 없이 {무배당['final_value']}")
+          else:
+              print("\n[AGG] 실패", s1, s2)
+
+          s, d, t = 배분([{"symbol": "069500.KS", "market": "KR", "name": "KODEX 200", "weight": 100}],
+                         currency="KRW", initial_amount=10_000_000, start_date="1998-01-02", extended=True, total_return=False)
+          print(f"\n[KODEX 200 확장] {s} · 이은 것 {d.get('extended_from') if isinstance(d, dict) else str(d)[:200]} · 시작 {d.get('start_date') if isinstance(d, dict) else '-'}")
+
+          # ── 5) 화면 새 버전 ──
+          표시 = ["기간은 다름", "결과가 나왔어요", "점이 막대 끝보다 왼쪽이면"]
+          for i in range(40):
+              try:
+                  첫 = 받기(WEB + "/backtest")
+                  본 = re.findall(r'src="(/assets/index-[^"]+\.js)"', 첫)
+                  할것, 본것, 찾음 = [본[0]] if 본 else [], set(), set()
+                  while 할것 and len(본것) < 40:
+                      p = 할것.pop(0)
+                      if p in 본것:
+                          continue
+                      본것.add(p)
+                      글 = 받기(WEB + p)
+                      for 말 in 표시:
+                          if 말 in 글:
+                              찾음.add(말)
+                      for n in re.findall(r"(?:Backtest|AllocationTab|AllocationResult|배분)[A-Za-z0-9가-힣_-]*-[A-Za-z0-9_-]+\.js", 글):
+                          할것.append("/assets/" + n)
+                  if len(찾음) == len(표시):
+                      print(f"\n화면 새 버전 확인 ({i * 20}초) — {sorted(찾음)}")
+                      break
+              except Exception as e:
+                  print("화면 받기 실패", repr(e)[:120])
+              time.sleep(20)
+          else:
+              print("\n!! 화면 새 버전이 안 보인다 — 찾은 것:", sorted(찾음))
+
+          # ── 6) 스크리닝 보완 ──
+          def 스크리닝(시장, **k):
+              몸 = {"market": 시장, "filters": k.pop("filters", {}), "sort_by": "market_cap", "sort_order": "desc",
+                    "limit": k.pop("limit", 20), "offset": 0, "q": k.pop("q", "")}
+              s, d, t, h = 보내기("/screening/run", 몸)
+              return s, d
+          for 나라 in ("미국", "대한민국"):
+              for i in range(12):
+                  s, d = 스크리닝("ETF", filters={"country": {"eq": 나라}}, limit=5)
+                  if isinstance(d, dict) and not d.get("building"):
+                      break
+                  time.sleep(10)
+              print(f"\n[ETF {나라}] {s} 전체 {d.get('total') if isinstance(d, dict) else str(d)[:120]}")
+          s, d = 스크리닝("ETF", limit=5)
+          print(f"[ETF 나라 안 고름] 전체 {d.get('total') if isinstance(d, dict) else str(d)[:120]}")
+          s, d, t, h = 보내기("/dashboard/rankings/us?category=%EC%8B%9C%EA%B0%80%EC%B4%9D%EC%95%A1")
+          print("[대시보드 미국 시가총액 8]", [(x.get("symbol"), x.get("name_ko") or x.get("name")) for x in (d or [])[:8]] if isinstance(d, list) else str(d)[:200])
+          try:
+              print("\n끝난 뒤 서버:", 받기("https://stock-platform-ksmu.onrender.com/health"))
+          except Exception as e:
+              print("\n끝난 뒤 서버: 응답 없음", repr(e)[:120])
