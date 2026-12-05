@@ -1,0 +1,61 @@
+name: 자료 확인(임시) — 요청 제한 다시 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-alloc3.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        who: ["가", "나"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 요청 제한을 읽기만 해서 재기
+        shell: python
+        env:
+          WHO: ${{ matrix.who }}
+          COMMIT_TS: ${{ github.event.head_commit.timestamp }}
+        run: |
+          import os, time, urllib.request, urllib.error
+          from collections import Counter
+          from datetime import datetime
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          누구 = os.environ["WHO"]
+
+          def 찾기(머리):
+              r = urllib.request.Request(API + "/search/suggest?q=a", headers={"User-Agent": "deploy-probe", **머리})
+              try:
+                  with urllib.request.urlopen(r, timeout=60) as 응답:
+                      응답.read()
+                      return 응답.status
+              except urllib.error.HTTPError as e:
+                  return e.code
+              except Exception:
+                  return None
+
+          def 재기(이름, n, 머리들):
+              답들 = [찾기(머리들(k)) for k in range(n)]
+              print(f"[{누구}] {이름} — 응답 {dict(Counter(답들))} · 처음 429 {답들.index(429) + 1 if 429 in 답들 else '-'}번째", flush=True)
+
+          try:
+              print(f"[{누구}] 이 기계의 바깥 주소", urllib.request.urlopen("https://api.ipify.org", timeout=20).read().decode(), flush=True)
+          except Exception as e:
+              print(f"[{누구}] 바깥 주소 못 봄", repr(e)[:60])
+
+          기준 = datetime.fromisoformat(os.environ["COMMIT_TS"]).timestamp()
+          목표 = (int(기준 + 3 * 60) // 60 + 1) * 60 + 10
+          while time.time() < 목표:
+              time.sleep(0.5)
+          재기("같은 때 30번(헤더 없이)", 30, lambda k: {})
+          if 누구 != "가":
+              raise SystemExit(0)
+          for 이름, 머리들 in [("X-Forwarded-For 를 매번 바꿈", lambda k: {"X-Forwarded-For": f"10.9.{k}.{k + 1}"}),
+                               ("True-Client-IP 를 매번 바꿈", lambda k: {"True-Client-IP": f"203.0.113.{k + 1}"}),
+                               ("CF-Connecting-IP 를 매번 바꿈", lambda k: {"CF-Connecting-IP": f"198.51.100.{k + 1}"}),
+                               ("헤더 없이(대조)", lambda k: {})]:
+              time.sleep(65)
+              재기(이름, 36, 머리들)
