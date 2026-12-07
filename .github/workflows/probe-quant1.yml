@@ -1,0 +1,68 @@
+name: 자료 확인(임시) — 퀀트 점수 기준 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-quant1.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 운영 퀀트 점수를 읽기만 해서 재기
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          from collections import Counter
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(길):
+              for 번 in range(4):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(API + 길, headers=머리), timeout=120) as r:
+                          return r.status, json.loads(r.read())
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(30); continue
+                      return e.code, e.read()[:200].decode("utf-8", "replace")
+                  except Exception as e:
+                      if 번 == 3:
+                          return None, repr(e)[:120]
+                      time.sleep(10)
+
+          종목들 = [("US", s) for s in ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "BAC",
+                                         "V", "MA", "UNH", "XOM", "KO", "INTC", "MCD", "SBUX", "BA", "LOW", "YUM",
+                                         "AZO", "MO", "HLT", "RIVN", "LCID", "PLUG", "SNAP"]] + \
+                   [("KR", s) for s in ["005930", "000660", "105560", "055550", "011170", "066970", "035720", "373220"]]
+          등급 = Counter()
+          총점들 = []
+          이상 = []
+          for 시장, 종목 in 종목들:
+              s, d = 받기(f"/stocks/{시장}/{종목}/quant-score")
+              time.sleep(2.3)
+              if not isinstance(d, dict):
+                  print(f"{시장}:{종목} 실패 {s} {str(d)[:100]}", flush=True)
+                  continue
+              등급[d.get("grade")] += 1
+              if d.get("total_score") is not None:
+                  총점들.append(d["total_score"])
+              팩터 = " ".join(f"{f['key'][:3]}={f['score']}" for f in d.get("factors", []))
+              지표 = []
+              for f in d.get("factors", []):
+                  for m in f.get("metrics", []):
+                      if m.get("value") is None:
+                          continue
+                      지표.append(f"{m['key']}={m['value']}→{m['score']}")
+                      if m.get("direction") == "low" and m["value"] <= 0 and (m.get("score") or 0) >= 50:
+                          이상.append(f"{시장}:{종목} {m['key']}={m['value']} 인데 {m['score']}점")
+              print(f"{시장}:{종목} 총점 {d.get('total_score')} {d.get('grade')} | {팩터}", flush=True)
+              print("   ", ", ".join(지표), flush=True)
+          print("\n[등급 분포]", dict(등급))
+          if 총점들:
+              총점들.sort()
+              print("[총점] 최소", 총점들[0], "· 가운데", 총점들[len(총점들) // 2], "· 최대", 총점들[-1])
+          print("\n[작을수록 좋은 지표인데 0 이하 값이 50점 넘게 받은 것]", len(이상))
+          for x in 이상:
+              print("  ", x)
