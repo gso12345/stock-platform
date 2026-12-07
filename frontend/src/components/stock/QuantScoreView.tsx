@@ -25,9 +25,10 @@
  *   · 기다리는 동안 '···' 대신 자리를 잡아 둔다.
  */
 import type { QuantFactor, QuantScoreResult } from "@/api/stocks";
+import type { QuantRankInfo } from "@/api/quant";
 import { Card } from "@/components/ui";
 import { SectionTitle } from "@/components/stock/DetailBits";
-import { gradeColor, scoreColor } from "@/utils/quant";
+import { gradeColor, scoreColor, 상위글, 기준글 } from "@/utils/quant";
 
 /** 점수에 맞는 색값.
  *
@@ -118,6 +119,33 @@ function 게이지({ score, grade, 받는중 }: {
   );
 }
 
+/** 순위·충분도·자본잠식 한두 줄 — 점수 하나만으로는 '그래서 시장에서 어디쯤인가' 를 모른다 */
+export function 순위줄({ r }: { r: QuantRankInfo }) {
+  const 위 = 상위글(r.rank_pct);
+  const 무리 = r.universe?.label && r.universe?.n
+    ? `${r.universe.label} ${r.universe.n.toLocaleString("ko-KR")}곳 중` : null;
+  const 덮음 = r.coverage && r.coverage.total > 0 && r.coverage.used < r.coverage.total
+    ? `지표 ${r.coverage.used}/${r.coverage.total}개로 냈어요` : null;
+  if (!위 && !r.grade_note && !덮음 && !r.flags?.capital_impaired) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid="순위줄">
+      {위 && (
+        <div className="flex items-baseline gap-1.5 flex-wrap text-xs">
+          <span className="px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue font-semibold">{위}</span>
+          {무리 && <span className="text-text-muted">{무리}</span>}
+        </div>
+      )}
+      {r.grade_note && <span className="text-2xs text-accent-yellow/90 break-keep">{r.grade_note}</span>}
+      {r.flags?.capital_impaired && (
+        <span className="text-2xs text-accent-red break-keep">
+          자본잠식이에요 — 자본이 0 이하라 ROE 는 빼고, PBR·부채비율은 최저점으로 매겼어요
+        </span>
+      )}
+      {덮음 && <span className="text-2xs text-text-dim">{덮음}</span>}
+    </div>
+  );
+}
+
 /** 점수 막대 — 길이와 **색** 둘 다 점수를 따른다 */
 function 막대({ score, 두껍게 }: { score: number | null; 두껍게?: boolean }) {
   return (
@@ -184,6 +212,7 @@ export default function QuantScoreView({
             {모으는중 && (
               <span className="text-2xs text-text-muted">일부 지표를 모으는 중이라 점수가 바뀔 수 있어요</span>
             )}
+            {!기다림 && quantScore && <순위줄 r={quantScore} />}
           </div>
         </div>
 
@@ -212,6 +241,10 @@ export default function QuantScoreView({
                     {기다림 ? "—" : f.score ?? "—"}
                   </span>
                   <막대 score={기다림 ? null : f.score} 두껍게 />
+                  {/* 지표 몇 개로 냈나 — 하나로 낸 팩터 점수는 덜 믿을 만하다 */}
+                  {!기다림 && f.used != null && f.total != null && f.used < f.total && (
+                    <span className="text-2xs text-text-dim">지표 {f.used}/{f.total}개</span>
+                  )}
                 </div>
               ))}
         </div>
@@ -239,16 +272,25 @@ export default function QuantScoreView({
                   {/* 숫자만 있으면 어느 지표가 발목을 잡는지 안 보인다 */}
                   <막대 score={mt.score} />
                   <span className={`text-2xs font-mono ${scoreColor(mt.score)}`}>
-                    {mt.score != null ? `${mt.score}점` : "데이터 없음"}
+                    {mt.score != null ? `${mt.score}점` : mt.basis?.type === "excluded" ? "뺐어요" : "데이터 없음"}
                   </span>
+                  {/* 무엇과 견줘 매겼나 — 같은 80점이라도 '기술 업종 812곳 중' 인지 '고정 기준' 인지에 따라 뜻이 다르다 */}
+                  {기준글(mt.basis) && (
+                    <span className="text-2xs text-text-dim truncate" title={기준글(mt.basis) ?? undefined}>
+                      {기준글(mt.basis)}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
           </div>
         ))}
+        {/* 예전 문구('업종 구분 없는 일반적인 기준 구간')는 실제와 달랐다 — 서버는 백분위로 매기고 있었다 */}
         <p className="text-2xs text-text-muted leading-relaxed pt-1">
-          업종 구분 없는 일반적인 기준 구간을 0~100점으로 환산한 참고용 점수이며 투자 조언이 아닙니다.
-          일부 지표는 데이터가 없으면 제외되고, 해당 팩터·종합 점수의 가중치가 나머지 항목으로 재분배됩니다.
+          지표 점수는 같은 시장 전 종목 가운데 몇 % 위인지예요. PER·ROE·부채비율처럼 업종마다 보통 수준이 다른 지표는
+          같은 업종 안에서 견줘요. 전 종목 자료가 없는 지표(6개월 수익률·200일선·변동성)는 고정 기준으로 매기고,
+          적자·자본잠식처럼 비율이 뜻을 잃으면 최저점이에요. 등급은 종합 점수의 시장 안 순위예요(S 상위 5%·A 20%·B 50%·
+          C 80%·D 95%·F 그 아래). 데이터가 없는 지표는 빼고 그 몫을 나머지에 나눠요. 참고용 점수이며 투자 조언이 아니에요.
         </p>
       </Card>
     </div>

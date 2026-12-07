@@ -554,6 +554,11 @@ def 재무_원천줄(시장: str, 종목: str) -> dict | None:
     return None
 
 
+def 지금표(시장: str) -> 스크리닝표 | None:
+    """지금 들고 있는 표 — 없어도 짓지 않는다(퀀트 분포가 다 찬 표로만 짓는다 — quant_percentile_service)"""
+    return _표.get(시장)
+
+
 def 표가_있나(시장: str) -> bool:
     """그 시장의 표를 들고 있나 — 없으면 뒤에서 짓는 중이다(한종목·표 가 맡긴다)"""
     return 시장 in _표

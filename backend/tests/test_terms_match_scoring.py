@@ -31,6 +31,12 @@ _화면이름 = {
     "forward_per": ["PER(선행)"],
     "pbr":         ["PBR"],
     "ev_ebitda":   ["EV/EBITDA"],
+    "peg":         ["PEG"],
+    "roe":         ["ROE"],
+    "roa":         ["ROA"],
+    "op_margin":   ["영업이익률"],
+    "net_margin":  ["순이익률"],
+    "debt_ratio":  ["부채비율"],
 }
 
 # "10배 아래면 싼 편", "200% 위면 빚이 많은 편" 같은 단정

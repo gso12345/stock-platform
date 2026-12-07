@@ -19,23 +19,31 @@ export const QUALITY_METRIC_DEFS: { key: string; label: string }[] = [
   { key: "op_margin", label: "영업이익률" },
   { key: "net_margin", label: "순이익률" },
 ];
+/* 최근 1개월은 뺀다 — 1개월 수익률은 오히려 되돌림을 보여(단기 반전) 보통 '최근 1개월을 뺀 12개월' 로 잰다 */
 export const MOMENTUM_METRIC_DEFS: { key: string; label: string }[] = [
-  { key: "mom_1m", label: "1개월 수익률" },
-  { key: "mom_3m", label: "3개월 수익률" },
-  { key: "mom_6m", label: "6개월 수익률" },
-  { key: "mom_12m", label: "12개월 수익률" },
-  { key: "ma60_dev", label: "60일 이평 이격도" },
+  { key: "mom_12_1", label: "12개월 수익률(최근 1개월 제외)" },
+  { key: "mom_6_1", label: "6개월 수익률(최근 1개월 제외)" },
+  { key: "high_52w", label: "52주 최고가 대비" },
   { key: "ma200_dev", label: "200일 이평 이격도" },
 ];
 export const GROWTH_METRIC_DEFS: { key: string; label: string }[] = [
   { key: "revenue_growth", label: "매출성장률(YoY)" },
-  { key: "net_income_growth", label: "순이익성장률(YoY)" },
   { key: "op_income_growth", label: "영업이익성장률(YoY)" },
+  { key: "net_income_growth", label: "순이익성장률(YoY)" },
+  { key: "revenue_cagr_3y", label: "매출 3년 연평균 성장률" },
+  { key: "eps_cagr_3y", label: "EPS 3년 연평균 성장률" },
 ];
 export const RISK_METRIC_DEFS: { key: string; label: string }[] = [
   { key: "debt_ratio", label: "부채비율" },
   { key: "volatility", label: "연환산 변동성" },
 ];
+
+/** 그 지표를 무엇과 견줘 매겼나 — 업종·시장 전 종목 가운데 백분위, 고정 기준, 규칙(0 이하·자본잠식) */
+export interface QuantBasis {
+  type: "sector" | "market" | "fixed" | "rule" | "excluded";
+  label?: string | null;
+  n?: number;
+}
 
 export interface QuantMetric {
   key: string;
@@ -44,6 +52,8 @@ export interface QuantMetric {
   score: number | null;
   unit: string;
   direction: "low" | "high";
+  /** 옛 서버는 안 준다 */
+  basis?: QuantBasis | null;
 }
 
 export interface QuantFactor {
@@ -51,10 +61,24 @@ export interface QuantFactor {
   label: string;
   weight: number;
   score: number | null;
+  /** 지표 몇 개 중 몇 개로 냈나(옛 서버는 안 준다) */
+  used?: number;
+  total?: number;
   metrics: QuantMetric[];
 }
 
-export interface QuantScoreResult {
+/** 순위·등급을 매긴 무리와 데이터 충분도 — 옛 서버는 안 준다 */
+export interface QuantRankInfo {
+  /** 시장 전 종목 가운데 상위 몇 %인가(작을수록 위) */
+  rank_pct?: number | null;
+  universe?: { label: string | null; n: number | null } | null;
+  coverage?: { used: number; total: number } | null;
+  /** 등급을 안 매겼으면 그 까닭 */
+  grade_note?: string | null;
+  flags?: { capital_impaired?: boolean } | null;
+}
+
+export interface QuantScoreResult extends QuantRankInfo {
   total_score: number | null;
   grade: string | null;
   factors: QuantFactor[];
@@ -62,7 +86,7 @@ export interface QuantScoreResult {
   enabled_metrics: QuantEnabledMetrics;
 }
 
-export interface QuantCompareItem {
+export interface QuantCompareItem extends QuantRankInfo {
   symbol: string;
   market: string;
   total_score: number | null;

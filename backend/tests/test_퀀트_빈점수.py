@@ -41,7 +41,7 @@ def _점수(응답) -> dict:
     return {f["key"]: f["score"] for f in 응답.json()["items"][0]["factors"]}
 
 
-#: 2년 시세 — 모멘텀 지표(1·3·6·12개월, 이평 이격도)가 다 나올 만큼 길게
+#: 2년 시세 — 모멘텀 지표(12-1·6-1개월, 52주 고점, 200일선)·변동성이 다 나올 만큼 길게
 _시세 = [{"date": f"d{i}", "open": 100.0 + i, "high": 101.0 + i, "low": 99.0 + i,
           "close": 100.0 + i, "volume": 1000} for i in range(300)]
 _펀더 = {"per": 12.0, "pbr": 1.5, "market_cap": 1_000_000_000, "sector": "Technology"}
@@ -133,7 +133,7 @@ class Test펀더멘털을_기다린다:
         _치우기("QZA")
         m = _돌리기(collect_quant_metrics("QZA", "US"))
         assert m.get(지표) is not None, f"{원천이름} 받기가 0.5초 늦었다고 {지표} 를 비웠다: {m}"
-        assert m.get("per") == 12.0 and m.get("mom_3m") is not None
+        assert m.get("per") == 12.0 and m.get("mom_6_1") is not None
 
     def test_화면은_그대로_짧게_기다린다(self, 원천, monkeypatch):
         """퀀트만 오래 기다린다 — 종목 상세의 펀더멘털 탭은 예전처럼 곧 돌아오고 받기는 뒤에서 이어 간다."""
@@ -199,37 +199,47 @@ class Test반쪽_가리기:
     def test_가치와_시세가_다_있어야_다_모은_것(self):
         from app.services.quant.quant_score import 지표가_반쪽인가 as 반쪽
         assert 반쪽({}, "US") and 반쪽(None, "US")
-        assert 반쪽({"mom_3m": 4.0, "volatility": 20.0, "_sector": "Tech"}, "US"), "시세만 있는 것을 다 모았다고 봤다"
+        assert 반쪽({"mom_6_1": 4.0, "volatility": 20.0, "_sector": "Tech"}, "US"), "시세만 있는 것을 다 모았다고 봤다"
         assert 반쪽({"per": 12.0, "roe": 15.0}, "KR"), "시세가 빈 것을 다 모았다고 봤다"
         # 펀더멘털이 빈손이어도 재무제표가 품질 지표는 채운다 — 그것으로 다 모았다고 보면 가치가 '—' 로 굳는다
-        assert 반쪽({"roe": 15.0, "debt_ratio": 80.0, "mom_3m": 4.0}, "US"), "가치 지표 없이 다 모았다고 봤다"
-        assert 반쪽({"per": None, "mom_3m": 4.0}, "US"), "빈 칸(None)을 값으로 셌다"
-        assert 반쪽({"per": float("nan"), "mom_3m": 4.0}, "US"), "NaN 을 값으로 셌다 — DB 에 남기면 빈 칸이 된다"
-        assert not 반쪽({"per": 12.0, "mom_3m": 4.0, "roe": 15.0}, "US")
-        assert not 반쪽({"pbr": 0.9, "mom_1m": -2.0, "revenue_growth": 8.0}, "KR")
+        assert 반쪽({"roe": 15.0, "debt_ratio": 80.0, "mom_6_1": 4.0}, "US"), "가치 지표 없이 다 모았다고 봤다"
+        assert 반쪽({"per": None, "mom_6_1": 4.0}, "US"), "빈 칸(None)을 값으로 셌다"
+        assert 반쪽({"per": float("nan"), "mom_6_1": 4.0}, "US"), "NaN 을 값으로 셌다 — DB 에 남기면 빈 칸이 된다"
+        assert not 반쪽({"per": 12.0, "mom_6_1": 4.0, "roe": 15.0}, "US")
+        assert not 반쪽({"pbr": 0.9, "volatility": 30.0, "revenue_growth": 8.0}, "KR")
         # 품질·성장이 다 빈 것 — 재무제표 조회가 빈손이었다. 남기면 일주일 동안 품질·성장 점수가 '—'
         # (사용자: "품질, 성장점수가 안나오는 종목이 있어")
-        assert 반쪽({"per": 12.0, "mom_3m": 4.0}, "US"), "품질·성장이 빈 것을 다 모았다고 봤다"
-        assert 반쪽({"per": 12.0, "mom_3m": 4.0, "roe": float("nan")}, "KR")
+        assert 반쪽({"per": 12.0, "mom_6_1": 4.0}, "US"), "품질·성장이 빈 것을 다 모았다고 봤다"
+        assert 반쪽({"per": 12.0, "mom_6_1": 4.0, "roe": float("nan")}, "KR")
+        # 12-1 모멘텀·52주 고점은 스크리닝 표로도 온다 — 그것만 있으면 2년 시세는 빈손이었다(곧 다시 받는다)
+        assert 반쪽({"per": 12.0, "roe": 15.0, "mom_12_1": 8.0, "high_52w": -3.0}, "US")
 
     def test_ETF_는_시세만_본다(self):
         from app.services.quant.quant_score import 지표가_반쪽인가 as 반쪽
-        assert not 반쪽({"mom_3m": 4.0, "volatility": 20.0}, "ETF")
+        assert not 반쪽({"mom_6_1": 4.0, "volatility": 20.0}, "ETF")
         assert 반쪽({"per": 20.0}, "ETF")
+        assert 반쪽({"mom_12_1": 4.0}, "ETF"), "표에서 온 12-1 만으로 시세를 받았다고 봤다"
 
 
 class Test반쪽은_붙잡지_않는다:
     def test_반쪽은_DB_에_안_남긴다(self, 표):
         from app.services.quant import quant_store as Q
-        Q.저장("QZE", "US", {"mom_3m": 3.0, "volatility": 20.0, "roe": 9.0})    # 가치가 빈 것
-        Q.저장("QZE", "KR", {"per": 9.0, "pbr": 1.1})                           # 시세가 빈 것
-        Q.저장("QZE", "ETF", {"mom_3m": 3.0, "volatility": 20.0})               # ETF 는 시세면 됐다
+        Q.저장("QZE", "US", {"_v": 2, "mom_6_1": 3.0, "volatility": 20.0, "roe": 9.0})    # 가치가 빈 것
+        Q.저장("QZE", "KR", {"_v": 2, "per": 9.0, "pbr": 1.1})                           # 시세가 빈 것
+        Q.저장("QZE", "ETF", {"_v": 2, "mom_6_1": 3.0, "volatility": 20.0})               # ETF 는 시세면 됐다
         assert set(Q.여럿읽기([("QZE", "US"), ("QZE", "KR"), ("QZE", "ETF")])) == {("QZE", "ETF")}
+
+    def test_지표_정의가_바뀐_옛_판은_안_남기고_안_읽는다(self, 표):
+        """옛 모멘텀(1·3개월)만 든 지표로는 새 기준의 점수를 낼 수 없다 — 새로 모은다"""
+        from app.services.quant import quant_store as Q
+        Q.저장("QZM", "ETF", {"mom_3m": 3.0, "volatility": 20.0})               # 판(_v)이 없다
+        Q.저장("QZM", "US", {"_v": 1, "per": 9.0, "roe": 9.0, "volatility": 20.0})
+        assert Q.여럿읽기([("QZM", "ETF"), ("QZM", "US")]) == {}
 
     def test_가치_지표가_NaN_뿐이면_안_남긴다(self, 표):
         """남길 때 NaN 은 비워진다 — 남겨 두면 읽을 때 가치가 빈 반쪽이 돼 버려진다(남길 때와 판정이 갈린다)."""
         from app.services.quant import quant_store as Q
-        Q.저장("QZL", "US", {"per": float("nan"), "mom_3m": 3.0, "roe": 9.0})
+        Q.저장("QZL", "US", {"_v": 2, "per": float("nan"), "mom_6_1": 3.0, "roe": 9.0})
         assert Q.여럿읽기([("QZL", "US")]) == {}
 
     def test_예전에_남은_반쪽은_안_쓰고_새로_모은다(self, 원천, 손님):
@@ -265,7 +275,7 @@ class Test반쪽은_붙잡지_않는다:
         원천["시세"] = list(_시세)                         # 야후가 돌아왔다
         c.get(비교, params={"symbols": "QZH", "markets": "US"}, headers=H)   # 지난 값으로 답하고 뒤에서 새로
         끝 = time.time() + 5
-        while time.time() < 끝 and "mom_3m" not in (cache.get("qmetrics:US:QZH") or {}):
+        while time.time() < 끝 and "mom_6_1" not in (cache.get("qmetrics:US:QZH") or {}):
             time.sleep(0.05)
         r = c.get(비교, params={"symbols": "QZH", "markets": "US"}, headers=H)
         assert _점수(r)["momentum"] is not None, "시세가 돌아왔는데 모멘텀이 여전히 비었다"
@@ -286,13 +296,13 @@ class Test반쪽은_붙잡지_않는다:
         monkeypatch.setattr(E.background_executor, "submit", lambda fn, *a, **kw: fn(*a, **kw))
         _치우기("QZJ")
         ck = "qmetrics:US:QZJ"
-        cache.set(ck, {"_sector": "Technology", "per": 11.0, "pbr": 1.2, "mom_3m": 5.0, "mom_12m": 20.0}, -1)
+        cache.set(ck, {"_sector": "Technology", "per": 11.0, "pbr": 1.2, "mom_6_1": 5.0, "ma200_dev": 20.0}, -1)
         원천["시세"] = []                                  # 이번엔 2년 시세가 시한에 걸렸다
         원천["펀더"] = {"per": 12.0, "pbr": 1.5}            # 업종도 이번엔 못 받았다
         C._퀀트지표_뒤로미루기("QZJ", "US", ck)
         담긴것 = cache.get(ck)
         assert 담긴것 is not None
-        assert 담긴것["mom_3m"] == 5.0 and 담긴것["mom_12m"] == 20.0, "멀쩡하던 모멘텀을 반쪽이 덮었다"
+        assert 담긴것["mom_6_1"] == 5.0 and 담긴것["ma200_dev"] == 20.0, "멀쩡하던 모멘텀을 반쪽이 덮었다"
         assert 담긴것["per"] == 12.0, "새로 받은 가치 지표를 안 썼다"
         assert 담긴것["_sector"] == "Technology", "새로 못 받은 칸(None)이 지난 값을 지웠다"
         assert _남았나("QZJ", 기다림=0.3) == {}, "지난 값으로 채운 것을 새로 다 받은 것처럼 남겼다"

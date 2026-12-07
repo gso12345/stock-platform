@@ -654,13 +654,15 @@ def test_퀀트는_펀더멘털_재무제표가_비면_스크리닝_표로_품�
         S.비우기()
     assert (m["roe"], m["op_margin"], m["net_margin"], m["debt_ratio"]) == (20.0, 15.0, 10.0, 50.0)
     assert (m["revenue_growth"], m["net_income_growth"], m["op_income_growth"]) == (25.0, 20.0, 50.0)
-    assert m["per"] == 20.0 and m["_sector"] == "기술" and m["mom_3m"] is not None
+    assert m["per"] == 20.0 and m["_sector"] == "기술" and m["mom_6_1"] is not None
     assert not QS.지표가_반쪽인가(m, "US")
     점수 = {f["key"]: f["score"] for f in QS.compute_quant_score(m)["factors"]}
     assert 점수["quality"] is not None and 점수["growth"] is not None
 
 
-def test_퀀트는_있는_값을_표로_덮지_않고_시세는_채우지_않는다(monkeypatch):
+def test_퀀트는_표의_값을_먼저_쓰고_2년_시세로만_나오는_지표는_표로_메우지_않는다(monkeypatch):
+    """시장 전 종목 분포가 스크리닝 표로 만들어진다 — 대상 종목도 표의 값(같은 정의)으로 견준다. 업종 이름도 표의
+    것이어야 업종 분포를 찾는다(예전엔 있는 값을 그대로 두고 빈 칸만 채웠다)"""
     import asyncio
     from app.services.quant import quant_score as QS
     _퀀트_원천(monkeypatch, 펀더={"per": 9.0, "roe": 33.0, "sector": "IT"})
@@ -671,9 +673,10 @@ def test_퀀트는_있는_값을_표로_덮지_않고_시세는_채우지_않는
         m = asyncio.run(QS.collect_quant_metrics("QZQ", "US"))
     finally:
         S.비우기()
-    assert m["per"] == 9.0 and m["roe"] == 33.0 and m["_sector"] == "IT"
+    assert m["per"] == 20.0 and m["roe"] == 20.0 and m["_sector"] == "기술"
     assert m["revenue_growth"] == 25.0
-    assert not any(k.startswith("mom_") for k in m), "시세가 빈 것은 표로 메우지 않는다(곧 다시 받아야 한다)"
+    assert not any(k in m for k in ("mom_6_1", "ma200_dev", "volatility")), \
+        "시세가 빈 것은 표로 메우지 않는다(곧 다시 받아야 한다)"
     assert QS.지표가_반쪽인가(m, "US")
 
 

@@ -22,13 +22,18 @@ router = router_새로()
 
 def _clean_enabled_metrics(raw: dict) -> dict:
     """{factor_key: [metric_key, ...]} — 알 수 없는 factor/metric 키는 제거.
-    유효한 항목이 하나도 없는 factor는 결과에서 제외(= 전체 지표 사용으로 간주)."""
-    from app.services.quant.quant_score import FACTOR_METRIC_KEYS
+    유효한 항목이 하나도 없는 factor는 결과에서 제외(= 전체 지표 사용으로 간주).
+    예전 지표 키(12개월 수익률 → 12-1 등)는 새 키로 옮긴다 — 저장해 둔 고름이 조용히 다른 지표가 되지 않게"""
+    from app.services.quant.quant_score import FACTOR_METRIC_KEYS, 옛지표키
     cleaned = {}
     for fkey, allowed_keys in raw.items():
         if fkey not in FACTOR_METRIC_KEYS or not isinstance(allowed_keys, list):
             continue
-        valid = [k for k in allowed_keys if k in FACTOR_METRIC_KEYS[fkey]]
+        valid = []
+        for k in allowed_keys:
+            k = 옛지표키.get(k, k)
+            if k in FACTOR_METRIC_KEYS[fkey] and k not in valid:
+                valid.append(k)
         if valid:
             cleaned[fkey] = valid
     return cleaned
@@ -113,7 +118,7 @@ async def get_quant_score_compare(
     나란히 비교. 전체 시장을 스캔하는 방식과 달리 지정된 종목만 조회하므로
     캐시 여부와 무관하게 항상 최신 점수를 보여줄 수 있다."""
     from app.services.quant.quant_score import collect_quant_metrics
-    from app.services.quant.quant_percentile_service import get_percentile_distributions, get_sector_distribution
+    from app.services.quant.quant_percentile_service import 분포 as 분포읽기
 
     sym_list = [s.strip() for s in symbols.split(",") if s.strip()]
     mkt_list = [m.strip().upper() for m in markets.split(",") if m.strip()]
@@ -151,7 +156,7 @@ async def get_quant_score_compare(
 
     def _dist(mkt: str) -> dict:
         if mkt not in dist_cache:
-            dist_cache[mkt] = get_percentile_distributions(mkt)
+            dist_cache[mkt] = 분포읽기(mkt)
         return dist_cache[mkt]
 
     sem = asyncio.Semaphore(16)
@@ -200,7 +205,8 @@ async def get_quant_score_compare(
                     try:
                         새것 = await collect_quant_metrics(sym, mkt, fetch_ohlcv=True)
                     except Exception:
-                        return {"symbol": sym, "market": mkt, "total_score": None, "grade": None, "factors": []}
+                        return {"symbol": sym, "market": mkt, "total_score": None, "grade": None, "rank_pct": None,
+                        "factors": []}
                 # 가치 지표나 시세가 통째로 빈 것(시한에 걸렸다)은 짧게만 — 곧 다시 받는다.
                 # 담은 것을 그대로 쓰면 아래 pop 이 담긴 지표에서 업종을 지운다 — 한 벌 떠서 쓴다
                 metrics = dict(퀀트지표_담기(metrics_ck, dict(새것), mkt))
@@ -208,9 +214,7 @@ async def get_quant_score_compare(
                 asyncio.get_running_loop().run_in_executor(None, quant_store.저장, sym, mkt, dict(새것))
         else:
             metrics = dict(cached_metrics)
-        sector = metrics.pop("_sector", None)
-        sector_dist = get_sector_distribution(mkt, sector)
-        result = compute_quant_score(metrics, weights, _dist(mkt), sector_dist, enabled_metrics)
+        result = compute_quant_score(metrics, weights, _dist(mkt), enabled_metrics, mkt)
         return {"symbol": sym, "market": mkt, **result}
 
     items = await asyncio.gather(*[_score_one(s, m) for s, m in zip(sym_list, mkt_list)])
@@ -236,13 +240,13 @@ async def get_quant_score(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """가치/품질/모멘텀/성장/안정성 5팩터 기반 퀀트 종합 점수 + 등급(S~F)
+    """가치/품질/모멘텀/성장/안정성 5팩터 기반 퀀트 종합 점수 + 시장 안 순위(상위 N%) + 등급(S~F)
     w_* 쿼리 파라미터가 하나라도 오면 저장된 가중치 대신 즉시 미리보기로 사용(저장 안 함)
     metrics_* 쿼리 파라미터가 오면 해당 팩터에서 지정한 지표만 즉시 미리보기로 사용(저장 안 함)
-    지표 점수는 같은 시장(KR/US/ETF) 내 백분위 상대평가(분포는 일배치로 미리 캐시되어
-    조회 시점에는 이분 탐색만 수행) — 표본이 부족한 지표는 절대평가로 폴백"""
+    지표 점수는 같은 시장 전 종목(스크리닝 표) 가운데 백분위 — 업종 차이가 큰 지표는 같은 업종 안에서.
+    전 종목 표에 없는 지표는 고정 기준(quant_score 머리말)"""
     from app.services.quant.quant_score import collect_quant_metrics
-    from app.services.quant.quant_percentile_service import get_percentile_distributions, get_sector_distribution
+    from app.services.quant.quant_percentile_service import 분포 as 분포읽기
 
     override = {"value": w_value, "quality": w_quality, "momentum": w_momentum, "growth": w_growth, "risk": w_risk}
     saved_row = None
@@ -266,11 +270,9 @@ async def get_quant_score(
         enabled_metrics = (saved_row.enabled_metrics if (saved_row and saved_row.enabled_metrics) else {})
 
     metrics = await collect_quant_metrics(symbol, market)
-    sector = metrics.pop("_sector", None)
-    percentile_dist = await asyncio.get_running_loop().run_in_executor(None, get_percentile_distributions, market)
-    sector_dist = await asyncio.get_running_loop().run_in_executor(None, get_sector_distribution, market, sector)
+    분포 = await asyncio.get_running_loop().run_in_executor(None, 분포읽기, market)
 
-    result = compute_quant_score(metrics, weights, percentile_dist, sector_dist, enabled_metrics)
+    result = compute_quant_score(metrics, weights, 분포, enabled_metrics, market)
     result["weights"] = weights
     result["enabled_metrics"] = enabled_metrics
     return result

@@ -23,9 +23,10 @@ log = logging.getLogger(__name__)
 
 def 쓸만한가(지표: dict | None, 시장: str = "") -> bool:
     """다 모은 지표만 남긴다. 가격(모멘텀)이나 가치 지표(펀더멘털)가 통째로 빠진 것은 그 조회가
-    시한에 걸린 반쪽짜리다 — 남기면 그 반쪽이 일주일 동안 점수가 된다(가치·모멘텀이 빈 회사)."""
-    from app.services.quant.quant_score import 지표가_반쪽인가
-    return bool(지표) and not 지표가_반쪽인가(지표, 시장)
+    시한에 걸린 반쪽짜리다 — 남기면 그 반쪽이 일주일 동안 점수가 된다(가치·모멘텀이 빈 회사).
+    지표 정의가 바뀐 옛 판(_v)도 안 쓴다 — 옛 모멘텀(1·3개월)으로 새 기준의 점수를 낼 수 없다."""
+    from app.services.quant.quant_score import 지표가_반쪽인가, 지표판
+    return bool(지표) and 지표.get("_v") == 지표판 and not 지표가_반쪽인가(지표, 시장)
 
 
 def _깨끗이(지표: dict) -> dict:

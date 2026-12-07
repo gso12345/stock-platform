@@ -8,7 +8,7 @@ import QuantSettingsPanel from "@/components/quant/QuantSettingsPanel";
 import { useAuthStore } from "@/store/authStore";
 import { Card, Badge, RowSkeleton, Button, Tabs, ChipTabs, ChangeBadge, 용어힌트, 빈화면 } from "@/components/ui";
 import { Award, AlertCircle, Settings2, LogIn, ArrowDown, ArrowUp, Clock, Wallet, Download } from "lucide-react";
-import { GRADE_BANDS, gradeColor, scoreColor } from "@/utils/quant";
+import { GRADE_BANDS, gradeColor, scoreColor, 상위글 } from "@/utils/quant";
 import { lookupPrice, indexPricesBySymbol } from "@/utils/prices";
 import { fmtKRWFull, fmtUSDFull } from "@/utils/formatters";
 import { 시세갱신주기 } from "@/hooks/useLivePrices";
@@ -232,7 +232,7 @@ export default function Quant() {
       비교 결과는 스프레드시트로 옮겨 보는 수요가 크다. 엑셀이 UTF-8 을
       알아보도록 BOM 을 붙인다 — 없으면 한글이 깨진다 */
   const downloadCsv = () => {
-    const head = ["종목명", "심볼", "시장", "현재가", "종합점수", "등급",
+    const head = ["종목명", "심볼", "시장", "현재가", "종합점수", "등급", "시장 안 순위(상위 %)",
                   ...(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map((k) => FACTOR_LABEL_KO[k])];
     const esc = (v: unknown) => {
       const t = String(v ?? "");
@@ -241,7 +241,7 @@ export default function Quant() {
     const body = rows.map((r) => [
       nameMap.get(`${r.market}:${r.symbol}`) ?? r.symbol, r.symbol, r.market,
       lookupPrice(priceMap, r.symbol)?.price ?? "",
-      r.total_score?.toFixed(1) ?? "", r.grade ?? "",
+      r.total_score?.toFixed(1) ?? "", r.grade ?? "", r.rank_pct ?? "",
       ...(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map(
         (k) => r.factors.find((f) => f.key === k)?.score?.toFixed(1) ?? ""),
     ]);
@@ -511,8 +511,13 @@ export default function Quant() {
                           <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${scoreColor(row.total_score)}`}>
                             {row.total_score != null ? row.total_score.toFixed(1) : "—"}
                           </td>
-                          <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${gradeColor(row.grade)}`}>
+                          <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${gradeColor(row.grade)}`}
+                              title={row.grade_note ?? undefined}>
                             {row.grade ?? "—"}
+                            {/* 등급은 시장 안 순위다 — 그 순위를 같이 적는다 */}
+                            {상위글(row.rank_pct) && (
+                              <span className="block text-2xs font-normal text-text-dim">{상위글(row.rank_pct)}</span>
+                            )}
                           </td>
                           {(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map((k) => {
                             const s = factorScore(k);

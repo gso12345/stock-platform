@@ -896,7 +896,9 @@ class Test퀀트_지표_남겨두기:
         db.query(QuantMetricsCache).filter(QuantMetricsCache.symbol.like("QT%")).delete(synchronize_session=False)
         db.commit(); db.close()
 
-    지표 = {"_sector": "Technology", "per": 12.0, "roe": 15.0, "mom_3m": 4.2, "mom_12m": 10.0, "volatility": 22.0}
+    #: 지표 판(_v)이 맞아야 남긴다 — 정의가 바뀐 옛 판은 안 쓴다(quant_store.쓸만한가)
+    지표 = {"_v": 2, "_sector": "Technology", "per": 12.0, "roe": 15.0, "mom_6_1": 4.2, "mom_12_1": 10.0,
+            "volatility": 22.0}
 
     def test_남기고_한번에_읽는다(self, 표):
         from app.services.quant import quant_store as Q
