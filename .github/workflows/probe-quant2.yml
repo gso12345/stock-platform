@@ -1,0 +1,127 @@
+name: 자료 확인(임시) — 퀀트 점수 기준 배포 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-quant2.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: 운영 퀀트 점수를 읽기만 해서 재기
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          from collections import Counter
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(길):
+              for 번 in range(4):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(API + 길, headers=머리), timeout=120) as r:
+                          return r.status, json.loads(r.read())
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(30); continue
+                      return e.code, e.read()[:200].decode("utf-8", "replace")
+                  except Exception as e:
+                      if 번 == 3:
+                          return None, repr(e)[:120]
+                      time.sleep(10)
+
+          def 웹(주소):
+              return urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=60).read().decode("utf-8", "replace")
+
+          # ── 1) 서버 새 버전 — 응답에 coverage 칸이 생긴다 ──
+          시작 = time.time()
+          for i in range(80):
+              s, d = 받기("/stocks/US/AAPL/quant-score")
+              if isinstance(d, dict) and "coverage" in d:
+                  print(f"서버 새 버전 확인 ({int(time.time() - 시작)}초)", flush=True)
+                  break
+              time.sleep(20)
+          else:
+              print("!! 서버 새 버전이 안 보인다", s, str(d)[:200])
+
+          # ── 2) 화면 새 버전 ──
+          for i in range(30):
+              try:
+                  첫 = 웹(WEB + "/quant")
+                  본 = re.findall(r'src="(/assets/index-[^"]+\.js)"', 첫)
+                  할것, 본것, 찾음 = [본[0]] if 본 else [], set(), set()
+                  while 할것 and len(본것) < 40:
+                      p = 할것.pop(0)
+                      if p in 본것:
+                          continue
+                      본것.add(p)
+                      글 = 웹(WEB + p)
+                      for 말 in ("곳 중", "상위 5% 안", "12개월 수익률(최근 1개월 제외)"):
+                          if 말 in 글:
+                              찾음.add(말)
+                      for n in re.findall(r"(?:Quant|StockDetail|quant)[A-Za-z0-9가-힣_-]*-[A-Za-z0-9_-]+\.js", 글):
+                          할것.append("/assets/" + n)
+                  if len(찾음) == 3:
+                      print(f"화면 새 버전 확인 ({int(time.time() - 시작)}초)", flush=True)
+                      break
+              except Exception as e:
+                  print("화면 받기 실패", repr(e)[:100])
+              time.sleep(20)
+          else:
+              print("!! 화면 새 버전이 안 보인다 — 찾은 것:", sorted(찾음))
+
+          # ── 3) 시장 전 종목 분포가 지어지기를 기다린다(표가 다 차야 짓는다) ──
+          분포 = {"KR": None, "US": None}
+          for i in range(90):
+              for 시장, 종목 in (("KR", "005930"), ("US", "AAPL")):
+                  if 분포[시장]:
+                      continue
+                  s, d = 받기(f"/stocks/{시장}/{종목}/quant-score")
+                  if isinstance(d, dict) and d.get("universe"):
+                      분포[시장] = d["universe"]
+                      print(f"[{시장}] 분포 확인 ({int(time.time() - 시작)}초) — {d['universe']}", flush=True)
+              if all(분포.values()):
+                  break
+              time.sleep(30)
+          print("분포:", 분포, flush=True)
+
+          # ── 4) 같은 36종목 ──
+          종목들 = [("US", s) for s in ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "JPM", "BAC",
+                                         "V", "MA", "UNH", "XOM", "KO", "INTC", "MCD", "SBUX", "BA", "LOW", "YUM",
+                                         "AZO", "MO", "HLT", "RIVN", "LCID", "PLUG", "SNAP"]] + \
+                   [("KR", s) for s in ["005930", "000660", "105560", "055550", "011170", "066970", "035720", "373220"]]
+          등급 = Counter()
+          이상 = []
+          기준 = Counter()
+          for 시장, 종목 in 종목들:
+              s, d = 받기(f"/stocks/{시장}/{종목}/quant-score")
+              time.sleep(2.3)
+              if not isinstance(d, dict):
+                  print(f"{시장}:{종목} 실패 {s} {str(d)[:100]}", flush=True)
+                  continue
+              등급[d.get("grade")] += 1
+              팩터 = " ".join(f"{f['key'][:3]}={f['score']}({f.get('used')}/{f.get('total')})" for f in d.get("factors", []))
+              특이 = []
+              for f in d.get("factors", []):
+                  for m in f.get("metrics", []):
+                      b = (m.get("basis") or {})
+                      기준[(시장, b.get("type"))] += 1
+                      if m.get("value") is not None and m.get("direction") == "low" and m["value"] <= 0 and (m.get("score") or 0) >= 50:
+                          이상.append(f"{시장}:{종목} {m['key']}={m['value']} 인데 {m['score']}점")
+                      if b.get("type") in ("rule", "excluded"):
+                          특이.append(f"{m['key']}={m.get('value')}→{m.get('score')}({b.get('label')})")
+              print(f"{시장}:{종목} 총점 {d.get('total_score')} {d.get('grade')} 상위 {d.get('rank_pct')} "
+                    f"지표 {(d.get('coverage') or {}).get('used')}/{(d.get('coverage') or {}).get('total')} "
+                    f"자본잠식 {(d.get('flags') or {}).get('capital_impaired')} | {팩터}", flush=True)
+              if 특이 or d.get("grade_note"):
+                  print("    ", d.get("grade_note") or "", " · ".join(특이), flush=True)
+          print("\n[등급 분포]", dict(등급))
+          print("[비교 기준]", dict(기준))
+          print("[작을수록 좋은 지표인데 0 이하 값이 50점 넘게 받은 것]", len(이상), 이상[:5])
+          try:
+              print("\n끝난 뒤 서버:", 웹("https://stock-platform-ksmu.onrender.com/health"))
+          except Exception as e:
+              print("\n끝난 뒤 서버: 응답 없음", repr(e)[:120])
