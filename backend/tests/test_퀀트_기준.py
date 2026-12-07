@@ -266,7 +266,7 @@ class Test순위와_등급:
     @pytest.mark.parametrize("점수, 등급", [(99.5, "S"), (85.0, "A"), (75.0, "B"), (60.0, "B"), (35.0, "C"),
                                           (10.0, "D"), (2.0, "F")])
     def test_시장_안_순위로(self, 점수, 등급):
-        상위 = QS.상위비율(고른_우주(), {f: 점수 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
+        상위, _수 = QS.상위비율(고른_우주(), {f: 점수 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
         assert 상위 == pytest.approx(100 - 점수, abs=0.2)
         assert QS.grade_for_rank(상위) == 등급
 
@@ -276,15 +276,42 @@ class Test순위와_등급:
         for f in ("quality", "momentum", "growth", "risk"):
             d["factors"][f] = d["factors"][f][:500] + [None] * 500
         d["factors"]["value"] = d["factors"]["value"][:500] + [100.0] * 500
-        상위 = QS.상위비율(d, {f: 49.9 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
+        상위, _수 = QS.상위비율(d, {f: 49.9 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
         assert 상위 == pytest.approx(0.1, abs=0.05), "가치 하나만 잰 500종목과 견줬다"
+
+    def test_견준_수는_표의_줄_수가_아니라_실제로_견준_무리(self):
+        """운영의 미국 표는 2,350줄인데 팩터를 셋 이상 잰 종목은 250곳이었다 — '2,350곳 중' 은 부풀린 말이다"""
+        d = 고른_우주()
+        for f in ("quality", "growth", "risk"):
+            d["factors"][f] = d["factors"][f][:400] + [None] * 600
+        결과 = QS.compute_quant_score({"per": 12.0, "pbr": 2.0, "roe": 20.0, "roa": 8.0, "mom_12_1": 10.0,
+                                       "high_52w": -5.0, "revenue_growth": 10.0, "debt_ratio": 50.0}, 분포=d, 시장="US")
+        assert 결과["universe"] == {"label": "미국 상장 주식", "n": 400}
+        assert QS.상위비율(d, {f: 50.0 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)[1] == 400
+
+    def test_무리의_누구보다_낮아도_100_을_안_넘는다(self):
+        """운영에서 '상위 100.2' 가 나왔다 — 견준 무리의 모든 종목보다 낮으면 (n + 0.5)/n 이었다.
+        무리가 작을수록 크게 넘는다(200곳이면 100.25)"""
+        상위, 수 = QS.상위비율(고른_우주(200), {f: -1.0 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
+        assert 상위 == 100.0 and 수 == 200
+        assert QS.grade_for_rank(상위) == "F"
+
+    def test_무리가_모자라면_순위_없이_견준_수만(self):
+        assert QS.상위비율(고른_우주(QS.MIN_PERCENTILE_SAMPLES - 1), {f: 50.0 for f in QS.METRIC_DEFS},
+                           QS.DEFAULT_WEIGHTS, 3) == (None, QS.MIN_PERCENTILE_SAMPLES - 1)
+
+    def test_등급을_안_매기면_무리도_안_싣는다(self):
+        """'국내 상장 주식 2,811곳 중' 은 순위가 있을 때만 맞는 말이다 — 지표가 적어 등급을 미루면 무리도 없다"""
+        결과 = QS.compute_quant_score({"per": 12.0}, 분포=고른_우주(), 시장="US")
+        assert 결과["grade_note"] and 결과["rank_pct"] is None
+        assert 결과["universe"] is None
 
     def test_같은_가중치로_견준다(self):
         """모멘텀만 100 이면 무리도 모멘텀으로만 줄 세운다 — 다른 팩터가 0 인 종목이 '상위' 가 된다"""
         d = 고른_우주()
         d["factors"]["value"] = [0.0] * 1000
         가중 = {"value": 0, "quality": 0, "momentum": 100, "growth": 0, "risk": 0}
-        상위 = QS.상위비율(d, {"value": 0.0, "momentum": 90.0}, 가중, 1)
+        상위, _수 = QS.상위비율(d, {"value": 0.0, "momentum": 90.0}, 가중, 1)
         assert 상위 == pytest.approx(10, abs=0.2)
 
     def test_결과에_상위_비율과_무리를_싣는다(self, 분포):

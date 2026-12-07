@@ -253,17 +253,20 @@ def _우주(분포: dict):
     return S
 
 
-def 상위비율(분포: dict, 팩터점수: dict, weights: dict, 최소팩터: int) -> float | None:
+def 상위비율(분포: dict, 팩터점수: dict, weights: dict, 최소팩터: int) -> tuple[float | None, int]:
     """종합 점수가 시장 전 종목 가운데 상위 몇 %인가 — 전 종목의 팩터 점수를 **같은 가중치**로 합쳐 견준다.
-    팩터가 최소팩터보다 적게 잰 종목은 견줄 무리에서 뺀다. 무리가 모자라면 None"""
+    팩터가 최소팩터보다 적게 잰 종목은 견줄 무리에서 뺀다 → (상위 %, 견준 종목 수). 무리가 모자라면 (None, 수).
+
+    견준 수를 같이 돌려준다 — 표의 줄 수가 아니다. 운영의 미국 표는 2,350줄인데 재무가 붙은 줄이 3백 남짓이라,
+    팩터를 셋 이상 잰 종목(견준 무리)은 250곳이었다. 화면이 '2,350곳 중' 이라고 적으면 부풀린 말이다"""
     import numpy as np
     S = _우주(분포)
     if S is None:
-        return None
+        return None, 0
     순서 = 팩터순서()
     w = np.array([max(float(weights.get(f) or 0), 0.0) for f in 순서])
     if w.sum() <= 0:
-        return None
+        return None, 0
     잼 = ~np.isnan(S) & (w[:, None] > 0)
     수 = 잼.sum(axis=0)
     가중합 = (잼 * w[:, None]).sum(axis=0)
@@ -272,13 +275,14 @@ def 상위비율(분포: dict, 팩터점수: dict, weights: dict, 최소팩터: 
     고름 = (수 >= 최소팩터) & (가중합 > 0)
     n = int(고름.sum())
     if n < MIN_PERCENTILE_SAMPLES:
-        return None
+        return None, n
     내것 = [(팩터점수.get(f), w[i]) for i, f in enumerate(순서) if 팩터점수.get(f) is not None and w[i] > 0]
     if not 내것:
-        return None
+        return None, n
     내합 = sum(s * x for s, x in 내것) / sum(x for _, x in 내것)
     위 = int((합계[고름] > 내합).sum())
-    return max(0.1, round((위 + 0.5) / n * 100, 1))
+    # 무리의 누구보다 낮으면 (n + 0.5)/n 이라 100 을 넘었다(운영에서 '상위 100.2') — 0.1~100 안으로
+    return min(100.0, max(0.1, round((위 + 0.5) / n * 100, 1))), n
 
 
 def compute_quant_score(
@@ -348,13 +352,14 @@ def compute_quant_score(
     필요팩터 = 1 if 시장 == "ETF" else min(3, len(볼팩터))
 
     rank_pct = None
+    견준수 = 0
     grade = None
     grade_note = None
     if total_score is not None:
         if len(잰팩터) < max(필요팩터, 1) or (볼수 and 쓴수 / 볼수 < 최소_지표몫):
             grade_note = "쓸 수 있는 지표가 적어 등급을 매기지 않았어요"
         else:
-            rank_pct = 상위비율(분포, {f["key"]: f["score"] for f in factors}, weights, 필요팩터)
+            rank_pct, 견준수 = 상위비율(분포, {f["key"]: f["score"] for f in factors}, weights, 필요팩터)
             grade = grade_for_rank(rank_pct) if rank_pct is not None else grade_for_score(total_score)
 
     return {
@@ -362,7 +367,8 @@ def compute_quant_score(
         "grade": grade,
         #: 시장 전 종목 가운데 상위 몇 %인가(작을수록 위). 분포가 없으면 None
         "rank_pct": rank_pct,
-        "universe": ({"label": 분포.get("label"), "n": 분포.get("n")} if 분포.get("factors") else None),
+        #: 순위를 견준 무리 — n 은 실제로 견준 종목 수(표의 줄 수가 아니다)
+        "universe": ({"label": 분포.get("label"), "n": 견준수} if rank_pct is not None else None),
         "coverage": {"used": 쓴수, "total": 볼수},
         "grade_note": grade_note,
         "flags": {"capital_impaired": 자본잠식},
