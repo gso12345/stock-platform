@@ -14,11 +14,14 @@
  * 배경 작업은 대개 몇 초면 끝나는데 화면은 1분·5분을 기다렸다.
  */
 import { describe, it, expect } from "vitest";
-import { 빌때재촉, 기본재촉, 기본재촉_횟수 } from "@/utils/refetch";
+import { 빌때재촉, 기본재촉, 기본재촉_횟수, 실패주기 } from "@/utils/refetch";
 
 /** react-query 의 Query 에서 이 함수가 보는 부분만 흉내 낸다 */
 const 조회 = <T,>(data: T | undefined, dataUpdateCount = 1) =>
   ({ state: { data, dataUpdateCount } }) as never;
+/** 실패한 조회 — 값은 없고(또는 앞 값이 남고) 실패 횟수가 센다 */
+const 실패 = <T,>(data: T | undefined, errorUpdateCount = 1, dataUpdateCount = 0) =>
+  ({ state: { data, status: "error", dataUpdateCount, errorUpdateCount } }) as never;
 
 describe("비어 있으면 재촉한다", () => {
   it("빈 배열이면 몇 초 뒤 다시 묻는다", () => {
@@ -71,6 +74,36 @@ describe("'비었다' 를 직접 정할 수 있다", () => {
     const 규칙 = 빌때재촉<number[]>(false, undefined, 1_000, 2);
     expect(규칙(조회<number[]>([], 1))).toBe(1_000);
     expect(규칙(조회<number[]>([], 3))).toBe(false);
+  });
+});
+
+describe("실패하는 동안에는 재촉하지 않는다", () => {
+  /* 실패하면 값이 없어 '비었다' 로 보인다. dataUpdateCount 는 성공만 세어 상한도 안 걸렸다 — 순위·뉴스가 503 인
+     동안 4초마다(대시보드 하나가 분당 75번) 두드렸다. 서버가 아프거나 요청 제한(429)에 걸린 때가 바로 그때다 */
+  it("평소 주기로 물러난다", () => {
+    expect(빌때재촉<number[]>(300_000)(실패<number[]>(undefined))).toBe(300_000);
+  });
+
+  it("평소 주기가 없으면(false) 실패 주기로 — 아예 멈추지는 않는다", () => {
+    expect(실패주기).toBe(60_000);
+    expect(빌때재촉<number[]>(false)(실패<number[]>(undefined))).toBe(실패주기);
+  });
+
+  it("앞서 받은 값이 남아 있어도 실패면 실패 주기", () => {
+    expect(빌때재촉<number[]>(false)(실패<number[]>([1, 2], 1, 3))).toBe(실패주기);
+  });
+
+  it("실패한 횟수도 재촉 상한에 센다", () => {
+    /* 실패 → 다시 빈 값 → 실패 … 를 오가면 성공 수만으로는 끝나지 않았다 */
+    const 규칙 = 빌때재촉<number[]>(300_000);
+    const 빈값 = (성공: number, 실패수: number) =>
+      ({ state: { data: [], status: "success", dataUpdateCount: 성공, errorUpdateCount: 실패수 } }) as never;
+    expect(규칙(빈값(2, 3))).toBe(기본재촉);                     // 5번 — 아직
+    expect(규칙(빈값(3, 3))).toBe(300_000);                       // 6번 — 물러난다
+  });
+
+  it("실패 횟수가 없는 옛 모양도 받는다", () => {
+    expect(빌때재촉<number[]>(300_000)(조회<number[]>([], 1))).toBe(기본재촉);
   });
 });
 

@@ -18,9 +18,14 @@ class 가짜소켓:
     def __init__(self):
         self.보낸것 = []
         self.client = None
+        self.headers = {}
 
     async def accept(self):
         pass
+
+    async def receive(self):
+        # 화면은 아무것도 안 보낸다 — 끊길 때까지 기다린다(stream_* 가 받으면 닫는다)
+        await asyncio.Event().wait()
 
     async def send_text(self, t):
         self.보낸것.append(json.loads(t))

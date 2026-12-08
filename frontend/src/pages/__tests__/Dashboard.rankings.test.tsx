@@ -156,7 +156,8 @@ describe("순위 카드", () => {
     expect(선제).toContain('dashboardApi.getRankings("kr", "시가총액")');
     const 카드 = fs.readFileSync(path.resolve(__dirname, "../Dashboard.tsx"), "utf-8");
     expect(카드).toContain('queryKey: ["rankings", market, category]');
-    expect(카드).toContain('useState<string>("시가총액")');
+    // 고른 기준은 주소(?rank=)에 담는다 — 없으면 처음 탭(시가총액)이라, 미리 받은 것과 이름표가 같다
+    expect(카드).toContain('주소.get("rank"))?.id ?? "시가총액"');
   });
 
   it("데이터를 아끼는 중이면 미리 받지 않는다", async () => {

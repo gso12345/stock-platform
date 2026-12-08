@@ -10,7 +10,9 @@ services:
     # 모든 접속자의 client.host가 프록시 주소 하나로 잡힌다. 그러면 IP 기준
     # 제한(WebSocket 동시 연결 수 등)이 '서비스 전체' 상한처럼 작동해,
     # 접속자가 조금만 늘어도 뒷사람은 시세를 아예 못 받는다.
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    # --ws-max-size: 화면은 WebSocket 으로 아무것도 안 보낸다. 기본(16MiB × 32개)이면 압축해 보낸 작은 메시지로
+    # 512MB 서버를 넘길 수 있었다(점검) — 64KiB 로 막는다. 서버도 받으면 바로 닫는다(price_stream._받으면_닫기)
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --ws-max-size 65536
     healthCheckPath: /health
     envVars:
       - key: APP_ENV

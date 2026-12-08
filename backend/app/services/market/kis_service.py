@@ -4,6 +4,8 @@
 - 지수 (KOSPI, KOSDAQ)
 - 상승/하락 상위 종목
 """
+import asyncio
+import time
 import httpx
 from app.core.http import SSL
 from datetime import datetime, timedelta
@@ -13,6 +15,8 @@ from app.core.cache import cache
 
 BASE_REAL = "https://openapi.koreainvestment.com:9443"
 BASE_MOCK = "https://openapivts.koreainvestment.com:29443"
+#: 토큰을 못 받은 뒤 다시 묻기까지(초) — KIS 는 토큰을 1분에 하나쯤만 내준다
+_토큰_쉼 = 60.0
 
 
 class KISService:
@@ -20,6 +24,11 @@ class KISService:
         self.base = BASE_REAL if settings.KIS_IS_REAL else BASE_MOCK
         self._token: Optional[str] = None
         self._token_exp: Optional[datetime] = None
+        #: 토큰은 한 번에 하나만 받는다. KIS 는 토큰을 1분에 하나쯤만 내준다 — 대시보드가 지수 셋·선물을 한꺼번에
+        #  부르면 넷이 동시에 받으러 갔고, 늦게 온 거절 응답이 받은 토큰을 None 으로 덮었다(점검)
+        self._token_lock: Optional[asyncio.Lock] = None
+        #: 토큰을 못 받은 때 — 잠깐(_토큰_쉼) 다시 안 묻는다(앱 키가 막히지 않게)
+        self._token_fail_at: float = 0.0
 
     @property
     def _configured(self) -> bool:
@@ -30,20 +39,31 @@ class KISService:
             return None
         if self._token and self._token_exp and datetime.now() < self._token_exp:
             return self._token
-        try:
-            async with httpx.AsyncClient(timeout=10, verify=SSL) as c:
-                r = await c.post(f"{self.base}/oauth2/tokenP", json={
-                    "grant_type": "client_credentials",
-                    "appkey": settings.KIS_APP_KEY,
-                    "appsecret": settings.KIS_APP_SECRET,
-                })
-                d = r.json()
-                self._token = d.get("access_token")
-                if self._token:
-                    self._token_exp = datetime.now() + timedelta(hours=23)
+        if self._token_lock is None:
+            self._token_lock = asyncio.Lock()
+        async with self._token_lock:
+            # 기다리는 동안 앞사람이 받아 왔을 수 있다
+            if self._token and self._token_exp and datetime.now() < self._token_exp:
                 return self._token
-        except Exception:
-            return None
+            if time.monotonic() - self._token_fail_at < _토큰_쉼:
+                return None
+            try:
+                async with httpx.AsyncClient(timeout=10, verify=SSL) as c:
+                    r = await c.post(f"{self.base}/oauth2/tokenP", json={
+                        "grant_type": "client_credentials",
+                        "appkey": settings.KIS_APP_KEY,
+                        "appsecret": settings.KIS_APP_SECRET,
+                    })
+                    새것 = (r.json() or {}).get("access_token")
+            except Exception:
+                새것 = None
+            if not 새것:
+                # 거절·오류 — 받아 둔 토큰을 덮지 않는다
+                self._token_fail_at = time.monotonic()
+                return None
+            self._token = 새것
+            self._token_exp = datetime.now() + timedelta(hours=23)
+            return self._token
 
     def _headers(self, token: str, tr_id: str) -> dict:
         return {

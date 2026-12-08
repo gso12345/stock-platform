@@ -1,11 +1,8 @@
 /** 대시보드 — 지수·환율·순위·급등락. 화면은 '@/api/stocks' 에서 가져간다(거기서 다시 내보낸다). */
 import api from "./client";
-import type { OHLCV, 뉴스항목, 지표카드, 순위행, 대시보드응답, MarketIndex } from "@/types";
+import type { OHLCV, 뉴스항목, 지표카드, 순위행, 대시보드응답 } from "@/types";
 
 export const dashboardApi = {
-  getIndices: () =>
-    api.get<{ kr: MarketIndex[]; us: MarketIndex[] }>("/dashboard/indices").then((r) => r.data),
-
   /* 순위 기준(category)을 안 보낸다.
      이 응답에 순위표가 들어 있었는데, 화면은 그걸 한 군데서도 안 읽고
      getRankings 로 따로 받는다 — 기준을 바꿔 가며 봐야 하기 때문이다.
@@ -30,15 +27,9 @@ export const dashboardApi = {
   getIndexOHLCV: (name: string, period = "1y", interval = "1d") =>
     api.get<OHLCV[]>(`/dashboard/index/${name}/ohlcv`, { params: { period, interval } }).then((r) => r.data),
 
-  getKRExtras: () =>
-    api.get("/dashboard/kr/extras").then((r) => r.data),
-
   getUSRates: () =>
     api.get<지표카드[]>("/dashboard/us/rates").then((r) => r.data),
 
   getExchangeRate: () =>
     api.get<지표카드>("/dashboard/exchange").then((r) => r.data),
-
-  getTopMovers: () =>
-    api.get<{ risers: 순위행[]; fallers: 순위행[] }>("/dashboard/top-movers").then((r) => r.data),
 };

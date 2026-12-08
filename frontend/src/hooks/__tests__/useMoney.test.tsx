@@ -359,6 +359,7 @@ describe("ChangeBadge 와 금액 가리기", () => {
        '숨긴 금액이 있다' 로 읽힌다 — 없는 것을 있는 것처럼 만든다 */
     useSettingsStore.getState().set금액가리기(true);
     const 배지 = 배지그리기({ value: 0, 금액: null, 통화: "KRW", 내돈: true });
-    expect(배지.textContent).toBe("+0.00%");
+    // 보합은 '+' 없이 0.00% — 0 은 오름이 아니다(ChangeBadge, 대시보드 점검)
+    expect(배지.textContent).toBe("0.00%");
   });
 });

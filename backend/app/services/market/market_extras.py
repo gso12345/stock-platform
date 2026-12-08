@@ -43,7 +43,9 @@ log = logging.getLogger(__name__)
 # ── 국내 선물 (KIS API 또는 yfinance 근사) ─────────────────
 async def get_kr_futures() -> list:
     ck = "extra:kr_futures"
-    if c := cache.get(ck):
+    # 빈 목록도 '없다' 는 답이다(아래에서 5분 담는다). 예전엔 `if c := cache.get(ck)` 라 빈 목록을 못 찾은 것으로 보고
+    # 대시보드를 부를 때마다(사람마다 1분에 한 번) 다시 받았다 — KIS 키가 있으면 그때마다 KIS 를 불렀다(점검)
+    if (c := cache.get(ck)) is not None:
         return c
 
     futures = []
@@ -687,6 +689,13 @@ def _fetch_vkospi_pykrx() -> "dict | None":
     except Exception as e:
         log.debug("VKOSPI pykrx 실패: %s", type(e).__name__)
         return None
+
+
+def vkospi_캐시() -> "dict | None":
+    """VKOSPI — 캐시만 읽는다. 받아 오는 일은 국내 금리 새로고침이 스레드에서 한다(get_kr_rates → get_vkospi).
+    요청을 처리하는 자리(이벤트 루프)에서 get_vkospi 를 부르면, 캐시가 빈 때 네이버·KRX 를 동기로 물어 그동안 서버
+    전체(다른 요청·실시간 시세)가 몇 초씩 멈췄다(점검: /dashboard/kr/extras 한 번에 2.5초)"""
+    return cache.get_stale(_VKOSPI_CK)
 
 
 def get_vkospi() -> "dict | None":

@@ -61,7 +61,10 @@ export function ChangeBadge({ value, suffix = "%", className, 금액, 통화, �
   const colorScheme = useSettingsStore((s) => s.colorScheme);
   const 가림 = useSettingsStore((s) => s.금액가리기) && 내돈 === true;
   const pos = value >= 0;
-  const color = pos
+  /* 보합 — 적는 자리(소수 둘째)에서 0 이고 금액도 0·없음이면 오름이 아니다. 예전엔 0 을 '+0.00%' 오름 색으로
+     칠해, 대시보드 지수 카드(회색 0.00%) 옆 순위 줄은 빨간 '+0.00%' 였다(점검). 손익 색(usePnlColors)도 0 은 회색이다 */
+  const 보합 = Number(value.toFixed(2)) === 0 && (금액 == null || !Number.isFinite(금액) || 금액 === 0);
+  const color = 보합 ? "text-text-muted" : pos
     ? (colorScheme === "red-blue" ? "text-accent-red"  : "text-accent-green")
     : (colorScheme === "red-blue" ? "text-accent-blue" : "text-accent-red");
   /* 금액은 통화 기호 없이 숫자만 쓴다.
@@ -73,7 +76,7 @@ export function ChangeBadge({ value, suffix = "%", className, 금액, 통화, �
     : `${금액 >= 0 ? "+" : "-"}${원화
         ? Math.round(Math.abs(금액)).toLocaleString("ko-KR")
         : Math.abs(금액).toFixed(2)}`;
-  const 비율글 = `${pos ? "+" : ""}${value.toFixed(2)}${suffix}`;
+  const 비율글 = 보합 ? `0.00${suffix}` : `${pos ? "+" : ""}${value.toFixed(2)}${suffix}`;
   return (
     <span className={cn("font-mono font-semibold num", color, className)}>
       {금액글 ? `${금액글} (${비율글})` : 비율글}
@@ -198,6 +201,18 @@ export function MarketBadge({ market }: { market: string }) {
     market === "ETF" ? "border-accent-purple/30 text-accent-purple bg-accent-purple/15" :
                        "border-accent-green/30 text-accent-green bg-accent-green/15";
   return <span className={`text-2xs px-1.5 py-0.5 rounded border font-bold ${cls}`}>{market}</span>;
+}
+
+/* ── 묶음 제목 ─────────────────────────────────────────── */
+/** 화면 안 묶음(지수·환율·재무 …)의 제목 — 종목 상세·퀀트·대시보드가 같은 모양을 쓴다. 예전엔 대시보드만
+ *  9.6px 흐린 대문자, 스크리닝은 또 다른 모양이었다(점검). 화면의 제목 차례에 맞춰 h2·h3 를 고른다 */
+export function SectionTitle({ children, as = "h3", className }: {
+  children: React.ReactNode;
+  as?: "h2" | "h3";
+  className?: string;
+}) {
+  const Tag = as;
+  return <Tag className={cn("text-sm font-bold text-text-muted uppercase tracking-widest mb-2", className)}>{children}</Tag>;
 }
 
 /* ── 배지 ──────────────────────────────────────────────── */
@@ -784,7 +799,7 @@ export function 못불러옴({ 사유, 다시, compact }: {
         {!글인가 && (
           <p className="text-xs text-text-muted break-keep max-w-[18rem]">
             잠시 뒤 다시 시도해 보세요. 서버가 자고 있었다면 깨어나는 데
-            20~45초가 걸립니다.
+            20~45초가 걸려요.
           </p>
         )}
       </div>

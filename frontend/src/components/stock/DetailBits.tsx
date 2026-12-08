@@ -26,9 +26,8 @@ export function StatCell({ label, value, color, sub }: { label: string; value: R
   );
 }
 
-export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-sm font-bold text-text-muted uppercase tracking-widest mb-2">{children}</h3>;
-}
+/* 묶음 제목은 공용 부품으로 옮겼다 — 대시보드도 같은 모양을 쓴다. 여기서 들여오던 곳은 그대로 둔다 */
+export { SectionTitle } from "@/components/ui";
 
 /* ── 재무제표 탭 — 기간 토글 ─────────────────────────────── */
 export function PeriodToggle({ finPeriod, setFinPeriod }: {

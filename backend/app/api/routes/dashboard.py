@@ -3,14 +3,19 @@
 - 국내: KIS API (지수 + 랭킹) → demo 폴백
 - 해외: Finnhub/yfinance (지수) → demo 폴백
 """
-from fastapi import APIRouter, Path, Query, HTTPException
+from fastapi import APIRouter, Path, Query, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from slowapi import Limiter
 import asyncio
+import gzip as _gzip
+import json
 import logging
+import math
 import os
 import time
 from app.services.market.kis_service import kis_service
-from app.services.market.yf_service import yf_service, INDEX_NAMES
+from app.services.market.yf_service import yf_service, INDEX_NAMES, INDEX_SYMBOLS
+from app.core.제한열쇠 import 제한열쇠
 from app.services.news_service import get_kr_news, get_us_news, pick_top_image_first, strip_internal_fields, 같은기사빼기
 from app.services.market.ranking_service import get_us_rankings
 from app.services.market.market_extras import get_kr_futures, get_kr_rates, get_us_rates
@@ -24,7 +29,7 @@ price_fetcher 에도 get_eurkrw 가 있고 그쪽은 **async** 다(해외 탭의
 from app.services.market.market_extras import (
     get_eurkrw as 카드_원유로,
     get_jpykrw_100 as 카드_원100엔,
-    get_vkospi as 카드_vkospi,
+    vkospi_캐시 as 카드_vkospi,
 )
 from app.services.market.price_fetcher import get_usdkrw, get_eurkrw, fetch_pykrx_index_ohlcv
 from app.core.config import settings
@@ -35,6 +40,9 @@ from app.services.market.ranking_service import CATEGORY_PATTERN, US_MIN_ROWS
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/dashboard", tags=["대시보드"])
+#: 무거운 길에만 따로 건다(앱 전체 기본은 길마다 분당 300번). 점검: 지수 차트 한 번이 0.15 CPU 로 1초 가까이 들어,
+#  한 사람이 1~2번/초로만 불러도 서버가 멈췄다 — 화면은 많아야 분당 몇 번 부른다
+limiter = Limiter(key_func=제한열쇠)
 
 #: 배경에서 채우는 중인 것 (표 → 시작한 때). 이보다 오래되면 멈춘 것으로 보고 다시 띄운다 —
 #: 원천 하나가 답을 안 줘 채우기가 영영 안 끝나면, 이 표시가 남아 다시 채우지 않았다
@@ -117,7 +125,11 @@ INDEX_COLD_WAIT = float(os.getenv("INDEX_COLD_WAIT", 3))
 #: 기다려 봐야 또 빈손이다.
 INDEX_COLD_RETRY = float(os.getenv("INDEX_COLD_RETRY", 60))
 
-_지수채우기_시작시각 = 0.0
+#: 요청이 띄우는 지수 채우기 사이의 최소 간격(초). 예전엔 앞 채우기가 끝나자마자 다음 요청이 또 띄워, 바깥(네이버·
+#: 야후)이 막힌 동안에도 요청이 올 때마다 국내·해외 전체를 다시 받았다(점검)
+INDEX_REFILL_MIN_GAP = float(os.getenv("INDEX_REFILL_MIN_GAP", 30))
+
+_지수채우기_시작시각 = -1e9
 _지수채우기_끝난시각 = -1e9
 
 
@@ -129,11 +141,13 @@ def _채우기_끝남(_t) -> None:
 def _지수채우기_시작() -> "asyncio.Task":
     global _지수채우기, _지수채우기_시작시각
     t = _지수채우기
-    if t is None or t.done() or t.get_loop() is not asyncio.get_running_loop():
-        t = asyncio.get_running_loop().create_task(_refresh_indices_bg())
-        t.add_done_callback(_채우기_끝남)
-        _지수채우기 = t
-        _지수채우기_시작시각 = time.monotonic()
+    같은고리 = t is not None and t.get_loop() is asyncio.get_running_loop()
+    if 같은고리 and (not t.done() or time.monotonic() - _지수채우기_시작시각 < INDEX_REFILL_MIN_GAP):
+        return t                         # 돌고 있거나 방금 돌았다 — 다시 띄우지 않는다
+    t = asyncio.get_running_loop().create_task(_refresh_indices_bg())
+    t.add_done_callback(_채우기_끝남)
+    _지수채우기 = t
+    _지수채우기_시작시각 = time.monotonic()
     return t
 
 
@@ -257,7 +271,8 @@ async def get_all_indices():
 # category 도 같이 뺐다. 이 라우트에서 그 값이 쓰이던 곳이 순위표뿐이라,
 # 남겨 두면 아무 일도 안 하는 값을 계속 받게 된다.
 @router.get("/kr")
-async def get_kr_dashboard(include_news: bool = Query(default=False)):
+@limiter.limit("60/minute")
+async def get_kr_dashboard(request: Request, include_news: bool = Query(default=False)):
     loop = asyncio.get_running_loop()
     tasks = [
         asyncio.gather(*[_get_kr_index_with_fallback(n) for n in KR_INDICES]),
@@ -292,11 +307,11 @@ async def get_kr_dashboard(include_news: bool = Query(default=False)):
         # 화면은 /dashboard/rankings/kr 로 따로 받는다. 자리는 남겨 둔다 —
         # 배포가 엇갈려 옛 화면이 이 응답을 받을 때 없는 칸을 읽으면 터진다
         "rankings": [],
-        "news":     pick_top_image_first(news, 80) if news else [],
+        # 못 받아 캐시(지난 것)로 채운 기사에도 내부 칸(_ts·_trend_score)이 있다 — 늘 벗긴다(점검)
+        "news":     strip_internal_fields(pick_top_image_first(news, 80)) if news else [],
         "exchange": exchange,
         "futures":  futures,
         "rates":    rates,
-        "_has_kis": bool(settings.KIS_APP_KEY),
     }
 
 
@@ -379,7 +394,8 @@ async def _get_kr_rankings(category: str) -> list:
 # 순위표는 /dashboard/rankings/us 로 따로 받는다. 국내 쪽과 같은 이유다 —
 # 화면이 이 응답의 rankings 를 안 읽는데 매번 만들어 실어 보내고 있었다.
 @router.get("/us")
-async def get_us_dashboard(include_news: bool = Query(default=False)):
+@limiter.limit("60/minute")
+async def get_us_dashboard(request: Request, include_news: bool = Query(default=False)):
     loop = asyncio.get_running_loop()
     tasks = [
         asyncio.gather(*[_get_us_index(n) for n in US_INDICES]),
@@ -411,7 +427,7 @@ async def get_us_dashboard(include_news: bool = Query(default=False)):
         "rates":    us_rates_cached,
         # 옛 화면이 받아도 안 터지도록 칸만 남긴다 (국내 쪽 주석 참고)
         "rankings": [],
-        "news":     news[:80] if news else [],
+        "news":     strip_internal_fields(news[:80]) if news else [],
     }
 
 
@@ -434,6 +450,11 @@ async def _get_exchange_rate_async() -> dict:
     return await get_usdkrw()
 
 
+#: 순위가 얇아 요청이 미국 전 종목 갱신을 띄운 때와, 다음에 또 띄울 수 있기까지(초)
+_미국표_요청갱신 = [-1e9]
+_미국표_요청갱신_간격 = 600
+
+
 async def _get_us_rankings_cached(category: str) -> list:
     """미국 순위.
 
@@ -450,9 +471,15 @@ async def _get_us_rankings_cached(category: str) -> list:
         ) or []
     except Exception:
         result = []
-    if len(result) < US_MIN_ROWS:
+    if len(result) < US_MIN_ROWS and time.monotonic() - _미국표_요청갱신[0] >= _미국표_요청갱신_간격:
         # 블로킹 없이 백그라운드에서 갱신 — cold start 시 즉시 반환.
-        # 겹침 방지는 refresh_us_rows 안에서 한다
+        # 겹침 방지는 refresh_us_rows 안에서 한다. 다만 간격을 둔다 — 거래량·거래대금 순위는 원래 50줄이 안 될
+        # 수 있어, 그 탭을 열어 두면 요청마다 미국 전 종목(1,500개)을 다시 훑었다. 메모리가 빠듯하면 안 한다(점검)
+        from app.core import memory
+        if not memory.has_headroom("미국 순위 배경 갱신(요청)"):
+            return result
+        _미국표_요청갱신[0] = time.monotonic()
+
         async def _bg_us_refresh():
             try:
                 from app.services.market.ranking_service import refresh_us_rows
@@ -550,7 +577,9 @@ async def _news_tab(market: str, sort: str, images_only: bool) -> list:
 
 
 @router.get("/news/kr")
+@limiter.limit("30/minute")
 async def kr_news(
+    request: Request,
     sort: str = Query(default="latest", pattern="^(latest|popular)$"),
     images_only: bool = Query(default=True),
 ):
@@ -558,7 +587,9 @@ async def kr_news(
 
 
 @router.get("/news/us")
+@limiter.limit("30/minute")
 async def us_news(
+    request: Request,
     sort: str = Query(default="latest", pattern="^(latest|popular)$"),
     images_only: bool = Query(default=True),
 ):
@@ -574,44 +605,8 @@ async def us_news(
     return await _news_tab("us", sort, images_only)
 
 
-@router.get("/news/summary")
-async def news_summary(market: str = Query(default="kr", pattern="^(kr|us)$")):
-    """뉴스 헤드라인 AI 요약 (Anthropic API 키 설정 시에만 동작)"""
-    if not settings.ANTHROPIC_API_KEY:
-        return {"available": False, "summary": None}
-
-    ck = f"news:summary:{market}"
-    if c := cache.get(ck):
-        return c
-
-    loop = asyncio.get_running_loop()
-    news = await loop.run_in_executor(None, get_kr_news if market == "kr" else get_us_news)
-    if not news:
-        return cache.get_stale(ck) or {"available": False, "summary": None}
-
-    market_label = "국내" if market == "kr" else "미국"
-    headlines = "\n".join(f"- {n['title']}" for n in news[:15] if n.get("title"))
-    prompt = (
-        f"다음은 오늘의 주요 {market_label} 증시 뉴스 헤드라인입니다. "
-        "투자자가 주목할 만한 핵심 트렌드와 이슈를 3~5개의 간결한 한국어 불릿포인트로 요약해 주세요. "
-        "불릿포인트(- 로 시작)만 출력하고 다른 설명은 추가하지 마세요.\n\n"
-        f"{headlines}"
-    )
-
-    try:
-        import anthropic
-        client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-        resp = await client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=500,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        summary = "".join(b.text for b in resp.content if b.type == "text").strip()
-        result = {"available": True, "summary": summary}
-        cache.set(ck, result, 1800)
-        return result
-    except Exception:
-        return cache.get_stale(ck) or {"available": False, "summary": None}
+# /news/summary(뉴스 헤드라인 AI 요약)는 지웠다 — 화면이 안 부르는데 로그인 없이 누구나 유료 AI 호출을 일으켰다
+# (요청마다 새 클라이언트, 실패를 기억 안 함, 동시에 오면 그 수만큼 호출 — 점검)
 
 
 @router.get("/exchange")
@@ -717,13 +712,25 @@ async def kr_extras():
 _INDEX_PATTERN = "^(" + "|".join(KR_INDICES + US_INDICES) + ")$"
 
 #: 야후가 받는 것만. 모르는 값을 넘기면 빈 결과가 오는데, 그 빈 결과가
-#: 새 캐시 키로 자리를 차지한다.
-_PERIOD_PATTERN = "^(1d|5d|1mo|3mo|6mo|1y|2y|5y|10y|ytd|max)$"
-_INTERVAL_PATTERN = "^(1m|2m|5m|15m|30m|60m|90m|1h|1d|5d|1wk|1mo|3mo)$"
+#: 새 캐시 키로 자리를 차지한다. ytd 는 뺐다 — 기간 표(PERIOD_MAP)에 없어 말없이 1년이 나갔다.
+_PERIOD_PATTERN = "^(1d|5d|1mo|3mo|6mo|1y|2y|5y|10y|max)$"
+#: 화면(지수 상세)이 쓰는 봉 — 일·주·월·연. 분 단위 봉은 화면이 안 쓰고(날짜만 붙어 같은 날 봉이 겹쳤다) 기간과의
+#: 조합에 따라 야후가 거절해 매번 새로 물었다(점검). 연봉(1y)은 화면의 '연봉' 탭이 보내는데 빠져 있어 422 가 났고,
+#: 화면은 빈 차트라며 4초마다 다시 물었다
+_INTERVAL_PATTERN = "^(1d|1wk|1mo|1y)$"
+#: 못 받은 차트를 기억하는 시간(초) — 그동안 같은 차트로 야후·KRX 를 다시 두드리지 않는다. 예전엔 못 받으면 아무것도
+#: 안 남겨, 화면이 4초마다 다시 물을 때마다 야후를 새로 불렀다(점검: 5번 부르면 5번)
+_차트_못받음_초 = 300
+#: JSON 을 gzip 으로 눌러 둔 바이트를 두는 시간(초)
+_차트바이트_초 = 600
+#: 차트 열쇠마다 한 번에 한 번만 받는다 — 인기 차트가 만료되면 보던 사람 수만큼 2만 줄을 동시에 받았다(점검).
+#: 열쇠는 위 패턴으로 묶여 있어(지수 9 × 기간 10 × 봉 4) 늘지 않는다
+_차트_잠금: dict[str, asyncio.Lock] = {}
 
 
 @router.get("/index/{name}")
-async def get_index_detail(name: str = Path(..., pattern=_INDEX_PATTERN)):
+@limiter.limit("60/minute")
+async def get_index_detail(request: Request, name: str = Path(..., pattern=_INDEX_PATTERN)):
     name_upper = name.upper()
     if name_upper in KR_INDICES:
         info = await _get_kr_index(name_upper)
@@ -735,15 +742,56 @@ async def get_index_detail(name: str = Path(..., pattern=_INDEX_PATTERN)):
 
 
 @router.get("/index/{name}/ohlcv")
+@limiter.limit("30/minute")
 async def get_index_ohlcv(
+    request: Request,
     name: str = Path(..., pattern=_INDEX_PATTERN),
     period: str = Query(default="1y", pattern=_PERIOD_PATTERN),
     interval: str = Query(default="1d", pattern=_INTERVAL_PATTERN),
 ):
-    """지수 상세는 일봉 전체(S&P500 이면 2만 줄 넘게)를 기본으로 연다.
-    목록을 그냥 돌려주면 FastAPI 가 jsonable_encoder 로 한 값씩 다시 훑는다 —
-    종목 차트(stocks/price.py)와 같은 이유로 바로 내보낸다."""
-    return JSONResponse(await _지수봉(name, period, interval))
+    """지수 상세는 일봉 전체(S&P500 이면 2만 5천 줄)를 기본으로 연다. 캐시해 둔 **gzip 으로 눌러 둔 JSON 바이트** 를
+    그대로 내보낸다 — 예전엔 캐시에서 꺼낸 목록을 요청마다 다시 JSON 으로 쓰고 gzip 으로 눌러, 캐시에 있는데도
+    요청 하나에 0.15 CPU 로 1초 가까이 들었다(점검). gzip 을 못 받는 쪽에만 풀어서 준다"""
+    눌린 = await _지수봉_눌린(name.upper(), period, interval)
+    if "gzip" in (request.headers.get("accept-encoding") or "").lower():
+        return Response(눌린, media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(_gzip.decompress(눌린), media_type="application/json")
+
+
+async def _지수봉_눌린(name: str, period: str, interval: str) -> bytes:
+    """그 차트의 JSON 을 gzip 으로 눌러 둔 바이트 — 캐시에서, 없으면 봉을 받아 한 번 눌러 둔다"""
+    ckb = f"idx_ohlcv_gz:{name}:{period}:{interval}"
+    if (b := cache.get(ckb)) is not None:
+        return b
+    봉 = await _지수봉(name, period, interval)
+    b = _gzip.compress(json.dumps(봉, ensure_ascii=False, separators=(",", ":")).encode(), 6)
+    if 봉:
+        cache.set(ckb, b, _차트바이트_초)
+    return b
+
+
+def _유한봉(봉: list) -> list:
+    """시가·고가·저가·종가가 다 숫자인 봉만 — NaN 이 든 봉이 섞이면 JSON 이 깨졌다(브라우저가 못 읽는다)"""
+    return [b for b in 봉 if all(isinstance(b.get(k), (int, float)) and math.isfinite(b[k])
+                                for k in ("open", "high", "low", "close"))]
+
+
+def _봉묶기(봉: list, interval: str) -> list:
+    """일봉 → 주·월·연봉. pykrx(KRX)는 일봉만 준다 — 야후에 없는 지수(코스피100)도 주·월·연봉을 그린다.
+    묶음의 날짜는 그 묶음의 첫 거래일, 시가는 첫 날 시가, 고가·저가는 그 사이의 최고·최저, 종가는 마지막 날"""
+    if interval == "1d" or not 봉:
+        return 봉
+    import pandas as pd
+    단위 = {"1wk": "W", "1mo": "M", "1y": "Y"}[interval]
+    df = pd.DataFrame(봉)
+    df["_묶음"] = pd.to_datetime(df["date"]).dt.to_period(단위)
+    out = []
+    for _, g in df.groupby("_묶음", sort=True):
+        out.append({"date": g["date"].iloc[0], "open": float(g["open"].iloc[0]), "high": float(g["high"].max()),
+                    "low": float(g["low"].min()), "close": float(g["close"].iloc[-1]),
+                    "volume": int(g["volume"].fillna(0).sum())})
+    return out
 
 
 async def _지수봉(name: str, period: str, interval: str) -> list:
@@ -753,43 +801,49 @@ async def _지수봉(name: str, period: str, interval: str) -> list:
     fresh = cache.get(ck)
     if fresh:
         return fresh
+    if cache.get(f"{ck}:없음"):
+        return cache.get_stale(ck) or []
 
-    loop = asyncio.get_running_loop()
-    result = []
-    try:
-        result = await asyncio.wait_for(
-            loop.run_in_executor(None, yf_service.get_index_ohlcv, name_upper, period, interval),
-            timeout=25,
-        )
-    except Exception:
+    async with _차트_잠금.setdefault(ck, asyncio.Lock()):
+        # 기다리는 동안 앞사람이 받아 왔을 수 있다
+        if fresh := cache.get(ck):
+            return fresh
+        if cache.get(f"{ck}:없음"):
+            return cache.get_stale(ck) or []
+
+        loop = asyncio.get_running_loop()
         result = []
+        # 야후에 그 지수가 있을 때만 — 코스피100 은 야후 종목이 없어 'KOSPI100' 그대로 물었다(늘 실패)
+        if name_upper in INDEX_SYMBOLS:
+            try:
+                result = await asyncio.wait_for(
+                    loop.run_in_executor(None, yf_service.get_index_ohlcv, name_upper, period, interval),
+                    timeout=25,
+                )
+            except Exception:
+                result = []
 
-    # 야후 심볼이 해당 지수를 지원하지 않는 경우 pykrx(KRX 공식 데이터)로 보완
-    if not result and name_upper in KR_INDICES and interval == "1d":
-        try:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(None, fetch_pykrx_index_ohlcv, name_upper, period),
-                timeout=20,
-            )
-            if result:
-                cache.set(ck, result, 21600)
-        except Exception:
-            result = []
+        # 야후가 못 주면 KRX 공식 데이터(pykrx) 일봉으로 — 주·월·연봉은 일봉을 묶는다(예전엔 일봉일 때만 받았다)
+        if not result and name_upper in KR_INDICES:
+            try:
+                일봉 = await asyncio.wait_for(
+                    loop.run_in_executor(None, fetch_pykrx_index_ohlcv, name_upper,
+                                         "max" if interval == "1y" else period),
+                    timeout=20,
+                )
+                result = _유한봉(_봉묶기(일봉 or [], interval))
+                if result:
+                    cache.set(ck, result, 21600)
+            except Exception:
+                result = []
 
-    if result:
-        return result
-    stale = cache.get_stale(ck)
-    return stale or []
+        result = _유한봉(result or [])
+        if result:
+            # 기다리던 요청이 이것을 쓴다 — 받는 쪽(yf_service)이 담는 것에만 기대지 않는다
+            cache.set(ck, result, 21600)
+            return result
+        cache.set(f"{ck}:없음", True, _차트_못받음_초)
+        return cache.get_stale(ck) or []
 
 
-# ── top-movers (호환) ──────────────────────────────────────
-@router.get("/top-movers")
-async def get_top_movers():
-    if settings.KIS_APP_KEY:
-        risers, fallers = await asyncio.gather(
-            kis_service.get_top_movers("rise"),
-            kis_service.get_top_movers("fall"),
-        )
-        if risers or fallers:
-            return {"risers": risers, "fallers": fallers}
-    return {"risers": [], "fallers": []}
+# /top-movers(KIS 급등락)는 지웠다 — 화면이 안 부르는데 로그인 없이 시한도 없이 KIS 를 두 번 불렀다(점검)

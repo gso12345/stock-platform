@@ -7,27 +7,33 @@ WebSocket — 캐시에서만 읽음 (네트워크 호출 없음)
 아니라 5분짜리 느린 경로로 떨어진다.
 """
 import asyncio
+import contextlib
+import ipaddress
 import json
 import logging
 import time
-from collections import defaultdict
 from fastapi import WebSocket, WebSocketDisconnect
 from app.core.cache import cache
+from app.core.제한열쇠 import 제한열쇠
 from app.services.market.yf_service import INDEX_NAMES
 from app.services.market import watched
 
 log = logging.getLogger(__name__)
 
-_ws_connections: dict[str, int] = defaultdict(int)
+#: 접속 주소 → 열린 WebSocket 수. 0 이 되면 지운다 — 예전엔 0 으로 남겨, 주소를 바꿔 가며 붙었다 끊으면 그 칸이
+#  끝없이 쌓였다(점검: 연결 50번에 353KB)
+_ws_connections: dict[str, int] = {}
 _ws_lock = asyncio.Lock()
-# 한 IP가 열 수 있는 최대 WebSocket 수.
+# 한 접속 주소가 열 수 있는 최대 WebSocket 수.
 #
-# Render처럼 프록시 뒤에 있으면 모든 사용자의 client.host가 프록시 주소로
-# 동일하게 잡혀, 이 값이 'IP당'이 아니라 '서비스 전체' 상한으로 작동한다.
-# 그 상태에서 10이면 11번째 접속자부터 시세를 아예 못 받는다.
-# uvicorn에 --forwarded-allow-ips 를 주어 실제 IP를 보게 하되(render.yaml),
-# 설정이 빠진 환경에서도 서비스가 죽지 않도록 상한 자체를 넉넉히 잡는다.
-MAX_WS_PER_IP = 200
+# 주소는 HTTP 요청 제한과 같은 믿을 주소로 센다(core.제한열쇠 — 앞단이 덮어쓰는 True-Client-IP). 예전엔
+# ws.client.host 를 썼는데, uvicorn 이 --forwarded-allow-ips='*' 라 그 값이 X-Forwarded-For 의 맨 앞 —
+# 접속하는 쪽이 마음대로 적는 칸 — 이었다. 연결마다 다른 값을 적으면 상한이 없었다(점검).
+# 한 집·한 회사가 한 주소를 나눠 쓰니 넉넉히 둔다. 서버 전체 상한(MAX_WS_TOTAL)이 따로 있다.
+MAX_WS_PER_IP = 100
+#: 서버 전체에서 열어 둘 WebSocket 수 — 0.15 CPU 서버가 연결마다 1초에 한 번 캐시를 본다
+MAX_WS_TOTAL = 500
+_ws_total = [0]
 
 # 이 나이를 넘긴 캐시는 '멈춘 값'으로 표시해 내보낸다.
 # 외부 API가 막혀 갱신이 끊겨도 화면은 정상으로 보이던 문제를 드러내기 위한 것이다.
@@ -109,27 +115,72 @@ async def _바뀔때_보내기(ws: WebSocket, 만들기, 종류: str, 덧붙이�
 
 
 def _cached_forex() -> dict:
-    """환율·금리 캐시 반환 (WebSocket 실시간 스트림용)"""
+    """환율 캐시 반환 (WebSocket 실시간 스트림용). 예전엔 미국 금리 목록에서 이름에 '금' 이 든 것을 '금(Gold)' 으로
+    보냈는데, 그 목록에 금은 없어 '미국 단기금리(3M)' 가 금으로 나갔다(점검) — 화면도 안 쓴다"""
     usdkrw = cache.get_stale("extra:usdkrw")
     result: dict = {}
     if usdkrw:
         result["usdkrw"] = usdkrw
-    us_rates = cache.get_stale("extra:us_rates")
-    if us_rates and isinstance(us_rates, list):
-        # 금(Gold) 항목 추출
-        gold = next((r for r in us_rates if "금" in r.get("name", "") or "Gold" in r.get("name", "")), None)
-        if gold:
-            result["gold"] = gold
     return result
 
 
-async def stream_indices(ws: WebSocket, interval: int = 30):
-    client_ip = ws.client.host if ws.client else "unknown"
+def _접속주소(ws: WebSocket) -> str:
+    """연결을 셀 주소 — HTTP 요청 제한과 같은 믿을 주소. 주소 꼴이 아니면(긴 글자 따위) 하나로 묶는다 — 칸이 길게
+    쌓이지 않게"""
+    try:
+        return str(ipaddress.ip_address((제한열쇠(ws) or "").strip()))
+    except Exception:
+        return "unknown"
+
+
+async def _자리잡기(주소: str) -> bool:
+    """연결 한 자리를 잡는다 — 그 주소나 서버 전체가 꽉 찼으면 거짓"""
     async with _ws_lock:
-        if _ws_connections[client_ip] >= MAX_WS_PER_IP:
-            await ws.close(code=1008)
-            return
-        _ws_connections[client_ip] += 1
+        if _ws_connections.get(주소, 0) >= MAX_WS_PER_IP or _ws_total[0] >= MAX_WS_TOTAL:
+            return False
+        _ws_connections[주소] = _ws_connections.get(주소, 0) + 1
+        _ws_total[0] += 1
+        return True
+
+
+async def _자리놓기(주소: str) -> None:
+    async with _ws_lock:
+        남 = _ws_connections.get(주소, 0) - 1
+        if 남 > 0:
+            _ws_connections[주소] = 남
+        else:
+            _ws_connections.pop(주소, None)
+        _ws_total[0] = max(0, _ws_total[0] - 1)
+
+
+async def _받으면_닫기(ws: WebSocket) -> None:
+    """화면은 이 연결로 아무것도 안 보낸다 — 무엇이 오든 닫는다. 예전엔 받은 것을 아예 안 읽어, 서버(uvicorn)가 받은
+    메시지를 쌓아 두었다(한 개 16MiB 까지, 32개 — 압축해 보내면 적은 바이트로 512MB 서버를 넘길 수 있었다, 점검).
+    끊김도 여기서 바로 안다"""
+    msg = await ws.receive()
+    if msg.get("type") == "websocket.receive":
+        await ws.close(code=1008)
+
+
+async def _보내며_지키기(ws: WebSocket, 보내기) -> None:
+    """보내는 일과 받으면 닫는 일을 함께 — 어느 하나가 끝나면(끊김·닫음·오류) 다른 것도 멈춘다"""
+    일들 = {asyncio.ensure_future(보내기), asyncio.ensure_future(_받으면_닫기(ws))}
+    try:
+        끝남, 남은것 = await asyncio.wait(일들, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in 일들:
+            if not t.done():
+                t.cancel()
+        for t in 일들:
+            with contextlib.suppress(BaseException):
+                await t
+
+
+async def stream_indices(ws: WebSocket, interval: int = 30):
+    client_ip = _접속주소(ws)
+    if not await _자리잡기(client_ip):
+        await ws.close(code=1008)
+        return
     try:
         # accept()는 반드시 try 안에서 — 밖에 두면 핸드셰이크 실패 시
         # 위에서 올린 카운터가 영원히 안 내려간다
@@ -144,23 +195,20 @@ async def stream_indices(ws: WebSocket, interval: int = 30):
             return payload
 
         #: interval 은 옛 화면이 보내는 값이라 받기만 한다 — 이제는 바뀔 때 보낸다
-        await _바뀔때_보내기(ws, 지수들, "indices")
+        await _보내며_지키기(ws, _바뀔때_보내기(ws, 지수들, "indices"))
     except WebSocketDisconnect:
         pass
     except Exception as e:
         log.debug(f"지수 스트림 종료: {type(e).__name__}")
     finally:
-        async with _ws_lock:
-            _ws_connections[client_ip] = max(0, _ws_connections[client_ip] - 1)
+        await _자리놓기(client_ip)
 
 
 async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], interval: int = 15):
-    client_ip = ws.client.host if ws.client else "unknown"
-    async with _ws_lock:
-        if _ws_connections[client_ip] >= MAX_WS_PER_IP:
-            await ws.close(code=1008)
-            return
-        _ws_connections[client_ip] += 1
+    client_ip = _접속주소(ws)
+    if not await _자리잡기(client_ip):
+        await ws.close(code=1008)
+        return
 
     pairs = list(zip(symbols, markets))
     subscribed = False
@@ -174,10 +222,10 @@ async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], i
         await watched.subscribe(pairs)
         subscribed = True
 
-        await _바뀔때_보내기(
+        await _보내며_지키기(ws, _바뀔때_보내기(
             ws, lambda: [_cached_price(s, m) for s, m in zip(symbols, markets)], "prices",
             # 화면이 '언제 값인지'를 표시할 수 있도록 서버 시각을 함께 보낸다
-            lambda: {"sent_at": int(time.time() * 1000)})
+            lambda: {"sent_at": int(time.time() * 1000)}))
     except WebSocketDisconnect:
         pass
     except Exception as e:
@@ -185,5 +233,4 @@ async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], i
     finally:
         if subscribed:
             await watched.unsubscribe(pairs)
-        async with _ws_lock:
-            _ws_connections[client_ip] = max(0, _ws_connections[client_ip] - 1)
+        await _자리놓기(client_ip)

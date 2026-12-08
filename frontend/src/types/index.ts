@@ -190,6 +190,8 @@ export interface 순위행 extends StockPrice {
   as_of?: number;
   /** 해외 종목의 한글 이름 — 스크리닝·관심종목과 같은 이름(엔비디아·TSMC). 모르면 없다(name 은 영문) */
   name_ko?: string;
+  /** 'ETF' 면 미국 ETF — 종목 상세를 ETF 화면으로 연다 */
+  kind?: string;
 }
 
 /** 대시보드 한 탭 전체 */
@@ -201,7 +203,6 @@ export interface 대시보드응답 {
   exchange?: 지표카드 & { usdkrw?: number };
   news: 뉴스항목[];
   category: string;
-  _has_kis?: boolean;
 }
 
 /** 실적 발표. 지난 것과 다가올 것이 함께 온다.

@@ -191,7 +191,7 @@ describe("대시보드 — 해외", () => {
     띄우기();
     await screen.findByText("코스피200 선물");
     await user.click(screen.getByRole("tab", { name: /해외/ }));
-    const 지표 = screen.getByText("환율 · 금리 · 국채").nextElementSibling as HTMLElement;
+    const 지표 = screen.getByText("환율 · 금리 · 국채 · 변동성").nextElementSibling as HTMLElement;
     expect(지표.children.length).toBe(8);
     expect(지표.style.gridTemplateColumns).toBe("repeat(4, minmax(0, 1fr))");
 

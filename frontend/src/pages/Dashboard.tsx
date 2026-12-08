@@ -1,17 +1,19 @@
 import { useState, useCallback, useMemo, useEffect, memo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { dashboardApi } from "@/api/stocks";
 import { 빌때재촉 } from "@/utils/refetch";
 import type { 뉴스항목, 순위행 } from "@/types";
-import { Card, ChangeBadge, Tabs, RowSkeleton, 못불러옴} from "@/components/ui";
+import { Card, ChangeBadge, Tabs, ChipTabs, Badge, 고른칩, SectionTitle, RowSkeleton, 못불러옴} from "@/components/ui";
+import LiveBadge from "@/components/ui/LiveBadge";
+import { marketSession, SESSION_LABEL } from "@/hooks/useLivePrices";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useIndicesStream } from "@/hooks/useWebSocket";
 import { isUsdKrwRow } from "@/hooks/useExchangeRate";
 import { use고른열 } from "@/hooks/useBalancedColumns";
 import { safeExternalUrl } from "@/utils/url";
 import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
-import { TrendingUp, TrendingDown, Newspaper, Globe, Flag, ExternalLink, ChevronRight, RefreshCw, Trophy } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, Newspaper, Globe, Flag, ExternalLink, ChevronRight, RefreshCw, Trophy } from "lucide-react";
 import { fmtNewsDateTime, fmtKRWFull, fmtUSDFull, fmtKRW, fmtUSD, fmtVolume } from "@/utils/formatters";
 import { 한가할때, 아껴쓰는중 } from "@/utils/한가할때";
 
@@ -42,12 +44,23 @@ const 지표줄 =
 const 순위뉴스칸 = "flex flex-col gap-5 xl:grid xl:grid-cols-2 xl:items-start";
 
 /* ── 지수 카드 ───────────────────────────────────────────── */
-const IndexCard = memo(function IndexCard({ name, value, change_rate, onClick }: any) {
+/** 소수 둘째 자리까지 늘 적는다 — '745.1' 옆에 '2,612.34' 가 서고, 실시간 값이 들어올 때마다 폭이 흔들렸다(점검) */
+const 두자리 = (v: number) => v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** 오름(1)·내림(-1)·보합(0) — 변동폭이 없으면 등락률로 본다. 예전엔 변동폭이 0 이고 등락률만 음수면 '+-3.10%' 에
+ *  오름 화살표가 붙었다(점검) */
+export function 방향(change?: number | null, change_rate?: number | null): number {
+  const 폭 = typeof change === "number" && Number.isFinite(change) ? change : 0;
+  const 률 = typeof change_rate === "number" && Number.isFinite(change_rate) ? change_rate : 0;
+  return Math.sign(폭 || 률);
+}
+
+const IndexCard = memo(function IndexCard({ name, value, change, change_rate, onClick }: any) {
   // 색상 테마는 스토어에서 직접 읽는다. 예전에는 Dashboard → KRTab → IndexCard 로
   // prop 을 세 단계 넘겼는데, 같은 파일의 ChangeBadge 는 스토어를 직접 읽어
   // 한 화면 안에 두 방식이 섞여 있었다
   const colorScheme = useSettingsStore((st) => st.colorScheme);
-  const pos = (change_rate ?? 0) >= 0;
+  const 쪽 = 방향(change, change_rate);
   const upColor   = colorScheme === "red-blue" ? "text-accent-red"  : "text-accent-green";
   const downColor = colorScheme === "red-blue" ? "text-accent-blue" : "text-accent-red";
   return (
@@ -62,11 +75,21 @@ const IndexCard = memo(function IndexCard({ name, value, change_rate, onClick }:
         </div>
       </div>
       <span className="text-lg lg:text-xl font-mono font-bold text-text-primary num">
-        {value > 0 ? value.toLocaleString("ko-KR", {maximumFractionDigits:2}) : "—"}
+        {value > 0 ? 두자리(value) : "—"}
       </span>
-      <div className="flex items-center gap-1">
-        {pos ? <TrendingUp size={11} className={`${upColor} flex-shrink-0`} /> : <TrendingDown size={11} className={`${downColor} flex-shrink-0`} />}
-        <ChangeBadge value={change_rate ?? 0} className="text-xs" />
+      <div className="flex items-center gap-1 flex-wrap">
+        {쪽 > 0 ? <TrendingUp size={11} className={`${upColor} flex-shrink-0`} />
+          : 쪽 < 0 ? <TrendingDown size={11} className={`${downColor} flex-shrink-0`} />
+          : <Minus size={11} className="text-text-muted flex-shrink-0" />}
+        {/* 포인트 변동도 같이 — 응답에 이미 있다 */}
+        {typeof change === "number" && change !== 0 && (
+          <span className={`text-xs font-mono num ${쪽 > 0 ? upColor : downColor}`}>
+            {change > 0 ? "+" : ""}{두자리(change)}
+          </span>
+        )}
+        {쪽 === 0
+          ? <span className="text-xs font-mono num text-text-muted">0.00%</span>
+          : <ChangeBadge value={change_rate ?? 0} className="text-xs" />}
       </div>
     </Card>
   );
@@ -79,29 +102,36 @@ const ExtraCard = memo(function ExtraCard({ name, value, change, change_rate, un
   const numVal = typeof value === "number" ? value : parseFloat(String(value).replace(/,/g,"")) || 0;
   const chgVal = typeof change === "number" ? change : 0;
   const chgrVal = typeof change_rate === "number" ? change_rate : 0;
-  const pos = chgVal >= 0;
+  // 금리는 변동(%p)만 본다 — 금리의 등락률(어제 금리 대비 %)은 뜻이 다르다
+  const 쪽 = isRate ? Math.sign(chgVal) : 방향(chgVal, chgrVal);
   const upColor   = colorScheme === "red-blue" ? "text-accent-red"  : "text-accent-green";
   const downColor = colorScheme === "red-blue" ? "text-accent-blue" : "text-accent-red";
 
   const formatted = isRate
     ? numVal.toFixed(2) + "%"
     : numVal > 0
-      ? numVal.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + (unit && unit !== "%" ? " " + unit : "")
+      ? 두자리(numVal) + (unit && unit !== "%" ? " " + unit : "")
       : "—";
+  /* 금리 변동은 %p(서버: 오늘 − 어제)다. 예전엔 그 값에 'bp' 를 붙여 100배 작게 보였다 — 국고채 3년이 0.052%p
+     오르면 '+0.05bp'(맞는 값 +5.2bp, 점검) */
+  const 변동글 = isRate
+    ? `${(chgVal * 100).toFixed(1)}bp`
+    : chgVal !== 0 ? 두자리(chgVal) : `${chgrVal.toFixed(2)}%`;
 
   return (
     <Card className="flex flex-col gap-1 min-w-[135px] flex-shrink-0">
       <div className="flex items-center gap-1 flex-wrap">
         <span className="text-2xs text-text-muted font-semibold uppercase tracking-wide truncate">{name}</span>
-        {_demo && <span className="text-2xs px-0.5 rounded bg-accent-yellow/10 text-accent-yellow border border-accent-yellow/20">DEMO</span>}
-        {_static && <span className="text-2xs px-0.5 rounded bg-accent-blue/15 text-accent-blue border border-accent-blue/20">고정</span>}
+        {_demo && <Badge variant="yellow">DEMO</Badge>}
+        {/* '고정' 은 고정금리로 읽혔다 — 실시간 값을 못 받아 정해 둔 값이라는 뜻이다 */}
+        {_static && <span title="실시간 값을 못 받아 정해 둔 값이에요"><Badge variant="blue">기본값</Badge></span>}
       </div>
       <span className="text-base font-mono font-bold text-text-primary num">{formatted}</span>
-      {(chgVal !== 0 || chgrVal !== 0) && (
+      {쪽 !== 0 && (
         <div className="flex items-center gap-1">
-          {pos ? <TrendingUp size={11} className={upColor} /> : <TrendingDown size={11} className={downColor} />}
-          <span className={`text-2xs font-mono ${pos ? upColor : downColor}`}>
-            {pos ? "+" : ""}{isRate ? chgVal.toFixed(2) + "bp" : chgVal !== 0 ? chgVal.toFixed(2) : (chgrVal.toFixed(2) + "%")}
+          {쪽 > 0 ? <TrendingUp size={11} className={upColor} /> : <TrendingDown size={11} className={downColor} />}
+          <span className={`text-2xs font-mono num ${쪽 > 0 ? upColor : downColor}`}>
+            {쪽 > 0 ? "+" : ""}{변동글}
           </span>
         </div>
       )}
@@ -172,11 +202,13 @@ export function 뉴스썸네일({ src, onFail }: { src?: string; onFail?: () => 
 }
 
 const NewsPanel = memo(function NewsPanel({
-  news, sort, onSortChange,
+  news, sort, onSortChange, loading = false,
 }: {
   news: any[];
   sort: "latest" | "popular";
   onSortChange: (s: "latest" | "popular") => void;
+  /** 처음 받는 중 — 예전엔 받는 동안에도 '표시할 뉴스가 없어요' 가 떴다 */
+  loading?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -191,36 +223,51 @@ const NewsPanel = memo(function NewsPanel({
 
   // 정렬은 서버가 처리한다 — 인기도 점수는 내부 계산값이라 응답에 실리지 않는다.
   // 같은 기사가 두 번 오면 하나만 — 겹친 이름표(key)가 국내·해외를 오갈 때 앞 목록의 기사를 남겼다(utils/뉴스)
+  // 사진 있는 기사만 — 단 사진 있는 기사가 하나도 없으면 서버가 일부러 글만 있는 기사를 보낸다(빈 화면은 고장으로
+  // 보인다, dashboard._news_tab). 예전엔 화면이 그것까지 버려 머리에 '15건', 본문에 '표시할 뉴스가 없어요' 였다(점검)
+  const 사진있음 = useMemo(() => news.some((a: any) => a?.image), [news]);
   const sorted = useMemo(
-    () => 같은기사빼기(news).filter((a: any) => a?.image && !사진없음.has(a.link || a.title)),
-    [news, 사진없음],
+    () => 같은기사빼기(news).filter((a: any) => (!사진있음 || a?.image) && !사진없음.has(a.link || a.title)),
+    [news, 사진있음, 사진없음],
   );
 
   const shown = expanded ? sorted : sorted.slice(0, NEWS_INITIAL);
   const remaining = sorted.length - NEWS_INITIAL;
 
+  /* 정렬 단추는 목록이 비어도 둔다 — 예전엔 빈 목록 쪽에 단추가 없어, 인기순을 누른 뒤 그 목록이 비면 최신순으로
+     돌아갈 길이 없었다(점검). 고른 것을 소리로도 알린다(aria-pressed — 고른칩) */
+  const 정렬줄 = (
+    <div className="flex items-center gap-1 p-0.5 mb-1">
+      {(["latest", "popular"] as const).map((s) => (
+        <고른칩 key={s} 고름={sort === s} onClick={() => onSortChange(s)} 작게>
+          {s === "latest" ? "최신순" : "인기순"}
+        </고른칩>
+      ))}
+      {sorted.length > 0 && <span className="ml-auto text-2xs text-text-muted num">{sorted.length}건</span>}
+    </div>
+  );
+
   /* 빈 상태 모양을 다른 화면과 맞춘다. 예전에는 '뉴스 로딩 중...' 한 줄이라
      로딩인지 정말 없는 건지 구분이 안 됐다 */
   if (!sorted.length) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-        <Newspaper size={24} className="text-text-muted/40" />
-        <p className="text-text-secondary text-sm">표시할 뉴스가 없어요</p>
-        <p className="text-text-muted text-xs">잠시 후 다시 확인해주세요</p>
+      <div className="flex flex-col">
+        {정렬줄}
+        {loading ? (
+          <div className="py-2"><RowSkeleton rows={5} /></div>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <Newspaper size={24} className="text-text-muted/40" />
+            <p className="text-text-secondary text-sm">표시할 뉴스가 없어요</p>
+            <p className="text-text-muted text-xs">잠시 후 다시 확인해 주세요</p>
+          </div>
+        )}
       </div>
     );
   }
   return (
     <div className="flex flex-col">
-      {/* 정렬 토글 */}
-      <div className="flex gap-1 p-0.5 mb-1">
-        {(["latest","popular"] as const).map(s=>(
-          <button key={s} onClick={()=>onSortChange(s)}
-            className={`px-2.5 py-1 text-2xs rounded-lg font-semibold transition-all ${sort===s?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}>
-            {s==="latest"?"최신순":"인기순"}
-          </button>
-        ))}
-      </div>
+      {정렬줄}
       {shown.map((item: any) => (
         <a key={기사열쇠(item)} href={safeExternalUrl(item.link)} target="_blank" rel="noopener noreferrer nofollow"
           className="flex items-start gap-2.5 py-2.5 px-1 border-b border-border/40 hover:bg-bg-hover transition-colors group">
@@ -234,7 +281,7 @@ const NewsPanel = memo(function NewsPanel({
               <ExternalLink size={11} className="text-text-muted mt-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
             <div className="flex items-center gap-2 text-2xs text-text-muted">
-              <span className="font-medium text-text-dim">{item.source}</span>
+              <span className="font-medium text-text-secondary">{item.source}</span>
               {item.published && <><span>·</span><span>{fmtNewsDateTime(item.published)}</span></>}
             </div>
           </div>
@@ -242,7 +289,7 @@ const NewsPanel = memo(function NewsPanel({
       ))}
       {remaining > 0 && (
         <button onClick={() => setExpanded(!expanded)}
-          className="py-2 text-2xs text-accent-blue hover:text-accent-blue transition-colors text-center">
+          className="py-2 text-2xs text-accent-blue hover:underline transition-colors text-center">
           {expanded ? "접기 ▲" : `더보기 ${remaining}건 ▼`}
         </button>
       )}
@@ -283,6 +330,12 @@ export function 순위코드(symbol: string, isKR: boolean): string {
   return isKR ? symbol.replace(/\.(KS|KQ)$/, "") : symbol;
 }
 
+/** 순위 줄을 열 시장 — 미국 ETF(서버가 kind='ETF' 로 적는다)는 ETF 화면으로. 예전엔 QQQ·SPY 를 /stocks/US 로 열어
+ *  종목 상세가 ETF 를 못 알아보고 재무제표·투자의견 탭을 그렸다(검색·스크리닝은 ETF 로 연다, 점검) */
+export function 순위시장(r: { kind?: string }, isKR: boolean): string {
+  return isKR ? "KR" : r.kind === "ETF" ? "ETF" : "US";
+}
+
 /** 언제의 순위인가 — 오늘이면 'HH:MM', 다른 날이면 'M/D HH:MM'(한국 시각).
  *  모르면 빈 문자열(그때는 아무것도 안 적는다).
  *
@@ -304,12 +357,27 @@ export function 순위기준시각(rows: 순위행[], 지금: Date = new Date())
   return 그때.month === 오늘.month && 그때.day === 오늘.day ? 시각 : `${그때.month}/${그때.day} ${시각}`;
 }
 
+/** 순위를 다시 받는 간격 — 장이 열려 있을 때만(닫혀 있으면 종가라 안 바뀐다). 예전엔 받은 뒤로 다시 안 물어,
+ *  09:05 의 상승률 순위가 오후까지 그대로였다(점검) */
+const 순위갱신주기 = 120_000;
+
 const RankingPanel = memo(function RankingPanel({
   market, navigate,
 }: { market: "kr" | "us"; navigate: (p: string) => void }) {
   const qc = useQueryClient();
-  const [category, setCategory] = useState<string>("시가총액");
+  /* 고른 순위 기준은 주소에 둔다 — 순위에서 종목을 열었다 '뒤로' 오면 시가총액·10위로 돌아가 있었다(점검).
+     주소로 남에게 보낼 수도 있다 */
+  const [주소, set주소] = useSearchParams();
+  const category = RANK_CATEGORIES.find((c) => c.id === 주소.get("rank"))?.id ?? "시가총액";
+  const setCategory = useCallback((c: string) => {
+    set주소((이전) => {
+      const 새 = new URLSearchParams(이전);
+      if (c === "시가총액") 새.delete("rank"); else 새.set("rank", c);
+      return 새;
+    }, { replace: true });
+  }, [set주소]);
   const [expanded, setExpanded] = useState(false);
+  const 장열림 = marketSession(market === "kr" ? "KR" : "US") !== "closed";
   const { data, isLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = useQuery({
     queryKey: ["rankings", market, category],
     queryFn: () => dashboardApi.getRankings(market, category),
@@ -320,7 +388,7 @@ const RankingPanel = memo(function RankingPanel({
        것이라 옳은 선택이다). 그런데 화면이 다시 와서 받아 가질
        않았다 — 처음 연 사람은 "아직 순위가 만들어지지 않았어요" 를
        보고, 60초 뒤에나 채워졌다. */
-    refetchInterval: 빌때재촉<순위행[]>(false),
+    refetchInterval: 빌때재촉<순위행[]>(장열림 ? 순위갱신주기 : false),
     refetchIntervalInBackground: false,
   });
 
@@ -348,9 +416,11 @@ const RankingPanel = memo(function RankingPanel({
 
   return (
     <Card className="p-0 overflow-hidden">
+      {/* 카드 머리도 h2 — 지수·환율 구역과 같은 높이다. 예전엔 h3 라, 화면 읽기에서는 '환율·금리' 아래 소제목으로
+          들렸다(점검) */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
         <Trophy size={14} className="text-text-muted" />
-        <h3 className="text-sm font-semibold text-text-primary">{isKR ? "국내" : "해외"} 순위</h3>
+        <h2 className="text-sm font-semibold text-text-primary">{isKR ? "국내" : "해외"} 순위</h2>
         {기준시각 && (
           <span className="ml-auto text-2xs text-text-muted font-mono" title={isKR ? "순위를 받은 시각" : "미국 정규장 마지막 체결 시각"}>
             {기준시각} 기준
@@ -358,13 +428,13 @@ const RankingPanel = memo(function RankingPanel({
         )}
       </div>
       <div className="px-3 pt-2">
-        <Tabs
-          fill={false}
+        {/* 둘째 단 고르기는 칩 탭 — 퀀트·스크리닝과 같다. 바로 위 시장(국내·해외) 탭과 같은 알약이라 두 단이 한
+            단처럼 보였고, 휴대폰에서 글자를 키우면 '거래량' 이 잘려 누를 수 없었다(점검 — 칩 탭은 옆으로 민다) */}
+        <ChipTabs
           ariaLabel="순위 기준"
           tabs={RANK_CATEGORIES.map((c) => ({ id: c.id, label: c.label }))}
           active={category}
           onChange={setCategory}
-          className="w-fit"
         />
       </div>
       {isLoading ? (
@@ -383,10 +453,10 @@ const RankingPanel = memo(function RankingPanel({
           {shown.map((r, i) => (
             <button
               key={r.symbol ?? i}
-              onClick={() => navigate(`/stocks/${isKR ? "KR" : "US"}/${encodeURIComponent(순위코드(r.symbol, isKR))}`)}
+              onClick={() => navigate(`/stocks/${순위시장(r, isKR)}/${encodeURIComponent(순위코드(r.symbol, isKR))}`)}
               className="flex items-center gap-2.5 px-3 py-2 border-b border-border/30 hover:bg-bg-hover transition-colors text-left last:border-b-0"
             >
-              <span className="w-5 text-2xs font-mono text-text-dim flex-shrink-0">{r.rank ?? i + 1}</span>
+              <span className="w-5 text-2xs font-mono text-text-muted flex-shrink-0">{r.rank ?? i + 1}</span>
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-semibold text-text-primary truncate" title={r.name_ko ? r.name : undefined}>
                   {r.name_ko || r.name}
@@ -406,7 +476,7 @@ const RankingPanel = memo(function RankingPanel({
           ))}
           {rows.length > RANK_SHOWN && (
             <button onClick={() => setExpanded((v) => !v)}
-              className="py-2 text-2xs text-accent-blue hover:text-accent-blue transition-colors text-center">
+              className="py-2 text-2xs text-accent-blue hover:underline transition-colors text-center">
               {expanded ? "접기 ▲" : `더보기 ${Math.min(rows.length, 50) - RANK_SHOWN}건 ▼`}
             </button>
           )}
@@ -416,10 +486,42 @@ const RankingPanel = memo(function RankingPanel({
   );
 });
 
+/** 지수가 빈 채로 왔을 때 몇 번까지 5초마다 다시 물을지 — 그 뒤로는 1분 */
+const 지수재촉_횟수 = 5;
+
+/** 그 탭 전부 새로 — 지수·환율·금리·순위·뉴스. 예전엔 11×11px 아이콘(누르기 힘든 크기)이 지수·금리만 다시 받았고,
+ *  받는 중인지도 안 보였다(점검) */
+function 새로고침단추({ 시장, 받는중 }: { 시장: "kr" | "us"; 받는중: boolean }) {
+  const qc = useQueryClient();
+  const 다시 = () => {
+    for (const 열쇠 of [[시장 === "kr" ? "dashboard-kr" : "dashboard-us"], ["dashboard-us-rates"],
+                        ["rankings", 시장], ["news", 시장]]) {
+      qc.invalidateQueries({ queryKey: 열쇠 });
+    }
+  };
+  return (
+    <button type="button" onClick={다시} disabled={받는중}
+      aria-label={`${시장 === "kr" ? "국내" : "해외"} 새로고침`}
+      className="p-1.5 -m-1.5 rounded-lg text-text-muted hover:text-accent-blue hover:bg-bg-hover transition-colors disabled:opacity-60">
+      <RefreshCw size={14} className={받는중 ? "animate-spin" : ""} />
+    </button>
+  );
+}
+
+/** 지수를 받았는데 쓸 만한 값이 하나도 없을 때 — 예전엔 줄이 통째로 비어 아무 말도 없었다(점검) */
+function 지수없음({ 다시 }: { 다시: () => void }) {
+  return (
+    <div className="flex items-center gap-2 py-3 text-xs text-text-muted" role="status">
+      <span>지수를 아직 못 받았어요</span>
+      <button type="button" onClick={다시} className="text-accent-blue hover:underline">다시 받기</button>
+    </div>
+  );
+}
+
 /* ── 국내 탭 ─────────────────────────────────────────────── */
 const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any; navigate: (p: string) => void }) {
   const qc = useQueryClient();
-  const { data, refetch, isError: 못받음, error: 실패사유 } = useQuery({
+  const { data, refetch, isError: 못받음, error: 실패사유, isFetching: 지수받는중 } = useQuery({
     queryKey: ["dashboard-kr", "시가총액"],
     queryFn: () => dashboardApi.getKR(),
     staleTime: 60_000,
@@ -433,10 +535,10 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
        서버를 그때 가장 세게 때리는 셈이다.
 
        실패했으면 평소 주기로 물러난다. 자다 깨는 데 20~45초가 걸리므로
-       5초로 재촉해 봐야 얻는 것이 없다. */
+       5초로 재촉해 봐야 얻는 것이 없다. 지수가 빈 채로 오면 몇 번만 재촉한다(예전엔 끝없이 5초마다, 점검) */
     refetchInterval: (query) => {
       if (query.state.status === "error") return 60_000;
-      return (query.state.data?.indices?.length ?? 0) === 0 ? 5_000 : 60_000;
+      return (query.state.data?.indices?.length ?? 0) === 0 && query.state.dataUpdateCount <= 지수재촉_횟수 ? 5_000 : 60_000;
     },
     refetchIntervalInBackground: false,
   });
@@ -464,9 +566,11 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
   }, [qc]);
 
   const [newsSort, setNewsSort] = useState<"latest" | "popular">("latest");
-  const { data: newsData, isError: 뉴스못받음, error: 뉴스실패사유, refetch: 뉴스다시 } = useQuery({
+  const { data: newsData, isError: 뉴스못받음, error: 뉴스실패사유, refetch: 뉴스다시, isPending: 뉴스받는중 } = useQuery({
     queryKey: ["news", "kr", newsSort],
     queryFn: () => dashboardApi.getNews("kr", newsSort),
+    // 정렬을 바꾸는 동안 앞 목록을 그대로 둔다 — 예전엔 인기순을 누르면 받는 동안 '표시할 뉴스가 없어요' 였다
+    placeholderData: keepPreviousData,
     staleTime: 300_000,
     /* 기사가 없으면 몇 초 뒤 다시 물어본다.
        서버는 RSS 를 도는 데 시간이 걸리면 상한에서 끊고 배경에 넘긴다.
@@ -489,9 +593,7 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
      서버 응답에서 만든다. 서버가 값을 못 받으면 응답에 안 실리고,
      그러면 화면에도 애초에 안 생긴다. 지수를 더 넣거나 뺄 때 화면을
      같이 고칠 일도 없어진다. */
-  const 지수이름: Record<string, string> = {
-    KOSPI:"코스피", KOSDAQ:"코스닥", KOSPI200:"코스피 200", KOSPI100:"코스피 100",
-  };
+  /* 지수 이름도 서버가 준 것을 쓴다 — 여기 따로 적어 둔 이름표는 카드에 넘기는 차례 탓에 한 번도 안 쓰였다(점검) */
   const 쓸모있는지수 = (r: any) =>
     /* 0 은 '0포인트' 가 아니라 '모른다' 는 뜻이다. 서버가 아직
        0 을 실어 보내는 경로가 남아 있어(옛 캐시 등) 여기서 한 번 더 거른다.
@@ -521,10 +623,8 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
       {/* 지수 */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-2xs font-semibold text-text-muted uppercase tracking-widest">국내 지수</h2>
-          <button aria-label="새로고침" onClick={() => refetch()} className="text-text-muted hover:text-accent-blue transition-colors">
-            <RefreshCw size={11} />
-          </button>
+          <SectionTitle as="h2" className="mb-0">국내 지수</SectionTitle>
+          <새로고침단추 시장="kr" 받는중={지수받는중} />
         </div>
         <div ref={지수칸.ref} style={지수칸.style} className={지수줄}>
           {못받음 && !data
@@ -533,12 +633,13 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
             ? <못불러옴 compact 사유={실패사유} 다시={() => refetch()} />
             : !data
             ? [0, 1, 2, 3].map((i) => <div key={i} className="flex-shrink-0"><IndexCardSkeleton /></div>)
+            : 국내지수.length === 0
+            ? <지수없음 다시={() => refetch()} />
             : 국내지수.map((idx) => (
                 <div key={idx.index} className="flex-shrink-0"
                   onMouseEnter={() => prefetchIndex(idx.index)}
-                  onTouchStart={() => prefetchIndex(idx.index)}
                   onFocus={() => prefetchIndex(idx.index)}>
-                  <IndexCard name={지수이름[idx.index] ?? idx.name ?? idx.index} {...idx}
+                  <IndexCard {...idx} name={idx.name ?? idx.index}
                     onClick={() => navigate(`/index/${idx.index}`)} />
                 </div>
               ))
@@ -550,9 +651,17 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
       <section>
         {/* VKOSPI 가 이 줄에 들어오면서 제목이 내용과 안 맞게 됐다.
             해외 탭이 VIX 를 같은 자리에 두고 있어 짝을 맞춘 것이다 */}
-        <h2 className="text-2xs font-semibold text-text-muted uppercase tracking-widest mb-3">환율 · 금리 · 변동성</h2>
+        <SectionTitle as="h2" className="mb-3">환율 · 금리 · 변동성</SectionTitle>
         <div ref={지표칸.ref} style={지표칸.style} className={지표줄}>
-          {!data ? (
+          {!data && 못받음 ? (
+            /* 못 받았으면 뼈대를 돌리지 않는다(예전엔 지수 줄만 고쳐 이 줄은 영원히 돌았다). 실시간으로 받은
+               원/달러는 그래도 보인다 */
+            <>
+              {usdkrwRate && <ExtraCard name="원/달러" value={usdkrwRate.value} change={usdkrwRate.change}
+                                        change_rate={usdkrwRate.change_rate} unit="원" />}
+              <못불러옴 compact 사유={실패사유} 다시={() => refetch()} />
+            </>
+          ) : !data ? (
             /* 뼈대는 평소 오는 장 수만큼(원/달러·금리 다섯·원/유로·원/100엔·
                VKOSPI·선물 = 10). PC 에서는 이 줄이 여러 줄로 감싸여서, 넉 장만
                깔면 값이 올 때 줄이 하나 늘며 아래 순위·뉴스가 밀려 내려갔다 */
@@ -598,16 +707,15 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
       <Card className="p-0 overflow-hidden">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
           <Newspaper size={14} className="text-text-muted" />
-          <h3 className="text-sm font-semibold text-text-primary">국내 금융뉴스</h3>
-          {newsData && <span className="text-2xs text-text-muted ml-auto">{newsData.length}건</span>}
+          <h2 className="text-sm font-semibold text-text-primary">국내 금융뉴스</h2>
         </div>
         <div className="px-3 py-1">
-          {뉴스못받음 ? (
+          {뉴스못받음 && !newsData ? (
             /* 국내 언론사 49곳 중 상당수가 실패 중일 때가 있다.
                "기사가 없다" 와 "못 받았다" 는 사용자가 할 일이 다르다 */
             <못불러옴 compact 사유={뉴스실패사유} 다시={() => 뉴스다시()} />
           ) : (
-            <NewsPanel news={newsData ?? []} sort={newsSort} onSortChange={setNewsSort} />
+            <NewsPanel news={newsData ?? []} sort={newsSort} onSortChange={setNewsSort} loading={뉴스받는중} />
           )}
         </div>
       </Card>
@@ -619,18 +727,18 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
 /* ── 해외 탭 ─────────────────────────────────────────────── */
 const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any; navigate: (p: string) => void }) {
   const qc = useQueryClient();
-  const { data, refetch, isError: 못받음, error: 실패사유 } = useQuery({
+  const { data, refetch, isError: 못받음, error: 실패사유, isFetching: 지수받는중 } = useQuery({
     queryKey: ["dashboard-us", "시가총액"],
     queryFn: () => dashboardApi.getUS(),
     staleTime: 60_000,
     refetchInterval: (query) => {
       if (query.state.status === "error") return 60_000;
-      return (query.state.data?.indices?.length ?? 0) === 0 ? 5_000 : 60_000;
+      return (query.state.data?.indices?.length ?? 0) === 0 && query.state.dataUpdateCount <= 지수재촉_횟수 ? 5_000 : 60_000;
     },
     refetchIntervalInBackground: false,
   });
 
-  const { data: ratesData } = useQuery({
+  const { data: ratesData, isError: 금리못받음 } = useQuery({
     queryKey: ["dashboard-us-rates"],
     queryFn: () => dashboardApi.getUSRates(),
     staleTime: 300_000,
@@ -638,9 +746,10 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
   });
 
   const [newsSort, setNewsSort] = useState<"latest" | "popular">("latest");
-  const { data: newsData, isError: 뉴스못받음, error: 뉴스실패사유, refetch: 뉴스다시 } = useQuery({
+  const { data: newsData, isError: 뉴스못받음, error: 뉴스실패사유, refetch: 뉴스다시, isPending: 뉴스받는중 } = useQuery({
     queryKey: ["news", "us", newsSort],
     queryFn: () => dashboardApi.getNews("us", newsSort),
+    placeholderData: keepPreviousData,
     staleTime: 300_000,
     /* 기사가 없으면 몇 초 뒤 다시 물어본다.
        서버는 RSS 를 도는 데 시간이 걸리면 상한에서 끊고 배경에 넘긴다.
@@ -650,9 +759,6 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
     refetchIntervalInBackground: false,
   });
 
-  const 지수이름: Record<string, string> = {
-    SP500:"S&P 500", NASDAQ:"나스닥", DOW:"다우 산업", SOX:"필라델피아 반도체", RUSSELL:"러셀 2000"
-  };
   const prefetchIndex = useCallback((key: string) => {
     if (qc.getQueryData(["index-detail", key])) return;
     qc.prefetchQuery({ queryKey: ["index-detail", key], queryFn: () => dashboardApi.getIndexDetail(key), staleTime: 30_000 });
@@ -684,7 +790,8 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
     // WebSocket으로 실시간 환율 덮어쓰기
     if (liveUsdkrwUS) {
       const idx = base.findIndex(isUsdKrwRow);
-      const live = { ...liveUsdkrwUS, name: "원/달러" };
+      // 실시간 값에는 단위가 없다 — 예전엔 해외 탭의 원/달러만 '원' 이 빠졌다(점검, 국내 탭·원/유로는 '원')
+      const live = { unit: "원", ...liveUsdkrwUS, name: "원/달러" };
       if (idx >= 0) base[idx] = live; else base.unshift(live);
     }
     return base;
@@ -698,22 +805,21 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
       {/* 해외 지수 */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-2xs font-semibold text-text-muted uppercase tracking-widest">해외 지수</h2>
-          <button aria-label="새로고침" onClick={() => refetch()} className="text-text-muted hover:text-accent-blue transition-colors">
-            <RefreshCw size={11} />
-          </button>
+          <SectionTitle as="h2" className="mb-0">해외 지수</SectionTitle>
+          <새로고침단추 시장="us" 받는중={지수받는중} />
         </div>
         <div ref={지수칸.ref} style={지수칸.style} className={지수줄}>
           {못받음 && !data
             ? <못불러옴 compact 사유={실패사유} 다시={() => refetch()} />
             : !data
             ? [0, 1, 2, 3, 4].map((i) => <div key={i} className="flex-shrink-0"><IndexCardSkeleton /></div>)
+            : 해외지수.length === 0
+            ? <지수없음 다시={() => refetch()} />
             : 해외지수.map((idx) => (
                 <div key={idx.index} className="flex-shrink-0"
                   onMouseEnter={() => prefetchIndex(idx.index)}
-                  onTouchStart={() => prefetchIndex(idx.index)}
                   onFocus={() => prefetchIndex(idx.index)}>
-                  <IndexCard name={지수이름[idx.index] ?? idx.name ?? idx.index} {...idx}
+                  <IndexCard {...idx} name={idx.name ?? idx.index}
                     onClick={() => navigate(`/index/${idx.index}`)} />
                 </div>
               ))
@@ -721,11 +827,17 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
         </div>
       </section>
 
-      {/* 환율 · 금리 · 국채 */}
+      {/* 환율 · 금리 · 국채 · 변동성(VIX) — 국내 탭의 '· 변동성' 과 짝 */}
       <section>
-        <h2 className="text-2xs font-semibold text-text-muted uppercase tracking-widest mb-3">환율 · 금리 · 국채</h2>
+        <SectionTitle as="h2" className="mb-3">환율 · 금리 · 국채 · 변동성</SectionTitle>
         <div ref={지표칸.ref} style={지표칸.style} className={지표줄}>
-          {!ratesData && !data ? (
+          {!ratesData && !data && 금리못받음 && 못받음 ? (
+            /* 둘 다 못 받았으면 뼈대를 영원히 돌리지 않는다 */
+            <>
+              {rates.map((r: any, i: number) => <ExtraCard key={`${r.name}-${i}`} {...r} />)}
+              <못불러옴 compact 사유={실패사유} 다시={() => refetch()} />
+            </>
+          ) : !ratesData && !data ? (
             /* 국내 탭과 같은 까닭 — 평소 오는 여덟 장(환율 셋·미국 금리 넷·VIX)만큼 */
             Array.from({ length: 8 }, (_, i) => <ExtraCardSkeleton key={i} />)
           ) : (
@@ -741,16 +853,15 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
       <Card className="p-0 overflow-hidden">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
           <Globe size={14} className="text-text-muted" />
-          <h3 className="text-sm font-semibold text-text-primary">해외 금융뉴스</h3>
-          {newsData && <span className="text-2xs text-text-muted ml-auto">{newsData.length}건</span>}
+          <h2 className="text-sm font-semibold text-text-primary">해외 금융뉴스</h2>
         </div>
         <div className="px-3 py-1">
-          {뉴스못받음 ? (
+          {뉴스못받음 && !newsData ? (
             /* 국내 언론사 49곳 중 상당수가 실패 중일 때가 있다.
                "기사가 없다" 와 "못 받았다" 는 사용자가 할 일이 다르다 */
             <못불러옴 compact 사유={뉴스실패사유} 다시={() => 뉴스다시()} />
           ) : (
-            <NewsPanel news={newsData ?? []} sort={newsSort} onSortChange={setNewsSort} />
+            <NewsPanel news={newsData ?? []} sort={newsSort} onSortChange={setNewsSort} loading={뉴스받는중} />
           )}
         </div>
       </Card>
@@ -760,15 +871,36 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
 });
 
 /* ── 메인 ────────────────────────────────────────────────── */
+/** 실시간 연결이 이만큼 끊겨 있으면 받아 둔 값을 버린다 — 내 자산·관심종목과 같은 값(useLivePrices). 예전엔 끊긴
+ *  뒤에도 마지막 실시간 값이 새로 받은 값을 계속 덮어, 머리에 '오프라인' 이 떠 있는데 지수가 그대로 멈춰 있었다(점검) */
+export const 실시간_버림_ms = 45_000;
+
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"kr" | "us">("kr");
+  /* 국내·해외는 주소에 둔다 — 종목을 열었다 '뒤로' 오면 국내로 돌아가 있었다(점검) */
+  const [주소, set주소] = useSearchParams();
+  const tab: "kr" | "us" = 주소.get("m") === "us" ? "us" : "kr";
+  const setTab = useCallback((t: "kr" | "us") => {
+    set주소((이전) => {
+      const 새 = new URLSearchParams(이전);
+      if (t === "us") 새.set("m", "us"); else 새.delete("m");
+      새.delete("rank");                       // 시장을 바꾸면 순위 기준은 처음(시가총액)부터
+      return 새;
+    }, { replace: true });
+  }, [set주소]);
   const [liveIndices, setLiveIndices] = useState<any>(null);
+  const [실시간때, set실시간때] = useState<number | null>(null);
 
   const { status: wsStatus } = useIndicesStream(
-    useCallback((data: any) => setLiveIndices(data), []),
+    useCallback((data: any) => { setLiveIndices(data); set실시간때(Date.now()); }, []),
     30,
   );
+  useEffect(() => {
+    if (wsStatus === "connected") return;
+    const t = setTimeout(() => { setLiveIndices(null); set실시간때(null); }, 실시간_버림_ms);
+    return () => clearTimeout(t);
+  }, [wsStatus]);
+  const 세션 = marketSession(tab === "kr" ? "KR" : "US");
 
   return (
     <div className="flex flex-col gap-5">
@@ -781,13 +913,13 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-text-primary">대시보드</h1>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${wsStatus==="connected" ? "bg-accent-green animate-pulse" : "bg-accent-red"}`} />
-            <span className="text-2xs text-text-muted">{wsStatus==="connected" ? "실시간" : "오프라인"}</span>
-          </div>
+          {/* 다른 화면과 같은 실시간 표시 — 연결 중(노랑)·끊김(빨강)·휴장(회색)을 가른다. 예전엔 둘뿐이라 연결 중에도
+              '오프라인'(빨강), 주말에도 '실시간' 이 깜빡였다(점검) */}
+          <LiveBadge status={wsStatus} updatedAt={실시간때} session={세션} sessionLabel={SESSION_LABEL[세션]} />
           <Tabs
             fill={false}
             ariaLabel="시장 선택"
+            idPrefix="dash"
             tabs={[
               { id: "kr", label: "국내", icon: Flag },
               { id: "us", label: "해외", icon: Globe },
@@ -798,7 +930,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div key={tab} className="tab-fade">
+      <div key={tab} className="tab-fade" id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === "kr"
           ? <KRTab liveIndices={liveIndices} navigate={navigate} />
           : <USTab liveIndices={liveIndices} navigate={navigate} />

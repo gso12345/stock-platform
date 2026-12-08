@@ -55,9 +55,31 @@ describe("등락 배지", () => {
        '₩NaN' 이 보인다 */
     for (const 이상한것 of [null, undefined, NaN, Infinity]) {
       const { unmount } = render(<ChangeBadge value={0} 금액={이상한것 as any} 통화="KRW" />);
-      expect(document.body.textContent, String(이상한것)).toBe("+0.00%");
+      expect(document.body.textContent, String(이상한것)).toBe("0.00%");     // 보합 — '+' 를 안 붙인다
       unmount();
     }
+  });
+});
+
+describe("보합은 오름이 아니다", () => {
+  /* 예전엔 0 을 '+0.00%' 오름 색으로 칠해, 대시보드 지수 카드(회색 0.00%) 옆 순위 줄은 빨간 '+0.00%' 였다(점검).
+     손익 색(usePnlColors)도 0 은 회색이다 */
+  it.each([0, 0.004, -0.004])("%s — '+' 없이 회색 0.00%%", (v) => {
+    render(<ChangeBadge value={v} />);
+    const 배지 = screen.getByText("0.00%");
+    expect(배지.className).toContain("text-text-muted");
+    expect(배지.className).not.toMatch(/accent-(red|green|blue)/);
+  });
+
+  it("적는 자리에서 0 이 아니면 그대로 오름·내림", () => {
+    render(<ChangeBadge value={0.005} />);
+    expect(screen.getByText("+0.01%").className).toMatch(/accent-/);
+  });
+
+  it("금액이 움직였으면 보합이 아니다", () => {
+    render(<ChangeBadge value={0} 금액={900} 통화="KRW" />);
+    const 배지 = screen.getByText("+900 (+0.00%)");
+    expect(배지.className).toMatch(/accent-/);
   });
 });
 

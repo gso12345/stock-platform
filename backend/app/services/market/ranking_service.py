@@ -3,6 +3,7 @@
 - 한국: FDR 전체 KRX 종목(~2500개) + Naver 실시간 순위
 - 미국: Yahoo Finance 캐시 기반
 """
+import math
 import asyncio
 import logging
 import os
@@ -232,7 +233,15 @@ def _시세표_읽기(html: str, market_code: int, has_market_cap: bool) -> list
             volume      = int(거래량) if 거래량 and 거래량 > 0 else 0
             market_cap  = int(시총억 * 1e8) if 시총억 and 시총억 > 0 else 0
 
-            change = round(price * change_rate / 100, 2) if price and change_rate else round(change_raw, 2)
+            # 변동폭 — 네이버의 전일비(크기)에 등락률의 부호를 붙인다. 전일비가 없으면 지금가 × 률 ÷ (100 + 률)
+            # (지금가 = 전일 × (1 + 률)). 예전엔 지금가 × 률 ÷ 100 이라 기준이 틀렸다 — +29.9% 13,000원이 3,887원
+            # (맞는 값 2,992원, 점검)
+            if change_rate and change_raw:
+                change = round(math.copysign(abs(change_raw), change_rate), 2)
+            elif price and change_rate:
+                change = round(price * change_rate / (100 + change_rate), 2)
+            else:
+                change = round(change_raw, 2)
             rows.append({
                 "symbol":      f"{code}{suffix}",
                 "name":        name,
@@ -467,9 +476,21 @@ def us_universe() -> list[str]:
     return 앞줄 + [s for s in 전체 if s not in 본것]
 
 
+def _미국ETF들() -> set:
+    """나스닥 목록에서 ETF 인 종목 — 순위 줄에 'ETF' 라고 적는다(화면이 ETF 화면으로 연다). 못 읽으면 빈 것"""
+    try:
+        from app.services.listings.ticker_service import get_us_db
+        return {t["s"] for t in get_us_db() if t.get("s") and t.get("m") == "ETF"}
+    except Exception:
+        return set()
+
+
 def _us_rows_from_cache() -> list[dict]:
     """지금 캐시에 있는 것만 주워 담는다 (새로 받지 않는다)."""
     rows = []
+    #: ETF 는 줄에 kind='ETF' 를 단다 — 예전엔 순위에서 QQQ·SPY 를 누르면 /stocks/US/QQQ 로 열려, 종목 상세가 ETF 를
+    #  못 알아보고 재무제표·투자의견 탭을 그렸다(검색·스크리닝은 ETF 로 연다, 점검)
+    ETF들 = _미국ETF들()
     for sym in us_universe():
         p = cache.get(f"price:{sym}") or cache.get_stale(f"price:{sym}")
         if not p:
@@ -487,6 +508,7 @@ def _us_rows_from_cache() -> list[dict]:
             "market_cap":  p.get("market_cap") or _주식수로_시총(sym, price),
             "regular_time": p.get("regular_time") or 0,
             "_demo":       p.get("_demo", False),
+            **({"kind": "ETF"} if sym in ETF들 else {}),
         })
     return rows
 
@@ -669,26 +691,42 @@ def _분류_db(쓰기: "dict | None" = None, 상장해: "dict | None" = None, �
     except Exception as e:
         db.rollback()
         log.debug("나스닥 분류 DB 실패: %s", type(e).__name__)
-        return {}
+        # 읽다가 실패한 것은 '없다' 가 아니다 — None 이면 부르는 쪽이 조금 뒤에 다시 읽는다
+        return None if 쓰기 is None else {}
     finally:
         db.close()
+
+
+#: DB 를 못 읽었을 때 다시 읽기까지(초) — 예전엔 읽기 전에 '읽었다' 를 표시해, 서버가 뜰 때 DB 가 잠깐 안 되면 이
+#: 프로세스 내내 나스닥 분류(나라 — 해외 회사 시가총액 바로잡기에 쓴다)를 다시 안 읽었다(점검)
+_DB_다시읽기_초 = 60.0
+#: 마지막으로 DB 읽기에 실패한 때 — 그 뒤 _DB_다시읽기_초 동안은 다시 안 읽는다(요청마다 DB 를 두드리지 않게)
+_분류_실패때 = {"classes": -1e9, "ipo_years": -1e9}
 
 
 def 나스닥_분류() -> dict:
     """{심볼: (업종, 산업, 국가)}. 이 프로세스에서 아직 안 받았으면 DB 에 남긴 것을 쓴다."""
     global _나스닥_분류, _나스닥_분류_읽음
-    if not _나스닥_분류 and not _나스닥_분류_읽음:
-        _나스닥_분류_읽음 = True
-        _나스닥_분류 = _분류_db()
+    if not _나스닥_분류 and not _나스닥_분류_읽음 and time.monotonic() - _분류_실패때["classes"] >= _DB_다시읽기_초:
+        값 = _분류_db()
+        if 값 is None:
+            _분류_실패때["classes"] = time.monotonic()
+        else:
+            _나스닥_분류_읽음 = True
+            _나스닥_분류 = 값
     return _나스닥_분류
 
 
 def 나스닥_상장해() -> dict:
     """{심볼: 상장한 해}. 이 프로세스에서 아직 안 받았으면 DB 에 남긴 것을 쓴다."""
     global _나스닥_상장해, _나스닥_상장해_읽음
-    if not _나스닥_상장해 and not _나스닥_상장해_읽음:
-        _나스닥_상장해_읽음 = True
-        _나스닥_상장해 = _분류_db(칸="ipo_years")
+    if not _나스닥_상장해 and not _나스닥_상장해_읽음 and time.monotonic() - _분류_실패때["ipo_years"] >= _DB_다시읽기_초:
+        값 = _분류_db(칸="ipo_years")
+        if 값 is None:
+            _분류_실패때["ipo_years"] = time.monotonic()
+        else:
+            _나스닥_상장해_읽음 = True
+            _나스닥_상장해 = 값
     return _나스닥_상장해
 
 
@@ -1124,6 +1162,7 @@ US_SNAPSHOT_MIN_ROWS = 300
 US_SNAPSHOT_EVERY = 600
 _사진_남긴때 = 0.0
 _사진_불러옴 = False
+_사진_실패때 = [-1e9]
 
 
 def _순위사진_남기기(모두: dict) -> None:
@@ -1181,9 +1220,8 @@ def 해외순위_사진_불러오기() -> bool:
     야후 일괄 시세가 막혀 spark(시가총액 없음)로만 받을 때도 시가총액 순위가
     선다."""
     global _사진_불러옴
-    if _사진_불러옴:
+    if _사진_불러옴 or time.monotonic() - _사진_실패때[0] < _DB_다시읽기_초:
         return False
-    _사진_불러옴 = True
     try:
         from app.db.database import SessionLocal
         from app.models.stock import RankingSnapshot
@@ -1193,8 +1231,11 @@ def 해외순위_사진_불러오기() -> bool:
         finally:
             db.close()
     except Exception as e:
+        # 읽다가 실패한 것은 '없다' 가 아니다 — 조금 뒤에 다시 읽는다(예전엔 이 프로세스 내내 안 읽었다, 점검)
         log.debug("해외 순위 사진 읽기 실패: %s", type(e).__name__)
+        _사진_실패때[0] = time.monotonic()
         return False
+    _사진_불러옴 = True
     if not 줄 or not isinstance(줄.data, dict) or not 줄.data:
         return False
     for c, 줄들 in 줄.data.items():
@@ -1494,12 +1535,24 @@ def _미국순위_모두_담기(rows: list[dict]) -> dict[str, list[dict]]:
     return 모두
 
 
+#: 미국 순위를 다시 세우는 일은 한 번에 하나만 — 순위 화면이 분류 다섯을 한꺼번에 미리 받아, 순위가 만료되면
+#: 다섯 요청이 각자 6천여 줄을 풀고 일곱 분류를 다시 줄 세웠다(점검: 다섯 번)
+_미국순위_잠금 = threading.Lock()
+
+
 def get_us_rankings(category: str = "시가총액") -> list[dict]:
     ck = f"rank:us:{category}"
     cached = cache.get(ck)
     if cached:
         return cached
+    with _미국순위_잠금:
+        # 기다리는 동안 앞사람이 세워 두었을 수 있다
+        if cached := cache.get(ck):
+            return cached
+        return _미국순위_세우기(category, ck)
 
+
+def _미국순위_세우기(category: str, ck: str) -> list[dict]:
     rows = _build_us_rows()
     if len(rows) >= US_MIN_ROWS:
         if result := _미국순위_모두_담기(rows).get(category):

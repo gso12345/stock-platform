@@ -1152,7 +1152,7 @@ async def periodic_refresh():
 
         # 종목 + 뉴스 (5분)
         if counter % 30 == 0:
-            from app.services.news_service import get_kr_news, get_us_news
+            from app.services.news_service import refresh_kr_news, refresh_us_news
             loop = asyncio.get_running_loop()
             # SP500 전 종목 갱신은 응답 파싱 중 메모리가 크게 튄다.
             # 여유가 없으면 이번 사이클은 건너뛴다 — 캐시가 조금 묵는 것과
@@ -1161,8 +1161,10 @@ async def periodic_refresh():
             # '지금 화면에서 보고 있는 종목'을 15초마다 이미 갱신한다. 전 사용자의
             # 보유·관심종목을 5분마다 또 긁는 것은 순수한 중복이고, Render 무료
             # 플랜(CPU 0.1개)에서는 그 낭비가 곧바로 응답 지연으로 나타난다.
-            jobs = [loop.run_in_executor(None, get_kr_news),
-                    loop.run_in_executor(None, get_us_news)]
+            # 캐시를 먼저 보는 get_*_news 가 아니라 늘 새로 받는 쪽 — 앞 갱신이 끝난 때부터 5분이 안 지나 이번 차례가
+            # 그냥 지나가, 뉴스가 10분마다만 새로 왔다(점검)
+            jobs = [loop.run_in_executor(None, refresh_kr_news),
+                    loop.run_in_executor(None, refresh_us_news)]
             if market_hours.kr_session() != "closed":
                 jobs.append(refresh_kr_stocks())
             if market_hours.us_session() != "closed" and memory.has_headroom("미국 전종목 갱신"):

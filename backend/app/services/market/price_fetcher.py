@@ -374,18 +374,19 @@ async def fetch_naver_indices(names: "list[str] | None" = None) -> dict[str, dic
 
 
 # ── pykrx(KRX 공식 데이터) — 네이버/야후 모두 실패한 지수용 최종 폴백 ──
+#: 코스피100 도 — 야후에 종목이 없어 이 길이 유일한 차트 원천이다(예전엔 빠져 있어 지수 상세 차트가 늘 비었다, 점검)
 PYKRX_INDEX_MARKET = {
-    "KOSPI": "KOSPI", "KOSPI200": "KOSPI",
+    "KOSPI": "KOSPI", "KOSPI200": "KOSPI", "KOSPI100": "KOSPI",
     "KOSDAQ": "KOSDAQ",
 }
 PYKRX_INDEX_NAME = {
-    "KOSPI": "코스피", "KOSPI200": "코스피200",
+    "KOSPI": "코스피", "KOSPI200": "코스피200", "KOSPI100": "코스피 100",
     "KOSDAQ": "코스닥지수",
 }
 #: 이름 표기가 흔들리는 지수용. 지금은 비어 있다 — 코스닥150 을 빼면서
 #: 유일한 항목이 없어졌다. 자리를 남겨 두는 이유는 KRX 가 표기를 바꾸는
 #: 일이 실제로 있어서다(띄어쓰기 하나로 이름 대조가 어긋난다).
-PYKRX_INDEX_NAME_ALIASES: dict[str, list[str]] = {}
+PYKRX_INDEX_NAME_ALIASES: dict[str, list[str]] = {"KOSPI100": ["코스피100"]}
 
 #: KRX 가 쓰는 지수 코드. 이름으로 찾기 전에 이걸 먼저 걸어 본다.
 #
@@ -404,8 +405,43 @@ PYKRX_INDEX_NAME_ALIASES: dict[str, list[str]] = {}
 PYKRX_INDEX_TICKER = {
     "KOSPI":     "1001",
     "KOSPI200":  "1028",
+    "KOSPI100":  "1034",
     "KOSDAQ":    "2001",
 }
+
+
+def _이름꼴(s) -> str:
+    """지수 이름 견주기용 — 띄어쓰기를 뺀다(KRX 는 '코스피 200' 처럼 띄어 쓰기도 한다)"""
+    return "".join(str(s or "").split())
+
+
+def _pykrx_일봉코드(pkrx, name: str) -> "str | None":
+    """일봉을 받을 KRX 지수 코드. 아는 코드가 그 이름이면 그것을 쓰고(지수 목록 백여 개를 훑지 않는다), 아니면
+    목록에서 이름으로 찾는다. 일봉은 코드만 믿고 받지 않는다 — 코드가 다른 지수를 가리키면(표가 바뀌었다면) 그
+    지수의 그래프가 말없이 나간다"""
+    이름들 = {_이름꼴(n) for n in [PYKRX_INDEX_NAME.get(name)] + PYKRX_INDEX_NAME_ALIASES.get(name, []) if n}
+    if not 이름들:
+        return None
+    아는것 = PYKRX_INDEX_TICKER.get(name)
+    if 아는것:
+        try:
+            if _이름꼴(pkrx.get_index_ticker_name(아는것)) in 이름들:
+                return 아는것
+        except Exception:
+            pass
+    for t in pkrx.get_index_ticker_list(market=PYKRX_INDEX_MARKET.get(name)):
+        if _이름꼴(pkrx.get_index_ticker_name(t)) in 이름들:
+            return t
+    return None
+
+
+def _거래량(v) -> int:
+    """빈 거래량(NaN)은 0 — int(NaN) 이 터지면 그 지수의 일봉 전체를 잃었다"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0
+    return int(f) if f == f and f not in (float("inf"), float("-inf")) else 0
 
 
 def fetch_pykrx_index(name: str) -> dict | None:
@@ -482,13 +518,7 @@ def fetch_pykrx_index_ohlcv(name: str, period: str = "1y") -> list:
         pkrx = pykrx_light.stock()
         import datetime as dt
 
-        aliases = [target_name] + PYKRX_INDEX_NAME_ALIASES.get(name, [])
-        ticker = None
-        for t in pkrx.get_index_ticker_list(market=market):
-            t_name = pkrx.get_index_ticker_name(t)
-            if t_name in aliases:
-                ticker = t
-                break
+        ticker = _pykrx_일봉코드(pkrx, name)
         if not ticker:
             return []
 
@@ -510,7 +540,7 @@ def fetch_pykrx_index_ohlcv(name: str, period: str = "1y") -> list:
                 "high":   round(float(row["고가"]), 2),
                 "low":    round(float(row["저가"]), 2),
                 "close":  round(float(row["종가"]), 2),
-                "volume": int(row.get("거래량", 0)),
+                "volume": _거래량(row.get("거래량", 0)),
             }
             for idx, row in df.iterrows()
         ]

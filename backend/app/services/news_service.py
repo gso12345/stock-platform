@@ -815,6 +815,24 @@ def get_kr_news(limit_per_source: int = 40, total_limit: int = 800) -> list[dict
     return _뉴스가져오기("news:kr", KR_FEEDS, limit_per_source, total_limit)
 
 
+def _주기갱신(ck: str, feeds: list, limit_per_source: int, total_limit: int) -> None:
+    """스케줄러가 5분마다 부른다 — 담아 둔 것이 아직 신선해도 새로 받는다(이미 누가 받는 중이면 건너뛴다).
+    예전엔 캐시를 먼저 보는 get_*_news 를 불러, 앞 갱신이 '끝난' 때부터 5분이 안 지나 다음 차례가 그냥 지나갔다 —
+    뉴스가 10분마다만 새로 왔다(점검)"""
+    if _refreshing.get(ck):
+        return
+    _refreshing[ck] = True
+    _배경갱신(ck, feeds, limit_per_source, total_limit)       # 끝나면(오류여도) 표시를 푼다
+
+
+def refresh_kr_news() -> None:
+    _주기갱신("news:kr", KR_FEEDS, 40, 800)
+
+
+def refresh_us_news() -> None:
+    _주기갱신("news:us", US_FEEDS, 35, 500)
+
+
 def get_us_news(limit_per_source: int = 35, total_limit: int = 500) -> list[dict]:
     """해외(미국 등) 증시·경제 뉴스 — 해외 언론사 RSS(Yahoo Finance/CNBC 등)에서 직접 수집"""
     return _뉴스가져오기("news:us", US_FEEDS, limit_per_source, total_limit)

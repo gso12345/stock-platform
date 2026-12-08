@@ -15,16 +15,25 @@ import { usePricesStream } from "@/hooks/useWebSocket";
 
 export type MarketSession = "regular" | "pre" | "after" | "closed";
 
-/** 서버(market_hours.py)와 같은 기준. 표시용이므로 근사로 충분하다 */
+const 요일들 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** 시간대마다 하나만 만든다 — 만들기가 비싸고(수십 µs), 장 상태는 그릴 때마다·보유 종목마다 묻는다 */
+const 시계들: Record<string, Intl.DateTimeFormat> = {};
+
+/** 그 시간대의 요일(0=일)과 하루 중 몇 분째인가 */
+function 현지시각(now: Date, 시간대: string): { day: number; m: number } {
+  const 시계 = (시계들[시간대] ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: 시간대, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }));
+  const p = Object.fromEntries(시계.formatToParts(now).map((x) => [x.type, x.value]));
+  return { day: 요일들.indexOf(p.weekday), m: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+/** 서버(market_hours.py)와 같은 기준. 휴장일(공휴일)은 모른다 — 표시용이다.
+ *  미국은 뉴욕 시간대로 센다. 예전엔 늘 UTC−4(서머타임)로 셈해 11월~3월에는 한 시간씩 어긋났다(점검) */
 export function marketSession(market: string, now = new Date()): MarketSession {
   const isKR = (market || "").toUpperCase() === "KR";
-  // 한국 시간 / 미국 동부 시간으로 환산 (분 단위)
-  const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const offset = isKR ? 9 * 60 : -4 * 60;      // 미국은 서머타임 기준 근사
-  let m = (utcMin + offset + 1440) % 1440;
-  let day = now.getUTCDay();
-  if (utcMin + offset >= 1440) day = (day + 1) % 7;
-  if (utcMin + offset < 0) day = (day + 6) % 7;
+  const { day, m } = 현지시각(now, isKR ? "Asia/Seoul" : "America/New_York");
   if (day === 0 || day === 6) return "closed";
 
   if (isKR) {

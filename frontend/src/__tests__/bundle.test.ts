@@ -94,14 +94,32 @@ describe.skipIf(!빌드있음)("첫 진입에 받는 JS", () => {
     expect(자산.filter((f) => f.includes("recharts"))).toEqual([]);
   });
 
-  it("내 자산 첫 진입이 600KB 를 넘지 않는다", () => {
+  it("대시보드 첫 진입이 520KB 를 넘지 않고, 그래프 묶음을 안 받는다", () => {
+    /* 앱을 열면 처음 뜨는 화면이다. 실측 482KB(2026-12). 대시보드에는 그래프가 없다(지수 그래프는 지수 상세
+       화면) — 그래프 묶음(recharts 515KB · lightweight-charts 163KB)이 딸려 오면 여기서 걸린다.
+
+       아이콘 묶음(vendor-lucide 50KB)을 풀어 화면마다 나눠 보기도 했다. 압축 전으로는 27KB 줄지만 압축하면
+       0.5KB 뿐이고(아이콘 그림은 잘 줄어든다) 파일 수는 10 → 16 으로 늘어, 되돌렸다 — 한도는 압축 전으로 재니,
+       압축 전만 줄이는 고침이 좋아 보이지 않게 주의한다 */
+    const c = 받는것("Dashboard-");
+    expect(c.length, "Dashboard 청크를 못 찾았다 — 빌드가 오래됐을 수 있다").toBeGreaterThan(0);
+    expect(c.filter((f) => f.includes("recharts") || f.includes("chart-lw"))).toEqual([]);
+    const kb = KB(c);
+    expect(kb, `대시보드가 ${kb.toFixed(0)}KB 를 받는다`).toBeLessThan(520);
+  });
+
+  it("내 자산 첫 진입이 620KB 를 넘지 않는다", () => {
     /* 위 검사만 있으면 recharts 대신 다른 큰 것이 딸려 와도 통과한다.
 
-       지금 실측 508KB(압축 전)다. recharts 를 미리 받던 때는 여기에
-       515KB 가 더해져 1MB 를 넘었다. 600KB 는 그 사이에 그은 선이라,
-       그래프 라이브러리 한 벌이 다시 들어오면 반드시 걸린다. */
+       처음 잴 때 실측 508KB(압축 전)였다. recharts 를 미리 받던 때는 여기에
+       515KB 가 더해져 1MB 를 넘었다. 한도는 그 사이에 그은 선이라,
+       그래프 라이브러리 한 벌이 다시 들어오면 반드시 걸린다.
+
+       600KB 에서 620KB 로 올렸다(2026-12) — 그때 실측 599.98KB 로 이미 선 위에 서 있었고, 대시보드 점검에서
+       더한 0.8KB(실시간 다시 붙기 간격·뉴욕 시각으로 센 장 시간)는 내 자산 화면도 쓰는 코드다. 선을 올린
+       까닭이 '그래프 한 벌' 을 잡는 데는 그대로 충분하다 */
     const kb = KB(받는것("Portfolio-"));
-    expect(kb, `내 자산이 ${kb.toFixed(0)}KB 를 받는다`).toBeLessThan(600);
+    expect(kb, `내 자산이 ${kb.toFixed(0)}KB 를 받는다`).toBeLessThan(620);
   });
 });
 

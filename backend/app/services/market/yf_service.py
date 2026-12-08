@@ -1164,7 +1164,10 @@ class YFinanceService:
             actual_interval = "1mo" if interval == "1y" else interval
             yf_period = "max" if interval == "1y" else PERIOD_MAP.get(period, "1y")
             hist = yf.Ticker(yf_sym).history(period=yf_period, interval=actual_interval)
-            hist = hist.dropna(subset=["Close"])
+            # 시가·고가·저가가 빈 봉이 섞이면 JSON 이 깨지고, 거래량이 빈 봉은 int(NaN) 으로 줄 전체를 잃었다(점검)
+            hist = hist.dropna(subset=[c for c in ("Open", "High", "Low", "Close") if c in hist.columns])
+            if "Volume" in hist.columns:
+                hist["Volume"] = hist["Volume"].fillna(0)
             hist.index = hist.index.tz_localize(None)
 
             if interval == "1y":

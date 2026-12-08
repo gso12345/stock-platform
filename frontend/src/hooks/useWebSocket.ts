@@ -27,6 +27,9 @@ export function useWebSocket<T>(
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let sock: WebSocket | null = null;
+    /* 몇 번째 다시 붙는 중인가 — 붙으면 0 으로. 예전엔 끊기면 3초마다 영원히 다시 붙었다. 서버가 깨는 중이거나
+       연결 수 상한(1008)으로 막았을 때, 열린 화면이 모두 같은 박자로 두드렸다(점검) */
+    let 다시붙은수 = 0;
 
     const open = () => {
       if (disposed) return;
@@ -35,7 +38,9 @@ export function useWebSocket<T>(
       setStatus("connecting");
 
       ws.onopen = () => {
-        if (!disposed) setStatus("connected");
+        if (disposed) return;
+        다시붙은수 = 0;
+        setStatus("connected");
       };
 
       ws.onmessage = (e) => {
@@ -45,10 +50,10 @@ export function useWebSocket<T>(
         } catch {}
       };
 
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         if (disposed) return;
         setStatus("disconnected");
-        timer = setTimeout(open, reconnectDelay);
+        timer = setTimeout(open, 다시붙을때(reconnectDelay, 다시붙은수++, e?.code));
       };
 
       ws.onerror = () => ws.close();
@@ -73,6 +78,14 @@ export function useWebSocket<T>(
   return { status };
 }
 
+/** 다시 붙기까지 기다릴 시간 — 두 배씩 늘려 30초까지, 박자가 겹치지 않게 ±25% 흔든다. 서버가 연결 수 상한으로
+ *  막았으면(1008) 1분은 쉰다 */
+export function 다시붙을때(기본: number, 몇번째: number, 닫힌까닭?: number, 흔들기: number = Math.random()): number {
+  const 기다림 = Math.min(30_000, 기본 * 2 ** Math.min(몇번째, 10));
+  const 흔든것 = Math.round(기다림 * (0.75 + 흔들기 * 0.5));
+  return 닫힌까닭 === 1008 ? Math.max(60_000, 흔든것) : 흔든것;
+}
+
 
 function getWsBase(): string {
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -94,6 +107,9 @@ export function useIndicesStream(
   useEffect(() => {
     setIndicesStatus(result.status);
   }, [result.status, setIndicesStatus]);
+  /* 대시보드를 떠나면 소켓을 닫는다 — 표시도 되돌린다. 예전엔 다른 화면으로 가도 사이드바가 '실시간 연결됨' 을
+     계속 띄웠다(소켓은 0개, 점검) */
+  useEffect(() => () => setIndicesStatus("disconnected"), [setIndicesStatus]);
   return result;
 }
 

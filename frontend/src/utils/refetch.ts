@@ -31,6 +31,9 @@ export const 기본재촉 = 4_000;
 /** 몇 번까지 재촉할지. 이 뒤로는 평소 주기로 물러난다 */
 export const 기본재촉_횟수 = 5;
 
+/** 실패하는 동안의 간격 — 평소 주기가 없을 때(false)도 이만큼 뒤에는 다시 본다 */
+export const 실패주기 = 60_000;
+
 /**
  * "비어 있으면 재촉, 채워지면 평소대로" 를 돌려준다.
  *
@@ -47,10 +50,14 @@ export function 빌때재촉<T>(
   재촉횟수: number = 기본재촉_횟수,
 ) {
   return (q: Query<T, Error, T>): number | false => {
+    /* 실패하는 동안에는 재촉하지 않는다. 실패하면 값이 없어 '비었다' 로 보이고, dataUpdateCount 는 성공만 세어
+       아래 상한이 안 걸렸다 — 순위·뉴스가 503 인 동안 4초마다(대시보드 하나가 분당 75번) 두드렸고 오류 알림도
+       그때마다 새로 떴다(점검). 0.15 CPU 서버가 아프거나 요청 제한(429)에 걸린 때가 바로 그때다 */
+    if (q.state.status === "error") return 평소주기 || 실패주기;
     if (!비었나(q.state.data)) return 평소주기;
     /* 몇 번만 재촉한다.
        dataUpdateCount 는 '값이 도착한 횟수' 다. 빈 배열도 값이라
-       한 번 셀 때마다 늘어난다 — 그래서 이 수로 끊을 수 있다. */
-    return q.state.dataUpdateCount <= 재촉횟수 ? 재촉주기 : 평소주기;
+       한 번 셀 때마다 늘어난다 — 그래서 이 수로 끊을 수 있다. 실패한 횟수도 같이 센다 */
+    return (q.state.dataUpdateCount ?? 0) + (q.state.errorUpdateCount ?? 0) <= 재촉횟수 ? 재촉주기 : 평소주기;
   };
 }

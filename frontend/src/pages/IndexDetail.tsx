@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { dashboardApi } from "@/api/stocks";
+import { 빌때재촉 } from "@/utils/refetch";
+import type { OHLCV } from "@/types";
 import { Card, ChangeBadge, 못불러옴} from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, Maximize2, X, ChevronDown } from "lucide-react";
@@ -87,8 +89,9 @@ export default function IndexDetail() {
     queryFn: () => dashboardApi.getIndexOHLCV(indexName, "max", candleType),
     enabled: !!indexName && mainTab === "chart",
     staleTime: 300_000,
-    refetchInterval: (query) =>
-      (query.state.data?.length ?? 0) === 0 ? 4_000 : false,
+    /* 빈 채로 오면 몇 번만 재촉하고 멈춘다 — 실패하는 동안은 1분마다. 예전엔 빈 동안(실패해도) 4초마다 끝없이
+       물어, 원천이 없는 지수(코스피100)의 상세를 열어 두면 화면 하나가 분당 15번 서버를 두드렸다(점검) */
+    refetchInterval: 빌때재촉<OHLCV[]>(false),
   });
 
   // 일별 전용: 개월 수에 따라 점진적으로 fetch (탭 전환 시에만 fetch)
@@ -98,7 +101,7 @@ export default function IndexDetail() {
     enabled: !!indexName && mainTab === "daily",
     staleTime: 300_000,
     placeholderData: (prev) => prev,
-    refetchInterval: (query) => (query.state.data?.length ?? 0) === 0 ? 4_000 : false,
+    refetchInterval: 빌때재촉<OHLCV[]>(false),
   });
 
   // 최신순으로 뒤집어 dailyMonths * 22행만 표시
