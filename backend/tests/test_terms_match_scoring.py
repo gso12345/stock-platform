@@ -30,6 +30,7 @@ _화면이름 = {
     "per":         ["PER", "PER(현재)"],
     "forward_per": ["PER(선행)"],
     "pbr":         ["PBR"],
+    "psr":         ["PSR"],
     "ev_ebitda":   ["EV/EBITDA"],
     "peg":         ["PEG"],
     "roe":         ["ROE"],

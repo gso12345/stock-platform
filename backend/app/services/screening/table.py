@@ -45,6 +45,9 @@ _원천먼저 = frozenset({"debt_ratio"})
 _흐름돈 = {"US": "USD", "KR": "KRW"}
 #: 퀀트(성장 점수)가 쓰는 전년 대비 성장률 — 화면에는 안 보내는 안쪽 칸
 성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
+#: 1년 시세(야후 spark)에서만 오는 칸 — 퀀트가 6-1 모멘텀·200일선·변동성을 전 종목 분포로 매긴다(예전엔 한 종목만
+#: 2년 시세로 내고 전 종목 자료가 없어 고정 기준이었다 — 순위를 낼 때 내 종목만 지표가 더 많았다)
+시세만칸 = ("return_6m", "ma200_dev", "volatility")
 #: 원천의 순이익·영업이익 칸 이름(지난해 값은 끝에 _prev)
 _재무칸 = {"US": (("us_sec",), "earnings", "op_income"), "KR": (("kr_dart", "kr_naver"), "net_income", "op_income")}
 
@@ -510,7 +513,8 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
         시세 = 원천.get("kr_px")
         for 칸 in ("return_1m", "return_3m", "return_1y"):
             둠(칸, _수(krx, 칸, idx), _수(깃헙, 칸, idx), _수(시세, 칸, idx))
-        둠("rsi", _수(시세, "rsi", idx))
+        for 칸 in ("rsi",) + 시세만칸:
+            둠(칸, _수(시세, 칸, idx))
         고점 = _먼저(idx, _수(네이버, "high_52w", idx), _수(시세, "high_52w", idx))
         저점 = _먼저(idx, _수(네이버, "low_52w", idx), _수(시세, "low_52w", idx))
         둠("high_52w", 고점)
@@ -557,7 +561,7 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
                 둠("pct_from_52w_high", ((가격 / 고점.where(고점 > 0) - 1) * 100).round(2))
             if 저점 is not None:
                 둠("pct_from_52w_low", ((가격 / 저점.where(저점 > 0) - 1) * 100).round(2))
-            for 칸 in ("return_1m", "return_3m", "return_1y", "rsi"):
+            for 칸 in ("return_1m", "return_3m", "return_1y", "rsi") + 시세만칸:
                 둠(칸, _수(시세, 칸, idx))
     return 낸
 

@@ -12,29 +12,37 @@ PER·PBR 처럼 업종마다 보통 수준이 크게 다른 지표(SECTOR_RELATI
 대형주끼리 견주느라 애플·MS 도 C 였고, 남이 새 종목을 조회하면 내 종목 점수가 바뀌었다. 국내는 표본이 모자라
 가치·품질이 고정 구간으로 매겨져 미국과 견줄 수도 없었다(점검: 사용자 "퀀트점수 기준 개선할 거 있는지 알아봐줘").
 
-전 종목 표에 없는 지표(2년 시세로만 나오는 6-1 모멘텀·200일선·변동성)와 표본이 모자란 지표는 일반적인 기준
-구간(lo~hi)으로 매긴다(고정 기준). 지표마다 어떤 기준으로 매겼는지(basis)를 같이 보낸다 — 화면이 적는다.
+표본이 모자란 지표는 일반적인 기준 구간(lo~hi)으로 매긴다(고정 기준). 지표마다 어떤 기준으로 매겼는지(basis)를
+같이 보낸다 — 화면이 적는다. 6-1 모멘텀·200일선·변동성도 이제 표에 있다(1년 시세로 낸다 — 예전엔 한 종목만 2년
+시세로 내고 전 종목 자료가 없어 고정 기준이었다).
+
+은행·보험·증권(금융업)은 부채비율을 안 본다 — 예금·보험금처럼 빚이 곧 영업 밑천이다(MSCI 품질 지수도 뺀다).
 
 ── 0 이하 값 ─────────────────────────────────────────────────
 
-작을수록 좋은 지표(PER·PBR·EV/EBITDA·PEG·부채비율)가 0 이하면 **최저점**이다 — 적자이거나 자본잠식이라 비율이
-뜻을 잃는다. 예전에는 백분위로 매기면서 음수를 '가장 싼 값' 으로 읽어 100점을 줬다(운영에서 36종목 중 11종목 —
-적자인 RIVN·LCID 의 가치가 97~100점, 자본잠식인 MCD·SBUX 의 안정성이 80~95점). 분포에서도 뺀다.
+작을수록 좋은 지표(PER·PBR·PSR·EV/EBITDA·PEG)가 0 이하면 **최저점**이다 — 적자라 비율이 뜻을 잃는다. 부채비율은
+0 보다 작을 때만(자본잠식) — 빚이 없는 0 은 가장 좋은 값이다(야후의 '빌린 돈 ÷ 자본' 은 빚 없는 회사가 0 이다).
+예전에는 백분위로 매기면서 음수를 '가장 싼 값' 으로 읽어 100점을 줬다(운영에서 36종목 중 11종목 — 적자인
+RIVN·LCID 의 가치가 97~100점, 자본잠식인 MCD·SBUX 의 안정성이 80~95점). 분포에서도 뺀다.
 자본잠식(자본 0 이하)이면 ROE 는 부호가 뒤집혀 뜻이 없으므로 아예 뺀다.
 
 ── 순위와 등급 ────────────────────────────────────────────────
 
-종합 점수(가중 평균)의 '시장 안 순위' 를 전 종목의 팩터 점수로 같은 가중치를 써서 잰다. 등급은 그 순위로 —
+종합 점수(가중 평균)의 '시장 안 순위' 를 전 종목의 지표 점수로 — 내 종목과 **같은 지표·같은 규칙·같은 가중치**로
+전 종목의 팩터·종합 점수를 내어 견준다(사용자가 지표를 골라 써도 무리도 그 지표로). 등급은 그 순위로 —
 S 상위 5% · A 20% · B 50% · C 80% · D 95% · F 그 아래. 예전처럼 점수 구간(90·80·60…)으로 나누면 백분위들의
 평균이 50 근처에 몰려 S·A 가 거의 안 나왔다(36종목 중 S·A 0, C 21). 데이터가 너무 적은 종목은 등급을 매기지
 않는다(grade_note). 분포가 아직 없으면(서버가 처음 뜬 직후) 점수 구간으로 매긴다.
 """
 from __future__ import annotations
+import base64
 import bisect
 import math
 import statistics
 
 #: 모은 지표의 판 — 지표 정의가 바뀌면 올린다. DB 에 남긴 옛 판은 안 쓰고 새로 모은다(quant_store)
+#: PSR 을 더했지만 판은 그대로 — 더한 것뿐이라 옛 지표도 그대로 쓸 만하다(빈 PSR 은 다음에 모을 때 찬다). 판을
+#: 올리면 DB 에 남긴 지표를 다 버려, 배포 직후(스크리닝 표가 아직 없을 때) 반쪽을 채울 바탕이 없어진다
 지표판 = 2
 
 #: 시장 전체 백분위를 쓰는 최소 표본 수 — 이보다 적으면 고정 기준
@@ -44,8 +52,19 @@ MIN_SECTOR_SAMPLES = 30
 
 #: 같은 시장이라도 업종별로 정상 범위가 크게 다른 지표 — 업종 안에서 비교한다. 은행은 부채비율이 1,000% 를
 #  넘는 것이 정상이고 ROA 는 1% 안팎이다 — 시장 전체와 견주면 늘 바닥이었다
-SECTOR_RELATIVE_METRICS = {"per", "forward_per", "pbr", "ev_ebitda", "peg",
+SECTOR_RELATIVE_METRICS = {"per", "forward_per", "pbr", "psr", "ev_ebitda", "peg",
                            "roe", "roa", "op_margin", "net_margin", "debt_ratio"}
+
+#: 금융업 이름 — 표는 '금융'(나스닥 Finance·야후 Financial Services·국내 은행·보험·증권·여신·투자), 종목 상세는
+#  '금융서비스'(야후 업종을 옮긴 것)로 온다
+_금융_영문 = frozenset({"Financial Services", "Financials", "Finance"})
+
+
+def 금융업인가(업종: object) -> bool:
+    """은행·보험·증권 같은 금융업인가 — 부채비율을 안 본다. 예금·보험금처럼 빚이 곧 영업 밑천이라 부채비율이
+    위험을 말하지 않는다(MSCI 품질 지수도 금융 업종은 부채비율을 뺀다). 예전엔 넓은 '금융' 업종 안에서 견줘, 빚으로
+    장사하는 은행·보험이 자산운용·창업투자처럼 빚이 적은 금융사 밑에 깔렸다(운영: 국내 은행 안정성 23~25점)"""
+    return isinstance(업종, str) and ("금융" in 업종 or 업종 in _금융_영문)
 
 DEFAULT_WEIGHTS = {
     "value": 25.0,
@@ -68,10 +87,13 @@ FACTOR_LABELS = {
 # direction "high" : 값이 클수록 좋음 (lo=0점 기준, hi=100점 기준)
 # lo·hi 는 고정 기준(표본이 모자랄 때)에만 쓴다
 METRIC_DEFS: dict[str, list[tuple]] = {
+    # PSR(시가총액 ÷ 매출) — 이익이 없거나 들쭉날쭉한 회사도 값이 있다. 예전엔 적자 회사의 가치 점수가 PBR 하나나
+    # 'PER·EV/EBITDA 가 0 이하라 최저점' 으로만 났다
     "value": [
         ("per",         "PER",        "low",  8,    35,  "배"),
         ("forward_per", "선행PER",     "low",  8,    30,  "배"),
         ("pbr",         "PBR",        "low",  0.8,  4,   "배"),
+        ("psr",         "PSR",        "low",  0.5,  6,   "배"),
         ("ev_ebitda",   "EV/EBITDA",  "low",  5,    20,  "배"),
         ("peg",         "PEG",        "low",  0.5,  2.5, "배"),
     ],
@@ -147,11 +169,20 @@ def grade_for_rank(상위: float) -> str:
     return "F"
 
 
+#: 작을수록 좋은 지표 가운데 0 이 뜻 있는 값(가장 좋은 값)인 것 — 0 보다 작을 때만 뜻을 잃는다(자본잠식)
+_0도_값 = frozenset({"debt_ratio"})
+
+
+def 뜻없는값(mkey: str, direction: str, raw: float) -> bool:
+    """작을수록 좋은 지표가 뜻을 잃는 값인가 — 0 이하(적자 PER·EV/EBITDA …), 부채비율은 0 보다 작을 때만"""
+    if direction != "low":
+        return False
+    return raw < 0 if mkey in _0도_값 else raw <= 0
+
+
 def _score_metric(value: float, direction: str, lo: float, hi: float) -> float:
-    """value를 lo~hi 구간 기준 0~100점으로 환산 (구간 밖은 클램프)"""
+    """value를 lo~hi 구간 기준 0~100점으로 환산 (구간 밖은 클램프). 뜻을 잃는 값(뜻없는값)은 부르는 쪽이 거른다"""
     if direction == "low":
-        if value <= 0:
-            return 0.0  # 적자 등 — 비율 지표가 의미를 잃는 구간은 최저점
         if value <= lo:
             return 100.0
         if value >= hi:
@@ -203,7 +234,10 @@ def 고를분포(분포: dict, mkey: str, 업종: str | None) -> tuple[dict | No
 
 def 지표점수(mkey: str, direction: str, lo: float, hi: float, raw: float | None,
             분포: dict, 업종: str | None, 자본잠식: bool) -> tuple[float | None, dict | None]:
-    """지표 하나의 점수와 그 기준 — (점수 또는 None, basis)"""
+    """지표 하나의 점수와 그 기준 — (점수 또는 None, basis). 전 종목을 한꺼번에 매기는
+    quant_percentile_service.지표별_점수 와 같은 규칙이어야 한다(순위가 그 둘을 견준다)"""
+    if mkey == "debt_ratio" and 금융업인가(업종):
+        return None, {"type": "excluded", "label": "금융업은 부채비율을 안 봐요"}
     if 자본잠식 and mkey == "roe":
         # 자본이 0 이하면 ROE 는 부호가 뒤집힌다(적자 ÷ 마이너스 자본 = 플러스 ROE) — 뜻이 없다
         return None, {"type": "excluded", "label": "자본잠식이라 뺐어요"}
@@ -212,7 +246,7 @@ def 지표점수(mkey: str, direction: str, lo: float, hi: float, raw: float | N
         return 0.0, {"type": "rule", "label": "자본잠식이라 최저점"}
     if raw is None:
         return None, None
-    if direction == "low" and raw <= 0:
+    if 뜻없는값(mkey, direction, raw):
         return 0.0, {"type": "rule", "label": "0 이하(적자 등)라 최저점"}
     d, 범위, 이름 = 고를분포(분포, mkey, 업종)
     if d is not None:
@@ -224,43 +258,101 @@ def 팩터순서() -> list[str]:
     return list(METRIC_DEFS)
 
 
-#: 시장 전 종목의 팩터 점수(행렬) — 분포를 새로 지을 때만 바뀐다. (이름, 지은 때) → 배열
-_우주행렬: dict[tuple, object] = {}
+#: 전 종목 지표 점수를 담는 꼴 — 점수 × 10 을 부호 없는 16비트로(0~1000), 없으면 이 값. 2,400종목 × 지표 스무 개가
+#  100KB 남짓이다(숫자 목록으로 담으면 몇 배이고, 메모리에서는 숫자마다 파이썬 객체라 더 크다)
+_없음 = 65535
 
 
-def _우주(분포: dict):
-    """분포에 담긴 전 종목 팩터 점수 → numpy 행렬(팩터 × 종목, 없으면 NaN). 지을 때마다 한 번만 바꾼다"""
+def 점수_싸기(s) -> str:
+    """전 종목의 한 지표 점수(numpy 배열, 없으면 NaN) → 글자(base64)"""
     import numpy as np
-    F = 분포.get("factors")
-    if not F:
+    a = np.asarray(s, dtype=float)
+    u = np.where(np.isfinite(a), np.clip(np.round(a * 10), 0, 1000), _없음).astype("<u2")
+    return base64.b64encode(u.tobytes()).decode("ascii")
+
+
+def 점수_풀기(글: str):
+    """점수_싸기 의 반대 → numpy 배열(없으면 NaN)"""
+    import numpy as np
+    u = np.frombuffer(base64.b64decode(글), dtype="<u2").astype(float)
+    return np.where(u == _없음, np.nan, u / 10)
+
+
+#: 시장 전 종목의 점수 — 분포를 새로 지을 때만 바뀐다. (이름, 지은 때) → ('지표'|'팩터', {열쇠: 배열}, 종목 수)
+_우주행렬: dict[tuple, tuple] = {}
+
+
+def _우주(분포: dict) -> tuple[str, dict, int] | None:
+    """분포에 담긴 전 종목 점수 → ('지표', {지표: 배열}, n). 지을 때마다 한 번만 푼다.
+    옛 판(팩터 점수만 담은 것)은 ('팩터', {팩터: 배열}, n) — 서버가 막 떠 표가 덜 찼으면 새 분포를 못 지으니, 그때까지
+    옛것으로 견준다(안 그러면 배포 뒤 몇십 분 동안 순위가 통째로 빈다)"""
+    import numpy as np
+    점수, 팩터 = 분포.get("scores"), 분포.get("factors")
+    if not 점수 and not 팩터:
         return None
     열쇠 = (분포.get("label"), 분포.get("built_at"))
     if (있음 := _우주행렬.get(열쇠)) is not None:
         return 있음
-    줄들 = []
-    for f in 팩터순서():
-        값 = F.get(f) or []
-        줄들.append([np.nan if v is None else float(v) for v in 값])
-    길이 = max((len(x) for x in 줄들), default=0)
-    if not 길이:
+    if 점수:
+        배열 = {k: 점수_풀기(v) for k, v in 점수.items() if isinstance(v, str)}
+        종류 = "지표"
+    else:
+        배열 = {f: np.array([np.nan if v is None else float(v) for v in (팩터.get(f) or [])]) for f in 팩터순서()}
+        종류 = "팩터"
+    n = max((len(a) for a in 배열.values()), default=0)
+    if not n:
         return None
-    S = np.full((len(줄들), 길이), np.nan)
-    for i, x in enumerate(줄들):
-        S[i, :len(x)] = x
+    배열 = {k: (a if len(a) == n else np.concatenate([a, np.full(n - len(a), np.nan)])) for k, a in 배열.items()}
     if len(_우주행렬) > 6:
         _우주행렬.clear()
-    _우주행렬[열쇠] = S
-    return S
+    _우주행렬[열쇠] = (종류, 배열, n)
+    return _우주행렬[열쇠]
 
 
-def 상위비율(분포: dict, 팩터점수: dict, weights: dict, 최소팩터: int) -> tuple[float | None, int]:
-    """종합 점수가 시장 전 종목 가운데 상위 몇 %인가 — 전 종목의 팩터 점수를 **같은 가중치**로 합쳐 견준다.
+def _쓸지표(fkey: str, enabled_metrics: dict | None) -> list[str]:
+    """그 팩터에서 쓰는 지표 — 사용자가 골랐으면 고른 것만(compute_quant_score 와 같은 뜻)"""
+    고름 = (enabled_metrics or {}).get(fkey)
+    return [k for (k, *_r) in METRIC_DEFS[fkey] if 고름 is None or k in 고름]
+
+
+def 전종목_팩터점수(분포: dict, enabled_metrics: dict | None = None):
+    """전 종목의 팩터 점수 행렬(팩터 × 종목, 없으면 NaN) — 한 종목을 매길 때와 같은 지표(고른 지표)의 평균.
+    옛 분포는 담긴 팩터 점수 그대로(고른 지표를 못 따른다). 분포가 없으면 None"""
+    import numpy as np
+    U = _우주(분포)
+    if U is None:
+        return None
+    종류, 배열, n = U
+    줄들 = []
+    for f in 팩터순서():
+        if 종류 == "팩터":
+            줄들.append(배열.get(f, np.full(n, np.nan)))
+            continue
+        있는 = [배열[k] for k in _쓸지표(f, enabled_metrics) if k in 배열]
+        if not 있는:
+            줄들.append(np.full(n, np.nan))
+            continue
+        M = np.vstack(있는)
+        잼 = ~np.isnan(M)
+        수 = 잼.sum(axis=0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            줄들.append(np.where(수 > 0, np.where(잼, M, 0.0).sum(axis=0) / np.maximum(수, 1), np.nan))
+    return np.vstack(줄들)
+
+
+def 상위비율(분포: dict, 팩터점수: dict, weights: dict, 최소팩터: int,
+           enabled_metrics: dict | None = None) -> tuple[float | None, int]:
+    """종합 점수가 시장 전 종목 가운데 상위 몇 %인가 — 전 종목의 팩터 점수를 **같은 지표·같은 가중치**로 합쳐 견준다.
     팩터가 최소팩터보다 적게 잰 종목은 견줄 무리에서 뺀다 → (상위 %, 견준 종목 수). 무리가 모자라면 (None, 수).
 
     견준 수를 같이 돌려준다 — 표의 줄 수가 아니다. 운영의 미국 표는 2,350줄인데 재무가 붙은 줄이 3백 남짓이라,
-    팩터를 셋 이상 잰 종목(견준 무리)은 250곳이었다. 화면이 '2,350곳 중' 이라고 적으면 부풀린 말이다"""
+    팩터를 셋 이상 잰 종목(견준 무리)은 250곳이었다. 화면이 '2,350곳 중' 이라고 적으면 부풀린 말이다.
+
+    예전엔 전 종목의 팩터 점수를 지을 때 모든 지표로 한 번만 냈다 — 사용자가 지표를 골라 쓰면(가치는 PER 만) 내 종목은
+    한 지표, 무리는 다섯 지표의 평균이라 퍼짐이 달라 순위가 끝으로 쏠렸다. 이제 지표마다 전 종목 점수를 담아 두고
+    요청마다 같은 지표로 평균한다"""
     import numpy as np
-    S = _우주(분포)
+    S = 전종목_팩터점수(분포, enabled_metrics)
     if S is None:
         return None, 0
     순서 = 팩터순서()
@@ -359,7 +451,8 @@ def compute_quant_score(
         if len(잰팩터) < max(필요팩터, 1) or (볼수 and 쓴수 / 볼수 < 최소_지표몫):
             grade_note = "쓸 수 있는 지표가 적어 등급을 매기지 않았어요"
         else:
-            rank_pct, 견준수 = 상위비율(분포, {f["key"]: f["score"] for f in factors}, weights, 필요팩터)
+            rank_pct, 견준수 = 상위비율(분포, {f["key"]: f["score"] for f in factors}, weights, 필요팩터,
+                                      enabled_metrics)
             grade = grade_for_rank(rank_pct) if rank_pct is not None else grade_for_score(total_score)
 
     return {
@@ -425,7 +518,7 @@ def compute_momentum_volatility(closes: list[float]) -> dict:
 
 
 #: 야후·네이버 펀더멘털에서 가져오는 지표. 부채비율은 뺀다 — 야후 값은 '빌린 돈 ÷ 자본' 이라 정의가 다르다
-_FUND_KEYS = ("per", "forward_per", "pbr", "ev_ebitda", "peg",
+_FUND_KEYS = ("per", "forward_per", "pbr", "psr", "ev_ebitda", "peg",
               "roe", "roa", "op_margin", "net_margin")
 
 
@@ -434,30 +527,35 @@ _FUND_KEYS = ("per", "forward_per", "pbr", "ev_ebitda", "peg",
 _VALUE_KEYS = tuple(k for (k, *_rest) in METRIC_DEFS["value"])
 #: 품질·성장 지표 — 둘 다 하나도 없으면 재무제표 조회가 빈손이었던 것이다
 _품질성장_KEYS = tuple(k for f in ("quality", "growth") for (k, *_rest) in METRIC_DEFS[f])
-#: 2년 시세로만 나오는 지표 — 하나도 없으면 시세 조회가 빈손이었던 것이다(12-1·52주 고점은 스크리닝 표로도 온다)
+#: 시세로 내는 지표 — 하나도 없으면 시세 조회가 빈손이었던 것이다(표의 1년 시세로도 온다)
 _시세_KEYS = ("volatility", "mom_6_1", "ma200_dev")
 
 #: 스크리닝 표의 칸 → 퀀트 지표. 시장 전 종목 분포(quant_percentile_service)가 **같은 칸**으로 만들어지므로, 대상
 #  종목도 표의 값을 먼저 쓴다 — 다른 원천의 값(야후 PER·ROE)과 표의 분포를 견주면 정의가 미묘하게 어긋난다.
 #  운영 서버에서는 야후 상세가 막혀 원래도 많은 칸이 표에서 왔다(KRX·DART·SEC·네이버를 합친 값 — services/screening)
 _표에서 = {
-    "per": "per", "forward_per": "forward_per", "pbr": "pbr", "ev_ebitda": "ev_ebitda", "peg": "peg_ratio",
+    "per": "per", "forward_per": "forward_per", "pbr": "pbr", "psr": "ps_ratio", "ev_ebitda": "ev_ebitda",
+    "peg": "peg_ratio",
     "roe": "roe", "roa": "roa", "op_margin": "operating_margin", "net_margin": "profit_margin",
     "debt_ratio": "debt_ratio",
     "revenue_growth": "_rev_yoy", "net_income_growth": "_ni_yoy", "op_income_growth": "_op_yoy",
     "revenue_cagr_3y": "rev_cagr_3y", "eps_cagr_3y": "eps_cagr_3y",
-    "high_52w": "pct_from_52w_high",
+    "high_52w": "pct_from_52w_high", "ma200_dev": "ma200_dev", "volatility": "volatility",
 }
+#: 최근 한 달을 뺀 모멘텀 ← (그 기간 수익률 칸) — (1 + 기간) ÷ (1 + 한 달) − 1 은 '한 달 전 ÷ 기간 전' 이다
+_한달뺀 = (("mom_12_1", "return_1y"), ("mom_6_1", "return_6m"))
 
 
 def 표지표(줄: dict | None) -> dict:
-    """스크리닝 표 한 줄 → 퀀트 지표(있는 칸만). 12-1 모멘텀은 1년·1개월 수익률로 낸다"""
+    """스크리닝 표 한 줄 → 퀀트 지표(있는 칸만). 12-1·6-1 모멘텀은 1년·6개월 수익률과 1개월 수익률로 낸다"""
     if not 줄:
         return {}
     나온것 = {k: v for k, 칸 in _표에서.items() if (v := _수(줄.get(칸))) is not None}
-    일년, 한달 = _수(줄.get("return_1y")), _수(줄.get("return_1m"))
-    if 일년 is not None and 한달 is not None and 한달 > -100:
-        나온것["mom_12_1"] = round(((1 + 일년 / 100) / (1 + 한달 / 100) - 1) * 100, 2)
+    한달 = _수(줄.get("return_1m"))
+    for 키, 칸 in _한달뺀:
+        긴 = _수(줄.get(칸))
+        if 긴 is not None and 한달 is not None and 한달 > -100:
+            나온것[키] = round(((1 + 긴 / 100) / (1 + 한달 / 100) - 1) * 100, 2)
     return 나온것
 
 

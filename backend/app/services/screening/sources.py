@@ -30,6 +30,14 @@ log = logging.getLogger(__name__)
 SEC_판 = 2
 #: 네이버 종목 줄의 판 — 연간 실적(매출·이익·흐름)이 붙은 줄. 옛 판 줄은 받은 지 20시간이 안 됐어도 먼저 다시 받는다
 네이버_판 = 2
+#: 1년 시세 줄의 판 — 6개월 수익률·200일선 이격도·변동성이 붙은 줄(퀀트 점수가 전 종목 분포로 쓴다). 국내 1년
+#: 수익률도 이 판부터 나온다(아래 일년_최소거래일). 옛 판 줄은 받은 지 20시간이 안 됐어도 먼저 다시 받는다
+시세_판 = 2
+#: 1년 수익률을 '받은 첫날 대비' 로 낼 만큼 긴가(거래일). 받는 기간(1y)이 1년이라 첫날이 곧 1년 전이다 — 상장한 지
+#: 1년이 안 된 종목만 첫날이 상장일이라 거른다. 예전엔 245 였는데 국내 증시는 휴장일이 많아 1년 거래일이 244일
+#: 안팎이다(2026년: 평일 261 − 휴장 17). 그래서 국내 주식은 거의 다 1년 수익률이 비었고, 퀀트의 12-1 모멘텀을
+#: 주요 종목 281곳끼리만 견줬다(운영 확인)
+일년_최소거래일 = 235
 
 #: 미국에 상장한 해외 회사(ADR·20-F)가 장부를 쓰는 돈 — 그 재무를 달러로 바꾼다(TSMC 대만 달러, ASML 유로 …)
 장부돈들 = ("TWD", "EUR", "JPY", "CNY", "KRW", "GBP", "DKK", "CHF", "INR", "BRL", "CAD", "AUD", "HKD", "SEK",
@@ -216,20 +224,27 @@ def 국내_네이버(코드들: list[str], 동시: int = 4) -> dict[str, dict]:
 
 
 def 시세흐름_지표(종가들: list[float]) -> dict:
-    """일별 종가(오래된 날부터, 1년 남짓) → 52주 고저·1/3/12개월 수익률·RSI(14). 거래일로 센다(21·63·252일)"""
+    """일별 종가(오래된 날부터, 1년 남짓) → 52주 고저·1/3/6/12개월 수익률·RSI(14)·200일선 이격도·연환산 변동성.
+    거래일로 센다(21·63·126·252일). 200일선·변동성은 퀀트 점수가 한 종목을 매길 때와 같은 셈
+    (quant_score.compute_momentum_volatility) — 전 종목 분포와 한 종목의 값이 같은 정의여야 견줄 수 있다"""
     if len(종가들) < 15:
         return {}
     import pandas as pd
     from app.services.market.yf_service import _rsi14
+    from app.services.quant.quant_score import compute_momentum_volatility
     끝 = 종가들[-1]
     일년 = 종가들[-252:]
     out = {"high_52w": round(max(일년), 4), "low_52w": round(min(일년), 4), "rsi": _rsi14(pd.Series(종가들))}
-    for 칸, 날 in (("return_1m", 21), ("return_3m", 63), ("return_1y", 252)):
+    for 칸, 날 in (("return_1m", 21), ("return_3m", 63), ("return_6m", 126), ("return_1y", 252)):
         자리 = len(종가들) - 1 - 날
-        if 칸 == "return_1y" and 자리 < 0 and len(종가들) >= 245:
+        if 칸 == "return_1y" and 자리 < 0 and len(종가들) >= 일년_최소거래일:
             자리 = 0                                   # 휴장일만큼 모자란 1년 — 첫날로
         if 자리 >= 0 and 종가들[자리] > 0:
             out[칸] = round((끝 / 종가들[자리] - 1) * 100, 2)
+    셈 = compute_momentum_volatility(list(종가들))
+    for 칸 in ("ma200_dev", "volatility"):
+        if 셈.get(칸) is not None:
+            out[칸] = 셈[칸]
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -382,7 +397,8 @@ def 미국_SEC() -> dict | None:
         health.record_fail(이름_SEC, f"{type(e).__name__}")
         return None
     if not 줄들:
-        health.record_fail(이름_SEC, "못 받음(SEC 가 막혔거나 응답 모양이 바뀜)")
+        까닭 = sec_frames.마지막_실패[0]
+        health.record_fail(이름_SEC, f"못 받음 — {까닭}" if 까닭 else "못 받음(SEC 가 막혔거나 응답 모양이 바뀜)")
         return None
     해외 = sum(1 for 줄 in 줄들.values() if 줄.get("foreign"))
     health.record_ok(이름_SEC, _재기(시작), f"{len(줄들):,}종목(해외 {해외:,}) · {해}년"

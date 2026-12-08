@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     KRX_ID: str = ""
     KRX_PW: str = ""
 
+    # ── SEC(미국 상장사 재무) — 자동 요청은 '회사·서비스 이름 + 연락받을 이메일' 을 User-Agent 에 적어야 받는다.
+    # 비우면 코드의 기본값(가짜 연락처)이라 SEC 가 '신고 안 된 자동화 도구' 로 막을 수 있다 — 예: "StockPlatform me@example.com"
+    SEC_USER_AGENT: str = ""
+
     # ── FMP - Financial Modeling Prep (해외 재무) ───────
     FMP_API_KEY: str = ""
 

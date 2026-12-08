@@ -33,6 +33,35 @@ TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FRAMES_URL = "https://data.sec.gov/api/xbrl/frames/{분류}/{개념}/{단위}/{기간}.json"
 _HEADERS = {"User-Agent": "StockPlatform screener stock-platform@users.noreply.github.com",
             "Accept": "application/json"}
+#: 마지막으로 못 받은 까닭 — 관리자 화면(바깥 원천)에 적는다(sources.미국_SEC). 받으면 비운다
+마지막_실패: list[str] = [""]
+
+
+def _머리() -> dict:
+    """SEC 에 보낼 머리 — 연락처(SEC_USER_AGENT)를 넣었으면 그것. SEC 는 회사·서비스 이름과 연락받을 이메일이 든
+    User-Agent 를 요구한다. 기본값의 연락처는 가짜라, 깃헙 서버에서 같은 머리로 물었더니 data.sec.gov 가 '신고 안 된
+    자동화 도구(Undeclared Automated Tool)' 라며 막았다 — 운영의 미국 표에 SEC 재무가 비어 있었다"""
+    from app.core.config import settings
+    ua = (getattr(settings, "SEC_USER_AGENT", "") or "").strip()
+    return {**_HEADERS, "User-Agent": ua} if ua else dict(_HEADERS)
+
+
+def 실패_까닭(e: Exception) -> str:
+    """받기 실패 → 사람이 읽을 까닭. SEC 가 막은 것이면 막은 페이지의 사유를 가린다"""
+    if isinstance(e, httpx.HTTPStatusError):
+        r = e.response
+        try:
+            글 = r.text[:5000]
+        except Exception:
+            글 = ""
+        if "Undeclared Automated Tool" in 글:
+            사유 = "신고 안 된 자동화 도구라며 막음 — 환경변수 SEC_USER_AGENT 에 '서비스 이름 연락이메일' 을 넣으면 풀린다"
+        elif "Request Rate Threshold" in 글:
+            사유 = "요청이 너무 많다며 막음(여럿이 같이 쓰는 서버 주소면 그럴 수 있다)"
+        else:
+            사유 = ""
+        return f"HTTP {r.status_code}" + (f" · {사유}" if 사유 else "")
+    return type(e).__name__
 _TIMEOUT = 30.0
 #: 요청 사이 쉬는 시간(초) — SEC 는 초당 열 번까지
 _간격 = 0.2
@@ -124,8 +153,8 @@ def _기간(해: int, 시점: bool) -> str:
     return f"CY{해}Q4I" if 시점 else f"CY{해}"
 
 
-def _받기(client: httpx.Client, 주소: str):
-    r = client.get(주소, headers=_HEADERS, timeout=_TIMEOUT)
+def _받기(client: httpx.Client, 주소: str, 머리: dict | None = None):
+    r = client.get(주소, headers=머리 or _머리(), timeout=_TIMEOUT)
     if r.status_code == 404:
         return None                         # 그 개념·기간의 값이 없다
     r.raise_for_status()
@@ -162,11 +191,14 @@ def fetch_fundamentals(해: int | None = None, 환율: dict[str, float] | None =
     환율 — {돈: 달러 값}. 있으면 해외 상장사(IFRS·자기 나라 돈)의 값도 달러로 바꿔 넣는다(모르는 돈은 건너뛴다).
     달러로 적은 미국 회계기준 값이 있는 칸은 그것이 이긴다."""
     해 = 해 or 받을해()
+    머리 = _머리()
+    마지막_실패[0] = ""
     with httpx.Client(follow_redirects=True, verify=SSL) as client:
         try:
-            티커 = 티커표_읽기(_받기(client, TICKERS_URL))
+            티커 = 티커표_읽기(_받기(client, TICKERS_URL, 머리))
         except Exception as e:
-            log.warning("SEC 티커표 실패: %s", type(e).__name__)
+            마지막_실패[0] = 실패_까닭(e)
+            log.warning("SEC 티커표 실패: %s", 마지막_실패[0])
             return {}, 0
         if len(티커) < 최소티커수:
             log.warning("SEC 티커표가 너무 작다(%d)", len(티커))
@@ -177,9 +209,11 @@ def fetch_fundamentals(해: int | None = None, 환율: dict[str, float] | None =
             for 이름 in 이름들:
                 time.sleep(_간격)
                 try:
-                    j = _받기(client, FRAMES_URL.format(분류=분류, 개념=이름, 단위=단위, 기간=기간))
+                    j = _받기(client, FRAMES_URL.format(분류=분류, 개념=이름, 단위=단위, 기간=기간), 머리)
                 except Exception as e:
                     log.debug("SEC %s/%s/%s %s 실패: %s", 분류, 이름, 단위, 기간, type(e).__name__)
+                    if not 마지막_실패[0]:
+                        마지막_실패[0] = 실패_까닭(e)        # 다 막혀 빈손이면 이 까닭을 알린다
                     continue
                 for cik, 값 in 틀_읽기(j).items():
                     모음.setdefault(cik, 값)      # 앞 개념이 이긴다
@@ -194,7 +228,7 @@ def fetch_fundamentals(해: int | None = None, 환율: dict[str, float] | None =
             해 -= 1
             매출 = 한칸("revenue", 해)
         if len(매출) < 최소회사수:
-            log.warning("SEC 매출이 너무 적다(%d곳)", len(매출))
+            log.warning("SEC 매출이 너무 적다(%d곳)%s", len(매출), f" — {마지막_실패[0]}" if 마지막_실패[0] else "")
             return {}, 0
         값들 = {"revenue": 매출}
         for 칸 in 개념들:

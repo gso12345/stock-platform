@@ -60,7 +60,7 @@ _남길수, _남길때 = 400, 3600
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
 _원천판들 = {"us_sec": sources.SEC_판}
-_줄판들 = {"kr_naver": sources.네이버_판}
+_줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
 돌아가며 = {"kr_naver": ("KR", "네이버_한번", "네이버_수명"), "kr_px": ("KR", "시세_한번", "시세_수명"),
            "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명")}
@@ -557,6 +557,17 @@ def 재무_원천줄(시장: str, 종목: str) -> dict | None:
 def 지금표(시장: str) -> 스크리닝표 | None:
     """지금 들고 있는 표 — 없어도 짓지 않는다(퀀트 분포가 다 찬 표로만 짓는다 — quant_percentile_service)"""
     return _표.get(시장)
+
+
+def 표_짓게(시장: str) -> None:
+    """그 시장의 표가 없으면 뒤에서 짓게 맡긴다(있거나 짓는 중이면 그냥 둔다). ETF 표는 누가 ETF 탭을 열 때만
+    짓는다 — 그래서 ETF 의 퀀트 점수는 전 ETF 분포가 없어 순위 없이 점수 구간으로만 등급이 났다(운영: SPY·QQQ).
+    ETF 의 퀀트 점수를 물은 것도 그 표를 지을 만한 까닭이다. 메모리가 빠듯하면 짓지 않는다"""
+    if not 원천_받기 or 시장 in _표 or 시장 not in ("KR", "US", "ETF"):
+        return
+    from app.core import memory
+    if memory.has_headroom(f"스크리닝 표({시장}) 짓기(퀀트 분포)"):
+        _뒤에서_새로(시장)
 
 
 def 표가_있나(시장: str) -> bool:

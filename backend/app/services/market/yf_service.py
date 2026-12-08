@@ -297,6 +297,8 @@ def 스크리닝_종목들(market: str) -> list[str]:
     "per", "forward_per", "pbr", "peg_ratio", "ev_ebitda", "ps_ratio", "dividend_yield",
     "rsi", "pct_from_52w_high", "pct_from_52w_low", "beta",
     "return_1m", "return_3m", "return_1y",
+    # 퀀트 점수가 전 종목 분포로 쓴다(6-1 모멘텀·200일선·변동성) — 1년 시세로 낸다
+    "return_6m", "ma200_dev", "volatility",
     "roe", "roa", "operating_margin", "profit_margin", "eps", "debt_ratio", "current_ratio",
     # 참고한 스크리너의 칸(사용자: "스크리닝 사이트 참고해줘") — 최근 1년 실적과 성장
     "revenue", "earnings", "fcf", "net_debt", "forward_eps_growth",
@@ -407,6 +409,17 @@ def _몇달전수익률(closes: pd.Series, 달: int) -> Optional[float]:
     return round((float(closes.iloc[-1]) / float(앞.iloc[-1]) - 1) * 100, 2)
 
 
+def _시세셈(closes: pd.Series) -> dict:
+    """1년 남짓의 종가 → 퀀트의 시세 지표(200일선 이격도·변동성 …). 모자라면 있는 만큼, 못 내면 빈 것"""
+    if closes is None or len(closes) < 15:
+        return {}
+    from app.services.quant.quant_score import compute_momentum_volatility
+    try:
+        return compute_momentum_volatility([float(x) for x in closes.tolist()])
+    except Exception:
+        return {}
+
+
 def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
               연간: Optional[dict] = None, 환율: Optional[float] = None) -> Optional[dict]:
     """야후의 info + 1년 시세 → 스크리닝 표 한 줄. 네트워크 없이 부를 수 있게 떼어 둔다.
@@ -496,7 +509,10 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
         "beta": _safe(info.get("beta") if info.get("beta") is not None else info.get("beta3Year")),
         "return_1m": _몇달전수익률(closes, 1),
         "return_3m": _몇달전수익률(closes, 3),
+        "return_6m": _몇달전수익률(closes, 6),
         "return_1y": _몇달전수익률(closes, 12),
+        # 200일선 이격도·변동성 — 퀀트가 한 종목을 매길 때와 같은 셈(1년 시세 줄도 같다: sources.시세흐름_지표)
+        **{k: v for k, v in _시세셈(closes).items() if k in ("ma200_dev", "volatility")},
         "roe": _퍼센트(info.get("returnOnEquity")),
         "roa": _퍼센트(info.get("returnOnAssets")),
         "operating_margin": _퍼센트(info.get("operatingMargins")),

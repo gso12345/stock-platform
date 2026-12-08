@@ -198,6 +198,9 @@ async def get_quant_score_compare(
                 if 지난초 < QMETRICS_TTL:
                     cache.set(metrics_ck, 남긴것, int(QMETRICS_TTL - 지난초))
                 else:
+                    # 메모리에도 지난 값으로 둔다(곧 묵는다) — 뒤에서 받은 것이 반쪽이면 이것으로 빈칸을 채운다
+                    # (퀀트지표_담기). 안 두면 서버가 막 떠 표가 없을 때 받은 반쪽이 멀쩡한 이 값을 덮었다
+                    cache.set(metrics_ck, 남긴것, 1)
                     _퀀트지표_뒤로미루기(sym, mkt, metrics_ck)
                 metrics = dict(남긴것)
             else:
@@ -269,8 +272,23 @@ async def get_quant_score(
     else:
         enabled_metrics = (saved_row.enabled_metrics if (saved_row and saved_row.enabled_metrics) else {})
 
-    metrics = await collect_quant_metrics(symbol, market)
-    분포 = await asyncio.get_running_loop().run_in_executor(None, 분포읽기, market)
+    from app.services.quant import quant_store
+    from app.services.quant.quant_score import 지표가_반쪽인가
+    loop = asyncio.get_running_loop()
+    새것 = await collect_quant_metrics(symbol, market)
+    # 비교 화면과 같은 메모리 칸에 담는다. 반쪽(서버가 막 떠 스크리닝 표가 아직 없거나 조회가 시한에 걸렸다)이면
+    # 먼저 있던 값(메모리 → DB)으로 빈칸을 채운다 — 배포 직후 AAPL 이 가치 지표 없이 매겨져 B 가 S 로 나왔다.
+    # DB 에는 새로 다 모은 것만 남긴다(채운 것을 남기면 묵은 값이 새것처럼 남는다)
+    metrics_ck = f"qmetrics:{market}:{symbol}"
+    반쪽 = 지표가_반쪽인가(새것, market)
+    바탕 = None
+    if 반쪽 and cache.get_stale(metrics_ck) is None:
+        남긴 = await loop.run_in_executor(None, quant_store.여럿읽기, [(symbol, market)])
+        바탕 = (남긴.get((symbol, market)) or (None, 0))[0]
+    metrics = dict(퀀트지표_담기(metrics_ck, dict(새것), market, 바탕))
+    if not 반쪽:
+        loop.run_in_executor(None, quant_store.저장, symbol, market, dict(새것))
+    분포 = await loop.run_in_executor(None, 분포읽기, market)
 
     result = compute_quant_score(metrics, weights, 분포, enabled_metrics, market)
     result["weights"] = weights

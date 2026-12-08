@@ -10,6 +10,7 @@ export const VALUE_METRIC_DEFS: { key: string; label: string }[] = [
   { key: "per", label: "PER" },
   { key: "forward_per", label: "선행PER" },
   { key: "pbr", label: "PBR" },
+  { key: "psr", label: "PSR" },
   { key: "ev_ebitda", label: "EV/EBITDA" },
   { key: "peg", label: "PEG" },
 ];

@@ -8,19 +8,22 @@
 남이 새 종목을 조회하면 분포가 바뀌어 내 종목 점수가 움직였다(점검: 사용자 "퀀트점수 기준 개선할 거 있는지
 알아봐줘"). 그 일 자체도 종목마다 2년 시세를 받는 무거운 배치였다.
 
-스크리닝 표에는 이미 시장 전 종목(국내 약 2,600·미국 약 5,000)의 PER·PBR·ROE·마진·부채비율·성장률·수익률이
-있다. 그것으로 분포를 만든다 — pandas 로 몇십 ms 다. 표에 없는 지표(2년 시세로만 나오는 6-1 모멘텀·200일선·
-변동성)는 고정 기준으로 매긴다(quant_score).
+스크리닝 표에는 이미 시장 전 종목(국내 약 2,600·미국 약 5,000)의 PER·PBR·ROE·마진·부채비율·성장률·수익률·
+200일선·변동성이 있다. 그것으로 분포를 만든다 — pandas 로 몇십 ms 다. 표본이 모자란 지표는 고정 기준으로 매긴다.
 
 ── 담는 것 ───────────────────────────────────────────────────
 
-  {"v": 2, "built_at": 초, "label": "미국 상장 주식", "n": 종목 수,
+  {"v": 3, "built_at": 초, "label": "미국 상장 주식", "n": 종목 수,
    "market": {지표: {"q": 분위수 201개, "n": 표본 수}},
    "sector": {업종: {지표: {"q": [...], "n": ...}}},          # 업종 안 비교 지표만(SECTOR_RELATIVE_METRICS)
-   "factors": {팩터: [종목마다 팩터 점수 또는 None]}}        # '상위 N%' 를 같은 가중치로 재는 데 쓴다
+   "scores": {지표: 종목마다 지표 점수(quant_score.점수_싸기)}}  # '상위 N%' 를 같은 지표·가중치로 재는 데 쓴다
 
 분위수 201개(0.5% 간격)면 백분위가 0.5점 안으로 맞고, 전 종목 값을 다 담을 때보다 수십 배 작다.
 작을수록 좋은 지표의 0 이하 값(적자 PER·자본잠식 부채비율)은 분포에서 뺀다 — 넣으면 '가장 싼 값' 이 된다.
+금융업의 부채비율, 자본잠식인 종목의 ROE 도 뺀다 — 한 종목을 매길 때 안 보는 값이다.
+
+판 2 는 지표 점수 대신 팩터 점수(factors)를 담았다 — 사용자가 지표를 골라 쓰면 무리와 내 종목의 지표가 갈렸다.
+새 판을 지을 때까지는 그것으로 견준다(quant_score._우주).
 
 ── 언제 짓나 ─────────────────────────────────────────────────
 
@@ -40,11 +43,14 @@ from app.db.database import SessionLocal
 from app.models.stock import QuantPercentileCache
 from app.core.cache import cache as mem_cache
 from app.services.quant.quant_score import (
-    METRIC_DEFS, SECTOR_RELATIVE_METRICS, MIN_PERCENTILE_SAMPLES, MIN_SECTOR_SAMPLES, _표에서)
+    METRIC_DEFS, SECTOR_RELATIVE_METRICS, MIN_PERCENTILE_SAMPLES, MIN_SECTOR_SAMPLES, _표에서, _한달뺀,
+    금융업인가, 점수_싸기, _0도_값)
 
 log = logging.getLogger(__name__)
 
-분포판 = 2
+분포판 = 3
+#: 읽어서 쓰는 판 — 옛 판(2)은 새 판을 지을 때까지만(분포 가 뒤에서 새로 짓게 맡긴다)
+읽는판 = (2, 3)
 #: 이만큼 종목이 있어야 분포를 짓는다 — 서버가 막 뜬 뒤의 반쪽 표로 짓지 않게
 최소표 = {"KR": 1500, "US": 2000, "ETF": 100}
 #: 이보다 오래된 분포는 표가 다 찼으면 뒤에서 새로 짓는다
@@ -87,11 +93,11 @@ def _db_set(market: str, data: dict):
 
 
 def _읽기(시장: str) -> dict:
-    """메모리(1시간) → DB. 판이 다르면(옛 꼴) 없는 것으로 친다"""
+    """메모리(1시간) → DB. 읽는 판이 아니면(옛 꼴) 없는 것으로 친다"""
     d = mem_cache.get(_ck(시장))
     if d is None:
         d = _db_get(시장) or {}
-        if d.get("v") != 분포판:
+        if d.get("v") not in 읽는판:
             d = {}
         mem_cache.set(_ck(시장), d, 3600)
     return d
@@ -102,9 +108,10 @@ _짓기잠금 = threading.Lock()
 
 
 def 분포(시장: str) -> dict:
-    """그 시장의 분포 — 없으면 {}(고정 기준으로 매긴다). 묵었으면 지금 것으로 답하고 뒤에서 새로 짓는다"""
+    """그 시장의 분포 — 없으면 {}(고정 기준으로 매긴다). 묵었거나 옛 판이면 지금 것으로 답하고 뒤에서 새로 짓는다
+    (표가 덜 찼으면 못 짓고 지금 것을 그대로 쓴다)"""
     d = _읽기(시장)
-    if not d or time.time() - float(d.get("built_at") or 0) > 새로짓는주기:
+    if not d or d.get("v") != 분포판 or time.time() - float(d.get("built_at") or 0) > 새로짓는주기:
         _뒤에서_짓기(시장)
     return d
 
@@ -153,10 +160,34 @@ def 표지표_틀(df: pd.DataFrame) -> pd.DataFrame:
     for k, 칸 in _표에서.items():
         if 칸 in df.columns:
             out[k] = pd.to_numeric(df[칸], errors="coerce")
-    if "return_1y" in df.columns and "return_1m" in df.columns:
-        일년 = pd.to_numeric(df["return_1y"], errors="coerce")
+    if "return_1m" in df.columns:
         한달 = pd.to_numeric(df["return_1m"], errors="coerce")
-        out["mom_12_1"] = (((1 + 일년 / 100) / (1 + 한달.where(한달 > -100) / 100) - 1) * 100).round(2)
+        for 키, 칸 in _한달뺀:
+            if 칸 in df.columns:
+                긴 = pd.to_numeric(df[칸], errors="coerce")
+                out[키] = (((1 + 긴 / 100) / (1 + 한달.where(한달 > -100) / 100) - 1) * 100).round(2)
+    return out
+
+
+def 자본잠식들(지표: pd.DataFrame) -> np.ndarray:
+    """표의 줄마다 자본잠식인가 — PBR·부채비율이 음수(야후 줄: 자본이 마이너스면 음수로 온다). SEC·DART 로 낸 값은
+    자본이 양수일 때만 있다(table). 한 종목을 모을 때(collect_quant_metrics)도 야후의 음수 PBR·부채비율로 가린다"""
+    잠식 = np.zeros(len(지표), dtype=bool)
+    for k in ("pbr", "debt_ratio"):
+        if k in 지표.columns:
+            잠식 |= (지표[k].to_numpy(dtype=float) < 0)
+    return 잠식
+
+
+def 규칙대로(지표: pd.DataFrame, 업종: np.ndarray, 잠식: np.ndarray) -> pd.DataFrame:
+    """한 종목을 매길 때 안 보는 값을 지운 지표 — 금융업의 부채비율, 자본잠식인 종목의 ROE(부호가 뒤집힌 값).
+    분포에도 점수에도 이것을 쓴다(quant_score.지표점수 와 같은 규칙)"""
+    out = 지표.copy()
+    if "debt_ratio" in out.columns:
+        금융 = np.array([금융업인가(u) for u in 업종], dtype=bool)
+        out.loc[금융, "debt_ratio"] = np.nan
+    if "roe" in out.columns:
+        out.loc[잠식, "roe"] = np.nan
     return out
 
 
@@ -164,12 +195,17 @@ def _분위수(값들: np.ndarray) -> list[float]:
     return [round(float(x), 4) for x in np.quantile(값들, np.linspace(0, 1, 분위수칸 + 1))]
 
 
-def _쓸값(x: np.ndarray, direction: str) -> np.ndarray:
-    """분포에 넣을 값 — 유한하고, 작을수록 좋은 지표는 0 보다 큰 것만"""
-    ok = np.isfinite(x)
-    if direction == "low":
-        ok &= x > 0
-    return ok
+def _뜻없음(mkey: str, direction: str, x: np.ndarray) -> np.ndarray:
+    """quant_score.뜻없는값 을 한꺼번에 — 작을수록 좋은 지표의 0 이하(부채비율은 0 보다 작은 것). NaN 은 거짓"""
+    if direction != "low":
+        return np.zeros(len(x), dtype=bool)
+    with np.errstate(invalid="ignore"):
+        return (x < 0) if mkey in _0도_값 else (x <= 0)
+
+
+def _쓸값(x: np.ndarray, direction: str, mkey: str = "") -> np.ndarray:
+    """분포에 넣을 값 — 유한하고, 뜻을 잃는 값(작을수록 좋은 지표의 0 이하)이 아닌 것"""
+    return np.isfinite(x) & ~_뜻없음(mkey, direction, x)
 
 
 def 백분위들(x: np.ndarray, q: list[float], direction: str) -> np.ndarray:
@@ -192,10 +228,9 @@ def 점수들(mkey: str, direction: str, lo: float, hi: float, x: np.ndarray, �
     """전 종목의 한 지표 점수 — 종목 하나를 매길 때(quant_score.지표점수)와 같은 규칙. 없으면 NaN"""
     s = np.full(len(x), np.nan)
     남은 = np.isfinite(x)
-    if direction == "low":
-        나쁨 = 남은 & (x <= 0)
-        s[나쁨] = 0.0
-        남은 &= ~나쁨
+    나쁨 = 남은 & _뜻없음(mkey, direction, x)
+    s[나쁨] = 0.0
+    남은 &= ~나쁨
     if mkey in SECTOR_RELATIVE_METRICS:
         for 업 in {u for u in 업종[남은] if isinstance(u, str) and u}:
             ud = ((d.get("sector") or {}).get(업) or {}).get(mkey)
@@ -211,12 +246,34 @@ def 점수들(mkey: str, direction: str, lo: float, hi: float, x: np.ndarray, �
     return s
 
 
+def 지표별_점수(지표: pd.DataFrame, 업종: np.ndarray, 잠식: np.ndarray, d: dict) -> dict[str, np.ndarray]:
+    """전 종목의 지표마다 점수(없으면 NaN) — 한 종목을 매길 때(quant_score.지표점수)와 같은 규칙:
+    금융업 부채비율은 뺀다 · 자본잠식이면 ROE 는 빼고 PBR·부채비율은 최저점 · 작을수록 좋은 지표의 0 이하는 최저점 ·
+    업종 → 시장 → 고정 기준. 지표는 규칙대로 지운 것을 받는다(빼는 것은 거기서 — 금융업 부채비율·잠식 ROE)"""
+    금융 = np.array([금융업인가(u) for u in 업종], dtype=bool)
+    out: dict[str, np.ndarray] = {}
+    for defs in METRIC_DEFS.values():
+        for mkey, _label, direction, lo, hi, _unit in defs:
+            if mkey not in 지표.columns:
+                continue
+            s = 점수들(mkey, direction, lo, hi, 지표[mkey].to_numpy(dtype=float), 업종, d)
+            # 자본잠식이면 값이 없어도 최저점(빚이 자산보다 많다) — 금융업의 부채비율은 그래도 안 본다
+            if mkey == "pbr":
+                s[잠식] = 0.0
+            elif mkey == "debt_ratio":
+                s[잠식 & ~금융] = 0.0
+            out[mkey] = s
+    return out
+
+
 def 표에서_분포(시장: str, df: pd.DataFrame) -> dict:
     """스크리닝 표 → 분포(위 머리말의 꼴)"""
     줄들 = 우주(시장, df)
-    지표 = 표지표_틀(줄들)
     업종 = (줄들["sector"].to_numpy(dtype=object) if "sector" in 줄들.columns
             else np.array([None] * len(줄들), dtype=object))
+    날것 = 표지표_틀(줄들)
+    잠식 = 자본잠식들(날것)
+    지표 = 규칙대로(날것, 업종, 잠식)
     시장분포: dict = {}
     업종분포: dict = {}
     for defs in METRIC_DEFS.values():
@@ -224,7 +281,7 @@ def 표에서_분포(시장: str, df: pd.DataFrame) -> dict:
             if mkey not in 지표.columns:
                 continue
             x = 지표[mkey].to_numpy(dtype=float)
-            ok = _쓸값(x, direction)
+            ok = _쓸값(x, direction, mkey)
             if ok.sum() >= MIN_PERCENTILE_SAMPLES:
                 시장분포[mkey] = {"q": _분위수(x[ok]), "n": int(ok.sum())}
             if mkey in SECTOR_RELATIVE_METRICS:
@@ -235,21 +292,9 @@ def 표에서_분포(시장: str, df: pd.DataFrame) -> dict:
     d = {"v": 분포판, "built_at": time.time(), "label": 시장이름.get(시장, 시장), "n": int(len(줄들)),
          "market": 시장분포, "sector": 업종분포}
 
-    # 전 종목의 팩터 점수 — '상위 N%' 를 요청 때 같은 가중치로 잰다(quant_score.상위비율)
-    팩터: dict = {}
-    for fkey, defs in METRIC_DEFS.items():
-        합 = np.zeros(len(줄들))
-        수 = np.zeros(len(줄들))
-        for mkey, _label, direction, lo, hi, _unit in defs:
-            if mkey not in 지표.columns:
-                continue
-            s = 점수들(mkey, direction, lo, hi, 지표[mkey].to_numpy(dtype=float), 업종, d)
-            잼 = ~np.isnan(s)
-            합[잼] += s[잼]
-            수[잼] += 1
-        평균 = np.where(수 > 0, 합 / np.maximum(수, 1), np.nan)
-        팩터[fkey] = [None if np.isnan(v) else round(float(v), 1) for v in 평균]
-    d["factors"] = 팩터
+    # 전 종목의 지표마다 점수 — '상위 N%' 를 요청 때 내 종목과 같은 지표·가중치로 잰다(quant_score.상위비율).
+    # 한 종목도 값이 없는 지표는 안 담는다
+    d["scores"] = {k: 점수_싸기(s) for k, s in 지표별_점수(지표, 업종, 잠식, d).items() if np.isfinite(s).any()}
     return d
 
 
@@ -257,7 +302,11 @@ def 새로짓기(시장: str) -> bool:
     """지금 들고 있는 스크리닝 표가 다 찼으면 분포를 새로 지어 DB·메모리에 둔다 — 지었으면 True"""
     from app.services.screening import service as 스크리닝
     표 = 스크리닝.지금표(시장)
-    if 표 is None or 스크리닝.표가_반쪽(시장):
+    if 표 is None:
+        # 표가 아직 없다 — 짓게 맡기고 다음 요청에 본다(ETF 표는 누가 ETF 탭을 열 때만 지어져 ETF 순위가 없었다)
+        스크리닝.표_짓게(시장)
+        return False
+    if 스크리닝.표가_반쪽(시장):
         return False
     수 = len(우주(시장, 표.df))
     앞 = _읽기(시장)

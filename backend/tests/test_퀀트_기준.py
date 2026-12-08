@@ -55,6 +55,12 @@ def 가짜표(n: int = 2400, 씨: int = 7, 업종들=(("기술", 0.45), ("금융
             "pct_from_52w_high": rng.uniform(-60, 0),
         })
     df = pd.DataFrame(줄들).set_index("symbol")
+    # PSR·6개월 수익률·200일선·변동성 — 따로 뽑는다(위 칸들의 값이 예전과 같게)
+    rng2 = random.Random(씨 + 1)
+    df["ps_ratio"] = [rng2.uniform(0.2, 20) for _ in range(n)]
+    df["return_6m"] = [rng2.uniform(-40, 80) for _ in range(n)]
+    df["ma200_dev"] = [rng2.uniform(-30, 40) for _ in range(n)]
+    df["volatility"] = [rng2.uniform(10, 90) for _ in range(n)]
     return df
 
 
@@ -172,18 +178,14 @@ class Test견주는_무리:
         assert 분포["v"] == QP.분포판 and 분포["n"] == 2400 and 분포["label"] == "미국 상장 주식"
         assert len(분포["market"]["roe"]["q"]) == QP.분위수칸 + 1
         assert {"기술", "금융", "에너지"} <= set(분포["sector"]) and "작은업종" not in 분포["sector"]
-        assert len(분포["factors"]["value"]) == 2400
+        assert {"per", "pbr", "psr", "roe", "debt_ratio", "mom_12_1"} <= set(분포["scores"]) and "factors" not in 분포
+        assert len(QS.점수_풀기(분포["scores"]["per"])) == 2400
 
-    def test_은행의_부채비율은_금융_업종_안에서(self, 분포):
-        """시장 전체와 견주면 은행은 늘 0점이었다(KB금융 1,212% → 0점)"""
-        결과 = QS.compute_quant_score({"debt_ratio": 1100.0, "roa": 1.2, "_sector": "금융"}, 분포=분포, 시장="US")
-        m = 점수표(결과)
-        assert m["debt_ratio"]["basis"] == {"type": "sector", "label": "금융", "n": m["debt_ratio"]["basis"]["n"]}
-        assert m["debt_ratio"]["basis"]["n"] >= QS.MIN_SECTOR_SAMPLES
-        assert 30 < m["debt_ratio"]["score"] < 70, m["debt_ratio"]
-        assert 40 < m["roa"]["score"] < 80, "은행의 ROA 1% 는 업종 안에서 보통이다"
-        시장만 = 점수표(QS.compute_quant_score({"debt_ratio": 1100.0}, 분포=분포, 시장="US"))["debt_ratio"]
-        assert 시장만["basis"]["type"] == "market" and 시장만["score"] < 25
+    def test_은행의_ROA_는_금융_업종_안에서(self, 분포):
+        """시장 전체와 견주면 은행은 늘 바닥이었다 — ROA 1% 는 은행에선 보통이다"""
+        m = 점수표(QS.compute_quant_score({"roa": 1.2, "_sector": "금융"}, 분포=분포, 시장="US"))
+        assert m["roa"]["basis"]["type"] == "sector" and m["roa"]["basis"]["label"] == "금융"
+        assert 40 < m["roa"]["score"] < 80
 
     def test_업종_표본이_모자라면_시장_전체로(self, 분포):
         m = 점수표(QS.compute_quant_score({"per": 20.0, "_sector": "작은업종"}, 분포=분포, 시장="US"))["per"]
@@ -207,31 +209,47 @@ class Test견주는_무리:
         assert m["revenue_growth"]["basis"]["type"] == "market"
         assert m["mom_12_1"]["basis"]["type"] == "market"
 
-    def test_표에_없는_지표와_분포가_없을_때는_고정_기준(self, 분포):
-        m = 점수표(QS.compute_quant_score({"volatility": 30.0, "ma200_dev": 5.0, "per": 20.0},
-                                          분포=분포, 시장="US"))
-        assert m["volatility"]["basis"] == {"type": "fixed"} and m["ma200_dev"]["basis"] == {"type": "fixed"}
+    def test_시세_지표도_전_종목_백분위로(self, 분포):
+        """6-1 모멘텀·200일선·변동성은 예전엔 한 종목만 2년 시세로 내고 전 종목 자료가 없어 고정 기준이었다 —
+        순위를 낼 때 내 종목만 지표가 더 많았다. 이제 표(1년 시세)에 있다"""
+        m = 점수표(QS.compute_quant_score({"volatility": 30.0, "ma200_dev": 5.0, "mom_6_1": 10.0}, 분포=분포, 시장="US"))
+        for k in ("volatility", "ma200_dev", "mom_6_1"):
+            assert m[k]["basis"]["type"] == "market", k
+        # 가짜표의 변동성은 10~90 고르게 — 30% 는 낮은 편이라 점수가 높다(작을수록 좋다)
+        assert m["volatility"]["score"] == pytest.approx(75, abs=4)
+
+    def test_분포가_없을_때는_고정_기준(self):
         없음 = 점수표(QS.compute_quant_score({"per": 20.0}, 분포={}, 시장="US"))["per"]
         assert 없음["basis"] == {"type": "fixed"} and 없음["score"] == pytest.approx((35 - 20) / 27 * 100, abs=0.1)
 
     def test_전_종목_점수와_한_종목_점수는_같은_규칙(self, 분포):
-        """'상위 N%' 는 전 종목의 팩터 점수(한꺼번에 셈)와 견준다 — 한 종목을 매기는 셈과 갈리면 순위가 틀린다"""
+        """'상위 N%' 는 전 종목의 지표 점수(한꺼번에 셈)와 견준다 — 한 종목을 매기는 셈과 갈리면 순위가 틀린다.
+        금융업 부채비율·자본잠식(야후는 음수 PBR 로 준다) 규칙까지 같아야 한다"""
         df = 가짜표()
-        지표 = QP.표지표_틀(QP.우주("US", df))
-        업종 = df["sector"].to_numpy(dtype=object)
+        df.loc[df.index[::50], "pbr"] = -2.0
+        줄들 = QP.우주("US", df)
+        업종 = 줄들["sector"].to_numpy(dtype=object)
+        날것 = QP.표지표_틀(줄들)
+        잠식 = QP.자본잠식들(날것)
+        한꺼번 = QP.지표별_점수(QP.규칙대로(날것, 업종, 잠식), 업종, 잠식, 분포)
+        assert int(잠식.sum()) == 48
+        고를줄 = sorted(set(range(0, len(줄들), 97)) | set(np.flatnonzero(잠식)[:6].tolist())
+                     | set(np.flatnonzero(업종 == "금융")[:6].tolist()))
+        본것 = 0
         for defs in QS.METRIC_DEFS.values():
             for mkey, _l, direction, lo, hi, _u in defs:
-                if mkey not in 지표.columns:
+                if mkey not in 날것.columns:
                     continue
-                한꺼번 = QP.점수들(mkey, direction, lo, hi, 지표[mkey].to_numpy(dtype=float), 업종, 분포)
-                for i in range(0, len(df), 97):
-                    v = 지표[mkey].iloc[i]
+                for i in 고를줄:
+                    v = 날것[mkey].iloc[i]
                     하나, _ = QS.지표점수(mkey, direction, lo, hi, None if pd.isna(v) else float(v), 분포,
-                                       업종[i], False)
+                                       업종[i], bool(잠식[i]))
+                    본것 += 1
                     if 하나 is None:
-                        assert np.isnan(한꺼번[i])
+                        assert np.isnan(한꺼번[mkey][i]), (mkey, i)
                     else:
-                        assert 한꺼번[i] == pytest.approx(하나, abs=0.051), (mkey, i, v)
+                        assert 한꺼번[mkey][i] == pytest.approx(하나, abs=0.051), (mkey, i, v)
+        assert 본것 > 400
 
     def test_표_한_줄과_표_전체의_지표가_같다(self):
         df = 가짜표(n=50)
@@ -255,8 +273,21 @@ class Test견주는_무리:
 
 # ── ⑥ 순위와 등급 ─────────────────────────────────────────────
 
-def 고른_우주(n: int = 1000) -> dict:
-    """팩터 점수가 0~99.9 로 고르게 퍼진 무리 — 종목 i 는 다섯 팩터가 다 i/10"""
+def 고른_우주(n: int = 1000, 팩터들: dict | None = None, 지표들: dict | None = None) -> dict:
+    """지표 점수가 0~99.9 로 고르게 퍼진 무리 — 종목 i 는 모든 지표가 i/10.
+    팩터들 — {팩터: 종목마다 점수(None 은 없음)} 로 그 팩터의 지표를 다 바꾼다. 지표들 — {지표: …} 로 그 지표만"""
+    기본 = [round(i / 10, 1) for i in range(n)]
+    점수 = {}
+    for f, defs in QS.METRIC_DEFS.items():
+        for (k, *_r) in defs:
+            값 = (지표들 or {}).get(k, (팩터들 or {}).get(f, 기본))
+            점수[k] = QS.점수_싸기(np.array([np.nan if v is None else v for v in 값], dtype=float))
+    return {"v": QP.분포판, "built_at": time.time() + random.random(), "label": "미국 상장 주식", "n": n,
+            "market": {}, "sector": {}, "scores": 점수}
+
+
+def 옛_우주(n: int = 1000) -> dict:
+    """판 2 — 팩터 점수만 담았다. 새 판을 지을 때까지는 이것으로 견준다"""
     점수 = [round(i / 10, 1) for i in range(n)]
     return {"v": 2, "built_at": time.time() + random.random(), "label": "미국 상장 주식", "n": n,
             "market": {}, "sector": {}, "factors": {f: list(점수) for f in QS.METRIC_DEFS}}
@@ -272,19 +303,17 @@ class Test순위와_등급:
 
     def test_팩터를_몇_개_못_잰_종목은_견줄_무리에서_뺀다(self):
         """가치 하나만 잰 종목(그 하나가 100점)이 '상위' 를 차지하면 다 잰 종목의 순위가 밀린다"""
-        d = 고른_우주()
-        for f in ("quality", "momentum", "growth", "risk"):
-            d["factors"][f] = d["factors"][f][:500] + [None] * 500
-        d["factors"]["value"] = d["factors"]["value"][:500] + [100.0] * 500
+        기본 = [round(i / 10, 1) for i in range(1000)]
+        d = 고른_우주(팩터들={**{f: 기본[:500] + [None] * 500 for f in ("quality", "momentum", "growth", "risk")},
+                            "value": 기본[:500] + [100.0] * 500})
         상위, _수 = QS.상위비율(d, {f: 49.9 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
         assert 상위 == pytest.approx(0.1, abs=0.05), "가치 하나만 잰 500종목과 견줬다"
 
     def test_견준_수는_표의_줄_수가_아니라_실제로_견준_무리(self):
         """운영의 미국 표는 2,350줄인데 팩터를 셋 이상 잰 종목은 250곳이었다 — '2,350곳 중' 은 부풀린 말이다"""
-        d = 고른_우주()
-        for f in ("quality", "growth", "risk"):
-            d["factors"][f] = d["factors"][f][:400] + [None] * 600
-        결과 = QS.compute_quant_score({"per": 12.0, "pbr": 2.0, "roe": 20.0, "roa": 8.0, "mom_12_1": 10.0,
+        기본 = [round(i / 10, 1) for i in range(1000)]
+        d = 고른_우주(팩터들={f: 기본[:400] + [None] * 600 for f in ("quality", "growth", "risk")})
+        결과 = QS.compute_quant_score({"per": 12.0, "pbr": 2.0, "psr": 2.0, "roe": 20.0, "roa": 8.0, "mom_12_1": 10.0,
                                        "high_52w": -5.0, "revenue_growth": 10.0, "debt_ratio": 50.0}, 분포=d, 시장="US")
         assert 결과["universe"] == {"label": "미국 상장 주식", "n": 400}
         assert QS.상위비율(d, {f: 50.0 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)[1] == 400
@@ -308,8 +337,7 @@ class Test순위와_등급:
 
     def test_같은_가중치로_견준다(self):
         """모멘텀만 100 이면 무리도 모멘텀으로만 줄 세운다 — 다른 팩터가 0 인 종목이 '상위' 가 된다"""
-        d = 고른_우주()
-        d["factors"]["value"] = [0.0] * 1000
+        d = 고른_우주(팩터들={"value": [0.0] * 1000})
         가중 = {"value": 0, "quality": 0, "momentum": 100, "growth": 0, "risk": 0}
         상위, _수 = QS.상위비율(d, {"value": 0.0, "momentum": 90.0}, 가중, 1)
         assert 상위 == pytest.approx(10, abs=0.2)
@@ -337,7 +365,7 @@ class Test데이터가_적으면:
         결과 = QS.compute_quant_score({"per": 12.0, "mom_12_1": 10.0}, 분포=분포, 시장="US")
         assert 결과["total_score"] is not None and 결과["grade"] is None and 결과["rank_pct"] is None
         assert "적어" in 결과["grade_note"]
-        assert 결과["coverage"] == {"used": 2, "total": 20}
+        assert 결과["coverage"] == {"used": 2, "total": 21}
 
     def test_지표가_열에_넷이_안_되면_등급을_안_매긴다(self, 분포):
         결과 = QS.compute_quant_score({"per": 12.0, "roe": 10.0, "mom_12_1": 10.0, "revenue_growth": 5.0,
@@ -346,7 +374,7 @@ class Test데이터가_적으면:
 
     def test_팩터마다_몇_개로_냈나(self, 분포):
         f = {x["key"]: x for x in QS.compute_quant_score({"per": 12.0, "pbr": 2.0}, 분포=분포)["factors"]}
-        assert (f["value"]["used"], f["value"]["total"]) == (2, 5)
+        assert (f["value"]["used"], f["value"]["total"]) == (2, 6)
         assert (f["quality"]["used"], f["quality"]["score"]) == (0, None)
 
     def test_ETF_는_모멘텀_안정성만_본다(self):
@@ -358,7 +386,7 @@ class Test데이터가_적으면:
         가중 = {"value": 50, "quality": 50, "momentum": 0, "growth": 0, "risk": 0}
         결과 = QS.compute_quant_score({"per": 12.0, "pbr": 2.0, "roe": 20.0, "roa": 8.0}, weights=가중,
                                       분포=분포, 시장="US")
-        assert 결과["grade"] is not None and 결과["coverage"] == {"used": 4, "total": 9}
+        assert 결과["grade"] is not None and 결과["coverage"] == {"used": 4, "total": 10}
 
 
 # ── ⑧ 모멘텀 · ⑨ 성장 ──────────────────────────────────────────
@@ -457,9 +485,9 @@ class Test짓는_때:
         from app.core.cache import cache
         부름 = []
         monkeypatch.setattr(QP, "_뒤에서_짓기", lambda 시장: 부름.append(시장))
-        cache.set(QP._ck("US"), {"v": 2, "built_at": time.time() - QP.새로짓는주기 - 5, "n": 5}, 60)
+        cache.set(QP._ck("US"), {"v": QP.분포판, "built_at": time.time() - QP.새로짓는주기 - 5, "n": 5}, 60)
         assert QP.분포("US")["n"] == 5 and 부름 == ["US"]
-        cache.set(QP._ck("US"), {"v": 2, "built_at": time.time(), "n": 5}, 60)
+        cache.set(QP._ck("US"), {"v": QP.분포판, "built_at": time.time(), "n": 5}, 60)
         부름.clear()
         QP.분포("US")
         assert 부름 == []
@@ -481,7 +509,7 @@ class Test라우트:
         from app.api.routes.stocks import _공용 as C
 
         async def 모으기(symbol, market, fetch_ohlcv=True):
-            return {"_v": 2, "_sector": "기술", "per": 12.0, "pbr": 1.5, "roe": 25.0, "roa": 10.0,
+            return {"_v": QS.지표판, "_sector": "기술", "per": 12.0, "pbr": 1.5, "roe": 25.0, "roa": 10.0,
                     "op_margin": 25.0, "net_margin": 18.0, "revenue_growth": 20.0, "revenue_cagr_3y": 15.0,
                     "mom_12_1": 30.0, "mom_6_1": 10.0, "high_52w": -3.0, "ma200_dev": 8.0,
                     "debt_ratio": 60.0, "volatility": 25.0}
@@ -495,6 +523,430 @@ class Test라우트:
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["rank_pct"] is not None and d["grade"] == QS.grade_for_rank(d["rank_pct"])
-        assert d["universe"]["n"] == 2400 and d["coverage"] == {"used": 14, "total": 20}
+        assert d["universe"]["n"] == 2400 and d["coverage"] == {"used": 14, "total": 21}
         per = next(m for f in d["factors"] for m in f["metrics"] if m["key"] == "per")
         assert per["basis"]["type"] == "sector" and per["basis"]["label"] == "기술"
+
+
+# ══ 2차 점검 — 사용자: "퀀트점수를 산출하는 기준에 부족한 건 없는지 개선할 건 없는지 찾아보고 개선해줘" ══════
+#  ⑩ 순위의 무리가 내 종목과 다른 지표로 매겨졌다(고른 지표·시세 지표) → 지표마다 전 종목 점수를 담아 같은 지표로
+#  ⑪ 은행·보험의 부채비율 → 금융업은 안 본다  ⑫ 적자 회사의 가치가 PBR 하나뿐 → PSR
+#  ⑬ 국내 1년 수익률이 거의 비었다(1년 거래일 244 < 245)  ⑭ 6-1·200일선·변동성이 고정 기준 → 표에서 백분위로
+#  ⑮ 배포 직후 반쪽 지표가 좋은 값을 덮었다  ⑯ ETF 는 순위가 없었다  ⑰ SEC 가 막아도 까닭을 몰랐다
+
+class Test전_종목_점수를_지표마다:
+    def test_싸고_풀면_0_1점까지_같고_없는_것은_없다(self):
+        원래 = np.array([0.0, 12.34, 99.96, 100.0, np.nan, 55.55, -3.0, 140.0])
+        풀린 = QS.점수_풀기(QS.점수_싸기(원래))
+        assert np.isnan(풀린[4])
+        assert list(풀린[[0, 1, 2, 3, 5, 6, 7]]) == [0.0, 12.3, 100.0, 100.0, 55.6, 0.0, 100.0]
+
+    def test_사용자가_고른_지표로_무리도_견준다(self):
+        """가치는 PER 만 쓰기로 했으면 무리의 가치도 PER 로만 — 예전엔 무리는 모든 지표의 평균이라 퍼짐이 달라
+        내 종목(한 지표)의 순위가 끝으로 쏠렸다"""
+        d = 고른_우주(지표들={k: [50.0] * 1000 for k in ("forward_per", "pbr", "psr", "ev_ebitda", "peg")})
+        가중 = {"value": 100, "quality": 0, "momentum": 0, "growth": 0, "risk": 0}
+        assert QS.상위비율(d, {"value": 90.0}, 가중, 1, {"value": ["per"]})[0] == pytest.approx(10, abs=0.2)
+        assert QS.상위비율(d, {"value": 90.0}, 가중, 1)[0] == pytest.approx(0.1, abs=0.05), \
+            "여섯 지표의 평균(42~58)과 견주면 맨 위다"
+
+    def test_고른_지표가_종합_점수의_순위까지_간다(self):
+        d = 고른_우주(지표들={k: [50.0] * 1000 for k in ("forward_per", "pbr", "psr", "ev_ebitda", "peg")})
+        가중 = {"value": 100, "quality": 0, "momentum": 0, "growth": 0, "risk": 0}
+        고름 = QS.compute_quant_score({"per": 12.0}, weights=가중, 분포=d, enabled_metrics={"value": ["per"]}, 시장="US")
+        # PER 12 는 고정 기준으로 (35-12)/27 → 85.2점 — PER 로만 줄 세운 무리에서 상위 14.8%
+        assert 고름["total_score"] == pytest.approx(85.2, abs=0.1)
+        assert 고름["rank_pct"] == pytest.approx(14.8, abs=0.2) and 고름["grade"] == "A"
+
+    def test_옛_판_분포는_팩터_점수로_견준다(self):
+        상위, 수 = QS.상위비율(옛_우주(), {f: 85.0 for f in QS.METRIC_DEFS}, QS.DEFAULT_WEIGHTS, 3)
+        assert 상위 == pytest.approx(15, abs=0.2) and 수 == 1000
+
+    def test_옛_판은_쓰면서_새로_짓게_맡긴다(self, 빈_분포, monkeypatch):
+        """서버가 막 떠 표가 덜 찼으면 새 판을 못 짓는다 — 그동안 순위가 통째로 비지 않게 옛것으로 견준다"""
+        부름 = []
+        monkeypatch.setattr(QP, "_뒤에서_짓기", lambda 시장: 부름.append(시장))
+        QP._db_set("US", 옛_우주())
+        d = QP.분포("US")
+        assert d["v"] == 2 and "factors" in d and 부름 == ["US"]
+
+    def test_한_종목도_값이_없는_지표는_안_담는다(self):
+        df = 가짜표(n=300)
+        df["forward_per"] = np.nan
+        assert "forward_per" not in QP.표에서_분포("US", df)["scores"]
+
+
+class Test금융업은_부채비율을_안_본다:
+    @pytest.mark.parametrize("업종, 맞나", [("금융", True), ("금융서비스", True), ("기타금융", True),
+                                          ("Financial Services", True), ("Finance", True), ("기술", False),
+                                          (None, False), ("", False)])
+    def test_금융업_가리기(self, 업종, 맞나):
+        assert QS.금융업인가(업종) is 맞나
+
+    def test_한_종목(self, 분포):
+        m = 점수표(QS.compute_quant_score({"debt_ratio": 1100.0, "roa": 1.2, "_sector": "금융"}, 분포=분포, 시장="US"))
+        assert m["debt_ratio"]["score"] is None and m["debt_ratio"]["basis"]["type"] == "excluded"
+        assert "금융업" in m["debt_ratio"]["basis"]["label"] and m["debt_ratio"]["value"] == 1100.0
+        assert m["roa"]["score"] is not None
+        남 = 점수표(QS.compute_quant_score({"debt_ratio": 150.0, "_sector": "기술"}, 분포=분포, 시장="US"))
+        assert 남["debt_ratio"]["basis"]["type"] == "sector"
+
+    def test_자본잠식이어도_금융업이면_부채비율은_뺀다(self, 분포):
+        m = 점수표(QS.compute_quant_score({"_자본잠식": True, "_sector": "금융", "pbr": -1.0}, 분포=분포, 시장="US"))
+        assert m["debt_ratio"]["basis"]["type"] == "excluded" and m["pbr"]["score"] == 0.0
+
+    def test_분포에서도_뺀다(self, 분포):
+        """은행의 부채비율(800~1,500%)이 시장 분포에 섞이면 다른 업종의 150% 가 '빚이 적은 편' 이 된다"""
+        df = 가짜표()
+        assert 분포["market"]["debt_ratio"]["q"][-1] < 800
+        assert "debt_ratio" not in 분포["sector"]["금융"] and "roa" in 분포["sector"]["금융"]
+        assert 분포["market"]["debt_ratio"]["n"] == int((df["sector"] != "금융").sum())
+        은행 = np.flatnonzero(df["sector"].to_numpy() == "금융")
+        assert np.isnan(QS.점수_풀기(분포["scores"]["debt_ratio"])[은행]).all()
+
+
+class Test자본잠식은_무리에서도_같은_규칙:
+    def test_ROE_는_분포에서_빼고_PBR_부채는_최저점(self):
+        df = 가짜표()
+        잠식 = df.index[:30]
+        df.loc[잠식, "pbr"] = -3.0
+        df.loc[잠식, "roe"] = 900.0          # 마이너스 자본으로 나눈 '높은' ROE
+        d = QP.표에서_분포("US", df)
+        assert d["market"]["roe"]["q"][-1] < 900, "부호가 뒤집힌 ROE 가 분포에 들었다"
+        점수 = {k: QS.점수_풀기(v) for k, v in d["scores"].items()}
+        i = [df.index.get_loc(s) for s in 잠식]
+        assert np.isnan(점수["roe"][i]).all() and (점수["pbr"][i] == 0).all()
+        은행아닌 = [j for j in i if df["sector"].iloc[j] != "금융"]
+        assert 은행아닌 and (점수["debt_ratio"][은행아닌] == 0).all()
+
+
+class TestPSR:
+    def test_가치에_PSR_업종_안에서(self, 분포):
+        assert "psr" in QS.FACTOR_METRIC_KEYS["value"] and "psr" in QS.SECTOR_RELATIVE_METRICS
+        m = 점수표(QS.compute_quant_score({"psr": 2.0, "_sector": "기술"}, 분포=분포, 시장="US"))["psr"]
+        assert m["basis"]["type"] == "sector" and 80 < m["score"] < 100      # 가짜표의 PSR 0.2~20 — 2배는 싼 편
+        assert QS.표지표({"ps_ratio": 3.5})["psr"] == 3.5
+
+    def test_적자라_PER_이_뜻을_잃어도_가치가_PSR_로_난다(self, 분포):
+        결과 = QS.compute_quant_score({"per": -12.0, "psr": 1.0, "_sector": "기술"}, 분포=분포, 시장="US")
+        가치 = next(f for f in 결과["factors"] if f["key"] == "value")
+        assert 가치["used"] == 2 and 가치["score"] > 40
+
+    def test_펀더멘털의_PSR_도_모은다(self, monkeypatch):
+        m = Test자본잠식._모으기(self, monkeypatch, {"per": 10.0, "psr": 2.5}, [{"revenue": 100}])
+        assert m["psr"] == 2.5 and m["_v"] == QS.지표판 == 2
+
+
+class Test시세_지표는_표에서:
+    def test_표_한_줄로_6_1_200일선_변동성(self):
+        m = QS.표지표({"return_6m": 32.0, "return_1m": 10.0, "ma200_dev": -4.5, "volatility": 33.3})
+        assert m["mom_6_1"] == pytest.approx(20.0, abs=0.01) and m["ma200_dev"] == -4.5 and m["volatility"] == 33.3
+        assert "mom_6_1" not in QS.표지표({"return_6m": 32.0})
+        틀 = QP.표지표_틀(pd.DataFrame([{"return_6m": 32.0, "return_1m": 10.0}], index=["A"]))
+        assert 틀.loc["A", "mom_6_1"] == pytest.approx(20.0, abs=0.01)
+
+    def test_한_종목도_표의_값을_먼저(self, monkeypatch):
+        줄 = {"return_6m": 32.0, "return_1m": 10.0, "ma200_dev": -4.5, "volatility": 33.3, "sector": "기술"}
+        m = Test자본잠식._모으기(self, monkeypatch, {"per": 10.0}, [{"revenue": 100}], 줄=줄)
+        assert (m["mom_6_1"], m["ma200_dev"], m["volatility"]) == (20.0, -4.5, 33.3), "2년 시세 값이 표를 이겼다"
+
+    def test_국내_1년_거래일_244일이면_1년_수익률이_난다(self):
+        """국내 증시는 휴장일이 많아 1년 거래일이 244일 안팎이다 — 예전엔 245 를 넘어야 해서 국내 주식은 거의 다
+        1년 수익률이 비었고, 12-1 모멘텀을 주요 종목 281곳끼리만 견줬다"""
+        from app.services.screening import sources
+        종가 = [100.0 + i for i in range(244)]
+        assert sources.시세흐름_지표(종가)["return_1y"] == round((343 / 100 - 1) * 100, 2)
+        assert "return_1y" not in sources.시세흐름_지표(종가[:sources.일년_최소거래일 - 1]), "상장 1년이 안 된 종목"
+        assert "return_1y" in sources.시세흐름_지표(종가[:sources.일년_최소거래일])
+
+    def test_1년_시세_줄의_200일선_변동성은_한_종목의_셈과_같다(self):
+        from app.services.screening import sources
+        종가 = [100.0 * (1.001 ** i) * (1.02 if i % 7 == 0 else 1.0) for i in range(250)]
+        r = sources.시세흐름_지표(종가)
+        한종목 = QS.compute_momentum_volatility(종가)
+        assert r["ma200_dev"] == 한종목["ma200_dev"] and r["volatility"] == 한종목["volatility"]
+        assert r["return_6m"] == round((종가[-1] / 종가[-127] - 1) * 100, 2)
+        assert QS.표지표(r)["mom_6_1"] == pytest.approx(한종목["mom_6_1"], abs=0.02), "표로 낸 6-1 이 한 종목과 다르다"
+        짧은 = sources.시세흐름_지표(종가[:150])
+        assert "ma200_dev" not in 짧은 and "volatility" in 짧은 and "return_6m" in 짧은
+
+    def test_야후_줄에도_같은_칸(self):
+        from app.services.market.yf_service import 스크리닝줄
+        값 = 100.0 * (1.001 ** np.arange(300)) * np.where(np.arange(300) % 7 == 0, 1.02, 1.0)
+        hist = pd.DataFrame({"Close": 값, "Volume": np.arange(300) + 1000},
+                            index=pd.bdate_range(end=pd.Timestamp("2026-09-25"), periods=300))
+        줄 = 스크리닝줄("TEST", "US", {"longName": "T", "marketCap": 1e9, "currency": "USD"}, hist)
+        한종목 = QS.compute_momentum_volatility(list(값))
+        assert 줄["ma200_dev"] == 한종목["ma200_dev"] and 줄["volatility"] == 한종목["volatility"]
+        종가 = hist["Close"]
+        여섯달전 = 종가[종가.index <= 종가.index[-1] - pd.DateOffset(months=6)].iloc[-1]
+        assert 줄["return_6m"] == round((종가.iloc[-1] / 여섯달전 - 1) * 100, 2)
+
+    def test_표가_1년_시세_줄의_새_칸을_싣는다(self):
+        from app.services.screening.table import 만들기, 원천표
+        시세 = 원천표("us_px", {"AAA": {"return_6m": 12.0, "ma200_dev": 3.5, "volatility": 28.0, "at": 1.0}})
+        r = 만들기("US", [{"symbol": "AAA", "price": 90.0, "market_cap": 2.0}], [], {"us_px": 시세}).한줄("AAA")
+        assert (r["return_6m"], r["ma200_dev"], r["volatility"]) == (12.0, 3.5, 28.0)
+        국내 = 원천표("kr_px", {"005930": {"return_6m": -5.0, "ma200_dev": -2.0, "volatility": 31.0, "at": 1.0}})
+        k = 만들기("KR", [{"symbol": "005930", "price": 1.0, "market_cap": 1.0, "exchange": "KOSPI"}], [],
+                  {"kr_px": 국내}).한줄("005930")
+        assert (k["return_6m"], k["ma200_dev"], k["volatility"]) == (-5.0, -2.0, 31.0)
+
+    def test_옛_판_1년_시세_줄은_먼저_다시_받는다(self, monkeypatch):
+        """새 칸이 없는 줄 — 받은 지 20시간이 안 됐어도 먼저 다시 받는다(안 그러면 배포 뒤 하루 가까이 국내 1년 수익률이 빈다)"""
+        from app.services.screening import sources
+        from app.services.screening.table import 만들기
+        물음 = []
+        monkeypatch.setattr(sources, "미국_시세흐름", lambda 심볼들: 물음.append(list(심볼들)) or {
+            s: {"rsi": 50.0, "at": time.time()} for s in 심볼들})
+        방금 = time.time()
+        S._넣기("us_px", {"at": 방금, "rows": {"AAA": {"rsi": 40.0, "at": 방금},
+                                               "BBB": {"rsi": 41.0, "at": 방금, "v": sources.시세_판}}}, 방금)
+        S._표["US"] = 만들기("US", [{"symbol": "AAA", "price": 1.0, "market_cap": 2.0},
+                                   {"symbol": "BBB", "price": 1.0, "market_cap": 1.0}], [])
+        try:
+            S._돌아가며_받기("us_px")
+            assert 물음 == [["AAA"]]
+        finally:
+            S.비우기()
+
+
+class TestETF_순위:
+    def test_표가_없으면_짓게_맡긴다(self, 빈_분포, monkeypatch):
+        부름 = []
+        monkeypatch.setattr(S, "표_짓게", lambda 시장: 부름.append(시장))
+        assert QP.새로짓기("ETF") is False and 부름 == ["ETF"]
+
+    def test_표_짓게는_있거나_검사_때나_메모리가_빠듯하면_안_짓는다(self, monkeypatch):
+        from app.core import memory
+        부름 = []
+        monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장: 부름.append(시장))
+        monkeypatch.setattr(S, "원천_받기", True)
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
+        S.표_짓게("ETF")
+        assert 부름 == ["ETF"]
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: False)
+        S.표_짓게("ETF")
+        assert 부름 == ["ETF"], "메모리가 빠듯한데 지었다"
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
+        S._표["ETF"] = 스크리닝표(가짜표(n=5), 기초수=0)
+        try:
+            S.표_짓게("ETF")
+            assert 부름 == ["ETF"], "있는 표를 또 지었다"
+        finally:
+            S.비우기()
+        monkeypatch.setattr(S, "원천_받기", False)
+        S.표_짓게("ETF")
+        assert 부름 == ["ETF"], "검사(바깥 원천을 끈 때)인데 지었다"
+
+
+class Test배포_직후_반쪽:
+    """서버가 막 다시 뜨면 스크리닝 표가 아직 없어 가치 지표가 통째로 빈다 — AAPL 이 가치 없이 매겨져 B 가 S 로
+    나왔다(운영 확인). 먼저 있던 값(DB)으로 빈칸을 채운다"""
+    다_모은것 = {"_v": 2, "_sector": "기술", "per": 30.0, "pbr": 40.0, "psr": 8.0, "roe": 150.0, "roa": 28.0,
+               "op_margin": 31.0, "net_margin": 26.0, "revenue_growth": 6.0, "mom_12_1": 20.0, "mom_6_1": 8.0,
+               "high_52w": -5.0, "ma200_dev": 4.0, "debt_ratio": 400.0, "volatility": 24.0}
+    반쪽 = {"_v": 2, "_sector": "기술", "roe": 150.0, "roa": 28.0, "op_margin": 31.0, "net_margin": 26.0,
+          "revenue_growth": 6.0, "mom_6_1": 9.0, "ma200_dev": 5.0, "volatility": 25.0}
+
+    def _준비(self, monkeypatch, 새것, 남긴것):
+        from app.core.cache import cache
+        from app.api.routes.stocks import _공용 as C
+        from app.services.quant import quant_store
+        남김 = []
+
+        async def 모으기(symbol, market, fetch_ohlcv=True):
+            return dict(새것)
+        monkeypatch.setattr(QS, "collect_quant_metrics", 모으기)
+        monkeypatch.setattr(quant_store, "여럿읽기", lambda 짝들: {k: (dict(남긴것), 99999.0) for k in 짝들} if 남긴것 else {})
+        monkeypatch.setattr(quant_store, "저장", lambda s, m, 지표: 남김.append((s, m, dict(지표))))
+        cache.delete("qmetrics:US:QZB")
+        C.limiter._storage.reset()
+        return 남김
+
+    def _가치(self, 응답):
+        return next(f for f in 응답["factors"] if f["key"] == "value")
+
+    def test_한_종목_반쪽은_DB_의_지난_값으로_빈칸을_채우고_남기지_않는다(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        남김 = self._준비(monkeypatch, self.반쪽, self.다_모은것)
+        d = TestClient(app).get("/api/v1/stocks/US/QZB/quant-score").json()
+        assert self._가치(d)["used"] == 3, "가치 지표를 지난 값으로 못 채웠다"
+        mom6 = next(m for f in d["factors"] for m in f["metrics"] if m["key"] == "mom_6_1")
+        assert mom6["value"] == 9.0, "새로 받은 값이 이겨야 한다"
+        assert 남김 == [], "지난 값으로 채운 반쪽을 새것처럼 남겼다"
+
+    def test_한_종목_다_모은_것은_남기고_메모리에_둔다(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        from app.core.cache import cache
+        from app.main import app
+        남김 = self._준비(monkeypatch, self.다_모은것, None)
+        d = TestClient(app).get("/api/v1/stocks/US/QZB/quant-score").json()
+        assert self._가치(d)["used"] == 3
+        assert [(s, m) for s, m, _ in 남김] == [("QZB", "US")]
+        assert cache.get("qmetrics:US:QZB")["per"] == 30.0
+
+    def test_한_종목_남긴_것도_없으면_반쪽_그대로(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        self._준비(monkeypatch, self.반쪽, None)
+        d = TestClient(app).get("/api/v1/stocks/US/QZB/quant-score").json()
+        assert self._가치(d)["used"] == 0
+
+    def test_비교_DB_의_묵은_값은_메모리에도_두어_뒤에서_받은_반쪽이_채운다(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        from app.core.cache import cache
+        from app.main import app
+        from app.api.routes.stocks import quant as R
+        from app.api.routes.stocks._공용 import 퀀트지표_담기
+        self._준비(monkeypatch, self.반쪽, self.다_모은것)
+        미룸 = []
+        monkeypatch.setattr(R, "_퀀트지표_뒤로미루기", lambda s, m, ck: 미룸.append(ck))
+        from app.db.database import SessionLocal, Base, engine
+        from app.models.user import User
+        from app.core.security import create_access_token
+        Base.metadata.create_all(engine)
+        db = SessionLocal()
+        me = db.query(User).filter(User.email == "퀀트기준2@test").first()
+        if not me:
+            me = User(email="퀀트기준2@test", username="퀀트기준2", hashed_password="x")
+            db.add(me); db.commit(); db.refresh(me)
+        토큰 = create_access_token({"sub": str(me.id)})
+        db.close()
+        r = TestClient(app).get("/api/v1/stocks/quant-score/compare?symbols=QZB&markets=US",
+                                headers={"Authorization": f"Bearer {토큰}"})
+        assert r.status_code == 200, r.text
+        assert 미룸 == ["qmetrics:US:QZB"]
+        assert cache.get_stale("qmetrics:US:QZB")["per"] == 30.0, "묵은 값을 메모리에 안 뒀다"
+        # 뒤에서 받은 것이 반쪽이면 그 값으로 빈칸을 채운다
+        담은 = 퀀트지표_담기("qmetrics:US:QZB", dict(self.반쪽), "US")
+        assert 담은["per"] == 30.0 and 담은["mom_6_1"] == 9.0
+
+
+class TestSEC_연락처:
+    def test_환경변수가_있으면_그_머리(self, monkeypatch):
+        from app.core.config import settings
+        from app.services.fundamentals import sec_frames as F
+        monkeypatch.setattr(settings, "SEC_USER_AGENT", "  MyService ops@example.com ")
+        assert F._머리()["User-Agent"] == "MyService ops@example.com" and F._머리()["Accept"] == "application/json"
+        monkeypatch.setattr(settings, "SEC_USER_AGENT", "")
+        assert F._머리()["User-Agent"] == F._HEADERS["User-Agent"]
+
+    @staticmethod
+    def _막힘(글: str, 상태: int = 403):
+        import httpx
+        return httpx.HTTPStatusError("x", request=httpx.Request("GET", "https://data.sec.gov/x"),
+                                     response=httpx.Response(상태, text=글))
+
+    def test_막힌_까닭을_가린다(self):
+        from app.services.fundamentals import sec_frames as F
+        까닭 = F.실패_까닭(self._막힘("<title>SEC.gov | Your Request Originates from an Undeclared Automated Tool</title>"))
+        assert 까닭.startswith("HTTP 403") and "신고 안 된 자동화 도구" in 까닭 and "SEC_USER_AGENT" in 까닭
+        assert "요청이 너무 많다" in F.실패_까닭(self._막힘("SEC.gov | Request Rate Threshold Exceeded"))
+        assert F.실패_까닭(self._막힘("", 500)) == "HTTP 500"
+        assert F.실패_까닭(TimeoutError()) == "TimeoutError"
+
+    def test_티커표가_막히면_까닭을_남기고_관리자_화면에_적는다(self, monkeypatch):
+        from app.core import health
+        from app.core.config import settings
+        from app.services.fundamentals import sec_frames as F
+        from app.services.screening import sources
+        물은머리 = []
+        막힘 = self._막힘
+
+        class 막힌웹:
+            def __init__(self, **kw):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def get(self, url, headers=None, **kw):
+                물은머리.append(dict(headers or {}))
+
+                class 답:
+                    status_code = 403
+
+                    def raise_for_status(self):
+                        raise 막힘("Your Request Originates from an Undeclared Automated Tool")
+                return 답()
+        monkeypatch.setattr(F.httpx, "Client", 막힌웹)
+        monkeypatch.setattr(settings, "SEC_USER_AGENT", "MyService ops@example.com")
+        assert F.fetch_fundamentals(2025) == ({}, 0)
+        assert "신고 안 된 자동화 도구" in F.마지막_실패[0]
+        assert 물은머리[0]["User-Agent"] == "MyService ops@example.com", "넣은 연락처로 묻지 않았다"
+        적힘 = []
+        monkeypatch.setattr(sources, "환율들", lambda *a, **k: None)
+        monkeypatch.setattr(health, "record_fail", lambda 이름, 글: 적힘.append((이름, 글)))
+        assert sources.미국_SEC() is None
+        assert 적힘 and 적힘[-1][0] == sources.이름_SEC and "신고 안 된 자동화 도구" in 적힘[-1][1]
+
+    def test_티커표는_받았는데_틀이_다_막히면_그_까닭(self, monkeypatch):
+        from app.services.fundamentals import sec_frames as F
+        막힘 = self._막힘
+        monkeypatch.setattr(F, "_간격", 0)
+        monkeypatch.setattr(F, "최소티커수", 1)
+
+        class 반만웹:
+            def __init__(self, **kw):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def get(self, url, headers=None, **kw):
+                class 답:
+                    status_code = 200 if "company_tickers" in url else 403
+
+                    def raise_for_status(self):
+                        if self.status_code != 200:
+                            raise 막힘("SEC.gov | Request Rate Threshold Exceeded")
+
+                    def json(self):
+                        return {"0": {"cik_str": 1, "ticker": "AAA"}}
+                return 답()
+        monkeypatch.setattr(F.httpx, "Client", 반만웹)
+        F.마지막_실패[0] = "예전 까닭"
+        assert F.fetch_fundamentals(2025) == ({}, 0)
+        assert "요청이 너무 많다" in F.마지막_실패[0], "틀이 막힌 까닭을 남기지 않았다(또는 예전 까닭이 남았다)"
+
+
+class Test빚이_없는_0_은_가장_좋은_값:
+    """'작을수록 좋은 지표의 0 이하는 최저점' 이 부채비율 0(빚 없는 회사 — 야후의 '빌린 돈 ÷ 자본')까지 최저점으로
+    매겼다. 부채비율은 0 보다 작을 때(자본잠식)만 뜻을 잃는다"""
+
+    def test_한_종목(self, 분포):
+        for d in (분포, {}):
+            m = 점수표(QS.compute_quant_score({"debt_ratio": 0.0, "_sector": "기술"}, 분포=d, 시장="US"))["debt_ratio"]
+            assert m["score"] == 100.0 and m["basis"]["type"] != "rule", (bool(d), m)
+        assert 점수표(QS.compute_quant_score({"debt_ratio": -1.0}, 분포=분포, 시장="US"))["debt_ratio"]["score"] == 0.0
+        assert 점수표(QS.compute_quant_score({"per": 0.0}, 분포=분포, 시장="US"))["per"]["basis"]["type"] == "rule", \
+            "가치 지표의 0 은 여전히 뜻이 없다"
+
+    def test_무리에서도_자본잠식이_아니고_분포에_든다(self):
+        df = 가짜표()
+        빚없음 = df.index[df["sector"] != "금융"][:40]
+        df.loc[빚없음, "debt_ratio"] = 0.0
+        d = QP.표에서_분포("US", df)
+        assert d["market"]["debt_ratio"]["q"][0] == 0.0, "빚 없는 회사를 분포에서 뺐다"
+        점수 = {k: QS.점수_풀기(v) for k, v in d["scores"].items()}
+        i = [df.index.get_loc(s) for s in 빚없음]
+        assert (점수["debt_ratio"][i] == 100.0).all()
+        assert not np.isnan(점수["roe"][i]).any(), "빚이 0 인 회사를 자본잠식으로 봤다"
+
+    def test_PBR_이_없어도_부채비율이_음수면_자본잠식이라_PBR_최저점(self):
+        """한 종목을 매길 때처럼 — 자본잠식이면 PBR 값이 없어도 최저점(SEC·DART 로 낸 PBR 은 자본이 양수일 때만 있다)"""
+        df = 가짜표()
+        잠식 = df.index[df["sector"] != "금융"][:20]
+        df.loc[잠식, "pbr"] = np.nan
+        df.loc[잠식, "debt_ratio"] = -250.0
+        점수 = {k: QS.점수_풀기(v) for k, v in QP.표에서_분포("US", df)["scores"].items()}
+        i = [df.index.get_loc(s) for s in 잠식]
+        assert (점수["pbr"][i] == 0.0).all() and (점수["debt_ratio"][i] == 0.0).all() and np.isnan(점수["roe"][i]).all()

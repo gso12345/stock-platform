@@ -31,17 +31,21 @@ QMETRICS_TTL = 1800
 QMETRICS_PARTIAL_TTL = 120
 
 
-def 퀀트지표_담기(ck: str, 지표: dict, 시장: str) -> dict:
+def 퀀트지표_담기(ck: str, 지표: dict, 시장: str, 바탕: dict | None = None) -> dict:
     """새로 모은 지표를 메모리에 담고, 담은 것을 돌려준다(DB 는 quant_store.저장 이 따로 — 반쪽은 거른다).
 
     반쪽(가치 지표나 시세가 통째로 빈 것)이면 먼저 있던 값으로 빈 칸을 채워 담고, 짧게만 둔다.
     지난 값을 뒤에서 새로 받다가(또는 같은 종목을 두 요청이 겹쳐 받다가) 한쪽이 시한에 걸리면,
-    멀쩡하던 가치·모멘텀 점수를 그 반쪽이 덮어 '—' 로 만들었다."""
+    멀쩡하던 가치·모멘텀 점수를 그 반쪽이 덮어 '—' 로 만들었다.
+
+    바탕 — 메모리에 지난 값이 없을 때 쓸 먼저 있던 값(DB 에 남긴 것). 서버가 막 다시 떠 스크리닝 표가 아직 없으면
+    가치 지표가 통째로 비는데, 메모리도 비어 채울 것이 없었다 — 배포 직후 몇 분 동안 AAPL 이 가치 없이 매겨져
+    B 가 S 로 나왔다(운영 확인)"""
     from app.services.quant.quant_score import 지표가_반쪽인가
     if not 지표가_반쪽인가(지표, 시장):
         cache.set(ck, 지표, QMETRICS_TTL)
         return 지표
-    있던것 = cache.get_stale(ck)
+    있던것 = cache.get_stale(ck) or 바탕
     if 있던것:
         지표 = {**있던것, **{k: v for k, v in 지표.items() if v is not None}}
     cache.set(ck, 지표, QMETRICS_PARTIAL_TTL)

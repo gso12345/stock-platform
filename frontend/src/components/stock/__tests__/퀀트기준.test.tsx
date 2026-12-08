@@ -12,7 +12,7 @@ import { render, screen, within } from "@testing-library/react";
 import QuantScoreView, { 순위줄 } from "@/components/stock/QuantScoreView";
 import type { QuantFactor, QuantScoreResult } from "@/api/stocks";
 import { GRADE_BANDS, 상위글, 기준글 } from "@/utils/quant";
-import { MOMENTUM_METRIC_DEFS, GROWTH_METRIC_DEFS } from "@/api/quant";
+import { MOMENTUM_METRIC_DEFS, GROWTH_METRIC_DEFS, VALUE_METRIC_DEFS } from "@/api/quant";
 
 const 지표 = (key: string, value: number | null, score: number | null, basis: any = null) =>
   ({ key, label: key, value, score, unit: "%", direction: "high" as const, basis });
@@ -70,6 +70,11 @@ describe("글 만들기", () => {
     expect(GROWTH_METRIC_DEFS.map((d) => d.key)).toEqual(
       ["revenue_growth", "op_income_growth", "net_income_growth", "revenue_cagr_3y", "eps_cagr_3y"]);
   });
+
+  /* 2차 점검 — 적자 회사의 가치 점수가 PBR 하나뿐이었다. 서버 METRIC_DEFS 와 같은 차례 */
+  it("가치에 PSR — 서버 METRIC_DEFS 와 같다", () => {
+    expect(VALUE_METRIC_DEFS.map((d) => d.key)).toEqual(["per", "forward_per", "pbr", "psr", "ev_ebitda", "peg"]);
+  });
 });
 
 describe("퀀트 점수 화면", () => {
@@ -123,5 +128,21 @@ describe("퀀트 점수 화면", () => {
     expect(안내.textContent).toMatch(/S 상위 5%/);
     expect(안내.textContent).toMatch(/자본잠식/);
     expect(document.body.textContent).not.toMatch(/업종 구분 없는 일반적인 기준 구간/);
+    /* 2차 점검 — 6개월 수익률·200일선·변동성도 이제 전 종목 백분위다(예전 안내는 '고정 기준' 이라 했다) */
+    expect(안내.textContent).not.toMatch(/6개월 수익률·200일선·변동성\)는 고정 기준/);
+    expect(안내.textContent).toMatch(/금융업은 부채비율을 안 봐요/);
+    expect(안내.textContent).toMatch(/전 종목도 같은 지표·가중치로/);
+  });
+
+  it("금융업의 부채비율은 '뺐어요' 와 그 까닭", () => {
+    const r = 결과();
+    r.factors[1] = { ...r.factors[1], used: 1, score: 77.8,
+      metrics: [지표("debt_ratio", 1100, null, { type: "excluded", label: "금융업은 부채비율을 안 봐요" }),
+                지표("volatility", 25, 77.8, { type: "market", label: "미국 상장 주식", n: 4980 })] };
+    그리기(r);
+    const 칸 = screen.getByText("debt_ratio").parentElement!;
+    expect(within(칸).getByText("뺐어요")).toBeInTheDocument();
+    expect(within(칸).getByText("금융업은 부채비율을 안 봐요")).toBeInTheDocument();
+    expect(within(칸).getByText("1100%")).toBeInTheDocument();
   });
 });
