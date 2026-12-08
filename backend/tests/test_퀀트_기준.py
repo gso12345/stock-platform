@@ -267,8 +267,21 @@ class Test견주는_무리:
         assert len(QP.우주("US", df)) == 18, "숨긴 종류·시가총액 없는 줄을 넣었다"
         assert len(QP.우주("KR", df)) == 17, "국내 스팩을 넣었다"
         df["market"] = ["KR"] * 5 + ["ETF"] * 15
-        # 앞의 둘(숨김·시가총액 없음)은 이미 빠지고, 국내 셋(2~4번)이 더 빠진다 — 스팩 이름은 국내 주식만 본다
+        # ETF 는 시가총액(순자산)이 아니라 시세로 거른다 — 숨긴 것(0번)과 국내 다섯(0~4번)이 빠진다
         assert len(QP.우주("ETF", df)) == 15, "국내 ETF 를 미국 ETF 무리에 넣었다"
+        df["price"] = 10.0
+        df.loc["S00005", "price"] = float("nan")
+        assert len(QP.우주("ETF", df)) == 14, "시세가 없는 ETF 를 넣었다"
+
+    def test_ETF_는_순자산을_몰라도_무리에_든다(self):
+        """운영: 순자산(시가총액 칸)은 종목별 야후 줄이 있는 주요 ETF 80곳 남짓만 안다 — 시가총액으로 거르면 무리가
+        최소(100)를 못 넘어 SPY·QQQ 의 순위가 영영 안 났다"""
+        df = 가짜표(n=300)
+        df["market"] = "ETF"
+        df["price"] = 50.0
+        df["market_cap"] = [1e9 if i < 80 else float("nan") for i in range(300)]
+        assert len(QP.우주("ETF", df)) == 300
+        assert len(QP.우주("US", df)) == 80, "주식은 그대로 시가총액이 있어야 한다"
 
 
 # ── ⑥ 순위와 등급 ─────────────────────────────────────────────
@@ -480,6 +493,11 @@ class Test짓는_때:
     def test_옛_꼴은_안_쓴다(self, 빈_분포):
         QP._db_set("US", {"market": {"per": [1.0, 2.0, 3.0]}, "sector": {}})
         assert QP.분포("US") == {}
+
+    def test_한_시간이면_새로_짓는다(self):
+        """배포 뒤 다시 받는 1년 시세(국내 1년 수익률·변동성 …)가 표에 차도, 6시간마다 지으면 분포에는 반나절 가까이
+        안 들어갔다(운영 확인) — 짓는 데는 몇십 ms 다"""
+        assert QP.새로짓는주기 <= 3600
 
     def test_묵었으면_뒤에서_새로(self, 빈_분포, monkeypatch):
         from app.core.cache import cache

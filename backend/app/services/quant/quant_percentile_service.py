@@ -53,8 +53,9 @@ log = logging.getLogger(__name__)
 읽는판 = (2, 3)
 #: 이만큼 종목이 있어야 분포를 짓는다 — 서버가 막 뜬 뒤의 반쪽 표로 짓지 않게
 최소표 = {"KR": 1500, "US": 2000, "ETF": 100}
-#: 이보다 오래된 분포는 표가 다 찼으면 뒤에서 새로 짓는다
-새로짓는주기 = 6 * 3600
+#: 이보다 오래된 분포는 표가 다 찼으면 뒤에서 새로 짓는다. 예전엔 6시간 — 배포 뒤 다시 받는 1년 시세(국내 1년
+#: 수익률·변동성 …)가 표에 차도 분포에는 반나절 가까이 안 들어갔다. 짓는 데는 몇십 ms 라 1시간이면 넉넉하다
+새로짓는주기 = 3600
 분위수칸 = 200
 시장이름 = {"KR": "국내 상장 주식", "US": "미국 상장 주식", "ETF": "미국 상장 ETF"}
 
@@ -141,11 +142,16 @@ def _뒤에서_짓기(시장: str) -> None:
 
 def 우주(시장: str, df: pd.DataFrame) -> pd.DataFrame:
     """분포에 넣을 줄 — 한 회사의 다른 종류 주식(_숨김), 시가총액이 없는 줄, 국내 스팩은 뺀다. ETF 는 미국 것만
-    (국내 ETF 는 국내 종목으로 점수를 매긴다)"""
+    (국내 ETF 는 국내 종목으로 점수를 매긴다)이고, 시가총액 대신 시세가 있는 줄 — ETF 의 순자산(시가총액 칸)은
+    종목별 야후 줄이 있는 주요 ETF(80곳 남짓)만 알아, 시가총액으로 거르면 무리가 최소(100)를 못 넘어 ETF 순위가
+    영영 안 났다(운영 확인)"""
     고름 = np.ones(len(df), dtype=bool)
     if "_숨김" in df.columns:
         고름 &= ~df["_숨김"].fillna(False).to_numpy(dtype=bool)
-    if "market_cap" in df.columns:
+    if 시장 == "ETF":
+        if "price" in df.columns:
+            고름 &= (pd.to_numeric(df["price"], errors="coerce") > 0).to_numpy(dtype=bool)
+    elif "market_cap" in df.columns:
         고름 &= (pd.to_numeric(df["market_cap"], errors="coerce") > 0).to_numpy(dtype=bool)
     if 시장 == "KR" and "name" in df.columns:
         고름 &= ~df["name"].astype(str).str.contains("스팩", regex=False).to_numpy(dtype=bool)
