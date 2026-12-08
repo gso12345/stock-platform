@@ -1,0 +1,124 @@
+name: 자료 확인(임시) — 대시보드 점검 배포
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-dash1.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 준비
+        run: pip install -q "websockets==12.0"
+      - name: 운영을 읽기만 해서 재기
+        shell: python
+        run: |
+          import gzip, json, re, time, urllib.request, urllib.error
+          뿌리 = "https://stock-platform-ksmu.onrender.com"
+          API = 뿌리 + "/api/v1"
+          화면 = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(주소, 덧머리=None, 날것=False):
+              for 번 in range(4):
+                  try:
+                      r = urllib.request.Request(주소, headers={**머리, **(덧머리 or {})})
+                      시작 = time.time()
+                      with urllib.request.urlopen(r, timeout=120) as 응답:
+                          몸 = 응답.read()
+                          return 응답.status, dict(응답.headers), 몸, time.time() - 시작
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429:
+                          time.sleep(30); continue
+                      return e.code, dict(e.headers or {}), e.read() or b"", 0
+                  except Exception as e:
+                      print("  (다시)", type(e).__name__, flush=True)
+                      time.sleep(10)
+              return None, {}, b"", 0
+
+          def js(몸):
+              try:
+                  return json.loads(몸)
+              except Exception:
+                  return None
+
+          # 1) 새 서버가 떴나 — 지운 길(/news/summary)이 404 가 될 때까지
+          시작 = time.time()
+          while True:
+              s, *_ = 받기(API + "/dashboard/news/summary")
+              print(f"[{int(time.time() - 시작)}초] /news/summary → {s}", flush=True)
+              if s == 404 or time.time() - 시작 > 1800:
+                  break
+              time.sleep(30)
+
+          print("\n── 서버", flush=True)
+          print("top-movers:", 받기(API + "/dashboard/top-movers")[0])
+          s, h, 몸, _ = 받기(API + "/dashboard/kr")
+          d = js(몸) or {}
+          print("국내 묶음:", s, "· _has_kis 칸:", "_has_kis" in d, "· 지수", len(d.get("indices") or []), "· 금리", len(d.get("rates") or []), "· 선물", len(d.get("futures") or []))
+          for 이름, q in [("연봉(1y)", "period=max&interval=1y"), ("5분봉", "interval=5m"), ("ytd", "period=ytd"), ("1시간봉", "interval=1h")]:
+              s, h, 몸, _ = 받기(API + f"/dashboard/index/SP500/ohlcv?{q}")
+              n = len(js(몸) or []) if s == 200 else "-"
+              print(f"S&P500 차트 {이름}: {s} · 봉 {n}")
+          for 번 in (1, 2):
+              s, h, 몸, 걸림 = 받기(API + "/dashboard/index/SP500/ohlcv?period=max&interval=1d", {"Accept-Encoding": "gzip"})
+              풀림 = gzip.decompress(몸) if (h.get("Content-Encoding") or h.get("content-encoding")) == "gzip" else 몸
+              print(f"S&P500 일봉 전체 {번}번째: {s} · 압축 {h.get('Content-Encoding') or h.get('content-encoding')} · {len(몸):,}바이트 → 봉 {len(js(풀림) or [])} · {걸림:.2f}초")
+          for 봉 in ("1d", "1wk", "1y"):
+              s, h, 몸, 걸림 = 받기(API + f"/dashboard/index/KOSPI100/ohlcv?period=1y&interval={봉}")
+              b = js(몸) or []
+              print(f"코스피100 차트 {봉}: {s} · 봉 {len(b)} · 처음 {b[0]['date'] if b else '-'} · 끝 {b[-1]['date'] if b else '-'} · {걸림:.1f}초")
+          s, h, 몸, _ = 받기(API + "/dashboard/rankings/us?category=" + urllib.parse.quote("거래대금"))
+          줄 = js(몸) or []
+          etf = [(r.get("symbol"), r.get("kind")) for r in 줄 if r.get("symbol") in ("SPY", "QQQ", "VOO", "IWM", "TQQQ", "SOXL")]
+          print("미국 거래대금 순위:", len(줄), "줄 · ETF 표시", etf, "· 주식 예", [(r.get("symbol"), r.get("kind")) for r in 줄[:3]])
+          s, h, 몸, _ = 받기(API + "/dashboard/rankings/kr?category=" + urllib.parse.quote("상승률"))
+          줄 = js(몸) or []
+          맞음 = 틀림 = 0
+          for r in 줄[:20]:
+              p, c, cr = r.get("price") or 0, r.get("change") or 0, r.get("change_rate") or 0
+              if p and c and cr and p - c:
+                  if abs(c / (p - c) * 100 - cr) < 0.15: 맞음 += 1
+                  else: 틀림 += 1; print("  어긋남:", r.get("symbol"), p, c, cr)
+          print(f"국내 상승률 순위 변동폭(전일 기준): 맞음 {맞음} · 어긋남 {틀림} · 예 {[(r.get('name'), r.get('price'), r.get('change'), r.get('change_rate')) for r in 줄[:2]]}")
+
+          print("\n── 웹소켓", flush=True)
+          from websockets.sync.client import connect
+          from websockets.exceptions import ConnectionClosed
+          try:
+              with connect(뿌리.replace("https", "wss") + "/ws/indices?interval=30", open_timeout=60,
+                           additional_headers={"User-Agent": "deploy-probe"}) as ws:
+                  첫 = json.loads(ws.recv(timeout=60))
+                  print("첫 메시지:", 첫.get("type"), "· forex 칸", sorted((첫.get("data") or {}).get("forex", {}).keys()),
+                        "· 국내", [x.get("index") for x in (첫.get("data") or {}).get("kr", [])])
+                  ws.send("x")
+                  try:
+                      while True:
+                          ws.recv(timeout=20)
+                  except ConnectionClosed as e:
+                      print("보낸 뒤 닫힘 코드:", e.rcvd.code if e.rcvd else None)
+                  except TimeoutError:
+                      print("보낸 뒤 20초 동안 안 닫힘")
+          except Exception as e:
+              print("웹소켓 실패:", type(e).__name__, str(e)[:200])
+
+          print("\n── 화면(Vercel)", flush=True)
+          시작 = time.time()
+          while True:
+              s, h, 몸, _ = 받기(화면 + "/")
+              입구 = re.findall(r'/assets/(index-[^"]+\.js)', 몸.decode("utf-8", "replace"))
+              찾음 = None
+              if 입구:
+                  _, _, 본, _ = 받기(화면 + "/assets/" + 입구[0])
+                  대 = re.findall(r'(Dashboard-[A-Za-z0-9_-]+\.js)', 본.decode("utf-8", "replace"))
+                  if 대:
+                      _, _, 대본, _ = 받기(화면 + "/assets/" + 대[0])
+                      글 = 대본.decode("utf-8", "replace")
+                      찾음 = {k: (k in 글) for k in ("dash-panel", "지수를 아직 못 받았어요", "기본값", "국내 새로고침")}
+                      찾음["옛 '오프라인'"] = "오프라인" in 글
+              print(f"[{int(time.time() - 시작)}초] 입구 {입구[:1]} · 대시보드 묶음 {찾음}", flush=True)
+              if (찾음 and all(v for k, v in 찾음.items() if not k.startswith("옛"))) or time.time() - 시작 > 900:
+                  break
+              time.sleep(30)
