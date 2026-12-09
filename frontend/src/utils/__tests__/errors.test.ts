@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractErrorMessage } from "../errors";
+import { extractErrorMessage, 읽을수있는오류, 요청실패말, 검증말 } from "../errors";
 
 describe("extractErrorMessage", () => {
   it("문자열 detail을 그대로 쓴다", () => {
@@ -32,5 +32,21 @@ describe("extractErrorMessage", () => {
   it("빈 문자열 detail은 무시하고 다음 후보로 넘어간다", () => {
     const err = { response: { data: { detail: "   " } }, message: "Request failed" };
     expect(extractErrorMessage(err)).toBe("Request failed");
+  });
+});
+
+describe("검증말 — pydantic 이 붙이는 영어 머리를 뗀다", () => {
+  const 서버말 = "Value error, 청산 조건 2번째: 알 수 없는 값 'MA_6O'";
+  it("Value error, 를 뗀다", () => {
+    expect(검증말(서버말)).toBe("청산 조건 2번째: 알 수 없는 값 'MA_6O'");
+    expect(검증말("Assertion error, 틀림")).toBe("틀림");
+    expect(검증말("이미 한국어")).toBe("이미 한국어");
+    expect(검증말("값 Value error, 가운데")).toBe("값 Value error, 가운데");
+  });
+  it("세 가지 길 모두", () => {
+    const err = { response: { status: 422, data: { detail: [{ loc: ["body", "exit_conditions"], msg: 서버말 }] } } };
+    expect(extractErrorMessage(err)).toBe("청산 조건 2번째: 알 수 없는 값 'MA_6O'");
+    expect(읽을수있는오류(err.response.data.detail)).toBe("청산 조건 2번째: 알 수 없는 값 'MA_6O'");
+    expect(요청실패말(err, "실패")).toBe("청산 조건 2번째: 알 수 없는 값 'MA_6O'");
   });
 });

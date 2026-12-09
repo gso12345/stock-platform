@@ -19,9 +19,11 @@ import 차트틀 from "@/components/chart/ChartFrame";
 import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 import { StatCell, PeriodToggle, TransTable } from "@/components/stock/DetailBits";
 import MetricManagerModal from "@/components/stock/MetricManagerModal";
+import 가치위치 from "@/components/stock/가치위치";
+import type { Market } from "@/types";
 
 export default function 재무제표탭({
-  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, updateCustomMetricKeys,
+  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
 }: {
   customMetricKeys: string[];
   /* detail 을 any 로 본 것. 본문이 이미 만들어 둔 것을 그대로 받는다 */
@@ -34,6 +36,8 @@ export default function 재무제표탭({
   isKR: boolean;
   isMobile: boolean;
   loadingFin: boolean;
+  /** 밸류에이션의 가치 위치가 묻는 종목 */
+  market: Market;
   selectedMetric: string;
   setFinPeriod: React.Dispatch<React.SetStateAction<"annual" | "quarterly">>;
   setSelectedMetric: React.Dispatch<React.SetStateAction<string>>;
@@ -41,6 +45,7 @@ export default function 재무제표탭({
   setShowKRW: React.Dispatch<React.SetStateAction<boolean>>;
   showCustomSelector: boolean;
   showKRW: boolean;
+  symbol: string;
   updateCustomMetricKeys: (keys: string[]) => void;
 }) {
     const { mh, dEnhanced, mhYears, allYears, getVal } = finTabData;
@@ -201,6 +206,9 @@ export default function 재무제표탭({
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}
+            {/* 가치 위치 — 바로 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 주가예측 메뉴를 지우며 이것만
+                옮겼다(사용자: "가치 위치 기능만 종목상세탭에 추가"). 이 칸을 열 때만 묻는다 */}
+            <가치위치 market={market} symbol={symbol} />
             {/* PER/PBR 연도별 차트 — PER/PBR 없으면 EPS 차트, mh 비어있으면 dEnhanced로 단일 포인트 */}
             {(() => {
               const hasMultiple = mh.some((r:any) => r.per != null || r.pbr != null);

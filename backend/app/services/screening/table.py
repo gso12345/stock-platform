@@ -802,6 +802,12 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             칸들[칸] = 풍[칸].reindex(idx).where(~pd.Series(원천씀, index=idx), None)
     if 시장 == "US":
         _흐름_달러로(칸들, idx, 원천.get("us_fx"))
+    if "eps_basis" in 풍.columns:
+        # 야후 흐름의 EPS 를 순이익 ÷ 지금 주식 수로 어림한 줄(yf_service.연간흐름 — 야후가 EPS 줄을 안 준다).
+        # 원천(SEC) 흐름을 쓰는 줄은 그쪽 설명(_원천_흐름_설명)이 맞다. 이미 적힌 설명(달러로 바꿈)이 먼저다
+        야후설명 = 풍["eps_basis"].reindex(idx).astype(object).where(~pd.Series(원천씀, index=idx), None)
+        있던 = 칸들.get("eps_basis", pd.Series(None, index=idx, dtype=object)).astype(object)
+        칸들["eps_basis"] = 있던.where(있던.notna(), 야후설명)
     # 전년 대비 성장률(퀀트) — 매출은 원천의 흐름(마지막 두 해), 순이익·영업이익은 원천의 지난해 값. 국내는 DART 에
     # 없는 종목을 네이버 연간 실적으로(그해·지난해를 한 원천에서 — 원천끼리 섞으면 해가 어긋난다)
     재무원들, 순칸, 영칸 = _재무칸.get(시장, ((), None, None))

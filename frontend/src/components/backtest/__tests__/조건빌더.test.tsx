@@ -25,8 +25,8 @@ import userEvent from "@testing-library/user-event";
 import fs from "fs";
 import path from "path";
 
-import { ConditionBuilder, 조건최대 } from "../ConditionBuilder";
-import type { ConditionGroup } from "@/types";
+import { ConditionBuilder, 조건최대, 값글, 자기와견줌 } from "../ConditionBuilder";
+import type { Condition, ConditionGroup } from "@/types";
 
 const 소스 = fs.readFileSync(
   path.resolve(__dirname, "../ConditionBuilder.tsx"), "utf-8");
@@ -216,5 +216,49 @@ describe("한 묶음에 서버가 받는 수(20개)까지", () => {
       group={{ logic: "AND", conditions: Array(조건최대 - 1).fill(하나.conditions[0]) }} onChange={바뀜} />);
     await userEvent.click(screen.getByRole("button", { name: "조건 추가" }));
     expect(바뀜.mock.calls[0][0].conditions).toHaveLength(조건최대);
+  });
+});
+
+describe("오른쪽 이동평균의 기간(점검 — 골든크로스를 걸 수 없었다)", () => {
+  it("값글 — 'MA_60' 은 MA 이동평균(60), 기간 없는 'EMA' 는 value_period → 왼쪽 기간 → 20", () => {
+    expect(값글({ indicator: "MA", operator: ">", value: "MA_60", period: 5 })).toBe("MA 이동평균(60)");
+    expect(값글({ indicator: "MA", operator: ">", value: "ema20" })).toBe("EMA 지수이평(20)");
+    expect(값글({ indicator: "MA", operator: ">", value: "MA", value_period: 120, period: 5 })).toBe("MA 이동평균(120)");
+    expect(값글({ indicator: "MA", operator: ">", value: "EMA", period: 10 })).toBe("EMA 지수이평(10)");
+    expect(값글({ indicator: "PRICE", operator: ">", value: "MA" })).toBe("MA 이동평균(20)");
+    expect(값글({ indicator: "RSI", operator: ">", value: 70 })).toBe("70");
+    expect(값글({ indicator: "PRICE", operator: ">", value: "BB_UPPER" })).toBe("볼린저 상단");
+    expect(값글({ indicator: "PRICE", operator: ">", value: "모름" })).toBe("모름");
+  });
+
+  it("자기와견줌 — 양쪽이 같은 열일 때만", () => {
+    expect(자기와견줌({ indicator: "MA", operator: "crosses_above", value: "MA", period: 5 })).toBe(true);
+    expect(자기와견줌({ indicator: "MA", operator: "crosses_above", value: "MA_5", period: 5 })).toBe(true);
+    /* IndicatorType 은 옛 목록(MA·RSI…)이라 EMA 가 없다 — 화면은 글자로 넘긴다 */
+    expect(자기와견줌({ indicator: "EMA" as Condition["indicator"], operator: ">", value: "ema" })).toBe(true);
+    expect(자기와견줌({ indicator: "RSI", operator: ">", value: "RSI" })).toBe(true);
+    expect(자기와견줌({ indicator: "MA", operator: "crosses_above", value: "MA_20", period: 5 })).toBe(false);
+    expect(자기와견줌({ indicator: "MA", operator: "crosses_above", value: "MA", value_period: 20, period: 5 })).toBe(false);
+    /* 화면 기본값 'MA(20) ↑ 돌파 EMA' 는 MA20 과 EMA20 — 다른 값이다 */
+    expect(자기와견줌(하나.conditions[0])).toBe(false);
+    expect(자기와견줌({ indicator: "MA", operator: ">", value: 20, period: 20 })).toBe(false);
+  });
+
+  it("같은 값끼리 견주면 노란 글로 기간을 붙이라고 알려 준다", () => {
+    render(<ConditionBuilder label="진입" onChange={() => {}}
+      group={{ logic: "AND", conditions: [{ indicator: "MA", operator: "crosses_above", value: "MA", period: 5 }] }} />);
+    expect(screen.getByText(/같은 값끼리 견줘 한 번도 안 맞아요 — 기간을 붙여 주세요\(예: MA_60\)/)).toBeInTheDocument();
+  });
+
+  it("다른 지표면 안 알려 준다", () => {
+    그리기(하나);
+    expect(screen.queryByText(/같은 값끼리/)).toBeNull();
+    expect(screen.getByLabelText("1번째 조건의 값 또는 지표")).toHaveAttribute("placeholder", "값 · 지표(예: 30, MA_60)");
+  });
+
+  it("이동평균이 아니면 다른 값을 적으라고", () => {
+    render(<ConditionBuilder label="진입" onChange={() => {}}
+      group={{ logic: "AND", conditions: [{ indicator: "RSI", operator: ">", value: "RSI" }] }} />);
+    expect(screen.getByText("같은 값끼리 견줘 한 번도 안 맞아요 — 다른 지표나 숫자를 적어 주세요")).toBeInTheDocument();
   });
 });

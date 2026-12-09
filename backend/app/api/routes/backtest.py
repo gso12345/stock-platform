@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
 from typing import Annotated, Optional
 from datetime import datetime, timedelta
 import asyncio
@@ -79,9 +79,16 @@ def _parse_date(v: str) -> str:
 조건묶음최대 = 4000
 
 
-def _조건묶음확인(v: dict) -> dict:
-    """{"logic": "AND"|"OR", "conditions": [{...}, ...]} 모양 · 개수 · 크기만 본다. 모르는 지표·연산자는
-    엔진이 '안 맞음' 으로 넘기므로 여기서 막지 않는다(예전에 저장한 전략이 못 열리면 안 된다)."""
+#: 조건 묶음 칸 → 화면의 이름(ConditionBuilder label 과 같게)
+_묶음이름 = {"entry_conditions": "진입 조건", "exit_conditions": "청산 조건"}
+
+
+def _조건묶음확인(v: dict, info: ValidationInfo) -> dict:
+    """{"logic": "AND"|"OR", "conditions": [{...}, ...]} 모양 · 개수 · 크기, 그리고 조건마다 엔진이 셀 수 있는지
+    (모르는 지표·연산·값). 저장해 둔 전략을 불러오는 길은 이것을 거치지 않는다 — 돌리거나 새로 저장할 때만 본다.
+
+    info 에 기본값을 주면 안 된다 — pydantic 이 '정보 없이 부르는 검사' 로 읽어 칸 이름을 안 넘긴다(그러면 오류가
+    '조건 2번째' 라 진입·청산 어느 쪽인지 모른다)"""
     import json as _json
     if v.get("logic", "AND") not in ("AND", "OR"):
         raise ValueError("조건을 묶는 방법은 AND 또는 OR 이어야 해요")
@@ -90,6 +97,13 @@ def _조건묶음확인(v: dict) -> dict:
         raise ValueError("조건 모양이 맞지 않아요")
     if len(목록) > 조건최대:
         raise ValueError(f"조건은 한 묶음에 {조건최대}개까지 담을 수 있어요")
+    # 엔진이 셀 수 없는 조건은 돌리기 전에 알려 준다 — 예전엔 모르는 값이 말없이 '안 맞음' 이라 거래 0건으로 끝났다
+    # (점검: 'MA_6O' 오타, 화면 예시의 'MA_20 crosses_above MA_60')
+    from app.services.backtest.backtest_engine import 조건문제
+    묶음 = _묶음이름.get(getattr(info, "field_name", None) or "", "조건")
+    for 차례, 조건 in enumerate(목록, 1):
+        if (문제 := 조건문제(조건)):
+            raise ValueError(f"{묶음} {차례}번째: {문제}")
     if len(_json.dumps(v, ensure_ascii=False, default=str)) > 조건묶음최대:
         raise ValueError("조건이 너무 커요")
     return v
@@ -542,11 +556,17 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
     엔진이 없는 값을 None 으로 주는 것은 그렇게 쓰라고 그런 것이다.
     받는 쪽에서 0 으로 되돌리면 그 공이 통째로 헛일이 된다."""
     높은순 = req.rank_by not in ("mdd",)
-    없음자리 = float("inf") if 높은순 else float("inf")
 
     def 순위값(x):
+        """못 잰 값의 자리 — 손익비 None 은 '한 번도 안 짐'(무한대)이라 맨 앞, 나머지(연환산·샤프·승률·낙폭)의 None 은
+        '잴 수 없음'(1년이 안 됨 · 거래가 적음)이라 맨 뒤. 예전엔 모두 무한대라 1년이 안 된 종목이 '연환산 높은 순'
+        맨 위에 섰다(점검: 1년 미만이면 순위가 그저 목록 차례였다)"""
         v = x.get(req.rank_by)
-        return 없음자리 if v is None else v
+        if v is not None:
+            return v
+        if req.rank_by == "profit_factor":
+            return float("inf")
+        return float("-inf") if 높은순 else float("inf")
 
     results.sort(key=순위값, reverse=높은순)
 

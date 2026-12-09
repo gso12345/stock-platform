@@ -285,6 +285,82 @@ def test_연간흐름은_적자나_모자란_해에서는_성장률을_모른다
     assert 연간흐름(pd.DataFrame()) == {} and 연간흐름(None) == {}
 
 
+def _야후새표(매출=(383.0, 391.0, 416.0, 479.0), 순익=(97.0, 94.0, 112.0, 132.0)):
+    """2026-12 야후 income_stmt 모양 — EPS·Total Revenue 줄이 없고 Operating Revenue·순이익만 있다(확인: AAPL)"""
+    해들 = [pd.Timestamp(f"{2023 + i}-09-30") for i in range(len(매출))]
+    표 = pd.DataFrame({"Operating Revenue": 매출, "Net Income Common Stockholders": 순익,
+                       "Diluted NI Availto Com Stockholders": 순익}, index=해들).T
+    return 표[sorted(표.columns, reverse=True)]
+
+
+class Test야후가_EPS_를_안_줄_때:
+    """야후가 연간 손익에서 EPS 줄을 뺐다 — 미국 EPS 3년 성장률이 전 종목 비었다(점검: 운영 표 0곳)"""
+
+    def test_순이익_나누기_지금_주식_수로_어림한다(self):
+        r = 연간흐름(_야후새표(), 주식수=10.0)
+        assert r["eps_hist"] == [9.7, 9.4, 11.2, 13.2] and r["eps_basis"] == "implied"
+        assert r["eps_cagr_3y"] == pytest.approx(10.8, abs=0.1), "(132/97)^(1/3) − 1 — 순이익의 성장률"
+        assert r["rev_hist"] == [383, 391, 416, 479] and r["rev_cagr_3y"] == pytest.approx(7.7, abs=0.1)
+
+    def test_주식_수를_모르면_어림하지_않는다(self):
+        r = 연간흐름(_야후새표())
+        assert r["eps_hist"] == [None] * 4 and r["eps_cagr_3y"] is None and r["eps_basis"] is None
+        assert 연간흐름(_야후새표(), 주식수=0)["eps_basis"] is None
+
+    def test_EPS_줄이_있으면_그것을(self):
+        r = 연간흐름(_연간표(), 주식수=10.0)
+        assert r["eps_hist"] == [1.0, 1.5, 2.0, 3.0] and r["eps_basis"] is None
+
+    @pytest.mark.parametrize("줄,답", [
+        ({"market_cap": 3e12, "price": 200.0}, 1.5e10),
+        ({"market_cap": 3e12, "price": 200.0, "fin_currency": "USD", "currency": "USD"}, 1.5e10),
+        ({"market_cap": 3e12, "price": 200.0, "fin_currency": "TWD"}, None),      # 장부 돈이 달러가 아니다(TSMC)
+        ({"market_cap": 3e12, "price": 200.0, "currency": "KRW"}, None),
+        ({"market_cap": None, "price": 200.0}, None), ({"market_cap": 3e12, "price": 0}, None),
+        ({"market_cap": "x", "price": 1}, None), ({}, None),
+    ])
+    def test_지금_주식_수(self, 줄, 답):
+        assert 모듈._어림주식수(줄) == 답
+
+    def test_채울_때_주식_수를_넘긴다(self, monkeypatch):
+        줄들 = {"AAA": {"symbol": "AAA", "price": 2.0, "market_cap": 3e9}}
+        monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: list(줄들))
+        monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 줄들[s])
+        받음: list = []
+        monkeypatch.setattr(yf_service, "_연간흐름_받기",
+                            lambda s, 주식수=None: 받음.append((s, 주식수)) or 연간흐름(_야후새표(), 주식수))
+        첫 = {r["symbol"]: r for r in yf_service._스크리닝_전체_새로("US", 흐름채우기=True)}
+        assert 받음 == [("AAA", 1.5e9)]
+        assert 첫["AAA"]["eps_basis"] == "implied" and 첫["AAA"]["eps_cagr_3y"] == pytest.approx(10.8, abs=0.1)
+
+    def test_어림_표시도_사진에서_이어_쓴다(self):
+        assert "eps_basis" in 모듈.흐름_칸
+
+    def test_예전_판으로_받은_흐름은_7일을_기다리지_않고_다시_받는다(self, monkeypatch):
+        """배포 직후 — 예전 코드가 받아 둔 흐름(EPS 가 빈 것)은 받은 때가 가까워도 다시 받는다. 다시 받은 뒤에는
+        (흐름이 비었어도) 표시가 붙어 7일 동안 다시 안 묻는다"""
+        import time as _t
+        지금 = _t.time()
+        # 종목마다 받은 줄에는 흐름이 없다 — 흐름은 지난 사진(DB 에도 남는다)에서 이어 붙는다(_흐름_잇기)
+        줄들 = {s: {"symbol": s, "price": 1.0, "market_cap": cap} for s, cap in (("OLD", 3e9), ("NEW", 2e9), ("EMP", 1e9))}
+        지난사진 = [{**줄들["OLD"], "fin_at": 지금 - 60, "fin_years": [2023], "rev_hist": [1], "eps_hist": [None]},
+                    {**줄들["NEW"], "fin_at": 지금 - 60, "fin_years": [2023], "rev_hist": [1], "eps_hist": [1.0],
+                     "eps_basis": None}]
+        monkeypatch.setitem(모듈._스크리닝_사진, "US", (지난사진, 지금 - 60))
+        monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: list(줄들))
+        monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: dict(줄들[s]))
+        monkeypatch.setattr(모듈, "흐름_한번", 10)
+        물음: list = []
+        monkeypatch.setattr(yf_service, "_연간흐름_받기",
+                            lambda s, 주식수=None: 물음.append(s) or ({} if s == "EMP" else 연간흐름(_야후새표(), 주식수)))
+        첫 = {r["symbol"]: r for r in yf_service._스크리닝_전체_새로("US", 흐름채우기=True)}
+        assert sorted(물음) == ["EMP", "OLD"], "예전 판 흐름과 처음 받는 것만 — 새 판은 7일 안이라 안 묻는다"
+        assert 첫["OLD"]["eps_basis"] == "implied" and "eps_basis" in 첫["EMP"] and 첫["EMP"]["eps_basis"] is None
+        물음.clear()
+        yf_service._스크리닝_전체_새로("US", 흐름채우기=True)
+        assert 물음 == [], "다시 받은 것(빈 흐름 포함)을 또 물었다"
+
+
 class Test연간흐름_채우기:
     """연간 재무는 분기마다 바뀐다 — 시세처럼 30분마다 다시 묻지 않는다. 사진(DB 에도 남는다)에
     붙여 두고, 뒤에서 새로 찍을 때만 모자란 종목을 시가총액이 큰 것부터 조금씩 받는다."""
@@ -296,7 +372,7 @@ class Test연간흐름_채우기:
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 줄들[s])
         물음: list = []
 
-        def 기본받기(s):
+        def 기본받기(s, 주식수=None):
             물음.append(s)
             return {"fin_years": [2024], "rev_hist": [10], "eps_hist": [1.0],
                     "rev_cagr_3y": None, "eps_cagr_3y": None}
@@ -322,7 +398,7 @@ class Test연간흐름_채우기:
         assert 둘["AAA"]["rev_hist"] == [10] and 둘["CCC"]["fin_at"]
 
     def test_오래되면_다시_받고_못_물었으면_받은_것으로_치지_않는다(self, monkeypatch):
-        _, 물음 = self._준비(monkeypatch, 받기=lambda s: None)
+        _, 물음 = self._준비(monkeypatch, 받기=lambda s, 주식수=None: None)
         첫 = yf_service._스크리닝_전체_새로("US", 흐름채우기=True)
         assert not any(r.get("fin_at") for r in 첫), "못 물었으면 다음 차례에 다시"
         _, 물음 = self._준비(monkeypatch)
@@ -345,7 +421,7 @@ class Test연간흐름_채우기:
         monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["005930.KS"])
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 줄)
         물음: list = []
-        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s: 물음.append(s) or {})
+        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s, 주식수=None: 물음.append(s) or {})
         yf_service._스크리닝_전체_새로("KR", 흐름채우기=True)
         assert 물음 == ["005930.KS"]
 
@@ -494,7 +570,7 @@ class Test서버를_붙잡지_않게:
         monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])
         monkeypatch.setattr(yf_service, "_screen_one",
                             lambda s, m: {"symbol": s, "price": 120.0, "scanned_at": time.time()})
-        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s: {})
+        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s, 주식수=None: {})
         monkeypatch.setattr(yf_service, "_묶음시세", lambda 줄들: (_ for _ in ()).throw(AssertionError("묶음 시세로 갔다")))
         self._사진(받은때_전=7 * 3600, 찍은때_전=600)
         yf_service.스크리닝_전체("US")
@@ -535,7 +611,7 @@ class Test서버를_붙잡지_않게:
 
     def test_메모리가_빠듯하면_연간_재무도_안_받는다(self, monkeypatch):
         물음: list = []
-        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s: 물음.append(s) or {})
+        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s, 주식수=None: 물음.append(s) or {})
         monkeypatch.setattr(모듈, "_메모리_빠듯함", lambda: True)
         줄들 = [{"symbol": "AAA", "market_cap": 1.0}]
         assert yf_service._흐름_채우기(줄들, {"AAA": "AAA"}) == 0
@@ -695,7 +771,7 @@ class Test처음_짓는_동안:
         monkeypatch.setattr(yf_service, "_screen_one", 한줄)
         monkeypatch.setattr(모듈, "SCREEN_FIRST_WAIT", 0.3)
         흐름물음: list = []
-        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s: 흐름물음.append(s) or {})
+        monkeypatch.setattr(yf_service, "_연간흐름_받기", lambda s, 주식수=None: 흐름물음.append(s) or {})
         self.흐름물음 = 흐름물음
         yield 풀림, 물음
         풀림.set()

@@ -93,8 +93,31 @@ export function 조건글(c: Condition): string {
   const 지표 = findIndicator(c.indicator);
   const 이름 = `${지표?.label ?? c.indicator}${지표?.hasPeriod && c.period ? `(${c.period})` : ""}`;
   const 연산 = CROSS_OPERATORS.find((o) => o.value === c.operator)?.label ?? c.operator;
-  const 값 = typeof c.value === "string" ? (findIndicator(c.value)?.label ?? c.value) : String(c.value);
-  return `${이름} ${연산} ${값}`;
+  return `${이름} ${연산} ${값글(c)}`;
+}
+
+/** 오른쪽 값의 글 — 지표면 이름표, 이동평균은 기간까지('MA 이동평균(60)'). 'MA' 만 적으면 서버는 value_period, 없으면
+ *  왼쪽 기간을 쓴다 — 예전엔 그 숨은 기간을 안 적어 '종가 ↑ 돌파 MA 이동평균' 이 실제로 MA60 인지 알 수 없었다(점검) */
+export function 값글(c: Condition): string {
+  if (typeof c.value !== "string") return String(c.value);
+  const 글 = c.value.trim().toUpperCase();
+  const 붙은 = /^(MA|EMA)[_ ]?(\d{1,3})$/.exec(글);
+  if (붙은) return `${findIndicator(붙은[1])?.label ?? 붙은[1]}(${Number(붙은[2])})`;
+  if (글 === "MA" || 글 === "EMA") return `${findIndicator(글)?.label ?? 글}(${c.value_period ?? c.period ?? 20})`;
+  return findIndicator(c.value)?.label ?? c.value;
+}
+
+/** 양쪽이 같은 값인가 — 'MA(20) ↑ 돌파 MA' 는 오른쪽도 왼쪽 기간(20)을 써서 MA20 을 MA20 과 견준다. 한 번도
+ *  안 맞아 거래 0건으로 끝난다(점검). 'MA(20) ↑ 돌파 EMA' 처럼 다른 지표면 같은 기간이어도 괜찮다 */
+export function 자기와견줌(c: Condition): boolean {
+  if (typeof c.value !== "string") return false;
+  const 열 = (이름: string, 기간?: number) => {
+    const 글 = 이름.trim().toUpperCase();
+    const 붙은 = /^(MA|EMA)[_ ]?(\d{1,3})$/.exec(글);
+    if (붙은) return `${붙은[1]}_${Number(붙은[2])}`;
+    return 글 === "MA" || 글 === "EMA" ? `${글}_${기간 ?? 20}` : 글;
+  };
+  return 열(c.indicator, c.period) === 열(c.value, c.value_period ?? c.period);
 }
 
 /** 조건 묶음을 한 줄로 — 둘 이상이면 AND 는 '그리고', OR 는 '또는' 으로 잇는다. 없으면 '없음' */
@@ -229,11 +252,20 @@ export function ConditionBuilder({ label, color = "blue", group, onChange }: Pro
               <input
                 type="text"
                 className="flex-1 min-w-0 bg-bg-secondary border border-border rounded-lg px-2 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
-                placeholder="값/지표"
+                placeholder="값 · 지표(예: 30, MA_60)"
+                aria-label={`${i + 1}번째 조건의 값 또는 지표`}
                 value={cond.value as string}
                 onChange={(e) => update(i, { value: isNaN(Number(e.target.value)) ? e.target.value : Number(e.target.value) })}
               />
             </div>
+            {자기와견줌(cond) && (
+              /* 'MA' 만 적으면 왼쪽 기간을 쓴다 — MA(20) 이 MA 를 돌파하는 조건은 자기 자신과 견줘 한 번도 안 맞는다 */
+              <p className="basis-full text-2xs text-accent-yellow">
+                {/^(MA|EMA)/i.test(String(cond.value).trim())
+                  ? `같은 값끼리 견줘 한 번도 안 맞아요 — 기간을 붙여 주세요(예: ${String(cond.value).trim().toUpperCase().replace(/[_ ]?\d+$/, "")}_60)`
+                  : "같은 값끼리 견줘 한 번도 안 맞아요 — 다른 지표나 숫자를 적어 주세요"}
+              </p>
+            )}
 
             {/* 삭제 */}
             {/* 이름을 '삭제' 만 두면 조건이 여럿일 때 소리로 듣는 사람은

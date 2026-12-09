@@ -770,6 +770,12 @@ _상태: dict = {}          # 목록별 {"rows", "reason", "at"}
 _갱신중 = False
 _시도때: float = 0.0       # 마지막으로 받으러 간 때(성공·실패 모두)
 _자물쇠 = threading.Lock()
+#: 기록이 메모리에서 바뀔 때마다 하나씩 올린다 — 보관한 화면 값(_예측보관)이 지금 기록으로 셈한 것인가.
+#  예전엔 바뀔 때마다 보관한 값을 비웠다(clear) — 그 뒤 처음 연 사람이 화면 값을 통째로 셈하는 동안 기다렸다
+_판 = 0
+#: 기록을 DB 에 마지막으로 남긴 때(DB 의 fetched_at) — 서버가 다시 떠도 같은 값이라, DB 에 남긴 화면 값이
+#  그 기록으로 셈한 것인지 견줄 수 있다
+_저장때: float = 0.0
 
 
 def _db_읽기() -> "tuple[dict, float, dict]":
@@ -795,13 +801,16 @@ def _db_쓰기(기록: dict, 상태: dict) -> None:
         from app.models.stock import IpoSnapshot
         db = SessionLocal()
         try:
+            global _저장때
             줄 = db.get(IpoSnapshot, "records")
             값 = {"records": 기록, "status": 상태}
+            그때 = datetime.utcnow()
             if 줄:
-                줄.data, 줄.fetched_at = 값, datetime.utcnow()
+                줄.data, 줄.fetched_at = 값, 그때
             else:
-                db.add(IpoSnapshot(key="records", data=값, fetched_at=datetime.utcnow()))
+                db.add(IpoSnapshot(key="records", data=값, fetched_at=그때))
             db.commit()
+            _저장때 = 그때.replace(tzinfo=timezone.utc).timestamp()
         except Exception:
             db.rollback()
             raise
@@ -813,11 +822,12 @@ def _db_쓰기(기록: dict, 상태: dict) -> None:
 
 def 기록들() -> dict:
     """메모리에 든 기록. 처음 부를 때 DB 에서 읽는다."""
-    global _기록, _받은때, _상태
+    global _기록, _받은때, _상태, _저장때
     if _기록 is None:
         with _자물쇠:
             if _기록 is None:
                 _기록, _받은때, _상태 = _db_읽기()
+                _저장때 = _받은때          # DB 의 fetched_at 그대로
     return _기록
 
 
@@ -834,7 +844,7 @@ def 새로받기(쪽수: "int | None" = None) -> dict:
     때까지 거슬러 받고, 마쳤으면 앞쪽 몇 쪽만 받는다. 예전에는 '결과가 있는
     공모주가 충분한가' 하나로 정했는데, 그러면 나중에 고친 목록(수요예측결과)이
     다른 목록 덕에 '충분하다' 로 보여 과거를 영영 안 받았다."""
-    global _기록, _받은때, _상태, _시도때
+    global _기록, _받은때, _상태, _시도때, _판
     from app.core import health
     _시도때 = time.time()
     기록 = dict(기록들())
@@ -858,11 +868,19 @@ def 새로받기(쪽수: "int | None" = None) -> dict:
     if 빠진 := _빠진것_표시(기록, 본것):
         log.info("공모주 일정표에서 빠짐(철회·연기): %s", ", ".join(map(str, 빠진)))
     받은것 = any(s["rows"] for s in 상태.values())
+    #: 화면의 '자료 상태'(목록마다 받은 줄 수·못 받은 까닭)가 바뀌었나
+    상태바뀜 = ({k: (v.get("rows"), v.get("reason")) for k, v in 상태.items()}
+               != {k: (v.get("rows"), v.get("reason")) for k, v in (_상태 or {}).items()})
     if 받은것:
         _db_쓰기(기록, 상태)
         _기록, _받은때 = 기록, time.time()
     _상태 = 상태
-    _예측보관.clear()
+    if 받은것 or 상태바뀜:
+        """보관한 화면 값을 비우지 않는다 — 판만 올리고 여기(뒤에서 도는 스레드)서 새로 셈해 바꿔 끼운다.
+        예전엔 비워서, 새 목록이 들어온 뒤 처음 연 사람이 화면 값을 통째로 셈하는 동안 기다렸다(0.15 CPU 로
+        3초 남짓). 못 받았고 상태도 그대로면 그대로 둔다 — 예전엔 실패해도 비워 다시 셈했다(점검)"""
+        _판 += 1
+        _데우기()
     # 상세 페이지 — 목록을 받았을 때만(목록이 막혔으면 상세도 막혀 있다). 처음엔 수백 곳이라
     # 몇 분 걸린다. 그동안 화면은 목록까지 받은 기록으로 맞힌다
     if 받은것:
@@ -873,6 +891,7 @@ def 새로받기(쪽수: "int | None" = None) -> dict:
 def _상세받기(기록: dict, 상태: dict) -> None:
     """상세 페이지를 받아 기록에 붙이고 관리자 '공모주 상세' 줄에 남긴다. 받은 것이 있으면
     DB 에 남기고, 화면 값을 다시 셈해 둔다."""
+    global _판
     from app.core import health
     진단 = 상세채우기(기록, 저장=lambda 기: _db_쓰기(기, 상태))
     # 단서는 서버가 뜬 뒤 모은 것으로 적는다(_진단보관)
@@ -888,8 +907,8 @@ def _상세받기(기록: dict, 상태: dict) -> None:
         health.record_fail("공모주 상세", 진단["이유"] or "빈손")
     if 진단["받음"]:
         _db_쓰기(기록, 상태)
-        _예측보관.clear()
-    _데우기()
+        _판 += 1
+        _데우기()                 # 받은 것이 없으면 다시 셈하지 않는다 — 예전엔 늘 셈했다(점검)
 
 
 def 상세만받기() -> None:
@@ -931,6 +950,10 @@ def _뒤에서_받기() -> bool:
 
     def 일():
         global _갱신중
+        # 받기·읽기·화면 값 셈하기 모두 뒤에서 도는 일이다 — 화면 요청보다 CPU 를 먼저 쓰지 않게(점검: 같은
+        # 우선순위라 0.15 CPU 를 나눠 쓰며 그동안의 공모주 요청이 3~12초로 늘었다)
+        from app.core.cpu import 낮은_우선순위
+        낮은_우선순위()
         try:
             새로받기() if 목록때 else 상세만받기()
         except Exception as e:
@@ -1544,19 +1567,117 @@ def _다가오는(기록: dict, 기준일: date) -> list:
 
 
 _예측보관: dict = {}
+#: 화면 값 셈하기는 한 번에 하나만 — 동시에 비어 있으면 여럿이 같은 셈을 했다(잠금이 없었다)
+_셈중 = threading.Lock()
+#: DB 에 남긴 화면 값을 한 번 읽어 봤나 — 없을 때 열 때마다 DB 를 두드리지 않게
+_남긴값_읽음 = False
+#: ipo_snapshots 에서 화면 값을 담는 줄
+화면값_열쇠 = "overview"
+
+
+def _보관열(기록: dict, 기준일: date) -> tuple:
+    """보관한 화면 값이 지금 것인가를 가르는 열 — 기록(다른 기록이면 다르다)·받은 때·판(기록이 바뀌면 오른다)·날"""
+    return (id(기록), _받은때, _판, 기준일)
 
 
 def 한눈에() -> dict:
-    """공모주 메뉴가 한 번에 받는 것 — 다가오는 공모주(예측과 함께)·최근 결과·정확도·자료 상태."""
+    """공모주 메뉴가 한 번에 받는 것 — 다가오는 공모주(예측과 함께)·최근 결과·정확도·자료 상태.
+
+    화면 값은 방식마다 걸어가며 맞혀 보느라 무겁다(0.15 CPU 로 2~4초, 점검). 그래서 **요청 안에서 셈하지
+    않는다** — 보관한 값이 있으면 그것을 곧바로 주고, 기록이 바뀌었거나 날이 바뀌었으면 뒤에서 새로 셈한다
+    (그동안 refreshing=True 라 화면이 15초마다 다시 묻는다). 서버가 막 떠서 아무것도 없으면 DB 에 남겨 둔
+    화면 값을 준다. 그것도 없을 때(처음 한 번)만 여기서 셈한다.
+
+    예전엔 서버가 뜰 때마다·자정마다·새 목록이 들어올 때마다 보관한 값이 비어, 그 뒤 처음 연 사람이 통째로
+    기다렸다(사용자: "공모주 성능 개선(정보 불러오는 속도)")."""
     기록 = 기록들()
     새로받는중 = _뒤에서_받기()
     기준일 = 오늘()
-    열 = (id(기록), _받은때, 기준일)
-    if (있음 := _예측보관.get("값")) and _예측보관.get("열") == 열:
+    열 = _보관열(기록, 기준일)
+    있음 = _예측보관.get("값")
+    if 있음 and _예측보관.get("열") == 열:
         return {**있음, "refreshing": 새로받는중 or _갱신중}
-    값, 지금 = _한눈에값(기록, 기준일)
+    if not 있음 and (남긴것 := _남긴값_꺼내기()):
+        # DB 에 남긴 것이 지금 기록(DB 에 남긴 때가 같다)·오늘로 셈한 것이면 그대로 지금 값이다
+        같음 = (남긴것.get("저장때") == _저장때 and 남긴것.get("기준일") == 기준일.isoformat())
+        _예측보관.update(열=열 if 같음 else None, 값=남긴것["값"], 지금=남긴것.get("지금"))
+        있음 = 남긴것["값"]
+        if 같음:
+            return {**있음, "refreshing": 새로받는중 or _갱신중}
+    if 있음:
+        _뒤에서_셈하기()
+        return {**있음, "refreshing": True}
+    with _셈중:
+        if not ((있음 := _예측보관.get("값")) and _예측보관.get("열") == 열):
+            값, 지금 = _한눈에값(기록, 기준일)
+            _보관(열, 값, 지금, 기준일)
+            있음 = 값
+    return {**있음, "refreshing": 새로받는중 or _갱신중}
+
+
+def _보관(열: tuple, 값: dict, 지금: dict, 기준일: date) -> None:
+    """셈한 화면 값을 메모리에 바꿔 끼우고 DB 에도 남긴다(서버가 다시 떠도 곧바로 주게)"""
     _예측보관.update(열=열, 값=값, 지금=지금)
-    return {**값, "refreshing": 새로받는중 or _갱신중}
+    _남긴값_쓰기({"값": 값, "지금": 지금, "기준일": 기준일.isoformat(), "저장때": _저장때})
+
+
+def _남긴값_꺼내기() -> "dict | None":
+    """DB 에 남긴 화면 값 — 서버가 뜬 뒤 한 번만 읽는다"""
+    global _남긴값_읽음
+    if _남긴값_읽음:
+        return None
+    _남긴값_읽음 = True
+    남긴것 = _남긴값_읽기()
+    return 남긴것 if isinstance(남긴것, dict) and isinstance(남긴것.get("값"), dict) else None
+
+
+def _남긴값_읽기() -> "dict | None":
+    try:
+        from app.db.database import SessionLocal
+        from app.models.stock import IpoSnapshot
+        db = SessionLocal()
+        try:
+            줄 = db.get(IpoSnapshot, 화면값_열쇠)
+            return 줄.data if 줄 and isinstance(줄.data, dict) else None
+        finally:
+            db.close()
+    except Exception as e:
+        log.debug("공모주 화면 값 읽기 실패: %s", type(e).__name__)
+        return None
+
+
+def _남긴값_쓰기(값: dict) -> None:
+    try:
+        from app.db.database import SessionLocal
+        from app.models.stock import IpoSnapshot
+        db = SessionLocal()
+        try:
+            줄 = db.get(IpoSnapshot, 화면값_열쇠)
+            if 줄:
+                줄.data, 줄.fetched_at = 값, datetime.utcnow()
+            else:
+                db.add(IpoSnapshot(key=화면값_열쇠, data=값, fetched_at=datetime.utcnow()))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except Exception as e:
+        log.warning("공모주 화면 값 남기기 실패: %s", type(e).__name__)
+
+
+def _뒤에서_셈하기() -> None:
+    """화면 값을 뒤에서 새로 셈한다 — 이미 셈하는 중이면 안 한다. 화면 요청보다 CPU 를 먼저 쓰지 않게
+    낮은 우선순위로(screening 과 같다)"""
+    if _셈중.locked():
+        return
+
+    def 일():
+        from app.core.cpu import 낮은_우선순위
+        낮은_우선순위()
+        _데우기()
+    threading.Thread(target=일, daemon=True, name="ipo-overview").start()
 
 
 def _한눈에값(기록: dict, 기준일: date) -> tuple:
@@ -1580,14 +1701,19 @@ def _한눈에값(기록: dict, 기준일: date) -> tuple:
 
 
 def _데우기() -> None:
-    """새로 받은 뒤 화면 값을 미리 셈해 둔다 — 그 뒤 처음 여는 사람이 기다리지 않게."""
-    try:
-        기록 = 기록들()
-        기준일 = 오늘()
-        값, 지금 = _한눈에값(기록, 기준일)
-        _예측보관.update(열=(id(기록), _받은때, 기준일), 값=값, 지금=지금)
-    except Exception as e:
-        log.warning("공모주 화면 값 미리 셈하기 실패: %s", type(e).__name__)
+    """새로 받은 뒤 화면 값을 미리 셈해 둔다 — 그 뒤 처음 여는 사람이 기다리지 않게. 셈하는 동안에도 앞 값을
+    그대로 주고, 다 되면 바꿔 끼운다. 이미 지금 것이면 안 셈한다."""
+    with _셈중:
+        try:
+            기록 = 기록들()
+            기준일 = 오늘()
+            열 = _보관열(기록, 기준일)
+            if _예측보관.get("값") and _예측보관.get("열") == 열:
+                return
+            값, 지금 = _한눈에값(기록, 기준일)
+            _보관(열, 값, 지금, 기준일)
+        except Exception as e:
+            log.warning("공모주 화면 값 미리 셈하기 실패: %s", type(e).__name__)
 
 
 _공개칸 = ("name", "code", "market", "kind", "forecast_date", "band_low", "band_high",
@@ -1613,9 +1739,14 @@ def 직접_예측(값: dict) -> dict:
     }
     기록 = 기록들()
     기준일 = 오늘()
-    # 화면을 열 때(한눈에) 고른 방식을 그대로 쓴다. 서버가 막 떠서 아직 없으면 지금 고른다
-    if _예측보관.get("열") == (id(기록), _받은때, 기준일) and _예측보관.get("지금"):
-        지금 = _예측보관["지금"]
-    else:
+    """화면을 열 때(한눈에) 고른 방식을 그대로 쓴다 — 조금 묵었어도(기록이 바뀌어 뒤에서 새로 셈하는 중) 그것으로.
+    방식은 직전 40곳의 성적으로 고르므로 공모주 한두 곳에 잘 안 바뀐다. 예전엔 묵었으면 여기서 걸어가며 맞히기를
+    통째로 다시 해(0.15 CPU 로 2초 남짓) '계산' 을 누를 때마다 기다렸다. 서버가 막 떠서 아무것도 없을 때만 고른다"""
+    if (지금 := _예측보관.get("지금")) is None and (남긴것 := _남긴값_꺼내기()):
+        _예측보관.setdefault("값", 남긴것["값"])
+        지금 = _예측보관.setdefault("지금", 남긴것.get("지금"))
+    if not 지금:
         지금 = _검증(기록, 검증_곳, 기준일)[1]
+    elif _예측보관.get("열") != _보관열(기록, 기준일):
+        _뒤에서_셈하기()
     return _방식대로(_모델들(기록, 지금), 대상, 기준일, 지금)

@@ -381,3 +381,50 @@ describe("댓글 창에서 바뀐 숫자가 목록에도", () => {
     await waitFor(() => expect(screen.getAllByRole("button", { name: "좋아요 4" })).toHaveLength(2));   // 창과 목록 둘 다
   });
 });
+
+describe("속도 — 열자마자 보이고, 뒤에서 새로 받을 때는 흐리지 않는다(사용자: 글 불러오는 속도가 너무 느려)", () => {
+  const 기본키 = ["feed", "latest", "ALL", "all", ""];
+  const 판 = (제목: string) => screen.getByText(제목).closest(".divide-y") as HTMLElement;
+  function 캐시와그리기(qc: QueryClient) {
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter><Feed /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("지난번 첫 쪽이 있으면 곧바로 그리고, 새로 받는 동안 흐리지 않는다", async () => {
+    let 끝내기: (v: unknown) => void = () => {};
+    getFeed.mockImplementation(() => new Promise((r) => { 끝내기 = r; }));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    /* 되살린 것(queryPersist) — 받은 지 오래라 열자마자 뒤에서 새로 받는다 */
+    qc.setQueryData(기본키, { pages: [{ items: [글({ id: 1, title: "지난번 글" })], total: 1, page: 1 }], pageParams: [1] },
+                    { updatedAt: Date.now() - 3_600_000 });
+    캐시와그리기(qc);
+    expect(screen.getByText("지난번 글")).toBeInTheDocument();          // 뼈대 없이 바로
+    await waitFor(() => expect(getFeed).toHaveBeenCalledTimes(1));        // 뒤에서 새로 받는 중
+    expect(판("지난번 글").className).toContain("opacity-100");
+    expect(판("지난번 글").className).not.toContain("opacity-60");
+    await act(async () => { 끝내기({ items: [글({ id: 2, title: "새 글" })], total: 1, page: 1 }); });
+    expect(await screen.findByText("새 글")).toBeInTheDocument();
+  });
+
+  it("다른 목록으로 바꿔 앞 목록을 잠깐 보여 주는 동안만 흐리게", async () => {
+    let 끝내기: (v: unknown) => void = () => {};
+    getFeed.mockImplementation((_p: number, _s: string, market?: string) =>
+      market === "US" ? new Promise((r) => { 끝내기 = r; }) : 피드([글({ id: 1 })]));
+    그리기();
+    await screen.findByText("삼성전자 3분기 실적 리뷰");
+    expect(판("삼성전자 3분기 실적 리뷰").className).toContain("opacity-100");
+    fireEvent.click(screen.getByRole("tab", { name: "해외" }));
+    await waitFor(() => expect(판("삼성전자 3분기 실적 리뷰").className).toContain("opacity-60"));
+    await act(async () => { 끝내기({ items: [글({ id: 9, title: "해외 글" })], total: 1, page: 1 }); });
+    expect(판(await screen.findByText("해외 글").then((e) => e.textContent!)).className).toContain("opacity-100");
+  });
+
+  it("줄에 넘기는 손잡이가 그릴 때마다 새로 생기지 않는다 — memo 가 헛돌면 글 수십 개가 다시 그려진다", async () => {
+    const 원문 = (await import("../Feed.tsx?raw")).default as string;
+    const 줄 = 원문.slice(원문.indexOf("<FeedRow"), 원문.indexOf("/>", 원문.indexOf("<FeedRow")));
+    expect(줄).not.toMatch(/=\{\s*\(/);      // onLike={(id) => …} 같은 그 자리 함수가 없다
+  });
+});

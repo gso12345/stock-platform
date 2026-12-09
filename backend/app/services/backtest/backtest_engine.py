@@ -1,6 +1,97 @@
+import re
+
 import pandas as pd
 import numpy as np
 from typing import Optional
+
+
+#: 기간이 없는 지표 → 표의 열
+_고정열 = {
+    "MACD": "macd", "MACD_SIGNAL": "macd_signal", "MACD_HIST": "macd_hist",
+    "RSI": "rsi", "STOCH_K": "stoch_k", "STOCH_D": "stoch_d",
+    "BB_UPPER": "bb_upper", "BB_LOWER": "bb_lower", "BB_MID": "bb_mid", "BB_PCT": "bb_pct",
+    "ATR": "atr", "ATR_PCT": "atr_pct",
+    "CCI": "cci", "WILLR": "willr",
+    "OBV": "obv", "OBV_MA": "obv_ma",
+    "VOLUME": "volume", "VOL_MA": "vol_ma20", "VOL_RATIO": "vol_ratio",
+    "PRICE": "close", "OPEN": "open", "HIGH": "high", "LOW": "low",
+    "ROC_1": "roc_1", "ROC_5": "roc_5", "ROC_20": "roc_20",
+    "PCT_FROM_HIGH": "pct_from_high", "PCT_FROM_LOW": "pct_from_low",
+}
+#: 이동평균의 기간 — 이 밖이면 모르는 값이다
+이평기간 = (2, 400)
+_이평모양 = re.compile(r"^(MA|EMA)[_ ]?(\d{1,3})$")
+연산들 = frozenset({">", "<", ">=", "<=", "==", "crosses_above", "crosses_below"})
+
+
+def _기간(v, 기본: int = 20) -> int | None:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None if v is not None else 기본
+    return n if 이평기간[0] <= n <= 이평기간[1] else None
+
+
+def 지표열(이름, 기간=20) -> str | None:
+    """지표 이름 → 표의 열. MA·EMA 는 기간을 붙인다 — 'MA_60'·'EMA20' 처럼 이름에 붙여 주면 그 기간, 'MA' 만이면
+    받은 기간. 모르는 이름·기간이면 None"""
+    글 = str(이름 or "").strip().upper()
+    if m := _이평모양.match(글):
+        n = _기간(m[2])
+        return None if n is None else f"{m[1].lower()}_{n}"
+    if 글 in ("MA", "EMA"):
+        n = _기간(기간)
+        return None if n is None else f"{글.lower()}_{n}"
+    return _고정열.get(글)
+
+
+def _수인가(v) -> bool:
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return bool(np.isfinite(v))
+    try:
+        return bool(np.isfinite(float(str(v).strip())))
+    except (TypeError, ValueError):
+        return False
+
+
+def 조건문제(c: dict) -> str | None:
+    """조건 하나가 엔진이 셀 수 있는 모양인가 — 아니면 까닭. 예전엔 모르는 값('MA_6O' 따위)이 말없이 '안 맞음' 이
+    되어 거래 0건으로 끝났다(점검: 화면 예시의 'MA_20 crosses_above MA_60' 도 0건)"""
+    if not isinstance(c, dict):
+        return "조건 모양이 맞지 않아요"
+    지표 = c.get("indicator", "")
+    if 지표열(지표, c.get("period", 20)) is None:
+        return f"알 수 없는 지표 '{지표}'"
+    if c.get("operator", ">") not in 연산들:
+        return f"알 수 없는 비교 '{c.get('operator')}'"
+    값 = c.get("value", 0)
+    if _수인가(값):
+        return None
+    if not isinstance(값, str) or not 값.strip():
+        return "비교할 값을 적어 주세요"
+    if 지표열(값, c.get("value_period") or c.get("period", 20)) is None:
+        """숫자 0 자리에 영문 O 를 쓴 오타('MA_6O')는 고정폭 글꼴에서 'MA_60' 과 똑같이 보인다 — 그냥 '알 수 없는 값' 이라고만
+        하면 맞게 적은 값을 막은 것처럼 읽힌다(화면 확인 중 발견). 고친 모양으로 알아들을 수 있으면 그렇다고 말한다"""
+        고친것 = 값.strip().upper().replace("O", "0")
+        if "O" in 값.upper() and 지표열(고친것, c.get("value_period") or c.get("period", 20)) is not None:
+            return f"알 수 없는 값 '{값}' — 숫자 0 자리에 영문 O 를 쓴 것 같아요. '{고친것}' 로 고쳐 주세요"
+        return (f"알 수 없는 값 '{값}' — 숫자나 지표 이름을 적어 주세요(예: 30, MA_60, EMA_20, RSI). "
+                f"이동평균 기간은 {이평기간[0]}~{이평기간[1]}일")
+    return None
+
+
+def _평균절대편차(x: pd.Series, 창: int) -> pd.Series:
+    """창마다 평균에서 떨어진 거리의 평균 — 창이 다 차기 전·0 이면 NaN(0 으로 나누지 않게)"""
+    from numpy.lib.stride_tricks import sliding_window_view
+    값 = x.to_numpy(dtype=float)
+    out = np.full(len(값), np.nan)
+    if len(값) >= 창:
+        w = sliding_window_view(값, 창)
+        out[창 - 1:] = np.abs(w - w.mean(axis=1, keepdims=True)).mean(axis=1)
+    out[out == 0] = np.nan
+    return pd.Series(out, index=x.index)
 
 
 class BacktestEngine:
@@ -35,10 +126,11 @@ class BacktestEngine:
         """
         if len(ohlcv) < 5:
             return {}
-        df = pd.DataFrame(ohlcv)
-        df["date"] = pd.to_datetime(df["date"])
-        df = df.sort_values("date").reset_index(drop=True)
+        df = self._봉정리(pd.DataFrame(ohlcv))
+        if len(df) < 5:
+            return {}
         df = self._add_all_indicators(df)
+        self._쓰는이평(df, entry_conditions, exit_conditions)
 
         capital = initial_capital if initial_capital is not None else self.initial_capital
         비용률 = max(float(거래비용 or 0.0), 0.0)
@@ -75,12 +167,12 @@ class BacktestEngine:
             else:
                 return {}          # 평가할 구간이 아예 없다
 
+        시작자본 = float(capital)
+        마지막칸 = len(줄들) - 1
         for i in range(시작칸, len(줄들)):
             row = 줄들[i]
             price = row["close"]
-            portfolio_value = capital + position * price
-            equity_curve.append({"date": str(row["date"].date()),
-                                 "value": round(float(portfolio_value), 0)})
+            판봉 = False
 
             if position > 0:
                 pnl = (price - entry_price) / entry_price * 100
@@ -117,8 +209,8 @@ class BacktestEngine:
                         capital += 받은돈 * (1 - 비용률)
                         trades.append(self._trade("손절", entry_date, row["date"].date(),
                                                   entry_price, 체결, 실현, position, 비용률))
-                        position = 0; continue
-                if take_profit:
+                        position = 0; 판봉 = True
+                if not 판봉 and take_profit:
                     익절선 = entry_price * (1 + take_profit / 100)
                     if 고 >= 익절선:
                         체결 = max(시, 익절선)          # 갭 상승이면 시가가 이미 위
@@ -128,13 +220,14 @@ class BacktestEngine:
                         capital += 받은돈 * (1 - 비용률)
                         trades.append(self._trade("익절", entry_date, row["date"].date(),
                                                   entry_price, 체결, 실현, position, 비용률))
-                        position = 0; continue
-                if self._check(row, 줄들, i, exit_conditions):
+                        position = 0; 판봉 = True
+                if not 판봉 and self._check(row, 줄들, i, exit_conditions):
                     받은돈 = position * price
                     비용합 += 받은돈 * 비용률
                     capital += 받은돈 * (1 - 비용률)
                     trades.append(self._trade("청산", entry_date, row["date"].date(), entry_price, price, pnl, position, 비용률))
                     position = 0
+                    판봉 = True
                     """판 봉에서는 **다시 안 산다.**
 
                     손절·익절은 위에서 `continue` 로 이미 그러고 있었는데
@@ -143,9 +236,10 @@ class BacktestEngine:
                     값이 40봉 내내 그대로인 자료로 재 보니 **거래 40건에
                     수수료 173만원, 수익률 -16.71%** 가 나왔다. 같은
                     엔진 안에서 두 길이 다르게 동작하고 있었다."""
-                    continue
 
-            if position == 0 and self._check(row, 줄들, i, entry_conditions):
+            """마지막 봉에서는 사지 않는다 — 사자마자 같은 값에 '만기청산' 되는 가짜 거래가 생겼다(수수료만큼 손해인
+            거래 1건 · 승률 0% · 낙폭 0 이라 유니버스 '낙폭 작은 순' 1위, 점검)"""
+            if not 판봉 and position == 0 and i < 마지막칸 and self._check(row, 줄들, i, entry_conditions):
                 """수수료까지 낼 수 있는 만큼만 산다.
                 (1 + 비용률) 로 나누지 않으면 살 돈을 다 쓰고 나서
                 수수료를 못 내 현금이 마이너스가 된다."""
@@ -157,6 +251,12 @@ class BacktestEngine:
                     낸돈 = shares * price
                     비용합 += 낸돈 * 비용률
                     capital -= 낸돈 * (1 + 비용률)
+
+            """그 봉의 매매를 한 **뒤** 값을 적는다. 예전엔 매매 전 '현금 + 주식 × 종가' 를 적어, 손절·익절로 장중에 판 날도
+            종가로 셌다 — 익절 10% 로 판 날 종가가 +50% 면 곡선이 +50% 를 찍고 다음 날 떨어져 없던 낙폭 26% 가 생겼다
+            (손절은 그 반대로 낙폭이 부풀었다, 점검). 판 값·낸 수수료가 그날 곡선에 바로 들어간다"""
+            equity_curve.append({"date": str(row["date"].date()),
+                                 "value": round(float(capital + position * price), 0)})
 
         if position > 0:
             p = df["close"].iloc[-1]
@@ -196,7 +296,7 @@ class BacktestEngine:
             equity_curve[-1]["value"] = round(float(capital) + position * 끝값, 0)
 
         return self._metrics(equity_curve, trades, 비용합 if 비용률 > 0 else None,
-                             비용률, 무위험수익률)
+                             비용률, 무위험수익률, 시작값=시작자본)
 
     def _trade(self, type_, entry_date, exit_date, entry_price, exit_price, pnl,
                shares, 비용률=0.0):
@@ -258,7 +358,10 @@ class BacktestEngine:
         loss = (-delta.where(delta < 0, 0.0))
         avg_gain = gain.ewm(com=13, adjust=False).mean()
         avg_loss = loss.ewm(com=13, adjust=False).mean()
-        df["rsi"] = 100 - (100 / (1 + avg_gain / avg_loss.replace(0, np.nan)))
+        rsi = 100 - (100 / (1 + avg_gain / avg_loss.replace(0, np.nan)))
+        """내린 날이 하나도 없으면(평균 하락 0) RSI 는 100 이다 — 예전엔 0 으로 나누기를 피하려 '모름' 으로 두어, 줄곧
+        오르는 동안 'RSI > 70' 이 한 번도 안 맞았다(점검). 오른 날도 없으면(값이 그대로) 가운데 50"""
+        df["rsi"] = rsi.where(avg_loss > 0, np.where(avg_gain > 0, 100.0, 50.0))
 
         # 볼린저 밴드
         ma20 = c.rolling(20).mean()
@@ -285,7 +388,10 @@ class BacktestEngine:
 
         # CCI (Commodity Channel Index)
         tp = (h + l + c) / 3
-        df["cci"] = (tp - tp.rolling(20).mean()) / (0.015 * tp.rolling(20).std())
+        """나누는 수는 **평균절대편차**(20일 평균에서 떨어진 거리의 평균)다 — 예전엔 표준편차라 CCI 가 표준값의 0.82배쯤
+        (0.65~0.92)이었다: 'CCI > 100' 이 300봉에 60번(표준 81번), '< -100' 이 30번(표준 52번, 점검). 창을 한꺼번에
+        세어 묶음으로 셈한다(줄마다 함수를 부르면 유니버스 수백 종목에서 몇 초씩 늘어난다)"""
+        df["cci"] = (tp - tp.rolling(20).mean()) / (0.015 * _평균절대편차(tp, 20))
 
         # Williams %R
         df["willr"] = (high14 - c) / (high14 - low14).replace(0, np.nan) * -100
@@ -314,6 +420,52 @@ class BacktestEngine:
 
         return df
 
+    @staticmethod
+    def _봉정리(df: pd.DataFrame) -> pd.DataFrame:
+        """받은 봉을 셀 수 있게 다듬는다.
+
+        - 날짜를 못 읽거나 종가가 없거나 0 이하인 줄은 뺀다 — 그날 값을 모른다
+        - 시가·고가·저가가 비었거나 0 이하면 종가로. 거래정지 날 야후는 국내 종목의 시가·고가·저가를 0 으로 준다 —
+          그대로 두면 저가 0 이 손절선 아래라 **0원에 판다**(점검: 손절 10% 를 건 거래가 -100%). 시가가 빈 줄은
+          손절 체결가 min(시가, 손절선) 이 NaN 이 되어 그 뒤 자산이 통째로 NaN 이 됐다
+        - 고가는 시가·종가보다 낮을 수 없고, 저가는 높을 수 없다
+        - 같은 날짜가 둘이면 뒤엣것(나중에 받은 값)"""
+        if "close" not in df or "date" not in df:
+            return df.iloc[0:0]
+        df = df.copy()
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df["close"] = pd.to_numeric(df["close"], errors="coerce")
+        df = df[df["date"].notna() & (df["close"] > 0)]
+        for 열 in ("open", "high", "low"):
+            v = pd.to_numeric(df[열], errors="coerce") if 열 in df else pd.Series(np.nan, index=df.index)
+            df[열] = v.where(v > 0, df["close"])
+        df["high"] = df[["high", "open", "close"]].max(axis=1)
+        df["low"] = df[["low", "open", "close"]].min(axis=1)
+        df["volume"] = (pd.to_numeric(df["volume"], errors="coerce").fillna(0.0)
+                        if "volume" in df else 0.0)
+        # 날짜로 세우되 같은 날끼리는 받은 차례를 지킨다(stable) — 기본(quicksort)은 같은 값의 차례를 섞어, '뒤엣것' 이
+        # 실제로는 아무것이나 됐다(변이 시험에서 드러남)
+        return df.sort_values("date", kind="stable").drop_duplicates("date", keep="last").reset_index(drop=True)
+
+    @staticmethod
+    def _쓰는이평(df: pd.DataFrame, *묶음들) -> None:
+        """조건이 쓰는 이동평균 가운데 아직 없는 기간을 만든다 — 예전엔 5·10·20·60·120·200 만 있어 MA(50) 같은 조건은
+        늘 '안 맞음' 이었다"""
+        c = df["close"]
+        for 묶음 in 묶음들:
+            for 조건 in (묶음 or {}).get("conditions", []) or []:
+                if not isinstance(조건, dict):
+                    continue
+                for 이름, 기간 in ((조건.get("indicator"), 조건.get("period", 20)),
+                                  (조건.get("value"), 조건.get("value_period") or 조건.get("period", 20))):
+                    if not isinstance(이름, str):
+                        continue
+                    열 = 지표열(이름, 기간)
+                    if not 열 or 열 in df.columns or not 열.startswith(("ma_", "ema_")):
+                        continue
+                    n = int(열.split("_")[1])
+                    df[열] = c.rolling(n).mean() if 열.startswith("ma_") else c.ewm(span=n, adjust=False).mean()
+
     def _check(self, row: dict, 줄들: list, idx: int, conditions: dict) -> bool:
         logic = conditions.get("logic", "AND")
         cond_list = conditions.get("conditions", [])
@@ -332,31 +484,21 @@ class BacktestEngine:
         value = cond.get("value", 0)
         period = cond.get("period", 20)
 
-        col_map = {
-            "MA": f"ma_{period}", "EMA": f"ema_{period}",
-            "MACD": "macd", "MACD_SIGNAL": "macd_signal", "MACD_HIST": "macd_hist",
-            "RSI": "rsi", "STOCH_K": "stoch_k", "STOCH_D": "stoch_d",
-            "BB_UPPER": "bb_upper", "BB_LOWER": "bb_lower", "BB_MID": "bb_mid", "BB_PCT": "bb_pct",
-            "ATR": "atr", "ATR_PCT": "atr_pct",
-            "CCI": "cci", "WILLR": "willr",
-            "OBV": "obv", "OBV_MA": "obv_ma",
-            "VOLUME": "volume", "VOL_MA": "vol_ma20", "VOL_RATIO": "vol_ratio",
-            "PRICE": "close", "OPEN": "open", "HIGH": "high", "LOW": "low",
-            "ROC_1": "roc_1", "ROC_5": "roc_5", "ROC_20": "roc_20",
-            "PCT_FROM_HIGH": "pct_from_high", "PCT_FROM_LOW": "pct_from_low",
-        }
-
         # 좌변 결정
-        left_col = col_map.get(indicator)
+        left_col = 지표열(indicator, period)
         if left_col is None:
             return False
         left = row.get(left_col, np.nan)
         if pd.isna(left):
             return False
 
-        # 우변: 다른 지표 또는 숫자
-        right_col = col_map.get(str(value))
-        if right_col:
+        # 우변: 다른 지표 또는 숫자. 지표면 제 기간으로 — 'MA_60' 처럼 이름에 붙이거나 value_period. 예전엔 왼쪽의
+        # 기간을 그대로 써서 'MA(20) 이 MA 를 위로 돌파' 가 MA20 을 MA20 과 견줘 골든크로스를 걸 수 없었다(점검)
+        right_col = None
+        if isinstance(value, str) and not _수인가(value):
+            right_col = 지표열(value, cond.get("value_period") or period)
+            if right_col is None:
+                return False
             right = row.get(right_col, np.nan)
         else:
             try:
@@ -371,8 +513,7 @@ class BacktestEngine:
             # df.iloc[idx-1] 은 봉마다 Series 를 또 만든다 — 목록에서 바로 꺼낸다
             prev = 줄들[idx - 1]
             prev_left = prev.get(left_col, np.nan)
-            prev_right_col = col_map.get(str(value))
-            prev_right = prev.get(prev_right_col, np.nan) if prev_right_col else right
+            prev_right = prev.get(right_col, np.nan) if right_col else right
             if pd.isna(prev_left) or pd.isna(prev_right):
                 return False
             if operator == "crosses_above":
@@ -387,11 +528,13 @@ class BacktestEngine:
         }
         return ops.get(operator, False)
 
-    def _metrics(self, equity_curve, trades, 비용합=None, 비용률=0.0, 무위험수익률=0.0):
+    def _metrics(self, equity_curve, trades, 비용합=None, 비용률=0.0, 무위험수익률=0.0, 시작값=None):
         if not equity_curve:
             return {}
         vals = [e["value"] for e in equity_curve]
-        initial, final = vals[0], vals[-1]
+        #: 수익률은 넣은 돈부터 — 곡선은 봉마다 매매 **뒤** 값이라, 첫날에 사면 첫 칸에 그 수수료가 이미 빠져 있다
+        initial = float(시작값) if 시작값 else vals[0]
+        final = vals[-1]
         total_return = (final - initial) / initial * 100
         """연환산은 **1년이 안 되는 기간에서는 내보내지 않는다.**
 
@@ -421,13 +564,16 @@ class BacktestEngine:
         끝날 = equity_curve[-1]["date"]
         try:
             from datetime import date as _d
-            years = ((_d.fromisoformat(끝날) - _d.fromisoformat(첫날)).days) / 365.25
+            일수 = (_d.fromisoformat(끝날) - _d.fromisoformat(첫날)).days
         except (ValueError, TypeError):
-            years = len(vals) / 252          # 날짜를 못 읽으면 예전 방식으로
+            일수 = len(vals) / 252 * 365.25    # 날짜를 못 읽으면 예전 방식으로
+        years = 일수 / 365.25
+        """딱 1년(365일)이면 연환산한다 — 예전엔 365 ÷ 365.25 = 0.9993 이 1 에 못 미쳐, 화면의 '1년' 단추로 돌리면 늘
+        '1.0년치라 연환산 안 함' 이었다(점검)"""
         annual_return = (((final / initial) ** (1 / years) - 1) * 100
-                         if years >= 1.0 and initial > 0 else None)
+                         if 일수 >= 365 and years > 0 and initial > 0 else None)
 
-        peak = vals[0]
+        peak = initial
         mdd = 0.0
         for v in vals:
             if v > peak:

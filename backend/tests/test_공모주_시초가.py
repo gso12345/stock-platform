@@ -5,6 +5,7 @@
 그 페이지 모양(겹겹이 든 표, EUC-KR, 단위가 괄호로 붙은 머리글)을 흉내 낸 가짜
 페이지로 읽기·받기·합치기·저장을, 만든 기록으로 예측과 시간순 검증을 본다.
 """
+import json
 import math
 import random
 import threading
@@ -114,6 +115,11 @@ def _깨끗이(monkeypatch):
     monkeypatch.setattr(S, "_db_쓰기", lambda 기록, 상태: None)
     monkeypatch.setattr(S, "_코드붙이기", lambda 기록: None)
     monkeypatch.setattr(S, "_진단보관", {"글": {}, "본말": set(), "칸": [], "본곳": 0})
+    monkeypatch.setattr(S, "_판", 0)
+    monkeypatch.setattr(S, "_저장때", 0.0)
+    monkeypatch.setattr(S, "_남긴값_읽음", False)
+    monkeypatch.setattr(S, "_남긴값_읽기", lambda: None)
+    monkeypatch.setattr(S, "_남긴값_쓰기", lambda 값: None)
     S._예측보관.clear()
     yield
     S._예측보관.clear()
@@ -627,7 +633,7 @@ class Test상세_받기:
         _가짜원천(monkeypatch, {("수요예측", 1): _수요예측쪽(
             [_이름("가", 1), "2025.10.01", "1~2", "2", "3", "4:1", "5%", "증권"])})
         S.새로받기(쪽수=1)
-        assert S._예측보관.get("값") and S._예측보관["열"] == (id(S.기록들()), S._받은때, S.오늘())
+        assert S._예측보관.get("값") and S._예측보관["열"] == S._보관열(S.기록들(), S.오늘())
 
 
 class Test받는_주기:
@@ -1781,3 +1787,224 @@ class Test새_방식:
         지금 = {"key": "avg", "name": "여러 방식의 평균", "반감": None, "상세": False, "보정": 0.1, "구성": 구성}
         스팩 = _대상(name="한화제30호스팩", kind="spac", offer_price=2000)
         assert S._방식대로(S._모델들(기록, 지금), 스팩, 오늘, 지금) == S.예측하기(기록, 스팩, 오늘)
+
+
+# ── 속도 — 요청 안에서 셈하지 않는다(사용자: "공모주 성능 개선(정보 불러오는 속도)") ──────────────
+class Test화면_값을_요청_안에서_셈하지_않는다:
+    """화면 값은 방식마다 걸어가며 맞혀 보느라 0.15 CPU 로 2~4초가 걸린다(점검). 예전엔 서버가 뜰 때마다·자정
+    마다·새 목록이 들어올 때마다 보관한 값을 비워, 그 뒤 처음 연 사람이 통째로 기다렸다."""
+
+    def _채우기(self, monkeypatch, n=120):
+        기록 = _만든기록(n=n)
+        기록["UP"] = _대상(name="곧상장", sub_start="2099-01-02", sub_end="2099-01-03")
+        monkeypatch.setattr(S, "_기록", 기록)
+        monkeypatch.setattr(S, "_받은때", time.time())
+        monkeypatch.setattr(S, "_시도때", time.time())       # 뒤에서 받기는 안 일어나게
+        return 기록
+
+    def _셈세기(self, monkeypatch):
+        셈 = []
+        진짜 = S._한눈에값
+        monkeypatch.setattr(S, "_한눈에값", lambda 기록, 기준일: 셈.append(1) or 진짜(기록, 기준일))
+        return 셈
+
+    def _뒤셈_기다리기(self):
+        for _ in range(300):
+            if not S._셈중.locked() and not any(t.name == "ipo-overview" for t in threading.enumerate()):
+                return
+            time.sleep(0.02)
+        raise AssertionError("뒤에서 셈하기가 안 끝났다")
+
+    def test_기록이_바뀌면_앞_값을_곧바로_주고_뒤에서_새로_셈한다(self, monkeypatch):
+        self._채우기(monkeypatch)
+        앞 = S.한눈에()
+        셈: list = []
+        멈춤 = threading.Event()
+        진짜 = S._한눈에값
+        monkeypatch.setattr(S, "_한눈에값", lambda 기록, 기준일: (멈춤.wait(5), 셈.append(1), 진짜(기록, 기준일))[2])
+        S._판 += 1                                    # 기록이 바뀌었다(새 목록·상세)
+        t0 = time.time()
+        뒤 = S.한눈에()
+        assert time.time() - t0 < 0.5, "요청 안에서 셈했다"
+        assert 뒤["refreshing"] is True and 뒤["upcoming"] == 앞["upcoming"]
+        assert 셈 == [], "앞 값을 주기 전에 셈했다"
+        멈춤.set()
+        self._뒤셈_기다리기()
+        assert 셈 == [1], "뒤에서 한 번 새로 셈해야 한다"
+        assert S._예측보관["열"] == S._보관열(S.기록들(), S.오늘())
+        assert S.한눈에()["refreshing"] is False
+
+    def test_날이_바뀌어도_곧바로(self, monkeypatch):
+        self._채우기(monkeypatch)
+        S.한눈에()
+        셈 = self._셈세기(monkeypatch)
+        내일 = S.오늘() + timedelta(days=1)
+        monkeypatch.setattr(S, "오늘", lambda: 내일)
+        assert S.한눈에()["refreshing"] is True
+        self._뒤셈_기다리기()
+        assert 셈 == [1]
+
+    def test_서버가_막_뜨면_DB_에_남긴_값을_준다(self, monkeypatch):
+        """같은 기록(DB 에 남긴 때가 같다)·같은 날로 셈한 것이면 그대로 지금 값 — 다시 셈하지 않는다"""
+        self._채우기(monkeypatch)
+        남김: list = []
+        monkeypatch.setattr(S, "_남긴값_쓰기", lambda 값: 남김.append(json.loads(json.dumps(값))))
+        monkeypatch.setattr(S, "_저장때", 1_700_000_000.5)
+        처음 = S.한눈에()
+        assert len(남김) == 1 and 남김[0]["기준일"] == S.오늘().isoformat() and 남김[0]["저장때"] == 1_700_000_000.5
+        # 서버가 다시 떴다 — 메모리는 비었고 DB 에는 남긴 값이 있다
+        S._예측보관.clear()
+        monkeypatch.setattr(S, "_남긴값_읽음", False)
+        읽음: list = []
+        monkeypatch.setattr(S, "_남긴값_읽기", lambda: 읽음.append(1) or 남김[0])
+        셈 = self._셈세기(monkeypatch)
+        다시 = S.한눈에()
+        assert 다시["upcoming"] == 처음["upcoming"] and 다시["refreshing"] is False
+        assert 셈 == [] and 읽음 == [1]
+        S.한눈에()
+        assert 읽음 == [1], "DB 는 한 번만 읽는다"
+
+    def test_DB_에_남긴_값이_묵었으면_주고_뒤에서_새로(self, monkeypatch):
+        self._채우기(monkeypatch)
+        남김: list = []
+        monkeypatch.setattr(S, "_남긴값_쓰기", lambda 값: 남김.append(json.loads(json.dumps(값))))
+        S.한눈에()
+        S._예측보관.clear()
+        monkeypatch.setattr(S, "_남긴값_읽음", False)
+        monkeypatch.setattr(S, "_남긴값_읽기", lambda: {**남김[0], "저장때": -1})      # 그 뒤 기록이 바뀌었다
+        셈: list = []
+        멈춤 = threading.Event()
+        진짜 = S._한눈에값
+        monkeypatch.setattr(S, "_한눈에값", lambda 기록, 기준일: (멈춤.wait(5), 셈.append(1), 진짜(기록, 기준일))[2])
+        assert S.한눈에()["refreshing"] is True and 셈 == [], "요청 안에서 셈했다"
+        멈춤.set()
+        self._뒤셈_기다리기()
+        assert 셈 == [1]
+
+    def test_DB_에서_되살린_방식으로_직접_넣어_보기도(self, monkeypatch):
+        """JSON 으로 남겼다 되살린 방식(튜플이 목록이 된다)으로도 같은 답 — 다시 고르지 않는다"""
+        self._채우기(monkeypatch)
+        남김: list = []
+        monkeypatch.setattr(S, "_남긴값_쓰기", lambda 값: 남김.append(json.loads(json.dumps(값))))
+        넣은것 = {k: _대상()[k] for k in ("offer_price", "inst_ratio", "lockup_pct", "sub_ratio",
+                                          "band_low", "band_high", "offer_amount")}
+        S.한눈에()
+        원래 = S.직접_예측(넣은것)
+        S._예측보관.clear()
+        monkeypatch.setattr(S, "_남긴값_읽음", False)
+        monkeypatch.setattr(S, "_남긴값_읽기", lambda: 남김[0])
+        monkeypatch.setattr(S, "_검증", lambda *a, **k: pytest.fail("남긴 방식을 두고 다시 골랐다"))
+        assert S.직접_예측(넣은것)["ratio"] == 원래["ratio"]
+
+    def test_묵은_방식으로_직접_넣어_보기는_다시_고르지_않는다(self, monkeypatch):
+        self._채우기(monkeypatch)
+        S.한눈에()
+        monkeypatch.setattr(S, "_한눈에값", lambda *a: (time.sleep(0.3), pytest.fail("x"))[1])
+        monkeypatch.setattr(S, "_검증", lambda *a, **k: pytest.fail("묵은 방식을 두고 걸어가며 맞히기를 다시 했다"))
+        S._판 += 1
+        t0 = time.time()
+        p = S.직접_예측({k: _대상()[k] for k in ("offer_price", "inst_ratio", "lockup_pct", "sub_ratio")})
+        assert time.time() - t0 < 0.25 and p.get("ok")
+
+    def test_처음엔_한_번만_셈한다(self, monkeypatch):
+        """잠금이 없어 동시에 비어 있으면 여럿이 같은 셈을 했다"""
+        self._채우기(monkeypatch)
+        셈 = self._셈세기(monkeypatch)
+        결과: list = []
+        일꾼들 = [threading.Thread(target=lambda: 결과.append(S.한눈에())) for _ in range(4)]
+        for t in 일꾼들:
+            t.start()
+        for t in 일꾼들:
+            t.join(10)
+        assert len(결과) == 4 and 셈 == [1]
+
+    def test_못_받았고_상태도_그대로면_다시_셈하지_않는다(self, monkeypatch):
+        """예전엔 받기에 실패해도 보관한 값을 비워, 다음에 연 사람이 통째로 기다렸다"""
+        self._채우기(monkeypatch)
+        상태 = {k: {"rows": 0, "reason": "막힘"} for k in S._목록경로}
+        monkeypatch.setattr(S, "_상태", 상태)
+        monkeypatch.setattr(S, "_목록받기", lambda 목록, 쪽수: ([], "막힘"))
+        S.한눈에()
+        셈 = self._셈세기(monkeypatch)
+        판 = S._판
+        S.새로받기(쪽수=1)
+        assert S._판 == 판 and 셈 == []
+        assert S.한눈에()["refreshing"] is False
+
+    def test_상세를_못_받았으면_다시_셈하지_않는다(self, monkeypatch):
+        self._채우기(monkeypatch)
+        S.한눈에()
+        셈 = self._셈세기(monkeypatch)
+        monkeypatch.setattr(S, "상세채우기", lambda 기록, 저장=None: {
+            "받음": 0, "실패": 0, "이유": "", "글": {}, "본말": set(), "칸": [], "읽은수": {}})
+        S._상세받기(S.기록들(), {})
+        assert 셈 == []
+
+    def test_뒤에서_받기와_셈하기는_낮은_우선순위로(self, monkeypatch):
+        from app.core import cpu
+        낮춤: list = []
+        monkeypatch.setattr(cpu, "낮은_우선순위", lambda: 낮춤.append(threading.current_thread().name))
+        self._채우기(monkeypatch)
+        S.한눈에()
+        S._판 += 1
+        S.한눈에()
+        self._뒤셈_기다리기()
+        assert "ipo-overview" in 낮춤
+        monkeypatch.setattr(S, "새로받기", lambda *a, **k: None)
+        monkeypatch.setattr(S, "_시도때", 0.0)
+        monkeypatch.setattr(S, "_받은때", 0.0)
+        assert S._뒤에서_받기() is True
+        for _ in range(100):
+            if "ipo-refresh" in 낮춤:
+                break
+            time.sleep(0.02)
+        assert "ipo-refresh" in 낮춤
+
+
+class Test화면_값_셈하기를_겹치지_않는다:
+    """변이 시험이 찾은 빈틈 — 셈하는 동안 화면이 15초마다 물을 때마다 스레드가 쌓이거나, 이미 지금 것을 또 셈하거나,
+    DB 를 거듭 읽지 않는다"""
+
+    def _채우기(self, monkeypatch):
+        기록 = _만든기록(n=120)
+        monkeypatch.setattr(S, "_기록", 기록)
+        monkeypatch.setattr(S, "_받은때", time.time())
+        monkeypatch.setattr(S, "_시도때", time.time())
+
+    def test_셈하는_동안_물어도_스레드는_하나(self, monkeypatch):
+        self._채우기(monkeypatch)
+        S.한눈에()
+        멈춤 = threading.Event()
+        진짜 = S._한눈에값
+        monkeypatch.setattr(S, "_한눈에값", lambda 기록, 기준일: (멈춤.wait(5), 진짜(기록, 기준일))[1])
+        S._판 += 1
+        try:
+            for _ in range(4):
+                assert S.한눈에()["refreshing"] is True
+                time.sleep(0.05)
+            assert sum(1 for t in threading.enumerate() if t.name == "ipo-overview") == 1
+        finally:
+            멈춤.set()
+        for _ in range(300):
+            if not any(t.name == "ipo-overview" for t in threading.enumerate()):
+                break
+            time.sleep(0.02)
+
+    def test_이미_지금_것이면_다시_셈하지_않는다(self, monkeypatch):
+        self._채우기(monkeypatch)
+        S.한눈에()
+        셈: list = []
+        진짜 = S._한눈에값
+        monkeypatch.setattr(S, "_한눈에값", lambda 기록, 기준일: 셈.append(1) or 진짜(기록, 기준일))
+        S._데우기()
+        S._데우기()
+        assert 셈 == []
+
+    def test_남긴_값이_없으면_DB_는_한_번만(self, monkeypatch):
+        self._채우기(monkeypatch)
+        읽음: list = []
+        monkeypatch.setattr(S, "_남긴값_읽기", lambda: 읽음.append(1) or None)
+        넣은것 = {k: _대상()[k] for k in ("offer_price", "inst_ratio", "lockup_pct", "sub_ratio")}
+        S.직접_예측(넣은것)
+        S.직접_예측(넣은것)
+        assert 읽음 == [1]

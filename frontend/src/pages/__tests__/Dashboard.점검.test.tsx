@@ -10,7 +10,7 @@
  *  · 지수를 못 받는 동안 5초마다 두드렸다.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, act, within, fireEvent } from "@testing-library/react";
+import { render, screen, act, within, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
@@ -414,14 +414,19 @@ describe("새로고침 단추", () => {
   });
 
   it("받는 동안에는 눌리지 않고 돈다", async () => {
-    let 풀기: (v: unknown) => void = () => {};
-    vi.mocked(dashboardApi.getKR).mockImplementation(() => new Promise((r) => { 풀기 = r; }) as any);
+    /* 국내 자료를 두 번 물을 때가 있다(때에 따라) — 마지막 것만 풀면 앞의 것이 남아 단추가 계속 잠겨 있어, 전체로
+       돌릴 때 가끔 깨졌다. 걸려 있는 것을 모두 풀고 풀릴 때까지 기다린다 */
+    const 풀기들: ((v: unknown) => void)[] = [];
+    vi.mocked(dashboardApi.getKR).mockImplementation(() => new Promise((r) => { 풀기들.push(r); }) as any);
     띄우기();
     const 단추 = await screen.findByRole("button", { name: "국내 새로고침" });
     expect(단추).toBeDisabled();
     expect(단추.querySelector(".animate-spin")).not.toBeNull();
-    await act(async () => { 풀기(국내기본()); });
-    expect(단추).not.toBeDisabled();
+    await act(async () => { 풀기들.splice(0).forEach((풀기) => 풀기(국내기본())); });
+    await waitFor(() => {
+      풀기들.splice(0).forEach((풀기) => 풀기(국내기본()));
+      expect(단추).not.toBeDisabled();
+    });
     expect(단추.querySelector(".animate-spin")).toBeNull();
   });
 });

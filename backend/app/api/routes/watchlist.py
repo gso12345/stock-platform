@@ -31,6 +31,18 @@ class AddItemRequest(BaseModel):
     folder_id: Optional[int] = Field(None, ge=1)  # 비어있으면 "기본 관심목록" 폴더로 자동 편입
 
 
+class 담을종목(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20, pattern=r"^[A-Za-z0-9.\-]+$")
+    market: str = Field(..., pattern="^(KR|US|ETF)$")
+    name: str = Field("", max_length=100)
+
+
+class 한꺼번에담기(BaseModel):
+    """여러 종목을 한 폴더에 — 피드에 공유된 포트폴리오의 종목을 담는다. 폴더를 안 주면 '기본 관심목록'"""
+    folder_id: Optional[int] = Field(None, ge=1)
+    items: list[담을종목] = Field(..., min_length=1, max_length=50)
+
+
 class FolderRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=50)
 
@@ -647,6 +659,45 @@ def add_item(
     db.commit()
     db.refresh(item)
     return _item_to_dict(item)
+
+
+@router.post("/items/bulk")
+def add_items_bulk(
+    req: 한꺼번에담기,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_user),
+):
+    """여러 종목을 한 폴더에 한 번에 담는다 — 사용자: "피드 공유 포트폴리오 관심종목이나 내 포트폴리오에 추가".
+    그 폴더에 이미 있는 종목(과 요청 안에서 겹친 것)은 건너뛰고 skipped 로 알려 준다 — 하나씩 담던 길은 이미 있는 종목에
+    400 을 내서, 여럿을 담을 때 하나만 겹쳐도 나머지를 어디까지 담았는지 알 수 없었다. 한 번에 저장한다"""
+    if req.folder_id is not None and not _valid_folder_id(db, req.folder_id, current_user.id):
+        raise HTTPException(status_code=404, detail="폴더를 찾을 수 없습니다")
+    folder_id = req.folder_id if req.folder_id is not None else _ensure_default_folder(db, current_user.id).id
+    wl = _ensure_watchlist(db, user_id=current_user.id)
+    있는것 = {s for (s,) in db.query(WatchlistItem.symbol).filter(
+        WatchlistItem.watchlist_id == wl.id, WatchlistItem.folder_id == folder_id)}
+    차례 = db.query(WatchlistItem).filter(WatchlistItem.watchlist_id == wl.id).count()
+    담음: list[WatchlistItem] = []
+    건너뜀: list[str] = []
+    for it in req.items:
+        if it.symbol in 있는것:
+            건너뜀.append(it.symbol)
+            continue
+        있는것.add(it.symbol)
+        item = WatchlistItem(watchlist_id=wl.id, symbol=it.symbol, market=it.market, name=it.name, memo="",
+                             folder_id=folder_id, position=차례)
+        차례 += 1
+        db.add(item)
+        담음.append(item)
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        log.error("관심종목 한꺼번에 담기 실패 user=%s: %s", current_user.id, type(e).__name__)
+        raise HTTPException(status_code=500, detail="저장 중 오류가 발생했습니다")
+    for item in 담음:
+        db.refresh(item)
+    return {"folder_id": folder_id, "added": [_item_to_dict(i) for i in 담음], "skipped": 건너뜀}
 
 
 @router.put("/items/reorder")

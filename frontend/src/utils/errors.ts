@@ -10,11 +10,17 @@ export function extractErrorMessage(err: unknown, fallback = "알 수 없는 오
   const detail = e?.response?.data?.detail;
   if (typeof detail === "string" && detail.trim()) return detail;
   if (Array.isArray(detail)) {
-    const joined = detail.map((x: any) => x?.msg ?? JSON.stringify(x)).join(", ");
+    const joined = detail.map((x: any) => (typeof x?.msg === "string" ? 검증말(x.msg) : JSON.stringify(x))).join(", ");
     if (joined.trim()) return joined;
   }
   if (typeof e?.message === "string" && e.message.trim()) return e.message;
   return fallback;
+}
+
+/** 서버가 ValueError 로 적은 한국어 앞에 pydantic 이 붙이는 영어 'Value error, ' 를 뗀다 —
+ *  '진입 조건 1번째: 알 수 없는 값 …' 앞에 영어가 붙어 화면에 그대로 보였다(점검) */
+export function 검증말(msg: string): string {
+  return msg.replace(/^(Value|Assertion) error,\s*/i, "");
 }
 
 /**
@@ -39,7 +45,7 @@ export function 읽을수있는오류(detail: unknown, 기본 = "추가 실패")
     /* FastAPI 검증 오류: [{loc, msg, type}, ...] */
     const 말들 = detail
       .map((x) => (x && typeof x === "object" && typeof (x as { msg?: unknown }).msg === "string"
-        ? (x as { msg: string }).msg : null))
+        ? 검증말((x as { msg: string }).msg) : null))
       .filter(Boolean);
     return 말들.length ? 말들.join(", ").slice(0, 120) : 기본;
   }

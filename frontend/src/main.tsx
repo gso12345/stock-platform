@@ -10,6 +10,7 @@ import BootScreen from "./components/layout/BootScreen";
 import QueryErrorToast from "./components/common/QueryErrorToast";
 import { dashboardApi } from "./api/stocks";
 import { 화면들 } from "./routes/pages";
+import { 옛주가예측 } from "./routes/옛주소";
 import { 한가할때 } from "./utils/한가할때";
 import { 오류받기_시작 } from "./utils/오류보내기";
 import "./index.css";
@@ -32,7 +33,6 @@ const Strategies = lazy(화면들.Strategies);
 const Portfolio = lazy(화면들.Portfolio);
 const News = lazy(화면들.News);
 const Quant = lazy(화면들.Quant);
-const Predict = lazy(화면들.Predict);
 const Login = lazy(화면들.Login);
 const Register = lazy(화면들.Register);
 const OAuthCallback = lazy(화면들.OAuthCallback);
@@ -142,7 +142,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route path="portfolio" element={<Portfolio />} />
               <Route path="news" element={<News />} />
               <Route path="quant" element={<Quant />} />
-              <Route path="predict" element={<Predict />} />
+              {/* 주가예측 메뉴는 지웠다 — 예전에 공유한 주소는 그 종목의 재무제표 탭(가치 위치가 옮겨 간 곳)으로 */}
+              <Route path="predict" element={<옛주가예측 />} />
               <Route path="admin" element={<Admin />} />
               <Route path="mypage" element={<MyPage />} />
               <Route path="feed" element={<Feed />} />

@@ -215,7 +215,8 @@ describe("계산 — 분석.ts", () => {
   });
 
   it("조건글 — 편집 칸과 같은 이름표로", () => {
-    expect(조건글({ indicator: "MA", operator: "crosses_above", value: "EMA", period: 20 })).toBe("MA 이동평균(20) ↑ 돌파 EMA 지수이평");
+    /* 오른쪽 EMA 의 숨은 기간(왼쪽 것을 쓴다)까지 적는다 — 예전엔 'EMA 지수이평' 만 적혀 몇 일선인지 몰랐다(점검) */
+    expect(조건글({ indicator: "MA", operator: "crosses_above", value: "EMA", period: 20 })).toBe("MA 이동평균(20) ↑ 돌파 EMA 지수이평(20)");
     expect(조건글({ indicator: "RSI", operator: ">", value: 70, period: 14 })).toBe("RSI (14) > 70");
     expect(조건묶음글({ logic: "AND", conditions: [] })).toBe("없음");
     const 둘 = [{ indicator: "RSI" as const, operator: "<" as const, value: 30 }, { indicator: "PRICE" as const, operator: ">" as const, value: 1 }];
@@ -230,6 +231,17 @@ describe("계산 — 분석.ts", () => {
     const 줄들 = [줄("A", 10, 30), 줄("B", null, null), 줄("C", 50, 5)];
     expect(세우기(줄들, "total_return").map((x) => x.symbol)).toEqual(["C", "A", "B"]);
     expect(세우기(줄들, "mdd").map((x) => x.symbol)).toEqual(["C", "A", "B"]);
+  });
+
+  it("세우기 — 손익비가 없으면 '한 번도 안 짐'(무한대)이라 맨 앞 — 서버 순위와 같게(점검)", () => {
+    const 줄 = (s: string, pf: number | null) =>
+      ({ symbol: s, market: "US", total_return: 1, annual_return: null, mdd: 1, sharpe_ratio: null,
+         win_rate: null, total_trades: 1, profit_factor: pf });
+    const 줄들 = [줄("보통", 2.5), 줄("나쁨", 0.4), 줄("완벽", null)];
+    expect(세우기(줄들, "profit_factor").map((x) => x.symbol)).toEqual(["완벽", "보통", "나쁨"]);
+    /* 다른 기준의 없음은 여전히 맨 뒤 */
+    expect(세우기([줄("가", 1), { ...줄("나", 1), annual_return: null }, { ...줄("다", 1), annual_return: 3 }],
+                 "annual_return").map((x) => x.symbol)).toEqual(["다", "가", "나"]);
   });
 
   it("달칸글 — 10% 넘으면 소수점을 뗀다", () => {
@@ -337,7 +349,7 @@ describe("1) 한 줄로 접힌 설정을 펼치고 접는다", () => {
     const 목록 = document.getElementById(펼치기.getAttribute("aria-controls")!)!;
     expect(within(목록).getByText("Apple · AAPL")).toBeInTheDocument();
     expect(within(목록).getByText("2021.01.04 ~ 2023.12.29")).toBeInTheDocument();
-    expect(within(목록).getByText("MA 이동평균(20) ↑ 돌파 EMA 지수이평")).toBeInTheDocument();
+    expect(within(목록).getByText("MA 이동평균(20) ↑ 돌파 EMA 지수이평(20)")).toBeInTheDocument();
     expect(within(목록).getByText("RSI (14) > 70")).toBeInTheDocument();
     expect(within(목록).getByText("1000만원")).toBeInTheDocument();
     expect(screen.getByText("성과"), "펼쳤더니 결과가 사라졌다").toBeInTheDocument();

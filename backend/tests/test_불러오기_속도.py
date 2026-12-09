@@ -1319,7 +1319,7 @@ class Test스크리닝_사진:
         monkeypatch.setattr(Y.yf_service, "_screen_one", 한줄)
         # 뒤에서 새로 찍을 때 연간 재무도 조금씩 받는다 — 야후에 실제로 물으면 느려서(종목마다 1초 남짓)
         # 다음 검사까지 그 일이 이어진다
-        monkeypatch.setattr(Y.yf_service, "_연간흐름_받기", lambda s: {})
+        monkeypatch.setattr(Y.yf_service, "_연간흐름_받기", lambda s, 주식수=None: {})
         yield Y, 불림
         Y.스크리닝_사진_비우기()
 

@@ -70,6 +70,9 @@ export const 남길것들 = [
   "news",
   "rankings",
   "exchange-rate",
+  /* 공모주 — 누가 보든 같다(40KB 남짓). 열 때마다 서버가 답할 때까지 뼈대만 보였다(사용자: "공모주 성능
+     개선(정보 불러오는 속도)"). 언제 것인지는 화면이 '기준 시각' 으로 같이 보여 준다 */
+  "ipo",
 ] as const;
 
 export function 담을만한가(key: unknown): boolean {
@@ -103,7 +106,32 @@ export const 사람것들 = [
 export function 사람칸에_담을만한가(key: unknown): boolean {
   if (!Array.isArray(key) || key.length === 0) return false;
   const 첫칸 = key[0];
-  return typeof 첫칸 === "string" && (사람것들 as readonly string[]).includes(첫칸);
+  return 피드인가(key) || (typeof 첫칸 === "string" && (사람것들 as readonly string[]).includes(첫칸));
+}
+
+/**
+ * 피드 — 앱을 열면 지난번 첫 쪽이 곧바로 보이고, 새 글은 뒤에서 받아 바꾼다(사용자: "피드 성능 개선해줘(글
+ * 불러오는 속도가 너무 느려)"). 예전엔 열 때마다 서버가 답할 때까지 뼈대만 보였다.
+ *
+ *  · 좋아요·내 글·내 투표가 담기므로 **로그인했으면 그 사람 칸**에만 남긴다(사람칸_모두지우기 가 같이 지운다)
+ *  · 로그인 안 했으면 공용 칸에 — 그리고 공용 칸의 피드는 **로그인 안 했을 때만** 되살린다. 로그인한 사람에게
+ *    남의(또는 로그인 전의) 좋아요 표시가 보이면, 누를 때 서버와 반대로 움직인다(위 queryClient 의 설명)
+ *  · 검색 결과는 안 남긴다. 받아 둔 쪽이 여럿이어도 **첫 쪽만** — 서른 쪽이면 수백 KB 라 통째로 빠졌다
+ */
+export function 피드인가(key: unknown): boolean {
+  return Array.isArray(key) && key[0] === "feed" && !key[4];
+}
+
+/** 끝없이 붙는 목록(useInfiniteQuery)의 첫 쪽만 */
+export function 첫쪽만(data: unknown): unknown {
+  const d = data as { pages?: unknown[]; pageParams?: unknown[] } | null;
+  if (!d || typeof d !== "object" || !Array.isArray(d.pages) || d.pages.length <= 1) return data;
+  return { ...d, pages: d.pages.slice(0, 1), pageParams: (d.pageParams ?? []).slice(0, 1) };
+}
+
+/** 공용 칸에 담고 되살릴 것 — 로그인 안 했으면 피드도 */
+function 공용허용(내칸: string | null): (key: unknown) => boolean {
+  return 내칸 ? 담을만한가 : (key) => 담을만한가(key) || 피드인가(key);
 }
 
 const 사람칸_머리 = `${열쇠}:u`;
@@ -166,7 +194,7 @@ export function 골라담기(
     let 크기: number;
     let 한줄: 담긴것;
     try {
-      한줄 = { k: q.queryKey as unknown[], d: q.state.data, t };
+      한줄 = { k: q.queryKey as unknown[], d: 피드인가(q.queryKey) ? 첫쪽만(q.state.data) : q.state.data, t };
       크기 = JSON.stringify(한줄).length;
     } catch {
       continue;   // 돌고 도는 참조 등 — 담을 수 없는 값은 조용히 넘어간다
@@ -211,8 +239,8 @@ function 읽기(이름: string): unknown {
 }
 
 export function 되살리기(qc: QueryClient, 지금 = Date.now()): number {
-  const 쓸것 = 되살릴것(읽기(열쇠), 지금);
   const 내칸 = 사람칸();
+  const 쓸것 = 되살릴것(읽기(열쇠), 지금, 공용허용(내칸));
   if (내칸) 쓸것.push(...되살릴것(읽기(내칸), 지금, 사람칸에_담을만한가));
   for (const x of 쓸것) {
     qc.setQueryData(x.k, x.d, { updatedAt: x.t });
@@ -237,10 +265,10 @@ export function 저장하기(qc: QueryClient, 지금 = Date.now()): void {
   } catch {
     return;
   }
-  쓰기(열쇠, 골라담기(모두, 지금));
   /* 쓰는 그 순간에 로그인한 사람의 칸에만 쓴다. 로그아웃 직후 몰아쓰기가
      돌아도 칸이 없으니(사람칸() === null) 아무것도 안 남는다 */
   const 내칸 = 사람칸();
+  쓰기(열쇠, 골라담기(모두, 지금, 공용허용(내칸)));
   if (내칸) 쓰기(내칸, 골라담기(모두, 지금, 사람칸에_담을만한가));
 }
 

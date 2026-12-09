@@ -17,10 +17,10 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.cache import cache
-from app.api.routes import predict as R
-from app.services.predict import valuation as V
+from app.api.routes.stocks import valuation as R
+from app.services.fundamentals import valuation as V
 
-API = "/api/v1/predict"
+API = "/api/v1/stocks"
 
 
 def _날들(n: int, 끝: str = "2026-11-11") -> list[str]:
@@ -415,7 +415,7 @@ def _비우기():
             pass
         for 항목 in cache.keys_with_ttl():
             열쇠 = 항목.get("key") if isinstance(항목, dict) else 항목
-            if isinstance(열쇠, str) and 열쇠.startswith("predict:"):
+            if isinstance(열쇠, str) and 열쇠.startswith("valuation:"):
                 cache.delete(열쇠)
     지우기()
     yield
@@ -457,7 +457,7 @@ def 원천(monkeypatch):
 
 def test_가치_위치를_공식_값과_함께(client, 원천):
     부름, _ = 원천
-    r = client.get(f"{API}/KR/005930/valuation")
+    r = client.get(f"{API}/KR/005930/valuation-position")
     assert r.status_code == 200, r.text
     d = r.json()
     assert sorted(부름) == [("시세", "005930", "5y", "1d", "KR"), ("재무", "005930", "KR", 15), ("지표", "005930", "KR", 15)]
@@ -476,25 +476,25 @@ def test_공식_값은_0보다_큰_수만(값):
 
 def test_ETF_는_셈하지_않는다(client, 원천):
     부름, _ = 원천
-    r = client.get(f"{API}/ETF/SPY/valuation")
+    r = client.get(f"{API}/ETF/SPY/valuation-position")
     assert r.status_code == 404 and "ETF" in r.json()["detail"] and 부름 == []
 
 
 def test_시세를_못_받으면_503_없으면_404(client, 원천):
     _, 상자 = 원천
     상자["봉들"] = RuntimeError("야후가 막혔다")
-    r = client.get(f"{API}/US/AAPL/valuation")
+    r = client.get(f"{API}/US/AAPL/valuation-position")
     assert r.status_code == 503 and "잠시 뒤" in r.json()["detail"]
     상자["봉들"] = []
-    r = client.get(f"{API}/US/ZZZZ/valuation")
+    r = client.get(f"{API}/US/ZZZZ/valuation-position")
     assert r.status_code == 404 and "시세를 찾지 못했어요" in r.json()["detail"]
-    assert cache.get("predict:valuation:v1:US:AAPL") is None and cache.get("predict:valuation:v1:US:ZZZZ") is None
+    assert cache.get("valuation:position:v1:US:AAPL") is None and cache.get("valuation:position:v1:US:ZZZZ") is None
 
 
 def test_재무_받기가_터져도_빈칸으로(client, 원천):
     _, 상자 = 원천
     상자["재무"] = RuntimeError("DART 가 막혔다")
-    d = client.get(f"{API}/US/AAPL/valuation").json()
+    d = client.get(f"{API}/US/AAPL/valuation-position").json()
     assert d["per"] == {"why": "nodata", "now": 9.33} and d["pbr"] == {"why": "nodata", "now": 2.42}
 
 
@@ -503,26 +503,33 @@ def test_재무를_받으면_한_시간_못_받으면_5분만_들고_있는다(c
     담은: dict = {}
     원래 = R.cache.set
     monkeypatch.setattr(R.cache, "set", lambda k, v, ttl=None: (담은.__setitem__(k, ttl), 원래(k, v, ttl)))
-    가 = client.get(f"{API}/US/AAPL/valuation").json()
-    나 = client.get(f"{API}/US/aapl/valuation").json()                  # 대소문자만 다른 같은 종목 — 다시 안 받는다
+    가 = client.get(f"{API}/US/AAPL/valuation-position").json()
+    나 = client.get(f"{API}/US/aapl/valuation-position").json()                  # 대소문자만 다른 같은 종목 — 다시 안 받는다
     assert 가 == 나 and [b[0] for b in 부름].count("재무") == 1
-    assert 담은["predict:valuation:v1:US:AAPL"] == 3600
+    assert 담은["valuation:position:v1:US:AAPL"] == 3600
     상자["재무"] = {"annual": [], "quarterly": []}
-    client.get(f"{API}/US/MSFT/valuation")
-    assert 담은["predict:valuation:v1:US:MSFT"] == 300
+    client.get(f"{API}/US/MSFT/valuation-position")
+    assert 담은["valuation:position:v1:US:MSFT"] == 300
     상자["재무"] = None
-    client.get(f"{API}/US/NVDA/valuation")
-    assert 담은["predict:valuation:v1:US:NVDA"] == 300
+    client.get(f"{API}/US/NVDA/valuation-position")
+    assert 담은["valuation:position:v1:US:NVDA"] == 300
 
 
 def test_잘못된_주소(client, 원천):
     부름, _ = 원천
-    assert client.get(f"{API}/JP/7203/valuation").status_code == 422
-    assert client.get(f"{API}/US/AB$C/valuation").status_code == 422
+    assert client.get(f"{API}/JP/7203/valuation-position").status_code == 422
+    assert client.get(f"{API}/US/AB$C/valuation-position").status_code == 422
     assert 부름 == []
 
 
 def test_요청_제한은_분당_30번(client, 원천):
     for _ in range(30):
-        assert client.get(f"{API}/US/AAPL/valuation").status_code == 200
-    assert client.get(f"{API}/US/AAPL/valuation").status_code == 429
+        assert client.get(f"{API}/US/AAPL/valuation-position").status_code == 200
+    assert client.get(f"{API}/US/AAPL/valuation-position").status_code == 429
+
+
+def test_옛_주가예측_주소는_없다(client):
+    """주가예측 메뉴를 지웠다(사용자: "주가예측메뉴 완전히 삭제(가치 위치 기능만 종목상세탭에 추가)") — 예측 셈은 없고,
+    가치 위치는 종목 길로 옮겼다"""
+    assert client.get("/api/v1/predict/KR/005930").status_code == 404
+    assert client.get("/api/v1/predict/KR/005930/valuation").status_code == 404

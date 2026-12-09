@@ -1,8 +1,10 @@
 import json
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, selectinload, defer
-from sqlalchemy import case, exists, func, select, text
+from sqlalchemy import and_, case, exists, func, select, text
+from types import SimpleNamespace
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, field_validator, model_validator, Field, ConfigDict
 from slowapi import Limiter
@@ -50,7 +52,17 @@ def 피드캐시_비우기() -> None:
     except Exception:
         log.exception("피드 캐시 비우기 실패")
 from app.core.security import decode_token
-from app.services.listings.ticker_service import get_kr_db
+from app.services.listings import ticker_service as _종목목록
+
+
+def get_kr_db() -> list[dict]:
+    """국내 상장 목록 — **읽는 중이면 기다리지 않는다**.
+
+    ticker_service.get_kr_db 는 목록을 아직 안 읽었으면 그 자리에서 DB 를 읽고, 묵었으면 KRX 까지 나간다(잠금도
+    없어 동시에 여럿이 같은 일을 한다). 서버는 시작할 때 뒤에서 목록을 읽는데(init_ticker_db), 그 사이에 들어온
+    첫 피드가 이름 하나 찾으려고 그 값을 통째로 치렀다(점검: 재시작 직후 첫 피드가 느렸다). 그동안은 내장
+    목록으로 찾고, 다 읽으면 그 목록으로 — 이름을 못 찾으면 화면이 코드를 쓴다."""
+    return _종목목록._kr_db or _종목목록.KR_TICKERS_BUILTIN
 
 log = logging.getLogger(__name__)
 
@@ -432,7 +444,7 @@ def _투표집계(db: Session, uid: int, 투표글: list) -> tuple[dict[int, dic
     return 표, 내투표
 
 
-def _개인화(db: Session, uid: Optional[int], 공통: dict) -> dict:
+def _개인화(db: Session, uid: Optional[int], 공통: dict, 팔로우: bool = True) -> dict:
     """캐시에서 꺼낸 공통 목록에 '나에게만 해당하는 것'을 덧칠한다.
 
     사람마다 다른 건 네 가지뿐이다 — 좋아요를 눌렀는지, 내 글인지,
@@ -456,7 +468,7 @@ def _개인화(db: Session, uid: Optional[int], 공통: dict) -> dict:
 
     숫자 = _숫자와_내좋아요(db, uid, post_ids)
     following: set = set()
-    others = [u for u in user_ids if u != uid]
+    others = [u for u in user_ids if u != uid] if 팔로우 else []
     if others:
         following = {
             r[0] for r in db.query(UserFollow.following_id).filter(
@@ -470,8 +482,9 @@ def _개인화(db: Session, uid: Optional[int], 공통: dict) -> dict:
     for it in items:
         새 = {**it,
               "liked":        False,
-              "is_mine":      it.get("user_id") == uid,
-              "is_following": it.get("user_id") in following}
+              "is_mine":      it.get("user_id") == uid}
+        if 팔로우:
+            새["is_following"] = it.get("user_id") in following
         # 캐시에 담긴 뒤 지워진 글이면 행이 없다 — 숫자는 캐시 값 그대로 둔다
         if it["id"] in 숫자:
             새["like_count"], 새["comment_count"], 새["liked"] = 숫자[it["id"]]
@@ -493,7 +506,8 @@ def _ser_post(post: StockPost, uid: Optional[int], db: Session,
               following_ids: Optional[set] = None,
               poll_votes_map: Optional[dict] = None,
               liked_ids: Optional[set] = None,
-              이미지빼기: bool = False) -> dict:
+              이미지빼기: bool = False,
+              users_map: Optional[dict] = None) -> dict:
     """이미지빼기 — 목록에서는 이미지를 빼고 '있다'는 표시만 보낸다.
 
     이미지가 base64 로 본문(content) 안에 들어 있어서, 피드 20개를 부르면
@@ -506,8 +520,10 @@ def _ser_post(post: StockPost, uid: Optional[int], db: Session,
         any(lk.user_id == uid for lk in post.likes) if uid else False
     )
     parsed = decode_content(post.content)
+    #: users_map — 피드가 작성자·프로필을 한 번에 물어 넘긴다. 없으면 예전처럼 글에서 읽는다
+    작성자 = users_map.get(post.user_id) if users_map is not None else post.user
     profile = profiles_map.get(post.user_id) if profiles_map is not None else (
-        get_profile(db, post.user_id) if post.user else None
+        get_profile(db, post.user_id) if 작성자 else None
     )
 
     # 투표 집계 — poll_votes_map이 있으면 DB 재조회 없이 사용
@@ -536,7 +552,7 @@ def _ser_post(post: StockPost, uid: Optional[int], db: Session,
         "market":        post.market,
         "name":          _종목이름(post.symbol, post.market),
         "user_id":       post.user_id,
-        "username":      display_name(post.user, profile),
+        "username":      display_name(작성자, profile),
         "avatar_color":  profile.avatar_color if profile else 0,
         "avatar_url":    _사진주소(profile),
         "title":         parsed["title"],
@@ -897,8 +913,10 @@ def create_post(
                  # 알아채기 어려운 종류의 구멍이다
                  "search_text": 검색문장(body.title, body.body, sym_upper, _plain(body.tags))},
             )
-            conn.commit()
+            # 돌려받은 id 를 먼저 읽고 확정한다 — SQLite 는 RETURNING 줄을 다 읽기 전에 확정하면 'SQL statements in
+            # progress' 로 막는다(로컬·검사에서 글쓰기가 500). Postgres 는 어느 차례든 같다
             row = result.fetchone()
+            conn.commit()
             post_id = row[0]
     except Exception:
         # 예전에는 예외 원문을 그대로 돌려줘 테이블·컬럼 구조가 노출됐다.
@@ -1429,7 +1447,7 @@ def get_feed(
               else f"feed:{sort}:{market or 'ALL'}:{page}:{limit}:{검색어}")
     공통 = cache.get(캐시키) if 캐시키 else None
     if 공통 is not None:
-        return _개인화(db, uid, 공통)
+        return _피드응답(_개인화(db, uid, 공통, 팔로우=False))
 
 
     질의 = db.query(StockPost).filter(StockPost.is_deleted.isnot(True), StockPost.is_blinded.isnot(True))
@@ -1450,48 +1468,85 @@ def get_feed(
         # 걸린다. 이스케이프하고 escape 문자를 명시한다 (DB 기본값이 다르다)
         패턴 = "%" + 검색어.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         질의 = 질의.filter(StockPost.search_text.like(패턴, escape="\\"))
-    total = 질의.count()
     if sort == "likes":
         질의 = 질의.order_by(StockPost.like_count.desc(), StockPost.created_at.desc())
     else:
         질의 = 질의.order_by(StockPost.created_at.desc())
-    posts = (
-        질의.options(
+    """왕복을 줄인다. 예전엔 전체 개수·글·작성자·프로필·댓글 수·투표를 하나씩 물어, 캐시가 빈 첫 사람이 DB 를
+    여섯 번 오갔다(로그인했으면 덧칠까지 아홉 번 — 원격 DB 라 한 번마다 지연이 붙는다).
+
+      · 전체 개수는 글과 같이 — 창 함수 count() over () 는 LIMIT 전의 줄 수다
+      · 댓글 수는 글 줄마다 붙인다(지운 것·가린 것 빼고 — _댓글수 와 같은 조건)
+      · 작성자와 프로필은 한 번에. 프로필 사진(base64 원본, 한 장에 수 KB)은 안 읽는다 — 목록에는
+        주소만 싣는다(_사진주소). 있는지와 고친 때만 있으면 된다
+      · 투표는 투표가 달린 글이 있을 때만"""
+    전체수 = func.count(StockPost.id).over().label("전체수")
+    댓글수 = (select(func.count(StockComment.id))
+              .where(StockComment.post_id == StockPost.id, *_COMMENT_VISIBLE)
+              .correlate(StockPost)
+              .scalar_subquery()
+              .label("댓글수"))
+    줄들 = (
+        질의.add_columns(전체수, 댓글수)
+        .options(
             defer(StockPost.comment_count),
             defer(StockPost.updated_at),
             # 이미지를 안 읽는 것이 목록 속도의 핵심이다. 응답에서만 빼면
             # SELECT 는 여전히 이미지를 통째로 끌어온다.
             defer(StockPost.image_data),
-            selectinload(StockPost.user),
         )
         .offset((page - 1) * limit)
         .limit(limit)
         .all()
     )
-    post_ids = [p.id for p in posts]
+    posts = [줄[0] for 줄 in 줄들]
+    # 끝을 넘긴 쪽이면 줄이 없어 개수도 없다 — 그때만 따로 센다
+    total = int(줄들[0][1]) if 줄들 else (질의.order_by(None).count() if page > 1 else 0)
+    feed_comment_counts = {줄[0].id: int(줄[2] or 0) for 줄 in 줄들}
+
     user_ids = list({p.user_id for p in posts})
-    profiles_map = (
-        {up.user_id: up for up in db.query(UserProfile).filter(UserProfile.user_id.in_(user_ids)).all()}
-        if user_ids else {}
-    )
-    feed_comment_counts: dict = {}
-    if post_ids:
-        feed_comment_counts = _댓글수(db, post_ids)
-    # 투표 일괄 조회 (N+1 방지)
+    users_map: dict = {}
+    profiles_map: dict = {}
+    if user_ids:
+        사진있음 = case((and_(UserProfile.avatar_url.isnot(None), UserProfile.avatar_url != ""), True),
+                       else_=False)
+        for 번호, 이름, 프로필번호, 별명, 색, 고친때, 사진 in (
+            db.query(User.id, User.username, UserProfile.id, UserProfile.nickname,
+                     UserProfile.avatar_color, UserProfile.updated_at, 사진있음)
+              .outerjoin(UserProfile, UserProfile.user_id == User.id)
+              .filter(User.id.in_(user_ids))
+              .all()
+        ):
+            users_map[번호] = SimpleNamespace(id=번호, username=이름)
+            if 프로필번호 is not None:
+                #: _사진주소 는 사진이 '있는지' 와 고친 때만 본다 — 원본 대신 표시만 담는다
+                profiles_map[번호] = SimpleNamespace(user_id=번호, nickname=별명, avatar_color=색,
+                                                     updated_at=고친때, avatar_url="있음" if 사진 else None)
+
+    # 투표 일괄 조회 (N+1 방지) — 투표가 달린 글만. 본문(JSON)에 "poll" 이 없으면 투표가 없다
     feed_poll_votes: dict = {}
-    if post_ids:
-        for v in db.query(StockPostPollVote).filter(StockPostPollVote.post_id.in_(post_ids)).all():
+    투표글 = [p.id for p in posts if '"poll"' in (p.content or "")]
+    if 투표글:
+        for v in db.query(StockPostPollVote).filter(StockPostPollVote.post_id.in_(투표글)).all():
             feed_poll_votes.setdefault(v.post_id, []).append(v)
 
-    # 공통 부분만 만든다 — uid 를 넘기지 않으므로 개인 항목은 전부 비어 있다
+    # 공통 부분만 만든다 — uid 를 넘기지 않으므로 개인 항목은 전부 비어 있다.
+    # 팔로우 여부는 피드 화면이 안 쓴다 — 싣지도 묻지도 않는다(덧칠 때 왕복 하나가 줄어든다)
     공통 = {"total": total, "page": page, "items": [
-        _ser_post(p, None, db, profiles_map, feed_comment_counts, set(), feed_poll_votes, set(),
-                  이미지빼기=True)
+        {k: v for k, v in _ser_post(p, None, db, profiles_map, feed_comment_counts, set(), feed_poll_votes, set(),
+                                    이미지빼기=True, users_map=users_map).items() if k != "is_following"}
         for p in posts
     ]}
     if 캐시키:
         cache.set(캐시키, 공통, FEED_TTL)
-    return _개인화(db, uid, 공통)
+    return _피드응답(_개인화(db, uid, 공통, 팔로우=False))
+
+
+def _피드응답(본문: dict) -> JSONResponse:
+    """피드는 JSON 으로 바로 낸다 — 돌려준 dict 를 FastAPI 가 jsonable_encoder 로 한 칸씩 다시 훑는데, 캐시에서
+    꺼내 덧칠만 한 응답에서는 그게 CPU 의 절반 가까이였다(점검). 담긴 값은 전부 JSON 그대로의 꼴(글자·수·참거짓·
+    목록·사전)이다 — 날짜도 이미 글자로 바꿔 담는다(_ser_post)."""
+    return JSONResponse(본문)
 
 
 # ── 프로필 조회 ────────────────────────────────────────────────

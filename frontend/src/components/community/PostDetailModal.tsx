@@ -7,7 +7,7 @@
  *   · 공유는 휴대폰 공유 창(utils/공유), 사진은 누르면 크게(사진보기)
  *   · 댓글 입력칸 옆 내 아바타는 닉네임·색·사진으로(예전에는 로그인 아이디 첫 글자 'P')
  */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X, Heart, MessageCircle, Share2, Send, Eye, Trash2, Flag, Link2 } from "lucide-react";
 import { communityApi } from "@/api/stocks";
@@ -27,6 +27,10 @@ import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
 import { cn } from "@/components/ui";
+
+/* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
+   예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
+const 포트폴리오담기 = lazy(() => import("@/components/community/포트폴리오담기"));
 
 // ── 공용 타입 ─────────────────────────────────────────────────────
 export interface ModalPost {
@@ -402,7 +406,13 @@ export default function PostDetailModal({
             </p>
           </div>
 
-          {포트폴리오글 && <PortfolioSnapshot items={post.portfolio!} />}
+          {포트폴리오글 && (
+            <div className="flex flex-col gap-2">
+              <PortfolioSnapshot items={post.portfolio!} />
+              {/* 공유된 종목을 내 관심종목·포트폴리오에(사용자: "피드 공유 포트폴리오 관심종목이나 내 포트폴리오에 추가") */}
+              <Suspense fallback={null}><포트폴리오담기 items={post.portfolio!} 작성자={post.username} /></Suspense>
+            </div>
+          )}
 
           {사진 && (
             <button type="button" aria-label="사진 크게 보기" onClick={() => set크게볼사진(사진)}

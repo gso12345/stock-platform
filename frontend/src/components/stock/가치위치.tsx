@@ -1,58 +1,65 @@
 /**
- * 가치 위치 — 사용자: "바로 할 수 있는 것 해줘"(기본적 분석으로 6개월·1년 뒤를 맞힐 수 있느냐는 물음에, 예측 대신 바로
- * 할 수 있는 참고로 내놓은 것). 지금 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지 보여 준다.
- * 서버는 backend/app/services/predict/valuation.py.
+ * 가치 위치 — 지금 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 종목 상세 → 재무제표 → 밸류에이션에 있다.
+ * 서버는 backend/app/services/fundamentals/valuation.py.
+ *
+ * 주가예측 화면에 있던 카드를 메뉴를 지우며 이리 옮겼다(사용자: "주가예측메뉴 완전히 삭제(가치 위치 기능만 종목상세탭에
+ * 추가)"). 바로 위 칸의 'PER(현재)·PBR' 이 지난날에 견주어 어디쯤인지를 이어서 보여 준다.
  *
  *   · 숫자(PER·PBR)는 종목 정보와 같은 공식 값. 위치는 날마다 '주가 ÷ 그날 알려진 최근 1년 순이익(순자산)' 으로 센 것
  *   · 막대는 지난날의 차례 — 왼쪽 끝이 가장 쌌던 날, 오른쪽 끝이 가장 비쌌던 날, 가운데 금이 가운데 값, 삼각이 지금.
  *     채운 만큼이 '지금보다 쌌던 날'
  *   · 초록·빨강을 쓰지 않는다 — 싸다고 좋은 것도, 비싸다고 나쁜 것도 아니다(사라·팔라는 말로 읽히지 않게)
  *   · '예측이 아니에요' 를 늘 같이 — 싸 보이는 종목이 오른다는 것은 여러 종목을 모아야 겨우 보이는 약한 경향이다
- * 예측(주가예측 질의)이 온 뒤에 묻는다 — 일봉을 서버가 이미 받아 둔 다음이라 두 번 받지 않는다. ETF 는 묻지 않는다.
+ * 밸류에이션 칸을 열 때만 묻는다(5년치 일봉과 재무를 받는 일이라, 종목 상세를 열 때마다 묻지 않게). ETF 는 묻지 않는다.
  */
 import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { predictApi, type 가치자리, type 주가예측 } from "@/api/predict";
-import { Card, 못불러옴 } from "@/components/ui";
+import { valuationApi, type 가치자리 } from "@/api/valuation";
+import type { Market } from "@/types";
+import { 못불러옴 } from "@/components/ui";
 import {
   가운데견줌글, 가치기준글, 가치까닭글, 기간길이글, 끝날견줌글, 배수글, 뺀동안글, 쌌던날글,
-} from "@/utils/주가예측";
+} from "@/utils/가치위치";
 
 export const 가치예측아님글 = "예측이 아니에요 — 싸 보인다고 오르고, 비싸 보인다고 내리는 것은 아니에요";
 
-export default function 가치위치({ 예측 }: { 예측: 주가예측 }) {
+/** 오늘(서울) — 서버가 기준일(as_of)을 안 줄 때 기간 길이를 셀 끝 날 */
+function 오늘글(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
+export default function 가치위치({ market, symbol }: { market: Market; symbol: string }) {
   const 제목id = useId();
-  const ETF = 예측.market === "ETF";
+  const ETF = market === "ETF";
   const 질의 = useQuery({
-    queryKey: ["predict-valuation", 예측.market, 예측.symbol],
-    queryFn: () => predictApi.valuation(예측.market, 예측.symbol),
+    queryKey: ["valuation-position", market, symbol],
+    queryFn: () => valuationApi.get(market, symbol),
     staleTime: 30 * 60_000,
-    enabled: !ETF,
+    enabled: !ETF && !!symbol,
   });
   if (ETF) return null;
   const 자료 = 질의.data;
+  const 끝날 = 자료?.as_of ?? 오늘글();
   return (
-    <section aria-labelledby={제목id}>
-      <Card className="flex flex-col gap-3">
-        <div>
-          <h2 id={제목id} className="text-sm font-semibold text-text-primary">가치 위치</h2>
-          <p className="text-2xs text-text-dim break-keep">이 종목의 지난날 PER·PBR 가운데 지금이 어디쯤인지예요</p>
+    <section aria-labelledby={제목id} className="flex flex-col gap-3 rounded-xl border border-border-subtle p-3">
+      <div>
+        <h3 id={제목id} className="text-sm font-semibold text-text-primary">가치 위치</h3>
+        <p className="text-2xs text-text-dim break-keep">이 종목의 지난날 PER·PBR 가운데 지금이 어디쯤인지예요</p>
+      </div>
+      {질의.isLoading ? (
+        <div aria-busy="true" aria-label="가치 위치를 셈하는 중" className="flex flex-col gap-2">
+          <div className="h-14 rounded-xl bg-bg-elevated animate-pulse" />
+          <div className="h-14 rounded-xl bg-bg-elevated animate-pulse" />
         </div>
-        {질의.isLoading ? (
-          <div aria-busy="true" aria-label="가치 위치를 셈하는 중" className="flex flex-col gap-2">
-            <div className="h-14 rounded-xl bg-bg-elevated animate-pulse" />
-            <div className="h-14 rounded-xl bg-bg-elevated animate-pulse" />
-          </div>
-        ) : 질의.isError || !자료 ? (
-          <못불러옴 사유={질의.error} 다시={() => 질의.refetch()} compact />
-        ) : (
-          <div className="flex flex-col divide-y divide-border-subtle">
-            <가치줄 칸="per" 자리={자료.per} 오늘={자료.as_of ?? 예측.as_of} />
-            <가치줄 칸="pbr" 자리={자료.pbr} 오늘={자료.as_of ?? 예측.as_of} />
-          </div>
-        )}
-        <p className="text-2xs font-semibold text-accent-yellow break-keep">{가치예측아님글}</p>
-      </Card>
+      ) : 질의.isError || !자료 ? (
+        <못불러옴 사유={질의.error} 다시={() => 질의.refetch()} compact />
+      ) : (
+        <div className="flex flex-col divide-y divide-border-subtle">
+          <가치줄 칸="per" 자리={자료.per} 오늘={끝날} />
+          <가치줄 칸="pbr" 자리={자료.pbr} 오늘={끝날} />
+        </div>
+      )}
+      <p className="text-2xs font-semibold text-accent-yellow break-keep">{가치예측아님글}</p>
     </section>
   );
 }

@@ -47,8 +47,11 @@ class Test조건_상한:
             R.BacktestRequest(**신호몸(entry_conditions={"logic": "AND", "conditions": "RSI>30"}))
         with pytest.raises(ValidationError, match="모양"):
             R.BacktestRequest(**신호몸(entry_conditions={"logic": "AND", "conditions": [1, 2]}))
-        # 모르는 지표·빈 묶음은 막지 않는다 — 예전에 저장한 전략이 못 열리면 안 된다
-        R.BacktestRequest(**신호몸(entry_conditions={"conditions": [{"indicator": "옛지표"}]}))
+        # 모르는 지표는 돌리기 전에 까닭을 말한다(2026-12 점검) — 예전엔 말없이 '안 맞음' 이라 거래 0건으로 끝났다.
+        # 저장한 전략을 불러오는 길(GET)은 이 검사를 안 거치므로 여전히 열리고, 돌릴 때 무엇을 고칠지 보인다.
+        # 빈 묶음은 그대로 받는다(청산 조건 없이 들고 가기)
+        with pytest.raises(ValidationError, match="진입 조건 1번째: 알 수 없는 지표 '옛지표'"):
+            R.BacktestRequest(**신호몸(entry_conditions={"conditions": [{"indicator": "옛지표"}]}))
         R.BacktestRequest(**신호몸(exit_conditions={}))
 
     def test_크기(self):
@@ -230,7 +233,8 @@ class Test제한열쇠:
         from app.core.제한열쇠 import 제한열쇠
         for 이름 in ["app.main", "app.api.routes.clienterr", "app.api.routes.auth", "app.api.routes.backtest",
                      "app.api.routes.search", "app.api.routes.admin", "app.api.routes.stocks._공용",
-                     "app.api.routes.push", "app.api.routes.ipo", "app.api.routes.predict",
+                     "app.api.routes.push", "app.api.routes.ipo",
+                     # 주가예측(app.api.routes.predict)은 메뉴째 지웠다 — 가치 위치는 종목 길(stocks._공용 의 열쇠)로 옮겼다
                      "app.api.routes.screening", "app.api.routes.alerts"]:
             assert importlib.import_module(이름).limiter._key_func is 제한열쇠, 이름
 

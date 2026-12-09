@@ -30,7 +30,7 @@ from typing import NamedTuple, Optional
 
 import numpy as np
 
-from app.services.predict import forecast
+from app.services.market.bars import 종가정리
 
 #: 1년(거래일) — 변동성·52주 고점을 재는 길이
 연일수 = 252
@@ -64,7 +64,7 @@ class 종목달(NamedTuple):
 def 달표(봉들: Optional[list]) -> Optional[종목달]:
     """일봉 → 달 끝 값들. 종가가 30일이 안 되면 None. 일봉 전체를 들고 있지 않으려고(종목 수백 개를 한꺼번에 받는다)
     받는 대로 이것만 남긴다"""
-    날들, C = forecast.종가정리(봉들)
+    날들, C = 종가정리(봉들)
     if len(날들) < 30:
         return None
     r = np.diff(np.log(C))

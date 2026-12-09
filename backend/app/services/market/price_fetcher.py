@@ -44,7 +44,9 @@ def _parse_kr_num(s) -> float:
     """'1,853조 2,703억', '29,704,413백만' 같은 한국식 숫자 파싱"""
     if s is None:
         return 0
-    s = str(s).replace(",", "").replace(" ", "")
+    # 네이버는 주당 값에 '원' 을 붙여 준다('31,809원' · '-118원') — 예전엔 그대로 읽어 0 이 되어, 국내 EPS·BPS·예상 EPS 가
+    # 스크리닝 표에서 통째로 비었다(운영: EPS 2,877곳 중 0곳, 점검)
+    s = str(s).replace(",", "").replace(" ", "").replace("원", "")
     total = 0.0
     try:
         if "조" in s:

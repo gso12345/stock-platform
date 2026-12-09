@@ -15,7 +15,7 @@
  *   9  사진 — 누르면 크게(사진보기)
  *   10 쪽 번호 — 끝에 닿으면 다음 글이 저절로 붙는다(useInfiniteQuery)
  */
-import { useState, useEffect, useRef, memo } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient, keepPreviousData, type InfiniteData } from "@tanstack/react-query";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -360,7 +360,7 @@ export default function Feed() {
   const isFollowing = feedType === "following";
   const queryKey = ["feed", sort, marketFilter, feedType, 검색어];
 
-  const { data, isLoading, isFetching, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const { data, isLoading, isFetching, isError, isPlaceholderData, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }): Promise<피드쪽> =>
       communityApi.getFeed(
@@ -452,14 +452,22 @@ export default function Feed() {
   };
   const 글쓰기로 = () => navigate(isLoggedIn ? "/feed/write" : "/login");
 
-  const 공유하기 = async (p: FeedPost) => {
+  const 공유하기 = useCallback(async (p: FeedPost) => {
     const 알림 = 공유알림(await 글공유(글주소(p.id), p.title || `${종목이름(p.name, p.symbol)} 이야기`));
     if (알림) 보이기(알림.글, 알림.종류);
-  };
-  const 복사하기 = async (p: FeedPost) => {
+  }, [보이기]);
+  const 복사하기 = useCallback(async (p: FeedPost) => {
     const 알림 = 공유알림(await 링크복사(글주소(p.id)));
     if (알림) 보이기(알림.글, 알림.종류);
-  };
+  }, [보이기]);
+
+  /* 줄(FeedRow)에 넘기는 손잡이는 **같은 함수**로 — 그려질 때마다 새로 만들면 memo 가 헛돌아, 뒤에서 새로 받거나
+     좋아요 하나만 눌러도 받아 둔 글 수십 개가 전부 다시 그려졌다(점검). mutate 와 상태 바꾸기는 원래 그대로다 */
+  const 좋아요 = likeMutation.mutate;
+  const 투표 = voteMutation.mutate;
+  const 누름좋아요 = useCallback((id: number) => 좋아요(id), [좋아요]);
+  const 누름투표 = useCallback((postId: number, optionIndex: number) => 투표({ postId, optionIndex }), [투표]);
+  const 글열기 = useCallback((p: FeedPost) => navigate(`/post/${p.id}`), [navigate]);
 
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-3 pb-24 lg:pb-6">
@@ -569,18 +577,20 @@ export default function Feed() {
           {/* 한 장으로 — 휴대폰은 화면 끝까지(바깥 여백만큼 당긴다), PC 는 테두리 두른 판 */}
           <div className={cn(
             "-mx-3 md:mx-0 bg-bg-card border-y md:border border-border md:rounded-2xl divide-y divide-border transition-opacity duration-150",
-            isFetching && !isFetchingNextPage ? "opacity-60" : "opacity-100",
+            /* 다른 목록(정렬·시장·검색)으로 바꿔 **앞 목록을 잠깐 보여 주는 동안만** 흐리게. 같은 목록을 뒤에서 새로
+               받을 때(5분마다·다시 들어올 때·지난번 것을 되살린 뒤)까지 흐리면 다 받은 글이 '불러오는 중' 처럼 보였다 */
+            isPlaceholderData ? "opacity-60" : "opacity-100",
           )}>
             {posts.map((post) => (
               <FeedRow
                 key={post.id}
                 post={post}
-                onLike={(id) => likeMutation.mutate(id)}
-                onVote={(postId, optionIndex) => voteMutation.mutate({ postId, optionIndex })}
-                onOpen={(p) => navigate(`/post/${p.id}`)}
-                onComments={(p) => set댓글글(p)}
-                onDelete={(p) => set지울글(p)}
-                onReport={(p) => set신고할글(p)}
+                onLike={누름좋아요}
+                onVote={누름투표}
+                onOpen={글열기}
+                onComments={set댓글글}
+                onDelete={set지울글}
+                onReport={set신고할글}
                 onShare={공유하기}
                 onCopy={복사하기}
                 onImage={set크게볼사진}

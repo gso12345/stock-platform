@@ -126,6 +126,8 @@ export interface Condition {
   operator: OperatorType;
   value: number | string;
   period?: number;
+  /** 오른쪽이 이동평균(MA·EMA)일 때 그 기간 — 'MA_60' 처럼 값에 붙여 써도 된다. 없으면 왼쪽 기간 */
+  value_period?: number;
 }
 
 export interface ConditionGroup {

@@ -309,7 +309,7 @@ def 스크리닝_종목들(market: str) -> list[str]:
 스크리닝_글자키 = frozenset({"sector", "country", "industry", "exchange"})
 
 #: 연간 재무 흐름(4년 매출·EPS 막대와 3년 성장률)이 줄에 붙는 칸. fin_at 은 받은 때
-흐름_칸 = ("fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "fin_at")
+흐름_칸 = ("fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "eps_basis", "fin_at")
 #: 연간 재무는 분기마다 바뀐다 — 시세처럼 30분마다 물을 일이 없어 이만큼 둔다(초)
 흐름_수명 = 7 * 86400
 #: 스크리닝을 뒤에서 새로 찍을 때 연간 흐름을 새로 받는 종목 수와 시간 상한(초).
@@ -345,12 +345,38 @@ def _연평균성장(값들: list) -> Optional[float]:
     return round(((끝 / 처음) ** (1 / 3) - 1) * 100, 1)
 
 
-def 연간흐름(표) -> dict:
+def _옛판흐름(r: dict) -> bool:
+    """예전 판으로 받아 둔 흐름인가 — 받은 때(fin_at)는 있는데 eps_basis 칸이 없다. 그때는 야후가 EPS 줄을 안 줘
+    EPS 흐름이 비어 있었으므로(연간흐름) 흐름_수명(7일)을 기다리지 않고 다시 받는다. 새 판은 받을 때 늘 이 칸을
+    단다(빈 흐름이어도) — 한 번 다시 받으면 끝난다"""
+    return bool(r.get("fin_at")) and "eps_basis" not in r
+
+
+def _어림주식수(r: dict) -> "float | None":
+    """EPS 를 어림할 지금 주식 수 — 시가총액 ÷ 시세. 장부 돈이 달러가 아니면(TSMC·ADR) 안 낸다 — 장부 돈
+    순이익을 시세 1주(ADR)로 나누면 돈도 주식도 어긋난다. 시세가 달러가 아니어도 안 낸다"""
+    시총, 시세 = r.get("market_cap"), r.get("price")
+    if r.get("fin_currency") not in (None, "USD") or r.get("currency") not in (None, "USD"):
+        return None
+    try:
+        시총, 시세 = float(시총), float(시세)
+    except (TypeError, ValueError):
+        return None
+    return 시총 / 시세 if 시총 > 0 and 시세 > 0 and math.isfinite(시총 / 시세) else None
+
+
+def 연간흐름(표, 주식수: "float | None" = None) -> dict:
     """야후 연간 손익계산서(줄 = 항목, 칸 = 회계연도 끝) → {fin_years, rev_hist, eps_hist,
-    rev_cagr_3y, eps_cagr_3y}. 오래된 해부터, 값이 없는 해는 None(막대 자리를 비운다).
+    rev_cagr_3y, eps_cagr_3y, eps_basis}. 오래된 해부터, 값이 없는 해는 None(막대 자리를 비운다).
 
     참고한 스크리너는 10년 막대를 그리지만 야후는 연간 손익을 4년치쯤만 준다 — 있는 만큼 그린다.
-    5년 성장률도 그래서 못 낸다."""
+    5년 성장률도 그래서 못 낸다.
+
+    야후는 이제 연간 손익에 EPS 줄(Diluted·Basic EPS)을 안 준다(2026-12 확인: AAPL·MSFT·JPM 모두 매출은
+    'Operating Revenue', 순이익은 'Net Income Common Stockholders' 뿐). 그래서 미국 EPS 3년 성장률이 전 종목
+    비었다(점검). EPS 줄이 없으면 해마다 보통주 순이익 ÷ 지금 주식 수(주식수 — 시가총액 ÷ 시세)로 어림한다 —
+    표가 알파벳 같은 회사에 쓰는 어림과 같고(table.원천에서_낸값), 성장률은 순이익의 성장률이 된다(자사주
+    매입으로 주식 수가 준 몫은 빠진다). 어림했으면 eps_basis='implied'(화면이 '순이익 ÷ 지금 주식 수로 어림')"""
     if 표 is None or getattr(표, "empty", True):
         return {}
     해들 = sorted(표.columns, key=lambda c: pd.Timestamp(c))
@@ -363,6 +389,11 @@ def 연간흐름(표) -> dict:
 
     매출 = 줄(("Total Revenue", "Operating Revenue"))
     eps = 줄(("Diluted EPS", "Basic EPS"))
+    어림 = False
+    if all(v is None for v in eps) and 주식수 and 주식수 > 0:
+        순익 = 줄(("Diluted NI Availto Com Stockholders", "Net Income Common Stockholders"))
+        if any(v is not None for v in 순익):
+            eps, 어림 = [None if v is None else v / 주식수 for v in 순익], True
     # 야후는 맨 앞(가장 오래된) 해를 비워 두기도 한다 — 앞쪽의 빈 해만 뺀다(가운데를 빼면
     # '3년 전' 이 4년 전이 된다)
     시작 = next((i for i in range(len(해들)) if 매출[i] is not None or eps[i] is not None), None)
@@ -375,6 +406,8 @@ def 연간흐름(표) -> dict:
         "eps_hist": [None if v is None else round(v, 2) for v in eps],
         "rev_cagr_3y": _연평균성장(매출),
         "eps_cagr_3y": _연평균성장(eps),
+        # 늘 싣는다 — 다음에 받은 흐름에 진짜 EPS 가 있으면 지난번 '어림' 표시를 지워야 한다(r.update)
+        "eps_basis": "implied" if 어림 else None,
     }
 
 
@@ -548,10 +581,15 @@ def _봉목록(hist: pd.DataFrame, rp, 날짜들: list) -> list:
     꺼내 짝지으면 같은 결과가 20배 넘게 빨리 나온다.
 
     값 다루는 법(rp, int)은 예전과 똑같이 둔다 — 반올림 하나 달라져도 차트의
-    마지막 값이 시세와 어긋난다."""
+    마지막 값이 시세와 어긋난다.
+
+    시가·고가·저가·거래량이 빈(NaN) 줄은 종가·0 으로 채운다 — 종가는 앞에서 dropna 로 늘 있다. 예전엔 국내 종목의
+    빈 시가 하나가 int(NaN) 으로 터져 시세 **전체**를 못 받았고(백테스트가 '종목 코드를 확인해 주세요'),
+    미국은 NaN 이 그대로 나가 JSON 으로 못 바꿨다(점검). NaN 은 자기와 같지 않다(x == x 가 거짓)."""
     거래량 = hist["Volume"].tolist() if "Volume" in hist.columns else [0] * len(hist)
     return [
-        {"date": d, "open": rp(o), "high": rp(h), "low": rp(l), "close": rp(c), "volume": int(v)}
+        {"date": d, "open": rp(o if o == o else c), "high": rp(h if h == h else c),
+         "low": rp(l if l == l else c), "close": rp(c), "volume": int(v) if v == v else 0}
         for d, o, h, l, c, v in zip(
             날짜들, hist["Open"].tolist(), hist["High"].tolist(),
             hist["Low"].tolist(), hist["Close"].tolist(), 거래량,
@@ -1300,10 +1338,10 @@ class YFinanceService:
         _다_쓴_메모리_돌려주기("스크리닝 시장 전체를 받은 뒤")
         return 줄들
 
-    def _연간흐름_받기(self, symbol: str) -> "dict | None":
+    def _연간흐름_받기(self, symbol: str, 주식수: "float | None" = None) -> "dict | None":
         """한 종목의 연간 흐름. 못 물었으면 None(다음 차례에 다시), 받았는데 비었으면 {}"""
         try:
-            return 연간흐름(yf.Ticker(symbol).income_stmt)
+            return 연간흐름(yf.Ticker(symbol).income_stmt, 주식수)
         except Exception:
             return None
 
@@ -1311,7 +1349,7 @@ class YFinanceService:
         """연간 흐름이 없거나 흐름_수명보다 오래된 종목을 시가총액이 큰 것부터 흐름_한번 곳까지,
         흐름_시간 안에서 받아 붙인다. 붙인 곳 수를 돌려준다."""
         지금 = time.time()
-        고른 = sorted((r for r in 줄들 if 지금 - float(r.get("fin_at") or 0) > 흐름_수명),
+        고른 = sorted((r for r in 줄들 if 지금 - float(r.get("fin_at") or 0) > 흐름_수명 or _옛판흐름(r)),
                      key=lambda r: -(r.get("market_cap") or 0))[:흐름_한번]
         if not 고른:
             return 0
@@ -1319,7 +1357,7 @@ class YFinanceService:
         def 하나(r):
             if time.time() - 지금 > 흐름_시간 or _메모리_빠듯함():
                 return None                        # 시간이 다 됐거나 메모리가 빠듯하다 — 다음 차례에
-            return self._연간흐름_받기(원래이름.get(r["symbol"], r["symbol"]))
+            return self._연간흐름_받기(원래이름.get(r["symbol"], r["symbol"]), _어림주식수(r))
 
         with ThreadPoolExecutor(max_workers=2, initializer=_뒤로_미루기) as pool:
             받은것 = list(pool.map(하나, 고른))
@@ -1329,6 +1367,7 @@ class YFinanceService:
                 continue
             # 받았는데 비었어도(재무가 없는 종목) 받은 때는 남긴다 — 찍을 때마다 다시 묻지 않게
             r.update(흐름)
+            r.setdefault("eps_basis", None)      # 이 판으로 받았다는 표시 — 빈 흐름이어도(_옛판흐름)
             r["fin_at"] = 지금
             붙임 += 1
         return 붙임

@@ -67,7 +67,7 @@ export interface 스크리닝줄 {
   /** 서버가 4년 흐름을 지금 환율로 바꿨으면 원래 장부 돈(TSMC 'TWD') — 그때 fin_currency 는 시세 돈이다 */
   fin_fx?: string;
   /** EPS 흐름을 시세 1주(ADR 1주)로 못 맞춰 원주 1주의 값이면 'ordinary' */
-  eps_basis?: "ordinary";
+  eps_basis?: "ordinary" | "implied" | null;
   /** 상장한 해(나스닥 — 미국만). 올해 상장한 종목은 첫 연간 공시 전이라 재무 칸이 빌 수 있다 */
   ipo_year?: number;
   /** 회사 누리집 주소 — 화면이 로고를 그 아이콘으로 */

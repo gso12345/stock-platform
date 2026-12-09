@@ -47,6 +47,26 @@ class PortfolioItemRequest(BaseModel):
     asset_class: Optional[str] = Field(None, pattern="^(국내주식|해외주식|채권|금|현금|커버드콜)$")
 
 
+class 담을보유(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20, pattern=r"^[A-Za-z0-9.\-가-힣]+$")
+    market: str = Field(..., pattern="^(KR|US|ETF)$")
+    name: Optional[str] = Field("", max_length=100)
+    shares: float = Field(..., gt=0)
+    avg_price: float = Field(..., ge=0)
+    #: 안 주면 시장으로 — 국내 원, 미국·ETF 달러
+    currency: Optional[str] = Field(None, pattern="^(KRW|USD)$")
+    input_exchange_rate: Optional[float] = Field(None, ge=0)
+    asset_class: Optional[str] = Field(None, pattern="^(국내주식|해외주식|채권|금|현금|커버드콜)$")
+
+
+class 보유한꺼번에담기(BaseModel):
+    """여러 보유 종목을 한 포트폴리오에 — 피드에 공유된 포트폴리오를 담는다. portfolio_id 와 new_portfolio_name 중
+    하나만(둘 다 없으면 첫 포트폴리오)"""
+    portfolio_id: Optional[int] = Field(None, ge=1)
+    new_portfolio_name: Optional[str] = Field(None, min_length=1, max_length=100)
+    items: list[담을보유] = Field(..., min_length=1, max_length=50)
+
+
 def _ensure_portfolio(db: Session, user_id: int) -> Portfolio:
     """사용자의 첫 포트폴리오를 반환, 없으면 기본 포트폴리오를 생성"""
     pf = db.query(Portfolio).filter(Portfolio.user_id == user_id).order_by(Portfolio.position).first()
@@ -463,6 +483,61 @@ def create_item(
         db.rollback()
         log.error(f"포트폴리오 추가 실패 user={current_user.id} symbol={req.symbol}: {e}")
         raise HTTPException(status_code=500, detail="저장 중 오류가 발생했습니다")
+
+
+@router.post("/items/bulk", status_code=201)
+def create_items_bulk(
+    req: 보유한꺼번에담기,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_user),
+):
+    """여러 보유 종목을 한 포트폴리오에 한 번에 담는다 — 사용자: "피드 공유 포트폴리오 관심종목이나 내 포트폴리오에 추가".
+    새 포트폴리오를 만들어 담을 수도 있다(남의 수량·평단이 내 실제 자산 합계에 섞이지 않게 — 화면의 기본값). 그
+    포트폴리오에 이미 있는 종목(과 요청 안에서 겹친 것)은 건너뛰고 skipped 로 알려 준다 — 같은 종목이 두 줄로 생기면 평단·
+    수익률이 둘로 갈린다. 새 포트폴리오와 종목을 한 번에 저장한다(중간에 실패하면 빈 포트폴리오가 남지 않게)"""
+    if req.portfolio_id is not None and req.new_portfolio_name:
+        raise HTTPException(status_code=400, detail="담을 포트폴리오를 하나만 골라 주세요")
+    try:
+        if req.new_portfolio_name:
+            차례 = db.query(Portfolio).filter(Portfolio.user_id == current_user.id).count()
+            pf = Portfolio(name=req.new_portfolio_name.strip() or "새 포트폴리오", user_id=current_user.id, position=차례)
+            db.add(pf)
+            db.flush()
+        elif req.portfolio_id is not None:
+            if not _valid_portfolio_id(db, req.portfolio_id, current_user.id):
+                raise HTTPException(status_code=404, detail="포트폴리오를 찾을 수 없습니다")
+            pf = db.get(Portfolio, req.portfolio_id)
+        else:
+            pf = _ensure_portfolio(db, current_user.id)
+        있는것 = {s for (s,) in db.query(PortfolioItem.symbol).filter(PortfolioItem.portfolio_id == pf.id)}
+        담음: list[PortfolioItem] = []
+        건너뜀: list[str] = []
+        for it in req.items:
+            if it.symbol in 있는것:
+                건너뜀.append(it.symbol)
+                continue
+            있는것.add(it.symbol)
+            item = PortfolioItem(
+                user_id=current_user.id, portfolio_id=pf.id, symbol=it.symbol, market=it.market,
+                name=it.name or "", shares=it.shares, avg_price=it.avg_price,
+                currency=it.currency or ("KRW" if it.market == "KR" else "USD"),
+                input_exchange_rate=it.input_exchange_rate, asset_class=it.asset_class,
+            )
+            db.add(item)
+            담음.append(item)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        log.error("포트폴리오 한꺼번에 담기 실패 user=%s: %s", current_user.id, type(e).__name__)
+        raise HTTPException(status_code=500, detail="저장 중 오류가 발생했습니다")
+    db.refresh(pf)
+    for item in 담음:
+        db.refresh(item)
+    수 = db.query(PortfolioItem).filter(PortfolioItem.portfolio_id == pf.id).count()
+    return {"portfolio": _portfolio_to_dict(pf, 수), "added": [_to_dict(i) for i in 담음], "skipped": 건너뜀}
 
 
 @router.put("/items/{item_id}")

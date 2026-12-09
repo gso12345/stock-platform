@@ -72,6 +72,11 @@ export const watchlistApi = {
   addItem: (payload: { symbol: string; market: string; name: string; watchlist_id: number; memo?: string; folder_id?: number | null }) =>
     api.post("/watchlist/items", payload).then((r) => r.data),
 
+  /** 여러 종목을 한 폴더에 한 번에 — 피드에 공유된 포트폴리오를 담는다. 그 폴더에 이미 있는 것은 건너뛰고 skipped 로 */
+  addItemsBulk: (payload: { folder_id?: number | null; items: { symbol: string; market: string; name: string }[] }) =>
+    api.post<{ folder_id: number; added: WatchlistItem[]; skipped: string[] }>("/watchlist/items/bulk", payload)
+      .then((r) => r.data),
+
   updateItem: (id: number, payload: { name?: string; memo?: string; folder_id?: number }) =>
     api.put(`/watchlist/items/${id}`, payload).then((r) => r.data),
 

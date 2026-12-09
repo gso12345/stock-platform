@@ -796,3 +796,17 @@ def test_관심종목_표_찾는_사이_표가_다_지어져도_짓는중이라_
         assert r == {"rows": {}, "building": True}
     finally:
         S.비우기()
+
+
+class Test야후_흐름의_어림_표시:
+    """야후가 EPS 줄을 안 줘 순이익 ÷ 지금 주식 수로 어림한 흐름(yf_service.연간흐름) — 화면이 '어림' 이라고 적게
+    eps_basis 가 표의 줄까지 간다. 장부 돈을 달러로 바꾼 줄('ordinary')은 그 설명이 먼저"""
+
+    def test_어림_표시가_줄까지(self):
+        기초 = [{"symbol": "AAA", "price": 10.0, "market_cap": 2.0}, {"symbol": "BBB", "price": 10.0, "market_cap": 1.0}]
+        흐름 = {"fin_years": [2023, 2024, 2025, 2026], "rev_hist": [1, 2, 3, 4], "eps_hist": [1.0, 1.1, 1.2, 1.3],
+                "eps_cagr_3y": 9.1}
+        풍부 = [{"symbol": "AAA", **흐름, "eps_basis": "implied"}, {"symbol": "BBB", **흐름, "eps_basis": None}]
+        r = {x["symbol"]: x for x in 만들기("US", 기초, 풍부, {}).결과({}, "", "price", True, 0, 9)[0]}
+        assert r["AAA"].get("eps_basis") == "implied" and r["AAA"]["eps_cagr_3y"] == 9.1
+        assert r["BBB"].get("eps_basis") is None

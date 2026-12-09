@@ -20,7 +20,7 @@
     가장 쌌던 날 · 가장 비쌌던 날
 
 재무 자료는 fundamentals_service.get_financials 의 모양 — {"annual": [...], "quarterly": [...]}, 줄마다 period('2025-12-31'
-· 연간은 '2025' 도) · net_income · total_equity. 이 파일은 숫자만 다룬다(받기·담아 두기는 routes/predict).
+· 연간은 '2025' 도) · net_income · total_equity. 이 파일은 숫자만 다룬다(받기·담아 두기는 routes/stocks/valuation).
 """
 import calendar
 import math
@@ -216,7 +216,7 @@ def _위치(날들: list[str], 종가: np.ndarray, 쓴: list[Optional[_실적]],
 
 
 def 가치위치(날들: list[str], 종가: np.ndarray, 재무: Optional[dict]) -> dict:
-    """{"as_of", "per": {...}, "pbr": {...}} — 날들은 차례로 선 'YYYY-MM-DD', 종가는 0 보다 큰 값(forecast.종가정리).
+    """{"as_of", "per": {...}, "pbr": {...}} — 날들은 차례로 선 'YYYY-MM-DD', 종가는 0 보다 큰 값(market.bars.종가정리).
     per·pbr 은 셀 수 있으면 why=None 과 below·vs_median·cheapest·priciest·from·days·excluded·basis, 없으면 why 만
     (loss 지금 적자 · deficit 자본잠식 · short 셀 날이 1년 안 됨(days) · nodata 실적 없음)"""
     if not 날들:

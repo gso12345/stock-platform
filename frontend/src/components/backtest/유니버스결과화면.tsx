@@ -30,8 +30,11 @@ export type 세울것 = (typeof 세울기준)[number]["id"];
 
 export function 세우기(줄들: 유니버스줄[], 기준: 세울것): 유니버스줄[] {
   const 작은게앞 = 기준 === "mdd";
+  /* 손익비가 없으면 '한 번도 안 짐'(무한대) — 서버도 맨 앞에 세운다. 예전엔 화면만 맨 뒤로 보내, 서버가 가장 좋다고
+     고른 종목이 표 맨 아래에 있었다(점검). 다른 기준의 없음은 '잴 수 없음' 이라 맨 뒤 */
+  const 값 = (r: 유니버스줄) => (기준 === "profit_factor" && r[기준] == null ? Infinity : r[기준]);
   return [...줄들].sort((a, b) => {
-    const x = a[기준], y = b[기준];
+    const x = 값(a), y = 값(b);
     if (x == null && y == null) return 0;
     if (x == null) return 1;
     if (y == null) return -1;

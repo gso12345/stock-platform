@@ -17,6 +17,7 @@ import { QueryClient } from "@tanstack/react-query";
 import {
   담을만한가, 골라담기, 되살릴것, 되살리기, 저장하기, 붙이기,
   최대나이, 최대바이트, 항목최대바이트, 남길것들, 사람칸_모두지우기, 이름목록최대나이, 남길나이,
+  피드인가, 첫쪽만,
 } from "@/api/queryPersist";
 
 const 지금 = 1_800_000_000_000;
@@ -392,5 +393,98 @@ describe("사람 칸 — 로그인한 그 사람의 목록만", () => {
     expect(함수.slice(0, 400)).toMatch(/사람칸_모두지우기\(\);/);
     const 만료 = 클라원문.slice(클라원문.indexOf("status === 401"));
     expect(만료.slice(0, 400)).toMatch(/사람칸_모두지우기\(\);/);
+  });
+});
+
+describe("피드 첫 쪽 — 열자마자 글이 보이게(사용자: 피드 글 불러오는 속도가 너무 느려)", () => {
+  const 로그인 = (id: number | null) => {
+    if (id == null) localStorage.removeItem("stkplt_auth");
+    else localStorage.setItem("stkplt_auth", JSON.stringify({ state: { userId: id, isLoggedIn: true } }));
+  };
+  const 기본 = ["feed", "latest", "ALL", "all", ""];
+  const 쪽 = (n: number, liked = false) => ({ total: 60, page: n, items: [{ id: n, title: `글${n}`, liked }] });
+  const 세쪽 = (liked = false) => ({ pages: [쪽(1, liked), 쪽(2), 쪽(3)], pageParams: [1, 2, 3] });
+
+  beforeEach(() => localStorage.clear());
+
+  it("피드인가 — 검색 결과는 아니다", () => {
+    expect(피드인가(기본)).toBe(true);
+    expect(피드인가(["feed", "likes", "KR", "following", ""])).toBe(true);
+    expect(피드인가(["feed", "latest", "ALL", "all", "삼성"])).toBe(false);
+    expect(피드인가(["feed-x"])).toBe(false);
+    expect(피드인가("feed")).toBe(false);
+  });
+
+  it("첫쪽만 — 받아 둔 쪽이 여럿이어도 첫 쪽만", () => {
+    expect(첫쪽만(세쪽())).toEqual({ pages: [쪽(1)], pageParams: [1] });
+    const 한쪽 = { pages: [쪽(1)], pageParams: [1] };
+    expect(첫쪽만(한쪽)).toBe(한쪽);
+    expect(첫쪽만(null)).toBeNull();
+    expect(첫쪽만({ a: 1 })).toEqual({ a: 1 });
+  });
+
+  it("로그인 안 했으면 공용 칸에 첫 쪽만 남기고, 다시 열면 곧바로 보인다", () => {
+    로그인(null);
+    const 앞 = new QueryClient();
+    앞.setQueryData(기본, 세쪽(), { updatedAt: 지금 - 1000 });
+    앞.setQueryData(["feed", "latest", "ALL", "all", "삼성"], 세쪽(), { updatedAt: 지금 - 1000 });
+    저장하기(앞, 지금);
+    const 담김 = JSON.parse(localStorage.getItem("qcache_v1")!);
+    expect(담김).toHaveLength(1);
+    expect(담김[0].d).toEqual({ pages: [쪽(1)], pageParams: [1] });
+    const 뒤 = new QueryClient();
+    되살리기(뒤, 지금);
+    expect(뒤.getQueryData(기본)).toEqual({ pages: [쪽(1)], pageParams: [1] });
+    /* 받은 시각은 그때 그대로 — 열자마자 뒤에서 새로 받는다 */
+    expect(뒤.getQueryState(기본)!.dataUpdatedAt).toBe(지금 - 1000);
+  });
+
+  it("로그인했으면 그 사람 칸에만 — 공용 칸에는 내 좋아요가 안 남는다", () => {
+    로그인(7);
+    const 앞 = new QueryClient();
+    앞.setQueryData(기본, 세쪽(true), { updatedAt: 지금 - 1000 });
+    저장하기(앞, 지금);
+    expect(localStorage.getItem("qcache_v1") ?? "").not.toContain("feed");
+    expect(JSON.parse(localStorage.getItem("qcache_v1:u7")!)[0].d.pages).toEqual([쪽(1, true)]);
+    const 같은사람 = new QueryClient();
+    되살리기(같은사람, 지금);
+    expect(같은사람.getQueryData(기본)).toEqual({ pages: [쪽(1, true)], pageParams: [1] });
+    로그인(8);
+    const 다른사람 = new QueryClient();
+    되살리기(다른사람, 지금);
+    expect(다른사람.getQueryData(기본)).toBeUndefined();
+  });
+
+  it("공용 칸의(로그인 전) 피드는 로그인한 사람에게 안 되살린다 — 좋아요 표시가 서버와 어긋난다", () => {
+    로그인(null);
+    const 앞 = new QueryClient();
+    앞.setQueryData(기본, 세쪽(), { updatedAt: 지금 - 1000 });
+    저장하기(앞, 지금);
+    로그인(7);
+    const 뒤 = new QueryClient();
+    되살리기(뒤, 지금);
+    expect(뒤.getQueryData(기본)).toBeUndefined();
+  });
+
+  it("여섯 시간이 지난 피드는 안 되살린다", () => {
+    로그인(null);
+    localStorage.setItem("qcache_v1", JSON.stringify([{ k: 기본, d: { pages: [쪽(1)], pageParams: [1] }, t: 지금 - 최대나이 - 1 }]));
+    const qc = new QueryClient();
+    되살리기(qc, 지금);
+    expect(qc.getQueryData(기본)).toBeUndefined();
+  });
+});
+
+describe("공모주 — 누가 보든 같아 공용 칸에", () => {
+  beforeEach(() => localStorage.clear());
+  it("남겼다가 다시 열면 곧바로 — 받은 시각은 그때 그대로라 열자마자 새로 받는다", () => {
+    const 앞 = new QueryClient();
+    const 값 = { as_of: "2026-12-09T09:00:00+09:00", upcoming: [{ name: "가나바이오" }], n_records: 489, refreshing: false };
+    앞.setQueryData(["ipo"], 값, { updatedAt: 지금 - 60_000 });
+    저장하기(앞, 지금);
+    const 뒤 = new QueryClient();
+    되살리기(뒤, 지금);
+    expect(뒤.getQueryData(["ipo"])).toEqual(값);
+    expect(뒤.getQueryState(["ipo"])!.dataUpdatedAt).toBe(지금 - 60_000);
   });
 });

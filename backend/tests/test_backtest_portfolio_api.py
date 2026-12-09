@@ -585,8 +585,9 @@ class Test유니버스_캐시_열쇠:
         req = UniverseBacktestRequest(
             universe="CUSTOM", custom_symbols=[f"SYM{i}" for i in range(100)],
             market="US", start_date="2020-01-01", end_date="2021-01-01",
-            entry_conditions={"logic": "AND", "conditions": [{}]},
-            exit_conditions={"logic": "OR", "conditions": [{}]})
+            # 빈 조건({})은 이제 돌리기 전에 막는다(모르는 지표) — 엔진이 셀 수 있는 조건을 넣는다
+            entry_conditions={"logic": "AND", "conditions": [{"indicator": "RSI", "operator": "<", "value": 30}]},
+            exit_conditions={"logic": "OR", "conditions": [{"indicator": "RSI", "operator": ">", "value": 70}]})
         재료 = json.dumps(req.model_dump(), sort_keys=True, default=str, ensure_ascii=False)
         열쇠 = f"universe_bt:{hashlib.sha1(재료.encode()).hexdigest()}"
         assert len(열쇠) < 80, f"열쇠가 {len(열쇠)}자다"

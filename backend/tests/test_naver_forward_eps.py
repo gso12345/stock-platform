@@ -147,3 +147,34 @@ class Test열쇠를_소문자로_꺼낸다:
                    if 이름 != 이름.lower()]
         assert 어긴것 == [], \
             f"소문자가 아닌 이름으로 찾는다(담긴 것은 전부 소문자다): {어긴것}"
+
+
+class Test원붙은값:
+    """운영의 네이버 응답은 주당 값에 '원' 을 붙인다(러너에서 본 그대로: 삼성전자 EPS '31,809원' · 추정EPS '45,460원' ·
+    BPS '92,903원', 에코프로비엠 추정EPS '-118원'). 위 검사의 가짜 응답은 숫자만 줘서 이 고장을 못 잡았다 — 국내 EPS 가
+    스크리닝 표에서 통째로 비었다"""
+    실제꼴 = {"totalInfos": [
+        {"code": "per", "key": "PER", "value": "5.75배"},
+        {"code": "eps", "key": "EPS", "value": "31,809원"},
+        {"code": "cnsPer", "key": "추정PER", "value": "4.02배"},
+        {"code": "cnsEps", "key": "추정EPS", "value": "45,460원"},
+        {"code": "pbr", "key": "PBR", "value": "1.97배"},
+        {"code": "bps", "key": "BPS", "value": "92,903원"},
+        {"code": "dividendYieldRatio", "key": "배당수익률", "value": "3.16%"},
+    ]}
+
+    def test_주당_값을_읽는다(self):
+        나온것 = _받기(intg=self.실제꼴)
+        assert 나온것["eps"] == 31809 and 나온것["forward_eps"] == 45460 and 나온것["bps"] == 92903
+        assert 나온것["per"] == 5.75 and 나온것["pbr"] == 1.97 and 나온것["dividend_yield"] == 3.16
+
+    def test_적자면_음수로(self):
+        적자 = {"totalInfos": [{"code": "eps", "value": "111원"}, {"code": "cnsEps", "value": "-118원"}]}
+        나온것 = _받기(intg=적자)
+        assert 나온것["eps"] == 111 and 나온것["forward_eps"] == -118
+
+    def test_큰_단위도_그대로(self):
+        from app.services.market.price_fetcher import _parse_kr_num
+        assert _parse_kr_num("1,068조 6,997억") == 1068e12 + 6997e8
+        assert _parse_kr_num("9,938억") == 9938e8
+        assert _parse_kr_num("5,913원") == 5913

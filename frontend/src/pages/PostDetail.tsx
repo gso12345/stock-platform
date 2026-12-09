@@ -9,7 +9,7 @@
  *     다시 올라가야 했고, 댓글 창(아래에서 올라오는 것)은 입력칸이 아래라 둘이 달랐다. 휴대폰은 아래 탭 바로
  *     위, 자판이 올라오면 자판 바로 위. 입력칸 옆 내 아바타도 닉네임·색·사진으로(예전에는 아이디 첫 글자 'P')
  */
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, lazy, Suspense } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,6 +34,10 @@ import { Button, 못불러옴, cn } from "@/components/ui";
 import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
+
+/* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
+   예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
+const 포트폴리오담기 = lazy(() => import("@/components/community/포트폴리오담기"));
 
 async function compressImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -884,7 +888,13 @@ export default function PostDetail() {
             </div>
           )}
 
-          {포트폴리오글 && <PortfolioSnapshot items={activePost.portfolio} />}
+          {포트폴리오글 && (
+            <div className="flex flex-col gap-2">
+              <PortfolioSnapshot items={activePost.portfolio} />
+              {/* 공유된 종목을 내 관심종목·포트폴리오에(사용자: "피드 공유 포트폴리오 관심종목이나 내 포트폴리오에 추가") */}
+              <Suspense fallback={null}><포트폴리오담기 items={activePost.portfolio} 작성자={activePost.username} /></Suspense>
+            </div>
+          )}
             </>
           )}
 

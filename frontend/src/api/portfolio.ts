@@ -257,6 +257,19 @@ export const portfolioApi = {
   }) =>
     api.post("/portfolio/items", payload).then((r) => r.data),
 
+  /** 여러 보유 종목을 한 포트폴리오에 한 번에 — 피드에 공유된 포트폴리오를 담는다. new_portfolio_name 을 주면 새로 만들어
+   *  담는다. 그 포트폴리오에 이미 있는 종목은 건너뛰고 skipped 로 */
+  addItemsBulk: (payload: {
+    portfolio_id?: number;
+    new_portfolio_name?: string;
+    items: {
+      symbol: string; market: string; name: string; shares: number; avg_price: number;
+      currency?: string | null; input_exchange_rate?: number | null; asset_class?: string | null;
+    }[];
+  }) =>
+    api.post<{ portfolio: { id: number; name: string; count: number }; added: { symbol: string }[]; skipped: string[] }>(
+      "/portfolio/items/bulk", payload).then((r) => r.data),
+
   updateItem: (id: number, payload: {
     portfolio_id?: number | null;
     symbol: string; market: string; name: string;
