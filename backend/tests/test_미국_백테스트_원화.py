@@ -77,6 +77,16 @@ class Test환율찾기:
         assert 찾기("2025-12-31") == 1400.0, "앞이 없으면 가장 이른 값"
 
 
+class Test첫평가날:
+    def test_시작_날이나_그_뒤의_첫_봉(self):
+        봉 = [{"date": "2026-01-02", "close": 1.0}, {"date": "2026-01-05", "close": 0},
+             {"date": "2026-01-06", "close": None}, {"date": "2026-01-07", "close": 2.0}]
+        assert R._첫평가날(봉, "2026-01-03") == "2026-01-07", "토요일 시작 · 종가 0·빈 줄은 엔진이 빼는 줄"
+        assert R._첫평가날(list(reversed(봉)), "2026-01-03") == "2026-01-07", "차례와 상관없이 가장 이른 날"
+        assert R._첫평가날(봉, "2026-01-02") == "2026-01-02"
+        assert R._첫평가날(봉, "2026-02-01") == "2026-02-01", "뒤에 봉이 없으면 시작 날 그대로"
+
+
 class Test원화로:
     def test_곡선은_그날_환율로_수익률은_넣은_원화부터(self):
         찾기 = R._환율찾기({date(2026, 1, 2): 1000.0, date(2026, 1, 5): 1100.0})
@@ -108,6 +118,20 @@ class Test단일_종목:
         assert d["total_return"] == pytest.approx(기대, abs=0.3)
         assert d["buy_and_hold"]["total_return"] == pytest.approx(기대, abs=0.3), "그냥 들고 있기도 같은 원화로"
         assert 물음.count("USDKRW=X") == 1
+
+    def test_시작_날이_주말이어도_첫날_자산은_넣은_돈(self, 원천):
+        """운영: 시작 날(일요일)의 환율 — 금요일 환율로 바꿔, 넣은 1,000만 원이 첫날 1,002만 9,173원으로 적혔다"""
+        날들, _, _ = 원천
+        월 = next(d for d in 날들[300:] if d.weekday() == 0)
+        d = TestClient(app).post("/api/v1/backtest/run",
+                                 json=_몸(날들, start_date=(월 - timedelta(days=2)).isoformat())).json()
+        첫 = d["equity_curve"][0]
+        assert 첫["date"][:10] == 월.isoformat()
+        assert 첫["value"] == 10_000_000, "금요일 환율로 바꾸면 1,000만 1천여 원"
+        assert d["buy_and_hold"]["curve"][0] == 10_000_000, "그냥 들고 있기 곡선도(값만 실린다)"
+        # 끝 칸 — 주가가 평평하니 처음 바꾼 달러 그대로를 끝날 환율(1,100)로. 1달러 단위로 자르면 500원쯤 틀어진다
+        그날환율 = 1000 + 100 * 날들.index(월) / (len(날들) - 1)
+        assert d["equity_curve"][-1]["value"] == round(10_000_000 / 그날환율 * 1100)
 
     def test_국내_종목은_그대로(self, 원천):
         날들, 물음, _ = 원천

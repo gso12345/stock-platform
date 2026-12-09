@@ -102,8 +102,12 @@ class BacktestEngine:
             stop_loss: Optional[float] = None, take_profit: Optional[float] = None,
             position_size: float = 0.95, initial_capital: Optional[float] = None,
             거래비용: float = 0.0, 평가시작: Optional[str] = None,
-            무위험수익률: float = 0.0) -> dict:
+            무위험수익률: float = 0.0, 금액자리: Optional[int] = 0) -> dict:
         """거래비용 — 0.001 이면 0.1%. 살 때도 팔 때도 뗀다.
+
+        금액자리 — 자산 곡선 값을 반올림할 소수 자리(기본 0, 원 단위). None 이면 자르지 않는다. 미국 종목을 달러로
+        돌려 그날 환율로 원화로 바꿀 때(routes/backtest._원화로) 1달러 단위로 자르면 1달러(약 1,400원) 안쪽이 틀어져,
+        넣은 1,000만 원이 첫날 9,999,502원으로 적혔다(시험).
 
         평가시작 — 'YYYY-MM-DD'. **지표는 받은 자료 전부로 만들고, 매매와
         기록은 이 날부터** 한다. 앞쪽 봉은 지표를 데우는 데만 쓰인다.
@@ -169,6 +173,10 @@ class BacktestEngine:
 
         시작자본 = float(capital)
         마지막칸 = len(줄들) - 1
+
+        def 금액(v) -> float:
+            v = float(v)
+            return v if 금액자리 is None else round(v, 금액자리)
         for i in range(시작칸, len(줄들)):
             row = 줄들[i]
             price = row["close"]
@@ -256,7 +264,7 @@ class BacktestEngine:
             종가로 셌다 — 익절 10% 로 판 날 종가가 +50% 면 곡선이 +50% 를 찍고 다음 날 떨어져 없던 낙폭 26% 가 생겼다
             (손절은 그 반대로 낙폭이 부풀었다, 점검). 판 값·낸 수수료가 그날 곡선에 바로 들어간다"""
             equity_curve.append({"date": str(row["date"].date()),
-                                 "value": round(float(capital + position * price), 0)})
+                                 "value": 금액(capital + position * price)})
 
         if position > 0:
             p = df["close"].iloc[-1]
@@ -293,7 +301,7 @@ class BacktestEngine:
             (검사가 이것을 잡았다. 위 줄들이 전부 float() 로 벗기고
              있었는데 새로 넣은 이 줄만 빠져 있었다.)"""
             끝값 = float(df["close"].iloc[-1])
-            equity_curve[-1]["value"] = round(float(capital) + position * 끝값, 0)
+            equity_curve[-1]["value"] = 금액(float(capital) + position * 끝값)
 
         return self._metrics(equity_curve, trades, 비용합 if 비용률 > 0 else None,
                              비용률, 무위험수익률, 시작값=시작자본)

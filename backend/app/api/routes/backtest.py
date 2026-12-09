@@ -229,7 +229,7 @@ def _환율찾기(환율: dict):
 def _원화로(result: dict, 찾기, 원자본: float, 비용률: float, 무위험: float) -> dict:
     """달러로 돌린 결과(엔진)를 원화로 — 사용자: "미국종목백테스트 금액은 환율을 반영해 원화로 적어줘".
 
-    넣은 원화를 시작 날 환율로 달러로 바꿔 돌리고(부르는 쪽), 여기서 자산 곡선을 **그날 환율**로 원화로 바꾼 뒤 곡선으로
+    넣은 원화를 첫 거래일 환율로 달러로 바꿔 돌리고(부르는 쪽), 여기서 자산 곡선을 **그날 환율**로 원화로 바꾼 뒤 곡선으로
     재는 수(총수익률·연환산·낙폭·샤프)를 원화 곡선으로 다시 잰다 — 한국에서 미국 주식을 산 사람이 겪는 그대로 환율의
     오르내림이 들어간다. 수수료는 거래마다 그날 환율로(엔진처럼 산 값·판 값에 비용률). 거래 표(매수가·매도가·거래별
     손익·승률·손익비)는 종목의 값이라 달러 그대로 둔다"""
@@ -246,12 +246,27 @@ def _원화로(result: dict, 찾기, 원자본: float, 비용률: float, 무위�
             "fx": {"pair": "USD/KRW", "start": round(찾기(곡선[0]["date"]), 2), "end": round(찾기(곡선[-1]["date"]), 2)}}
 
 
+def _첫평가날(데운것: list, 시작: str) -> str:
+    """엔진이 매매·기록을 시작하는 날 — 시작 날이나 그 뒤의 첫 봉(엔진처럼 종가가 0 보다 큰 줄만). 시작 날이 쉬는 날이면
+    다음 거래일이다. 넣은 원화를 이날 환율로 바꿔야 첫날 자산이 넣은 돈과 같다 — 시작 날(일요일)의 환율, 곧 금요일
+    환율로 바꾸던 때는 운영에서 1,000만 원이 첫날 1,002만 9,173원으로 적혔다"""
+    def 쓸(r) -> bool:
+        try:
+            return float(r.get("close")) > 0
+        except (TypeError, ValueError):
+            return False
+    뒤 = [str(r["date"])[:10] for r in 데운것
+         if isinstance(r, dict) and str(r.get("date") or "")[:10] >= 시작 and 쓸(r)]
+    return min(뒤) if 뒤 else 시작
+
+
 def _돈맞춰돌리기(req, 데운것: list, 찾기, entry_conditions: dict, exit_conditions: dict,
                  stop_loss=None, take_profit=None) -> dict:
-    """엔진 한 번 — 미국 종목(찾기가 있으면)은 넣은 원화를 시작 날 환율로 달러로 바꿔 돌리고 결과를 원화로(_원화로)"""
+    """엔진 한 번 — 미국 종목(찾기가 있으면)은 넣은 원화를 첫 거래일 환율로 달러로 바꿔 돌리고 결과를 원화로(_원화로)"""
     비용률 = (req.cost_rate or 0) / 100
     무위험 = (req.risk_free_rate or 0) / 100
-    자본 = float(req.initial_capital) / 찾기(req.start_date) if 찾기 else req.initial_capital
+    자본 = (float(req.initial_capital) / 찾기(_첫평가날(데운것, req.start_date)) if 찾기
+            else req.initial_capital)
     result = backtest_engine.run(
         ohlcv=데운것,
         entry_conditions=entry_conditions,
@@ -265,6 +280,8 @@ def _돈맞춰돌리기(req, 데운것: list, 찾기, entry_conditions: dict, ex
         거래비용=비용률,
         평가시작=req.start_date,
         무위험수익률=무위험,
+        #: 달러 곡선은 자르지 않고 원화로 바꾼 뒤에 원 단위로 자른다(_원화로)
+        금액자리=None if 찾기 else 0,
     )
     if result and 찾기:
         result = _원화로(result, 찾기, float(req.initial_capital), 비용률, 무위험)
