@@ -1,0 +1,59 @@
+name: 원천 찾기(임시) — DART 일괄 파일
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-dart.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests
+      - name: 읽기만
+        shell: python
+        run: |
+          import io, re, time, zipfile
+          import requests
+          UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
+          s = requests.Session()
+          r = s.get("https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do", headers=UA, timeout=30)
+          t = r.text
+          print("쪽", r.status_code, len(t), flush=True)
+          zips = sorted(set(re.findall(r"[\w가-힣\-]+\.zip", t)))
+          print("zip 이름", len(zips), zips[:30], flush=True)
+          for m in re.finditer(r"downloadFnlttZip|fnltt|\.zip|function\s+\w*[Dd]own\w*", t):
+              a = max(0, m.start() - 200); print("  …", re.sub(r"\s+", " ", t[a:m.end() + 250]), flush=True)
+              if m.start() > 60000: break
+          forms = re.findall(r"<form[^>]*>", t)
+          print("form", forms[:5], flush=True)
+          selects = re.findall(r"<select[^>]*>.*?</select>", t, flags=re.S)
+          for x in selects[:4]:
+              print("select", re.sub(r"\s+", " ", x)[:600], flush=True)
+          if zips:
+              이름 = next((z for z in zips if "PL" in z or "손익" in z), zips[0])
+              주소 = "https://opendart.fss.or.kr/cmm/downloadFnlttZip.do?fl_nm=" + 이름
+              t0 = time.time()
+              r2 = s.get(주소, headers={**UA, "Referer": "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do"}, timeout=120)
+              print("받기", 이름, r2.status_code, len(r2.content), round(time.time() - t0, 1), r2.headers.get("Content-Type"), flush=True)
+              try:
+                  z = zipfile.ZipFile(io.BytesIO(r2.content))
+                  for info in z.infolist():
+                      print("  안", info.filename.encode("cp437").decode("cp949", "replace"), info.file_size, info.compress_size, flush=True)
+                  첫 = z.infolist()[0]
+                  with z.open(첫) as f:
+                      줄들 = io.TextIOWrapper(f, encoding="cp949", errors="replace")
+                      머리 = next(줄들)
+                      print("  머리", 머리.strip()[:800], flush=True)
+                      n = 0
+                      for 줄 in 줄들:
+                          if "[005930]" in 줄 and ("당기순이익" in 줄 or "자본총계" in 줄 or "ProfitLoss" in 줄 or "Equity" in 줄):
+                              print("  삼성", 줄.strip()[:600], flush=True)
+                              n += 1
+                              if n > 8: break
+              except Exception as e:
+                  print("  zip 아님", type(e).__name__, r2.content[:300], flush=True)
