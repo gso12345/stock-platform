@@ -1,0 +1,81 @@
+name: 배포 확인(임시) — 미국 백테스트 첫날 자산
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-first.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 부르기(길, 몸=None, 시한=180):
+              t0 = time.time()
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              try:
+                  with urllib.request.urlopen(r, timeout=시한) as 응답:
+                      return 응답.status, json.loads(응답.read()), time.time() - t0
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()[:300], time.time() - t0
+              except Exception as e:
+                  return None, str(e)[:300], time.time() - t0
+
+          교차 = {"entry_conditions": {"logic": "AND", "conditions": [{"indicator": "MA", "period": 5, "operator": "crosses_above", "value": "MA_20"}]},
+                  "exit_conditions": {"logic": "OR", "conditions": [{"indicator": "MA", "period": 5, "operator": "crosses_below", "value": "MA_20"}]}}
+          def 몸(종목, 시장, 시작="2023-12-10", 끝="2026-12-04"):
+              # 시작 날 2023-12-10 은 일요일 — 예전엔 금요일 환율로 바꿔 첫날이 1,000만 원이 아니었다
+              return {"symbol": 종목, "market": 시장, "start_date": 시작, "end_date": 끝, "initial_capital": 10_000_000, **교차}
+
+          # ── 새 서버가 떴나 — 첫날 자산이 넣은 돈과 같은가 ──
+          for i in range(50):
+              s, d, t = 부르기("/backtest/run", 몸("AAPL", "US"))
+              첫 = (d.get("equity_curve") or [{}])[0].get("value") if isinstance(d, dict) else None
+              if s == 200 and 첫 == 10_000_000:
+                  break
+              print("서버 기다림", i, s, 첫, flush=True)
+              time.sleep(25)
+
+          for 종목, 시장 in (("AAPL", "US"), ("NVDA", "US"), ("005930", "KR")):
+              s, d, t = 부르기("/backtest/run", 몸(종목, 시장))
+              if isinstance(d, dict):
+                  곡선 = d.get("equity_curve") or []
+                  print("백테스트", 종목, s, round(t, 2), {k: d.get(k) for k in ("currency", "fx", "total_return", "mdd", "total_trades")},
+                        "첫", 곡선[0] if 곡선 else None, "끝", 곡선[-1] if 곡선 else None,
+                        "들고있기 첫", ((d.get("buy_and_hold") or {}).get("curve") or [None])[0],
+                        "들고있기", (d.get("buy_and_hold") or {}).get("total_return"), flush=True)
+              else:
+                  print("백테스트", 종목, s, d, flush=True)
+              time.sleep(4)
+
+          s, d, t = 부르기("/backtest/universe", {"universe": "CUSTOM", "custom_symbols": ["AAPL", "MSFT", "NVDA"], "market": "US",
+                                                  "start_date": "2024-12-08", "end_date": "2026-12-04",
+                                                  "entry_conditions": {"logic": "AND", "conditions": [{"indicator": "PRICE", "operator": ">", "value": 0}]},
+                                                  "exit_conditions": {"logic": "AND", "conditions": []}})
+          if isinstance(d, dict):
+              print("유니버스", s, round(t, 2), d.get("currency"), d.get("fx"), [(x["symbol"], x["total_return"]) for x in d.get("results") or []], flush=True)
+          else:
+              print("유니버스", s, d, flush=True)
+
+          # ── 코스피100 — 2026년 가장 높았던 종가·고가의 날(연봉 고가 11,932 가 실제 값인지) ──
+          s, 봉, t = 부르기("/dashboard/index/KOSPI100/ohlcv?period=1y&interval=1d")
+          if isinstance(봉, list) and 봉:
+              최종 = max(봉, key=lambda b: b["close"])
+              최고 = max(봉, key=lambda b: b["high"])
+              print("코스피100 최고 종가", 최종, "최고 고가", 최고, flush=True)
+              for b in 봉:
+                  if b["date"] >= "2026-06-01" and b["date"] <= "2026-07-10":
+                      print("  ", b["date"], b["open"], b["high"], b["low"], b["close"], flush=True)
+          else:
+              print("코스피100", s, 봉, flush=True)
