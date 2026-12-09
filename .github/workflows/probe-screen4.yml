@@ -1,0 +1,44 @@
+name: 자료 확인(임시) — 야후 손익 줄 이름
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen4.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 준비(운영과 같은 판)
+        run: pip install -q "yfinance==1.7.0" "pandas==2.2.3"
+      - name: 읽기만
+        shell: python
+        run: |
+          import yfinance as yf
+          print("yfinance", yf.__version__, flush=True)
+          for s in ("AAPL", "MSFT", "JPM"):
+              t = yf.Ticker(s)
+              for 이름, 표 in (("income_stmt", lambda: t.income_stmt), ("raw", lambda: t.get_income_stmt(pretty=False)),
+                               ("quarterly", lambda: t.quarterly_income_stmt)):
+                  try:
+                      df = 표()
+                  except Exception as e:
+                      print(s, 이름, "실패", type(e).__name__, e, flush=True)
+                      continue
+                  print(s, 이름, df.shape, [str(c)[:10] for c in df.columns], flush=True)
+                  print("   줄:", list(df.index), flush=True)
+                  for 줄 in df.index:
+                      if "EPS" in str(줄).upper() or "REVENUE" in str(줄).upper() or "SHARES" in str(줄).upper():
+                          print("   ", 줄, [None if v != v else round(float(v), 2) for v in df.loc[줄].tolist()], flush=True)
+              try:
+                  i = t.info
+                  print(s, "info", {k: i.get(k) for k in ("trailingEps", "forwardEps", "epsCurrentYear", "earningsGrowth",
+                                                         "revenueGrowth", "sharesOutstanding", "netIncomeToCommon")}, flush=True)
+              except Exception as e:
+                  print(s, "info 실패", type(e).__name__, flush=True)
+              try:
+                  e = t.earnings_estimate
+                  print(s, "earnings_estimate", None if e is None else e.to_dict(), flush=True)
+              except Exception as e2:
+                  print(s, "earnings_estimate 실패", type(e2).__name__, flush=True)
