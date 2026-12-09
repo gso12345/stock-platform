@@ -1,0 +1,129 @@
+name: 배포 확인(임시) — 가치 위치 · 코스피100 · 미국 원화
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-three.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          from datetime import date, timedelta
+          from urllib.parse import quote
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 부르기(길, 몸=None, 시한=180):
+              t0 = time.time()
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              try:
+                  with urllib.request.urlopen(r, timeout=시한) as 응답:
+                      return 응답.status, 응답.read(), time.time() - t0
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(), time.time() - t0
+              except Exception as e:
+                  return None, str(e).encode(), time.time() - t0
+
+          오늘 = date.today()
+          def 백테스트(종목, 시장, 해=3, 진입=None, 청산=None):
+              return {"symbol": 종목, "market": 시장, "start_date": (오늘 - timedelta(days=365 * 해)).isoformat(),
+                      "end_date": 오늘.isoformat(), "initial_capital": 10_000_000,
+                      "entry_conditions": 진입 or {"logic": "AND", "conditions": [{"indicator": "MA", "period": 20, "operator": "crosses_above", "value": "MA_60"}]},
+                      "exit_conditions": 청산 or {"logic": "OR", "conditions": [{"indicator": "MA", "period": 20, "operator": "crosses_below", "value": "MA_60"}]}}
+
+          # ── 새 서버가 떴나 — 미국 백테스트가 환율(fx)을 싣는가 ──
+          for i in range(50):
+              s, b, t = 부르기("/backtest/run", 백테스트("AAPL", "US", 1))
+              try:
+                  d = json.loads(b)
+              except Exception:
+                  d = {}
+              if s == 200 and "fx" in d:
+                  break
+              print("서버 기다림", i, s, flush=True)
+              time.sleep(25)
+
+          for 종목, 시장 in (("AAPL", "US"), ("NVDA", "US"), ("005930", "KR")):
+              s, b, t = 부르기("/backtest/run", 백테스트(종목, 시장))
+              try:
+                  d = json.loads(b)
+                  곡선 = d.get("equity_curve") or []
+                  print("백테스트", 종목, s, round(t, 2), {k: d.get(k) for k in ("currency", "fx", "total_return", "mdd", "total_trades")},
+                        "첫 자산", 곡선[0]["value"] if 곡선 else None, "끝 자산", 곡선[-1]["value"] if 곡선 else None,
+                        "들고있기", (d.get("buy_and_hold") or {}).get("total_return"),
+                        "첫 거래", (d.get("trades") or [None])[0], flush=True)
+              except Exception:
+                  print("백테스트", 종목, s, b[:300], flush=True)
+              time.sleep(4)
+
+          s, b, t = 부르기("/backtest/universe", {"universe": "CUSTOM", "custom_symbols": ["AAPL", "MSFT"], "market": "US",
+                                                  "start_date": (오늘 - timedelta(days=730)).isoformat(), "end_date": 오늘.isoformat(),
+                                                  "entry_conditions": {"logic": "AND", "conditions": [{"indicator": "PRICE", "operator": ">", "value": 0}]},
+                                                  "exit_conditions": {"logic": "AND", "conditions": []}})
+          try:
+              d = json.loads(b)
+              print("유니버스", s, round(t, 2), d.get("currency"), d.get("fx"), [(x["symbol"], x["total_return"]) for x in d.get("results") or []], flush=True)
+          except Exception:
+              print("유니버스", s, b[:300], flush=True)
+
+          # ── 코스피100 차트 ──
+          for 기간, 봉 in (("1y", "1d"), ("5y", "1wk"), ("max", "1y")):
+              s, b, t = 부르기(f"/dashboard/index/KOSPI100/ohlcv?period={기간}&interval={봉}")
+              try:
+                  d = json.loads(b)
+                  print("코스피100", 기간, 봉, s, round(t, 2), "봉", len(d), "첫", d[0] if d else None, "끝", d[-1] if d else None, flush=True)
+              except Exception:
+                  print("코스피100", 기간, 봉, s, b[:200], flush=True)
+
+          # ── 가치 위치(화면이 셀 양 끝·가운데) ──
+          for 종목 in ("005930", "000660"):
+              s, b, t = 부르기(f"/stocks/KR/{종목}/valuation-position")
+              try:
+                  d = json.loads(b)
+                  for 칸 in ("per", "pbr"):
+                      x = d[칸]
+                      if x.get("why") is None and x.get("now"):
+                          n = x["now"]
+                          print("가치", 종목, 칸, "지금", n, "쌀 때", round(n * x["cheapest"]["vs_now"], 2), "가운데",
+                                round(n / x["vs_median"], 2), "비쌀 때", round(n * x["priciest"]["vs_now"], 2), flush=True)
+                      else:
+                          print("가치", 종목, 칸, x.get("why"), x.get("now"), flush=True)
+              except Exception:
+                  print("가치", 종목, s, b[:200], flush=True)
+
+          # ── 화면(버셀) — 새 묶음에 새 글귀가 있나 ──
+          def 받기(길):
+              with urllib.request.urlopen(urllib.request.Request(WEB + quote(길), headers={"User-Agent": "deploy-probe"}), timeout=60) as r:
+                  return r.read().decode("utf-8", "replace")
+          for i in range(30):
+              html = 받기("/")
+              남은 = re.findall(r'src="(/assets/[^"]+\.js)"', html)
+              본것, 찾음 = set(), {"환율 안내": False, "가치 끝값": False}
+              while 남은 and len(본것) < 120:
+                  길 = 남은.pop()
+                  if 길 in 본것:
+                      continue
+                  본것.add(길)
+                  try:
+                      본문 = 받기(길)
+                  except Exception:
+                      continue
+                  찾음["환율 안내"] |= "그날 환율로 원화로 바꿔" in 본문
+                  찾음["가치 끝값"] |= "-끝값" in 본문
+                  for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문):
+                      남은.append("/assets/" + 이름)
+              print("화면", i, len(본것), 찾음, flush=True)
+              if all(찾음.values()):
+                  break
+              time.sleep(30)
