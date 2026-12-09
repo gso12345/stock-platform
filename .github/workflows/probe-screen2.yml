@@ -1,0 +1,39 @@
+name: 자료 확인(임시) — 네이버 종목 지표 꼴
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen2.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 네이버 응답 꼴 보기(읽기만)
+        shell: python
+        run: |
+          import json, urllib.request
+          머리 = {"User-Agent": "Mozilla/5.0", "Referer": "https://m.stock.naver.com/"}
+          def 받기(주소):
+              r = urllib.request.Request(주소, headers=머리)
+              with urllib.request.urlopen(r, timeout=30) as 응답:
+                  return json.loads(응답.read())
+          for 코드 in ("005930", "000660", "035720", "247540"):
+              d = 받기(f"https://m.stock.naver.com/api/stock/{코드}/integration")
+              print(코드, "totalInfos:")
+              for x in d.get("totalInfos") or []:
+                  print("   ", x.get("code"), "|", x.get("key"), "|", x.get("value"))
+          d = 받기("https://m.stock.naver.com/api/stock/005930/finance/annual")
+          info = d.get("financeInfo") or {}
+          print("연간 열:", [t.get("key") + ("(추정)" if t.get("isConsensus") == "Y" else "") for t in info.get("trTitleList") or []])
+          for r in info.get("rowList") or []:
+              cols = r.get("columns") or {}
+              print("   ", r.get("title"), "|", {k: (v or {}).get("value") for k, v in list(cols.items())[:4]})
+          for 쪽 in ("quarter",):
+              try:
+                  d = 받기(f"https://m.stock.naver.com/api/stock/005930/finance/{쪽}")
+                  info = d.get("financeInfo") or {}
+                  print(쪽, "열:", [t.get("key") for t in info.get("trTitleList") or []])
+              except Exception as e:
+                  print(쪽, "실패", type(e).__name__)
