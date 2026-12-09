@@ -1,0 +1,123 @@
+name: 배포 확인(임시) — 여섯 가지
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-six1.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 부르기(길, 몸=None, 시한=120):
+              t0 = time.time()
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              try:
+                  with urllib.request.urlopen(r, timeout=시한) as 응답:
+                      return 응답.status, 응답.read(), time.time() - t0
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(), time.time() - t0
+              except Exception as e:
+                  return None, str(e).encode(), time.time() - t0
+
+          # ── 새 서버가 떴나(가치 위치 길은 새 판에만 있다) ──
+          for i in range(60):
+              s, b, _ = 부르기("/stocks/KR/005930/valuation-position", 시한=60)
+              if s == 200:
+                  break
+              print("서버 기다림", i, s, flush=True)
+              time.sleep(20)
+          print("가치 위치", s, b[:300].decode("utf-8", "replace"), flush=True)
+          s, b, _ = 부르기("/predict/KR/005930")
+          print("옛 주가예측 길", s, flush=True)
+
+          # ── 백테스트: 모르는 값은 돌리기 전에, 한국어로 ──
+          from datetime import date, timedelta
+          오늘 = date.today()
+          몸 = {"symbol": "005930", "market": "KR", "start_date": (오늘 - timedelta(days=3 * 365)).isoformat(),
+                "end_date": 오늘.isoformat(),
+                "entry_conditions": {"logic": "AND", "conditions": [{"indicator": "MA", "period": 20, "operator": "crosses_above", "value": "MA_6O"}]},
+                "exit_conditions": {"logic": "OR", "conditions": [{"indicator": "RSI", "operator": ">", "value": 70, "period": 14}]}}
+          s, b, t = 부르기("/backtest/run", 몸)
+          print("백테스트 오타", s, round(t, 2), b[:400].decode("utf-8", "replace"), flush=True)
+          몸["entry_conditions"]["conditions"][0]["value"] = "MA_60"
+          s, b, t = 부르기("/backtest/run", 몸, 시한=180)
+          try:
+              d = json.loads(b)
+              print("백테스트 골든크로스", s, round(t, 2), {k: d.get(k) for k in ("total_trades", "total_return", "annual_return", "mdd", "win_rate")}, flush=True)
+          except Exception:
+              print("백테스트 골든크로스", s, round(t, 2), b[:300], flush=True)
+
+          # ── 피드 ──
+          for i in range(3):
+              s, b, t = 부르기("/community/feed?page=1&limit=20&sort=latest")
+              try:
+                  d = json.loads(b)
+                  print("피드", i, s, round(t, 3), "글", len(d.get("items") or []), "total", d.get("total"),
+                        "팔로우 칸", sum(1 for x in d.get("items") or [] if "is_following" in x),
+                        "사진원본", sum(1 for x in d.get("items") or [] if "data:image" in str(x.get("avatar_url"))), flush=True)
+              except Exception:
+                  print("피드", i, s, b[:200], flush=True)
+
+          # ── 공모주 ──
+          for i in range(4):
+              s, b, t = 부르기("/ipo")
+              try:
+                  d = json.loads(b)
+                  print("공모주", i, s, round(t, 3), "다가옴", len(d.get("upcoming") or []), "기록", d.get("n_records"),
+                        "새로받는중", d.get("refreshing"), "기준", d.get("as_of"), flush=True)
+              except Exception:
+                  print("공모주", i, s, b[:200], flush=True)
+              time.sleep(2)
+
+          # ── 스크리닝 ──
+          def 한줄(시장, q):
+              s, b, _ = 부르기("/screening/run", {"market": 시장, "filters": {}, "sort_by": "market_cap", "sort_order": "desc",
+                                                 "limit": 3, "offset": 0, "q": q}, 시한=120)
+              try:
+                  return (json.loads(b).get("results") or [])[:1]
+              except Exception:
+                  return []
+          for 시장, q in (("KR", "005930"), ("KR", "000660"), ("US", "AAPL"), ("US", "MSFT")):
+              for 줄 in 한줄(시장, q):
+                  print("스크리닝", 시장, 줄.get("symbol"), {k: 줄.get(k) for k in ("eps", "forward_per", "forward_eps_growth", "peg_ratio",
+                        "eps_hist", "eps_cagr_3y", "eps_basis")}, flush=True)
+
+          # ── 화면(버셀): 새 묶음인가 — 첫 JS 에서 이어지는 묶음 이름을 따라가 본다 ──
+          from urllib.parse import quote
+          def 받기(길):
+              with urllib.request.urlopen(urllib.request.Request(WEB + quote(길), headers={"User-Agent": "deploy-probe"}), timeout=60) as r:
+                  return r.read().decode("utf-8", "replace")
+          html = 받기("/")
+          남은 = re.findall(r'src="(/assets/[^"]+\.js)"', html)
+          본것 = set()
+          while 남은 and len(본것) < 80:
+              길 = 남은.pop()
+              if 길 in 본것:
+                  continue
+              본것.add(길)
+              try:
+                  본문 = 받기(길)
+              except Exception as e:
+                  print("못 받음", 길, type(e).__name__, flush=True)
+                  continue
+              for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문):
+                  남은.append("/assets/" + 이름)
+          이름들 = sorted(x.rsplit("/", 1)[-1] for x in 본것)
+          print("화면 묶음 수", len(이름들), flush=True)
+          print("담기 창 묶음", [x for x in 이름들 if x.startswith("포트폴리오담기")], flush=True)
+          print("주가예측 묶음", [x for x in 이름들 if x.lower().startswith("predict")], flush=True)
+          print("가치 위치 묶음", [x for x in 이름들 if "가치위치" in x or "valuation" in x.lower()], flush=True)
