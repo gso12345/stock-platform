@@ -1,0 +1,74 @@
+name: 배포 확인(임시) — 공모주 재시작 직후 · 스크리닝 채워짐
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-six2.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          머리 = {"User-Agent": "deploy-probe", "Content-Type": "application/json"}
+
+          def 부르기(길, 몸=None, 시한=120):
+              t0 = time.time()
+              r = urllib.request.Request(API + 길, data=None if 몸 is None else json.dumps(몸).encode(), headers=머리,
+                                         method="GET" if 몸 is None else "POST")
+              try:
+                  with urllib.request.urlopen(r, timeout=시한) as 응답:
+                      return 응답.status, 응답.read(), time.time() - t0
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(), time.time() - t0
+              except Exception as e:
+                  return None, str(e).encode(), time.time() - t0
+
+          # 두 번째 배포(판 3)가 뜰 때까지 — 서버가 다시 뜨면 공모주 화면 값은 메모리에 없고 DB 에 남긴 것만 있다
+          time.sleep(420)
+          for i in range(4):
+              s, b, t = 부르기("/ipo")
+              try:
+                  d = json.loads(b)
+                  print("공모주", i, s, round(t, 3), "다가옴", len(d.get("upcoming") or []), "새로받는중", d.get("refreshing"), flush=True)
+              except Exception:
+                  print("공모주", i, s, round(t, 3), b[:200], flush=True)
+              time.sleep(3)
+
+          def 수(시장, 칸):
+              s, b, _ = 부르기("/screening/run", {"market": 시장, "filters": {칸: {"min": -1e18}} if 칸 else {},
+                                                 "sort_by": "market_cap", "sort_order": "desc", "limit": 1, "offset": 0, "q": ""})
+              time.sleep(1.6)
+              try:
+                  return json.loads(b).get("total")
+              except Exception:
+                  return f"?{s}"
+
+          def 한줄(시장, q):
+              s, b, _ = 부르기("/screening/run", {"market": 시장, "filters": {}, "sort_by": "market_cap", "sort_order": "desc",
+                                                 "limit": 3, "offset": 0, "q": q})
+              time.sleep(1.6)
+              try:
+                  return (json.loads(b).get("results") or [])[:1]
+              except Exception:
+                  return []
+
+          for 차례 in range(12):
+              국내 = {k: 수("KR", k) for k in ("", "eps", "forward_per", "forward_eps_growth", "peg_ratio")}
+              미국 = {k: 수("US", k) for k in ("", "eps_cagr_3y", "rev_cagr_3y")}
+              print(f"[{차례}] 국내 {국내} · 미국 {미국}", flush=True)
+              for 시장, q in (("KR", "005930"), ("US", "AAPL")):
+                  for 줄 in 한줄(시장, q):
+                      print("   ", 시장, 줄.get("symbol"), {k: 줄.get(k) for k in ("eps", "forward_per", "forward_eps_growth",
+                            "eps_hist", "eps_cagr_3y", "eps_basis")}, flush=True)
+              if isinstance(국내.get("eps"), int) and 국내["eps"] > 300 and isinstance(미국.get("eps_cagr_3y"), int) and 미국["eps_cagr_3y"] > 0:
+                  break
+              time.sleep(150)
