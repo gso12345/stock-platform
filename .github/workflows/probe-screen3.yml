@@ -1,0 +1,36 @@
+name: 자료 확인(임시) — 미국 EPS 흐름
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-screen3.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 준비
+        run: pip install -q yfinance
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, urllib.request
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 한줄(시장, q):
+              r = urllib.request.Request(API + "/screening/run", data=json.dumps({"market": 시장, "filters": {}, "sort_by": "market_cap",
+                  "sort_order": "desc", "limit": 3, "offset": 0, "q": q}).encode(), headers={"Content-Type": "application/json", "User-Agent": "deploy-probe"})
+              with urllib.request.urlopen(r, timeout=90) as 응답:
+                  return (json.loads(응답.read()).get("results") or [])
+          for 시장, q in (("US", "AAPL"), ("US", "MSFT"), ("US", "NVDA"), ("KR", "005930")):
+              for 줄 in 한줄(시장, q)[:1]:
+                  print(시장, 줄.get("symbol"), {k: 줄.get(k) for k in ("eps", "fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "forward_eps_growth", "peg_ratio")}, flush=True)
+          import yfinance as yf
+          for s in ("AAPL", "MSFT"):
+              t = yf.Ticker(s).income_stmt
+              print(s, "열:", [str(c)[:10] for c in t.columns])
+              for 이름 in ("Diluted EPS", "Basic EPS", "Total Revenue", "Net Income Common Stockholders", "Diluted Average Shares"):
+                  if 이름 in t.index:
+                      print("   ", 이름, [None if v != v else round(float(v), 2) for v in t.loc[이름].tolist()])
+                  else:
+                      print("   ", 이름, "없음")
