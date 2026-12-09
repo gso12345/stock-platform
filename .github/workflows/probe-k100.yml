@@ -1,0 +1,35 @@
+name: 자료 확인(임시) — 네이버 코스피100 일봉
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-k100.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import urllib.request
+          머리 = {"User-Agent": "Mozilla/5.0", "Referer": "https://m.stock.naver.com/"}
+          후보 = [
+              "https://fchart.stock.naver.com/sise.nhn?symbol=KPI100&timeframe=day&count=5&requestType=0",
+              "https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI&timeframe=day&count=3&requestType=0",
+              "https://fchart.stock.naver.com/siseJson.nhn?symbol=KPI100&requestType=1&startTime=20261101&endTime=20261209&timeframe=day",
+              "https://m.stock.naver.com/api/index/KPI100/basic",
+              "https://m.stock.naver.com/api/index/KPI100/price?pageSize=5&page=1",
+              "https://api.stock.naver.com/chart/domestic/index/KPI100?periodType=dayCandle",
+              "https://api.stock.naver.com/chart/domestic/index/KPI100/day?startDateTime=202611010000&endDateTime=202612092359",
+              "https://m.stock.naver.com/front-api/external/chart/domestic/info?symbol=KPI100&requestType=1&startTime=20261101&endTime=20261209&timeframe=day",
+          ]
+          for 주소 in 후보:
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=20) as r:
+                      글 = r.read()
+                      돈 = "euc-kr" if "fchart" in 주소 and "Json" not in 주소 else "utf-8"
+                      print("●", r.status, 주소, "\n   ", 글.decode(돈, "replace")[:700].replace("\n", " "), flush=True)
+              except Exception as e:
+                  print("✗", 주소, type(e).__name__, str(e)[:200], flush=True)
