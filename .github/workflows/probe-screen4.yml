@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: 준비(운영과 같은 판)
         run: pip install -q "yfinance==1.7.0" "pandas==2.2.3"
       - name: 읽기만
