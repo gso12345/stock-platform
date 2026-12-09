@@ -537,7 +537,10 @@ class Test유니버스_국내상위:
         부름, _ = 봉원천
         r = client.post("/api/v1/backtest/universe", json=self._몸(universe="SP500", market="US"))
         assert r.status_code == 200
-        assert len(부름) == 12 and {x[3] for x in 부름} == {"US"}
+        # 미국 목록은 원화로 잰다 — 종목 열둘 + 원/달러 한 번
+        종목 = [x for x in 부름 if x[0] != "USDKRW=X"]
+        assert len(종목) == 12 and {x[3] for x in 종목} == {"US"}
+        assert [x[0] for x in 부름].count("USDKRW=X") == 1
 
     def test_모르는_목록은_막는다(self, client, 봉원천):
         assert client.post("/api/v1/backtest/universe", json=self._몸(universe="KR_ALL")).status_code == 422

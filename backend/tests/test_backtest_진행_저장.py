@@ -143,7 +143,9 @@ class Test유니버스_진행률:
     def test_겹친_종목은_한_번만_돌린다(self, client, 가짜야후):
         r = client.post("/api/v1/backtest/universe", json=self._몸(["AAPL", "MSFT", "AAPL", "MSFT"]))
         d = r.json()
-        assert d["total_symbols"] == 2 and sorted(가짜야후) == ["AAPL", "MSFT"]
+        # 미국 종목은 원화로 잰다 — 원/달러는 한 번만 받아 모든 종목이 같이 쓴다
+        assert d["total_symbols"] == 2 and sorted(s for s in 가짜야후 if s != "USDKRW=X") == ["AAPL", "MSFT"]
+        assert 가짜야후.count("USDKRW=X") == 1 and d["currency"] == "KRW" and d["fx"]["pair"] == "USD/KRW"
         assert sorted(x["symbol"] for x in d["results"]) == ["AAPL", "MSFT"], "같은 종목이 두 줄로 나왔다"
 
     def test_못_받은_종목도_센다(self, client, monkeypatch, 진행기록):

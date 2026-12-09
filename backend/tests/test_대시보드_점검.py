@@ -104,8 +104,10 @@ def 차트(monkeypatch):
     """지수 차트 원천을 가짜로 — 야후·KRX 를 몇 번 불렀나 센다"""
     from app.api.routes import dashboard as D
     from app.services.market.yf_service import yf_service
-    부름 = {"야후": 0, "krx": 0}
-    상태 = {"야후": lambda name, period, interval: [], "krx": lambda name, period: []}
+    부름 = {"야후": 0, "krx": 0, "네이버": 0}
+    상태 = {"야후": lambda name, period, interval: [], "krx": lambda name, period: [],
+            "네이버": lambda name, period: []}
+    네이버기간: list = []
 
     def 야후(name, period, interval):
         부름["야후"] += 1
@@ -114,8 +116,15 @@ def 차트(monkeypatch):
     def krx(name, period):
         부름["krx"] += 1
         return 상태["krx"](name, period)
+
+    def 네이버(name, period):
+        부름["네이버"] += 1
+        네이버기간.append((name, period))
+        return 상태["네이버"](name, period)
     monkeypatch.setattr(yf_service, "get_index_ohlcv", 야후)
     monkeypatch.setattr(D, "fetch_pykrx_index_ohlcv", krx)
+    monkeypatch.setattr(D, "fetch_naver_index_ohlcv", 네이버)
+    상태["네이버기간"] = 네이버기간
     for k in list(cache._store.keys()) if hasattr(cache, "_store") else []:
         if str(k).startswith(("idx_ohlcv", "idx_ohlcv_gz")):
             cache.delete(k)
@@ -142,11 +151,28 @@ class Test지수_차트:
         for 나쁜 in ({"interval": "5m"}, {"interval": "1h"}, {"period": "ytd"}):
             assert c.get("/api/v1/dashboard/index/SP500/ohlcv", params=나쁜).status_code == 422, 나쁜
 
-    def test_코스피100_은_야후를_안_묻고_KRX_일봉을_묶는다(self, 차트):
+    def test_코스피100_은_야후를_안_묻고_네이버_일봉을_묶는다(self, 차트):
+        """사용자: "코스피 100은 네이버 지수 자료로 채워줘" — KRX 는 로그인을 요구해 늘 비었다"""
+        부름, 상태 = 차트
+        상태["네이버"] = lambda n, p: _봉(15, "2024-01-01")     # 1월 1일(월)부터 3주
+        r = TestClient(app).get("/api/v1/dashboard/index/KOSPI100/ohlcv", params={"period": "1y", "interval": "1wk"})
+        assert r.status_code == 200 and 부름 == {"야후": 0, "krx": 0, "네이버": 1}, 부름
+        주봉 = r.json()
+        assert [b["date"] for b in 주봉] == ["2024-01-01", "2024-01-08", "2024-01-15"]
+        assert 주봉[0]["open"] == 100.0 and 주봉[0]["close"] == 104.5 and 주봉[0]["volume"] == 50
+
+    def test_연봉은_네이버의_처음부터(self, 차트):
+        부름, 상태 = 차트
+        상태["네이버"] = lambda n, p: _봉(600, "2022-01-03")
+        r = TestClient(app).get("/api/v1/dashboard/index/KOSPI100/ohlcv", params={"period": "max", "interval": "1y"})
+        assert r.status_code == 200 and [b["date"][:4] for b in r.json()] == ["2022", "2023", "2024"]
+        assert 상태["네이버기간"] == [("KOSPI100", "max")]
+
+    def test_네이버가_못_주면_KRX_일봉을_묶는다(self, 차트):
         부름, 상태 = 차트
         상태["krx"] = lambda n, p: _봉(15, "2024-01-01")       # 1월 1일(월)부터 3주
         r = TestClient(app).get("/api/v1/dashboard/index/KOSPI100/ohlcv", params={"period": "1y", "interval": "1wk"})
-        assert r.status_code == 200 and 부름 == {"야후": 0, "krx": 1}, "야후에 없는 지수를 야후에 물었다"
+        assert r.status_code == 200 and 부름 == {"야후": 0, "krx": 1, "네이버": 1}, "야후에 없는 지수를 야후에 물었다"
         주봉 = r.json()
         assert [b["date"] for b in 주봉] == ["2024-01-01", "2024-01-08", "2024-01-15"]
         assert 주봉[0]["open"] == 100.0 and 주봉[0]["close"] == 104.5 and 주봉[0]["high"] == 105.0
@@ -606,3 +632,75 @@ class Test차트_원천:
         물음 = self._가짜_krx(monkeypatch, {}, ["1001"])
         assert PF.fetch_pykrx_index_ohlcv("KOSPI100", "1mo") == []
         assert not any(q[0] == "봉" for q in 물음)
+
+
+class Test네이버_지수_일봉:
+    """api.stock.naver.com 의 지수 일봉(확인: 코스피100 2014-11-17 부터 한 번에) — 읽기와 주소"""
+
+    def test_읽기(self):
+        from app.services.market import price_fetcher as PF
+        줄들 = [
+            {"localDate": "20261209", "closePrice": 6296.72, "openPrice": 6288.14, "highPrice": 6367.29,
+             "lowPrice": 6269.89, "accumulatedTradingVolume": 55909, "foreignRetentionRate": 0.0},
+            {"localDate": "20261208", "closePrice": "6,405.69", "openPrice": 0, "highPrice": None, "lowPrice": 6132.07,
+             "accumulatedTradingVolume": None},
+            {"localDate": "20261207", "closePrice": 0},                       # 종가 없음 — 뺀다
+            {"localDate": "2026-12", "closePrice": 1.0},                      # 날짜가 이상함 — 뺀다
+            "글자",
+        ]
+        assert PF._네이버지수봉_읽기(줄들) == [
+            {"date": "2026-12-08", "open": 6405.69, "high": 6405.69, "low": 6132.07, "close": 6405.69, "volume": 0},
+            {"date": "2026-12-09", "open": 6288.14, "high": 6367.29, "low": 6269.89, "close": 6296.72, "volume": 55909},
+        ]
+        assert PF._네이버지수봉_읽기(None) == [] and PF._네이버지수봉_읽기({"x": 1}) == []
+
+    def test_주소와_기간(self, monkeypatch):
+        import datetime as dt
+        from app.services.market import price_fetcher as PF
+        물음: list = []
+
+        class 가짜응답:
+            status_code = 200
+            def json(self):
+                return [{"localDate": "20261209", "closePrice": 6296.72, "openPrice": 6288.14, "highPrice": 6367.29,
+                         "lowPrice": 6269.89, "accumulatedTradingVolume": 5}]
+
+        class 가짜손님:
+            def __init__(self, **k):
+                물음.append(k.get("headers", {}).get("Referer"))
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def get(self, 주소):
+                물음.append(주소)
+                return 가짜응답()
+        monkeypatch.setattr(PF.httpx, "Client", 가짜손님)
+        오늘 = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+        assert PF.fetch_naver_index_ohlcv("KOSPI100", "1y")[0]["close"] == 6296.72
+        시작 = (오늘 - dt.timedelta(days=366)).strftime("%Y%m%d")
+        assert 물음[-1] == (f"https://api.stock.naver.com/chart/domestic/index/KPI100/day?startDateTime={시작}0000"
+                           f"&endDateTime={오늘.strftime('%Y%m%d')}2359")
+        PF.fetch_naver_index_ohlcv("kospi200", "max")
+        assert "/index/KPI200/day?startDateTime=199001010000" in 물음[-1]
+        assert PF.fetch_naver_index_ohlcv("SP500", "1y") == [], "국내 지수만"
+
+    def test_못_받으면_빈손(self, monkeypatch):
+        from app.services.market import price_fetcher as PF
+
+        class 막힘:
+            def __init__(self, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def get(self, 주소):
+                class 응답:
+                    status_code = 403
+                return 응답()
+        monkeypatch.setattr(PF.httpx, "Client", 막힘)
+        assert PF.fetch_naver_index_ohlcv("KOSPI100", "1y") == []
+
+        class 터짐(막힘):
+            def get(self, 주소):
+                raise PF.httpx.ConnectError("x")
+        monkeypatch.setattr(PF.httpx, "Client", 터짐)
+        assert PF.fetch_naver_index_ohlcv("KOSPI100", "1y") == []

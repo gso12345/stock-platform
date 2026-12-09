@@ -70,6 +70,9 @@ export interface 신호분석 {
 }
 
 /** 단일 종목 백테스트 결과 — 서버는 **못 잰 값을 null** 로 준다(0 이 아니다) */
+/** 미국 종목 백테스트를 원화로 바꾼 환율(사용자: "미국종목백테스트 금액은 환율을 반영해 원화로 적어줘") */
+export interface 환율반영 { pair: string; start: number; end: number }
+
 export interface 단일결과 {
   id?: number;
   start_date?: string;
@@ -87,6 +90,10 @@ export interface 단일결과 {
   costs?: number | null;
   cost_rate?: number | null;
   risk_free_rate?: number | null;
+  /** 금액(자산 곡선·수수료)의 돈 — 미국 종목은 그날 환율로 바꾼 원화(KRW), 환율을 못 받았으면 달러(USD). 없으면 원화 */
+  currency?: "KRW" | "USD";
+  /** 미국 종목을 원화로 바꾼 원/달러 — 시작 날과 끝 날(그 사이는 날마다 그날 환율) */
+  fx?: 환율반영 | null;
   equity_curve: { date: string; value: number }[];
   trades: 거래[];
   buy_and_hold?: {
@@ -119,6 +126,9 @@ export interface 유니버스결과 {
   /** 돌린 **모든** 종목의 총수익률 — 상위 N개만으로는 '대체로 통하나' 를 모른다 */
   all_returns?: number[];
   생존편향?: string;
+  /** 수익률을 잰 돈 — 미국 목록은 원화(환율 반영), 환율을 못 받았으면 달러 */
+  currency?: "KRW" | "USD";
+  fx?: 환율반영 | null;
 }
 
 /** 저장한 전략에 같이 담는 '돌린 설정' — 불러오면 그 백테스트가 그대로 열린다. 화면이 넣고 화면이 가려 읽는다

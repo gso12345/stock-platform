@@ -212,26 +212,77 @@ class StrategySaveRequest(BaseModel):
         return v
 
 
-def _신호_백테스트_계산(req: "BacktestRequest", 데운것: list) -> dict:
-    """전략 한 번 + '그냥 들고 있기' 한 번. CPU 만 쓰는 일이라 스레드에서 돈다
-    (run_backtest 참고)."""
-    열쇠 = getattr(req, "progress_key", None)
-    _진행쓰기(열쇠, "계산", 0, 1, "전략을 돌리는 중", **_신호진행)
-    # 백테스트 실행
+def _환율찾기(환율: dict):
+    """{날짜: 원/달러} → 날짜(글자·date)를 주면 그날 또는 그 앞의 마지막 환율. 미국과 한국은 쉬는 날이 달라 같은 날
+    값이 없을 때가 있다. 앞에 아무것도 없으면 가장 이른 값"""
+    from datetime import date as _date
+    날들 = sorted(환율)
+    값들 = [float(환율[d]) for d in 날들]
+
+    def 찾기(날) -> float:
+        d = 날 if isinstance(날, _date) else _date.fromisoformat(str(날)[:10])
+        i = bisect.bisect_right(날들, d) - 1
+        return 값들[max(i, 0)]
+    return 찾기
+
+
+def _원화로(result: dict, 찾기, 원자본: float, 비용률: float, 무위험: float) -> dict:
+    """달러로 돌린 결과(엔진)를 원화로 — 사용자: "미국종목백테스트 금액은 환율을 반영해 원화로 적어줘".
+
+    넣은 원화를 시작 날 환율로 달러로 바꿔 돌리고(부르는 쪽), 여기서 자산 곡선을 **그날 환율**로 원화로 바꾼 뒤 곡선으로
+    재는 수(총수익률·연환산·낙폭·샤프)를 원화 곡선으로 다시 잰다 — 한국에서 미국 주식을 산 사람이 겪는 그대로 환율의
+    오르내림이 들어간다. 수수료는 거래마다 그날 환율로(엔진처럼 산 값·판 값에 비용률). 거래 표(매수가·매도가·거래별
+    손익·승률·손익비)는 종목의 값이라 달러 그대로 둔다"""
+    곡선 = result.get("equity_curve") or []
+    if not 곡선:
+        return result
+    원곡선 = [{"date": p["date"], "value": round(float(p["value"]) * 찾기(p["date"]))} for p in 곡선]
+    거래 = result.get("trades") or []
+    비용합 = (sum(float(t["shares"]) * (float(t["entry_price"]) * 찾기(t["entry_date"])
+                                      + float(t["exit_price"]) * 찾기(t["exit_date"])) * 비용률 for t in 거래)
+             if 비용률 > 0 else None)
+    m = backtest_engine._metrics(원곡선, 거래, 비용합, 비용률, 무위험, 시작값=원자본)
+    return {**result, **m, "currency": "KRW",
+            "fx": {"pair": "USD/KRW", "start": round(찾기(곡선[0]["date"]), 2), "end": round(찾기(곡선[-1]["date"]), 2)}}
+
+
+def _돈맞춰돌리기(req, 데운것: list, 찾기, entry_conditions: dict, exit_conditions: dict,
+                 stop_loss=None, take_profit=None) -> dict:
+    """엔진 한 번 — 미국 종목(찾기가 있으면)은 넣은 원화를 시작 날 환율로 달러로 바꿔 돌리고 결과를 원화로(_원화로)"""
+    비용률 = (req.cost_rate or 0) / 100
+    무위험 = (req.risk_free_rate or 0) / 100
+    자본 = float(req.initial_capital) / 찾기(req.start_date) if 찾기 else req.initial_capital
     result = backtest_engine.run(
         ohlcv=데운것,
-        entry_conditions=req.entry_conditions,
-        exit_conditions=req.exit_conditions,
-        stop_loss=req.stop_loss,
-        take_profit=req.take_profit,
+        entry_conditions=entry_conditions,
+        exit_conditions=exit_conditions,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
         position_size=req.position_size,
-        initial_capital=req.initial_capital,
+        initial_capital=자본,
         #: 화면은 퍼센트(0.1)로 주고 엔진은 비율(0.001)로 받는다.
         #  이 자리를 안 나누면 수수료가 100배가 된다.
-        거래비용=(req.cost_rate or 0) / 100,
+        거래비용=비용률,
         평가시작=req.start_date,
-        무위험수익률=(req.risk_free_rate or 0) / 100,
+        무위험수익률=무위험,
     )
+    if result and 찾기:
+        result = _원화로(result, 찾기, float(req.initial_capital), 비용률, 무위험)
+    return result
+
+
+def _신호_백테스트_계산(req: "BacktestRequest", 데운것: list, 환율: Optional[dict] = None) -> dict:
+    """전략 한 번 + '그냥 들고 있기' 한 번. CPU 만 쓰는 일이라 스레드에서 돈다
+    (run_backtest 참고). 환율 — 미국 종목이면 {날짜: 원/달러}(금액을 원화로, _원화로). 못 받았으면 빈 것"""
+    열쇠 = getattr(req, "progress_key", None)
+    _진행쓰기(열쇠, "계산", 0, 1, "전략을 돌리는 중", **_신호진행)
+    찾기 = _환율찾기(환율) if 환율 else None
+    # 백테스트 실행
+    result = _돈맞춰돌리기(req, 데운것, 찾기, req.entry_conditions, req.exit_conditions,
+                         stop_loss=req.stop_loss, take_profit=req.take_profit)
+    if result and 환율 is not None and not 찾기:
+        #: 미국 종목인데 환율을 못 받았다 — 달러 그대로라고 적는다(화면이 '$' 로)
+        result["currency"] = "USD"
 
     """**그냥 들고 있었으면 어땠나**를 같이 낸다.
 
@@ -250,13 +301,7 @@ def _신호_백테스트_계산(req: "BacktestRequest", 데운것: list) -> dict
         묻지도않고삼 = {"logic": "AND", "conditions": [
             {"indicator": "PRICE", "operator": ">", "value": 0}]}
         안팜 = {"logic": "AND", "conditions": []}
-        기준 = backtest_engine.run(
-            ohlcv=데운것, entry_conditions=묻지도않고삼, exit_conditions=안팜,
-            position_size=req.position_size, initial_capital=req.initial_capital,
-            거래비용=(req.cost_rate or 0) / 100,
-            평가시작=req.start_date,
-            무위험수익률=(req.risk_free_rate or 0) / 100,
-        )
+        기준 = _돈맞춰돌리기(req, 데운것, 찾기, 묻지도않고삼, 안팜)
         if 기준:
             사고버티기 = {k: 기준.get(k) for k in
                           ("total_return", "annual_return", "mdd", "sharpe_ratio")}
@@ -393,10 +438,13 @@ async def run_backtest(request: Request, req: BacktestRequest, db: Session = Dep
     if len(ohlcv) < 20:
         raise HTTPException(status_code=400, detail="데이터가 부족합니다 (최소 20일 필요)")
 
+    # 미국 종목은 금액을 원화로 — 데울 구간부터 끝까지의 원/달러(못 받으면 빈 것 → 달러 그대로라고 적는다)
+    환율 = await _환율표(데울시작, req.end_date, period) if mkt == "US" else None
+
     # 계산은 스레드에서 한다. 이 라우트는 async 라, 여기서 엔진을 그냥 돌리면
     # 두 번 도는 동안(0.15 CPU 에서 0.5초 남짓) 이벤트 루프가 통째로 멈춰
     # 그 순간 들어온 모든 사람의 요청이 같이 섰다.
-    result = await loop.run_in_executor(None, _신호_백테스트_계산, req, 데운것)
+    result = await loop.run_in_executor(None, _신호_백테스트_계산, req, 데운것, 환율)
 
     # 로그인 시에만 결과 DB 저장
     if current_user:
@@ -456,7 +504,8 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
     #: 진행 열쇠는 **열쇠에서 뺀다** — 돌릴 때마다 새로 만드는 수라, 넣으면 같은 조건도 늘 다른 열쇠가 되어
     #  캐시가 한 번도 안 듣는다
     _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
-    ck = f"universe_bt:{hashlib.sha1(_재료.encode()).hexdigest()}"
+    #: v2 — 미국 종목은 원화(환율 반영)로 잰다. 예전 판(달러로 잰 것)으로 담아 둔 결과를 주지 않게 열쇠를 바꾼다
+    ck = f"universe_bt:v2:{hashlib.sha1(_재료.encode()).hexdigest()}"
     if cached := cache.get(ck):
         return cached
 
@@ -493,6 +542,9 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
 
     loop = asyncio.get_running_loop()
     mkt = "KR" if req.market == "KR" else "US"
+    #: 미국 종목은 금액·수익률을 원화(환율 반영)로 — 원/달러는 한 번만 받아 모든 종목이 같이 쓴다. 못 받으면 달러 그대로
+    환율 = await _환율표(데울시작, req.end_date, period) if mkt == "US" else None
+    찾기 = _환율찾기(환율) if 환율 else None
 
     sem = asyncio.Semaphore(5)  # 동시 5개 제한
 
@@ -504,20 +556,11 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
                 ohlcv = [r for r in 데운것 if req.start_date <= r["date"]]
                 if len(ohlcv) < 30:
                     return None
+                # 미국 종목은 단일 종목과 같게 원화(환율 반영)로 — 유니버스에서 누른 종목을 단일 종목으로 열면 같은 수가 나와야 한다
                 result = await loop.run_in_executor(
                     None,
-                    lambda: backtest_engine.run(
-                        ohlcv=데운것,
-                        entry_conditions=req.entry_conditions,
-                        exit_conditions=req.exit_conditions,
-                        stop_loss=req.stop_loss,
-                        take_profit=req.take_profit,
-                        position_size=req.position_size,
-                        initial_capital=req.initial_capital,
-                        거래비용=(req.cost_rate or 0) / 100,
-                        평가시작=req.start_date,
-                        무위험수익률=(req.risk_free_rate or 0) / 100,
-                    )
+                    lambda: _돈맞춰돌리기(req, 데운것, 찾기, req.entry_conditions, req.exit_conditions,
+                                         stop_loss=req.stop_loss, take_profit=req.take_profit)
                 )
                 if not result:
                     return None
@@ -592,6 +635,10 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
         "total_symbols": len(symbols),
         "tested": len(results),
         "results": 윗줄,
+        #: 수익률을 무슨 돈으로 쟀나 — 미국 종목은 원화(환율 반영), 환율을 못 받았으면 달러
+        "currency": "USD" if mkt == "US" and not 찾기 else "KRW",
+        "fx": ({"pair": "USD/KRW", "start": round(찾기(req.start_date), 2), "end": round(찾기(req.end_date), 2)}
+               if 찾기 else None),
         #: 돌린 **모든** 종목의 총수익률 — 상위 N개만으로는 '이 전략이 대체로 통하나' 를 알 수 없다.
         #  화면이 분포(몇 %가 플러스인가·가운데값)를 그린다. 수만 보내 가볍다(300개 남짓)
         "all_returns": [round(float(r["total_return"]), 1) for r in results if r.get("total_return") is not None],

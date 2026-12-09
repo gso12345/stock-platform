@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  비율글, 년월글, 년월일글, 기간길이글, 배수글, 쌌던날글, 가운데견줌글, 끝날견줌글, 가치기준글, 가치까닭글, 뺀동안글,
+  비율글, 년월글, 년월일글, 기간길이글, 배수글, 쌌던날글, 가운데견줌글, 끝날견줌글, 가치기준글, 가치까닭글, 뺀동안글, 끝값들,
 } from "@/utils/가치위치";
 
 describe("바탕 글귀", () => {
@@ -94,5 +94,23 @@ describe("가치 위치 글귀", () => {
     expect(뺀동안글("per", [{ from: "2024-04-01", to: "2025-03-28" }])).toBe("적자였던 2024년 4월 ~ 2025년 3월은 뺐어요");
     expect(뺀동안글("pbr", [{ from: "2024-04-01", to: "2024-04-30" }, { from: "2025-05-15", to: "2025-08-13" }]))
       .toBe("자본잠식이었던 2024년 4월, 2025년 5월 ~ 2025년 8월은 뺐어요");
+  });
+});
+
+describe("끝값들 — 막대 양 끝·가운데의 배수", () => {
+  const 자리 = { vs_median: 0.85, cheapest: { date: "2024-11-14", vs_now: 0.7 }, priciest: { date: "2023-07-03", vs_now: 1.6 } };
+  it("공식 값 × (그날 ÷ 지금), 공식 값 ÷ (지금 ÷ 가운데)", () => {
+    const v = 끝값들(10, 자리)!;
+    expect(v.낮은).toBeCloseTo(7);
+    expect(v.가운데).toBeCloseTo(11.7647, 3);
+    expect(v.높은).toBeCloseTo(16);
+  });
+  it("공식 값이 없거나 0 이하·셀 수 없으면 null", () => {
+    expect(끝값들(null, 자리)).toBeNull();
+    expect(끝값들(undefined, 자리)).toBeNull();
+    expect(끝값들(0, 자리)).toBeNull();
+    expect(끝값들(-3, 자리)).toBeNull();
+    expect(끝값들(10, { ...자리, vs_median: 0 })).toBeNull();
+    expect(끝값들(10, { ...자리, cheapest: { date: "x", vs_now: NaN } })).toBeNull();
   });
 });

@@ -508,6 +508,62 @@ def fetch_pykrx_index(name: str) -> dict | None:
         return None
 
 
+#: 네이버 지수 일봉의 지수 코드 — 국내 지수 넷(대시보드 KR_INDICES)
+NAVER_INDEX_CHART_CODE = {"KOSPI": "KOSPI", "KOSDAQ": "KOSDAQ", "KOSPI200": "KPI200", "KOSPI100": "KPI100"}
+#: 기간 → 거슬러 볼 날 수(pykrx 와 같다). 'max' 는 네이버가 가진 첫날부터(코스피100 은 2014-11-17)
+_지수기간_날수 = {"1d": 5, "5d": 9, "1mo": 31, "3mo": 92, "6mo": 183,
+                 "1y": 366, "2y": 731, "3y": 1100, "5y": 1830, "10y": 3660}
+
+
+def _네이버지수봉_읽기(줄들) -> list:
+    """api.stock.naver.com 지수 일봉 → [{date, open, high, low, close, volume}] — 날짜 차례로, 종가가 없거나 0 이하인 날은 뺀다"""
+    if not isinstance(줄들, list):
+        return []
+    out = []
+    for 줄 in 줄들:
+        if not isinstance(줄, dict):
+            continue
+        날 = str(줄.get("localDate") or "")
+        종가 = _safe(줄.get("closePrice"))
+        if len(날) != 8 or not 날.isdigit() or not 종가 or 종가 <= 0:
+            continue
+        시, 고, 저 = (_safe(줄.get(k)) for k in ("openPrice", "highPrice", "lowPrice"))
+        out.append({"date": f"{날[:4]}-{날[4:6]}-{날[6:]}",
+                    "open": round(float(시 if 시 and 시 > 0 else 종가), 2),
+                    "high": round(float(고 if 고 and 고 > 0 else 종가), 2),
+                    "low": round(float(저 if 저 and 저 > 0 else 종가), 2),
+                    "close": round(float(종가), 2),
+                    "volume": _거래량(줄.get("accumulatedTradingVolume", 0))})
+    out.sort(key=lambda r: r["date"])
+    return out
+
+
+def fetch_naver_index_ohlcv(name: str, period: str = "1y") -> list:
+    """네이버 지수 일봉 — 코스피100 처럼 야후에 없는 국내 지수의 차트(사용자: "코스피 100은 네이버 지수 자료로 채워줘").
+
+    KRX(pykrx)는 이제 로그인을 요구해 코스피100 차트가 늘 비었다. 네이버 차트 자료는 한 번에 처음부터 끝까지 준다
+    (확인: 코스피100 2014-11-17 ~ 2,961일, 값은 소수 둘째 자리까지). 동기 함수 — 부르는 쪽이 run_in_executor 로."""
+    코드 = NAVER_INDEX_CHART_CODE.get((name or "").upper())
+    if not 코드:
+        return []
+    import datetime as dt
+    오늘 = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+    날수 = _지수기간_날수.get(period)
+    시작 = (오늘 - dt.timedelta(days=날수)).strftime("%Y%m%d") if 날수 else "19900101"
+    주소 = (f"https://api.stock.naver.com/chart/domestic/index/{코드}/day"
+            f"?startDateTime={시작}0000&endDateTime={오늘.strftime('%Y%m%d')}2359")
+    try:
+        with httpx.Client(timeout=10, headers=NAVER_HEADERS, verify=SSL) as c:
+            r = c.get(주소)
+        if r.status_code != 200:
+            log.debug("네이버 지수 일봉 %s: %s", 코드, r.status_code)
+            return []
+        return _네이버지수봉_읽기(r.json())
+    except Exception as e:
+        log.debug("네이버 지수 일봉 %s 실패: %s", 코드, type(e).__name__)
+        return []
+
+
 def fetch_pykrx_index_ohlcv(name: str, period: str = "1y") -> list:
     """KRX 공식 데이터(pykrx)로 지수 일봉 OHLCV 조회 — 야후 심볼이 안 맞을 때 보강용.
     동기 함수이므로 호출 측에서 run_in_executor로 실행해야 함."""

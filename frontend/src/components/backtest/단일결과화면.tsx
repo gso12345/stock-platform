@@ -34,6 +34,39 @@ export function 많이늦게시작(요청: string, 실제?: string | null): bool
   return Number.isFinite(밀린날) && 밀린날 > 7;
 }
 
+/** 결과 금액의 돈 — 환율을 못 받은 미국 종목만 달러, 그 밖은 원화 */
+export function 금액돈(r: Pick<단일결과, "currency">): "KRW" | "USD" {
+  return r.currency === "USD" ? "USD" : "KRW";
+}
+
+/** 금액 한 줄 — 원은 앱의 다른 금액처럼 '1234.6만원', 달러는 '$12,345,678'('$1234.6만' 처럼 섞지 않는다) */
+export function 금액글(v: number, 돈: "KRW" | "USD"): string {
+  return 돈 === "USD" ? `$${Math.round(v).toLocaleString("en-US")}` : `${formatNumber(v)}원`;
+}
+
+/** 원/달러가 시작 날에서 끝 날까지 얼마나 움직였나 — '1,380.5원 → 1,452.1원(+5.2%)' */
+export function 환율글(fx: { start: number; end: number }): string {
+  const 퍼 = fx.start > 0 ? (fx.end / fx.start - 1) * 100 : 0;
+  const 원 = (x: number) => `${x.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}원`;
+  return `${원(fx.start)} → ${원(fx.end)}(${퍼 > 0 ? "+" : ""}${퍼.toFixed(1)}%)`;
+}
+
+/** 미국 종목 — 그날 환율로 원화로 바꿨다는 것과 원/달러가 얼마나 움직였는지. 못 받았으면 달러라고 */
+export function 환율안내({ r }: { r: Pick<단일결과, "currency" | "fx"> }) {
+  if (r.fx) {
+    return (
+      <p className="text-2xs text-text-dim break-keep">
+        미국 종목이라 그날 환율로 원화로 바꿔 적었어요 · 원/달러 {환율글(r.fx)}. 수익률·낙폭에 환율 변화가 들어 있어요(거래
+        가격은 달러)
+      </p>
+    );
+  }
+  if (r.currency === "USD") {
+    return <p className="text-2xs text-accent-yellow break-keep">환율을 못 받아 금액을 달러로 적었어요</p>;
+  }
+  return null;
+}
+
 /** '2020-03-02' → '20.03.02' — 거래 카드 한 줄에 날짜 둘이 들어가게 */
 function 짧은날(d: string | null | undefined): string {
   return d && d.length >= 10 ? `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}` : (d ?? "");
@@ -65,6 +98,12 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
   const 거래들 = r.trades ?? [];
   const 분석 = r.analysis;
   const bh = r.buy_and_hold;
+  /* 금액의 돈 — 미국 종목은 서버가 그날 환율로 원화로 바꿔 준다(fx). 환율을 못 받았으면 달러(currency USD) 그대로라
+     '$' 로 적는다. 거래 가격은 종목의 값이라 미국 종목이면 달러다 */
+  const 돈 = 금액돈(r);
+  const 금액 = (v: number) => 금액글(v, 돈);
+  const 미국 = !!r.fx || r.currency === "USD";
+  const 가격 = (v: number) => (미국 ? `$${v.toLocaleString()}` : v.toLocaleString());
 
   /* 수익 곡선 — 내 전략과 '그냥 들고 있기' 를 같은 축에(서버가 내 곡선 날짜마다 값 하나를 준다) */
   const 곡선 = useMemo(() => (r.equity_curve ?? []).map((x, i) => {
@@ -126,6 +165,8 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
               <작은지표 이름="수익비율 (PF)" 값={숫자(r.profit_factor, 2)}
                 밑={r.profit_factor == null && (r.total_trades ?? 0) > 0 ? "손실 거래 없음" : "PF > 1.5 우수"} />
             </div>
+            {/* 미국 종목 — 수익률·낙폭에 환율이 들어 있다는 것은 숫자 바로 곁에서 알아야 한다 */}
+            <환율안내 r={r} />
           </Card>
 
           {/* ── 그냥 들고 있었으면 ── '연 12%' 만 보면 잘한 것인지 알 수 없다. 색은 **내 값**에 칠한다 */}
@@ -171,7 +212,7 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
                     들고 있기
                   </고른칩>
                 )}
-                <span className="text-2xs text-text-dim">초기자본 {formatNumber(돌린자본)}원</span>
+                <span className="text-2xs text-text-dim">초기자본 {금액(돌린자본)}</span>
               </div>
             </div>
             <차트틀 height={그래프높이.큰[넓음 ? 1 : 0]}>
@@ -186,10 +227,10 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
                   <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
                   <R.YAxis hide domain={["dataMin", "dataMax"]} />
                   <R.Tooltip content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
-                    줄들={[{ 키: "value", 이름: "내 전략", 색: 견줌색.내것, 글: (v) => `${formatNumber(v)}원` },
-                           ...(들고있음 && 들고보기 ? [{ 키: "들고", 이름: "들고 있기", 색: 견줌색.견줄것, 글: (v: number) => `${formatNumber(v)}원` }] : [])]}
+                    줄들={[{ 키: "value", 이름: "내 전략", 색: 견줌색.내것, 글: (v) => 금액(v) },
+                           ...(들고있음 && 들고보기 ? [{ 키: "들고", 이름: "들고 있기", 색: 견줌색.견줄것, 글: (v: number) => 금액(v) }] : [])]}
                     차이={들고있음 && 들고보기 ? { 가: "value", 나: "들고", 색: pnlColor,
-                                                   글: (v) => `${v > 0 ? "+" : ""}${formatNumber(Math.round(v))}원` } : undefined} />} />
+                                                   글: (v) => `${v > 0 ? "+" : ""}${금액(Math.round(v))}` } : undefined} />} />
                   {곡선끝 && (
                     <>
                       <R.ReferenceLine y={곡선끝.최고} {...기준점선} />
@@ -216,15 +257,16 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
             </차트틀>
             {/* 범례에 선마다 끝 값 — 툴팁을 안 열어도 마지막에 얼마였나를 나란히 */}
             <그래프범례
-              선들={[{ 이름: "내 전략", 색: 견줌색.내것, 값: 곡선마지막 ? 눈금글(곡선마지막.value, "KRW") : null },
+              선들={[{ 이름: "내 전략", 색: 견줌색.내것, 값: 곡선마지막 ? 눈금글(곡선마지막.value, 돈) : null },
                     ...(들고있음 && 들고보기 ? [{ 이름: "들고 있기", 색: 견줌색.견줄것,
-                                                  값: 곡선마지막?.들고 != null ? 눈금글(곡선마지막.들고, "KRW") : null }] : []),
-                    { 이름: "초기자본", 색: "var(--text-muted)", 점선: true, 값: 눈금글(돌린자본, "KRW") }]} />
+                                                  값: 곡선마지막?.들고 != null ? 눈금글(곡선마지막.들고, 돈) : null }] : []),
+                    { 이름: "초기자본", 색: "var(--text-muted)", 점선: true, 값: 눈금글(돌린자본, 돈) }]} />
             {곡선끝 && (
               <p className="text-2xs text-text-dim text-center tabular-nums -mt-2">
-                내 전략 최고 {눈금글(곡선끝.최고, "KRW")} · 최저 {눈금글(곡선끝.최저, "KRW")}
+                내 전략 최고 {눈금글(곡선끝.최고, 돈)} · 최저 {눈금글(곡선끝.최저, 돈)}
               </p>
             )}
+            <환율안내 r={r} />
           </Card>
         </>)}
 
@@ -282,8 +324,8 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
                         </td>
                         <td className={cn(표칸, "font-mono text-text-secondary")}>{t.entry_date}</td>
                         <td className={cn(표칸, "font-mono text-text-secondary")}>{t.exit_date}</td>
-                        <td className={cn(표칸, "font-mono")}>{t.entry_price.toLocaleString()}</td>
-                        <td className={cn(표칸, "font-mono")}>{t.exit_price.toLocaleString()}</td>
+                        <td className={cn(표칸, "font-mono")}>{가격(t.entry_price)}</td>
+                        <td className={cn(표칸, "font-mono")}>{가격(t.exit_price)}</td>
                         <td className={표칸}><ChangeBadge value={t.pnl_rate} /></td>
                         {!!r.cost_rate && <td className={표칸}><ChangeBadge value={t.net_pnl_rate ?? t.pnl_rate} /></td>}
                         <td className={cn(표칸, "font-mono text-text-secondary")}>{t.shares.toLocaleString()}</td>
@@ -302,7 +344,7 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-text-secondary num truncate">{짧은날(t.entry_date)} → {짧은날(t.exit_date)}</p>
                       <p className="text-2xs text-text-dim num truncate">
-                        {t.entry_price.toLocaleString()} → {t.exit_price.toLocaleString()} · {t.shares.toLocaleString()}주
+                        {가격(t.entry_price)} → {가격(t.exit_price)} · {t.shares.toLocaleString()}주
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-0.5 flex-shrink-0">

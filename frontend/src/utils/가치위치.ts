@@ -44,6 +44,23 @@ export function 배수글(칸: "per" | "pbr", v: number | null | undefined): str
   return `${v.toFixed(칸 === "per" ? 1 : 2)}배`;
 }
 
+/** 막대 양 끝·가운데 금의 배수 — 가장 쌀 때 · 가운데 · 가장 비쌀 때 (사용자: "가장 쌀때 가운데 가장 비쌀때가 몇이었는지도
+ *  표시해줘").
+ *
+ *  서버는 날마다 '주가 ÷ 그날 알던 순이익(순자산)' 으로 차례만 센다(주식 수를 안 써서 그 수 자체는 PER 이 아니다). 그래서
+ *  공식 값(지금) 에 그 차례의 비율을 곱해 배수로 바꾼다 — 그날 ÷ 지금(vs_now), 지금 ÷ 가운데(vs_median). 바로 아래
+ *  '지금보다 28% 낮았어요' 와 같은 셈이라 서로 맞는다. 공식 값이 없으면(0 이하·모름) 적지 않는다 */
+export function 끝값들(
+  now: number | null | undefined,
+  자리: { vs_median: number; cheapest: 가치날; priciest: 가치날 },
+): { 낮은: number; 가운데: number; 높은: number } | null {
+  if (now == null || !Number.isFinite(now) || now <= 0) return null;
+  const 낮은 = now * 자리.cheapest.vs_now;
+  const 가운데 = 자리.vs_median > 0 ? now / 자리.vs_median : NaN;
+  const 높은 = now * 자리.priciest.vs_now;
+  return [낮은, 가운데, 높은].every((v) => Number.isFinite(v) && v > 0) ? { 낮은, 가운데, 높은 } : null;
+}
+
 /** 지금이 지난날 가운데 어디쯤인지 — 지금보다 쌌던 날의 비율. 끝이면 그렇게 말한다 */
 export function 쌌던날글(below: number): string {
   if (below <= 0) return "지금이 가장 싸요";

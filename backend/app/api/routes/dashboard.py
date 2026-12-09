@@ -31,7 +31,7 @@ from app.services.market.market_extras import (
     get_jpykrw_100 as 카드_원100엔,
     vkospi_캐시 as 카드_vkospi,
 )
-from app.services.market.price_fetcher import get_usdkrw, get_eurkrw, fetch_pykrx_index_ohlcv
+from app.services.market.price_fetcher import get_usdkrw, get_eurkrw, fetch_pykrx_index_ohlcv, fetch_naver_index_ohlcv
 from app.core.config import settings
 from app.core.cache import cache
 
@@ -823,7 +823,20 @@ async def _지수봉(name: str, period: str, interval: str) -> list:
             except Exception:
                 result = []
 
-        # 야후가 못 주면 KRX 공식 데이터(pykrx) 일봉으로 — 주·월·연봉은 일봉을 묶는다(예전엔 일봉일 때만 받았다)
+        # 야후가 못 주면 네이버 지수 일봉으로 — 주·월·연봉은 일봉을 묶는다. 코스피100 은 야후에 없고 KRX 는 이제 로그인을
+        # 요구해, 차트가 늘 비었다(사용자: "코스피 100은 네이버 지수 자료로 채워줘")
+        if not result and name_upper in KR_INDICES:
+            try:
+                일봉 = await asyncio.wait_for(
+                    loop.run_in_executor(None, fetch_naver_index_ohlcv, name_upper,
+                                         "max" if interval == "1y" else period),
+                    timeout=15,
+                )
+                result = _유한봉(_봉묶기(일봉 or [], interval))
+            except Exception:
+                result = []
+
+        # 네이버도 못 주면 KRX 공식 데이터(pykrx) 일봉으로 — 주·월·연봉은 일봉을 묶는다(예전엔 일봉일 때만 받았다)
         if not result and name_upper in KR_INDICES:
             try:
                 일봉 = await asyncio.wait_for(

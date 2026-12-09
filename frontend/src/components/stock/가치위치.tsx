@@ -18,7 +18,7 @@ import { valuationApi, type 가치자리 } from "@/api/valuation";
 import type { Market } from "@/types";
 import { 못불러옴 } from "@/components/ui";
 import {
-  가운데견줌글, 가치기준글, 가치까닭글, 기간길이글, 끝날견줌글, 배수글, 뺀동안글, 쌌던날글,
+  가운데견줌글, 가치기준글, 가치까닭글, 기간길이글, 끝날견줌글, 끝값들, 배수글, 뺀동안글, 쌌던날글,
 } from "@/utils/가치위치";
 
 export const 가치예측아님글 = "예측이 아니에요 — 싸 보인다고 오르고, 비싸 보인다고 내리는 것은 아니에요";
@@ -76,18 +76,20 @@ function 가치줄({ 칸, 자리, 오늘 }: { 칸: "per" | "pbr"; 자리: 가치
       {자리.why !== null ? (
         <p className="mt-1 text-xs text-text-muted break-keep">{가치까닭글(자리.why)}</p>
       ) : (
-        <위치 칸={칸} 이름={이름} 자리={자리} 오늘={오늘} />
+        <위치 칸={칸} 이름={이름} 자리={자리} 오늘={오늘} 지금={자리.now} />
       )}
     </div>
   );
 }
 
-function 위치({ 칸, 이름, 자리, 오늘 }: {
+function 위치({ 칸, 이름, 자리, 오늘, 지금 }: {
   칸: "per" | "pbr";
   이름: string;
   자리: Extract<가치자리, { why: null }>;
   오늘: string;
+  지금: number | null;
 }) {
+  const 값 = 끝값들(지금, 자리);
   const 기간 = 기간길이글(자리.from, 오늘);
   const 차례 = 쌌던날글(자리.below);
   // 끝에 붙은 삼각도 막대 안에 보이게 조금 들인다
@@ -105,10 +107,11 @@ function 위치({ 칸, 이름, 자리, 오늘 }: {
           <span className="absolute -inset-y-0.5 left-1/2 w-px bg-text-dim" />
           <span className="absolute -top-2.5 -translate-x-1/2 text-text-primary text-2xs leading-none" style={{ left: `${점}%` }}>▼</span>
         </div>
-        <div className="mt-1 flex justify-between text-2xs text-text-dim">
-          <span>가장 쌀 때</span>
-          <span>가운데</span>
-          <span>가장 비쌀 때</span>
+        {/* 양 끝·가운데의 배수도 적는다 — '가장 쌀 때 4.2배 · 가운데 6.8배 · 가장 비쌀 때 46.3배'(끝값들) */}
+        <div className="mt-1 grid grid-cols-3 text-2xs text-text-dim" data-testid={`가치-${칸}-끝값`}>
+          <span className="flex flex-col items-start">가장 쌀 때{값 && <b className="font-semibold text-text-secondary num">{배수글(칸, 값.낮은)}</b>}</span>
+          <span className="flex flex-col items-center">가운데{값 && <b className="font-semibold text-text-secondary num">{배수글(칸, 값.가운데)}</b>}</span>
+          <span className="flex flex-col items-end">가장 비쌀 때{값 && <b className="font-semibold text-text-secondary num">{배수글(칸, 값.높은)}</b>}</span>
         </div>
       </div>
       <p className="mt-1.5 text-xs text-text-secondary break-keep">{가운데견줌글(자리.vs_median)}</p>

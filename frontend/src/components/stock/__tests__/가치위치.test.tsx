@@ -45,6 +45,26 @@ beforeEach(() => {
 });
 
 describe("가치 위치 카드", () => {
+  it("막대 아래 가장 쌀 때·가운데·가장 비쌀 때의 배수(사용자: \"몇이었는지도 표시해줘\")", async () => {
+    그리기();
+    /* PER 9.33 — 쌀 때 ×0.7, 가운데 ÷0.85, 비쌀 때 ×1.6 · PBR 2.42 — ×0.62, ÷1.31, ×1.05 */
+    const per = await screen.findByTestId("가치-per-끝값");
+    expect(per).toHaveTextContent("가장 쌀 때6.5배");
+    expect(per).toHaveTextContent("가운데11.0배");
+    expect(per).toHaveTextContent("가장 비쌀 때14.9배");
+    const pbr = screen.getByTestId("가치-pbr-끝값");
+    expect(pbr).toHaveTextContent("가장 쌀 때1.50배");
+    expect(pbr).toHaveTextContent("가운데1.85배");
+    expect(pbr).toHaveTextContent("가장 비쌀 때2.54배");
+  });
+
+  it("공식 값이 없으면 배수는 안 적는다 — 이름만", async () => {
+    api.get.mockResolvedValue(가치가짜({ per: 가치자리값({ now: null }) }));
+    그리기();
+    const per = await screen.findByTestId("가치-per-끝값");
+    expect(per.textContent).toBe("가장 쌀 때가운데가장 비쌀 때");
+  });
+
   it("공식 PER·PBR, 지난날 가운데 지금보다 쌌던 날, 가운데 값과 견줌, 가장 쌌던·비쌌던 날, 쓴 실적", async () => {
     그리기();
     const per = await screen.findByTestId("가치-per");
@@ -143,10 +163,10 @@ describe("가치 위치 카드", () => {
 });
 
 describe("종목 상세 — 재무제표 → 밸류에이션에만", () => {
-  function 재무(finSubTab: string, market: Market = "KR") {
+  function 재무(finSubTab: string, market: Market = "KR", allYears: string[] = []) {
     return 감싸기(
       <재무제표탭 customMetricKeys={[]} d={{ market_cap: 4e14 }} exchangeRate={1400} finPeriod="annual" finSubTab={finSubTab}
-        finTabData={{ mh: [], dEnhanced: { per: 9.33, pbr: 2.42 }, mhYears: [], allYears: [], getVal: () => null }}
+        finTabData={{ mh: [], dEnhanced: { per: 9.33, pbr: 2.42 }, mhYears: allYears, allYears, getVal: () => 1 }}
         financials={{ annual: [], quarterly: [] }} isKR={market === "KR"} isMobile={false} loadingFin={false}
         market={market} symbol="005930" selectedMetric="revenue"
         setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
@@ -154,12 +174,15 @@ describe("종목 상세 — 재무제표 → 밸류에이션에만", () => {
     );
   }
 
-  it("밸류에이션 칸의 현재 PER·PBR 바로 아래에 — 그 종목으로 묻는다", async () => {
-    재무("valuation");
+  it("밸류에이션 칸의 연도별 표 밑에 — 그 종목으로 묻는다(사용자: \"가치위치를 표 밑에 해줘\")", async () => {
+    재무("valuation", "KR", ["2024", "2025"]);
     expect(await screen.findByTestId("가치-per")).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith("KR", "005930");
     const 현재 = screen.getByText("PER(현재)");
+    const 표 = screen.getByRole("table");
+    expect(within(표).getByText("BPS")).toBeInTheDocument();
     expect(현재.compareDocumentPosition(카드()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(표.compareDocumentPosition(카드()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(["basic", "income", "profitability", "health", "cashflow"])("다른 칸(%s)에서는 묻지 않는다", (칸) => {

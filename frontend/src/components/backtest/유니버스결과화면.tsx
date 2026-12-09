@@ -18,6 +18,7 @@ import { 표머리, 표머리줄, 표머리칸, 표줄, 표칸, 표글자 } from
 import type { 유니버스결과, 유니버스줄 } from "@/api/stocks";
 import { 유니버스요약하기, 종목경계 } from "./분석";
 import { 분포막대 } from "./분석부품";
+import { 환율안내 } from "./단일결과화면";
 import { 숫자, 머리단추 } from "./단일결과화면";
 
 /** 다시 세울 기준 — 낙폭만 작은 것이 앞이다. 못 잰 값(null)은 어느 쪽이든 맨 뒤 */
@@ -80,6 +81,10 @@ export default function 유니버스결과화면({ r, 처음기준, 공유하기
           <p className="px-4 py-2.5 text-2xs text-accent-yellow bg-accent-yellow/10 border-b border-border break-keep">
             ⚠ {r.생존편향}
           </p>
+        )}
+        {/* 미국 목록 — 수익률·낙폭을 원화로(그날 환율) 쟀다. 단일 종목과 같은 수가 나온다 */}
+        {(r.fx || r.currency === "USD") && (
+          <div className="px-4 py-2 border-b border-border"><환율안내 r={r} /></div>
         )}
 
         {/* ── 요약 ── 상위 N개가 아니라 돌린 모든 종목 */}

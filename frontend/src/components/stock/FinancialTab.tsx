@@ -206,9 +206,6 @@ export default function 재무제표탭({
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}
-            {/* 가치 위치 — 바로 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 주가예측 메뉴를 지우며 이것만
-                옮겼다(사용자: "가치 위치 기능만 종목상세탭에 추가"). 이 칸을 열 때만 묻는다 */}
-            <가치위치 market={market} symbol={symbol} />
             {/* PER/PBR 연도별 차트 — PER/PBR 없으면 EPS 차트, mh 비어있으면 dEnhanced로 단일 포인트 */}
             {(() => {
               const hasMultiple = mh.some((r:any) => r.per != null || r.pbr != null);
@@ -300,6 +297,9 @@ export default function 재무제표탭({
               { key:"eps",  label:"EPS",  fmt:(v)=>fmtEpsBps(v)!, color:"text-accent-cyan" },
               { key:"bps",  label:"BPS",  fmt:(v)=>fmtEpsBps(v)!, color:"text-text-secondary" },
             ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+            {/* 가치 위치 — 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 연도별 표 밑에 둔다(사용자: "가치위치를
+                표 밑에 해줘"). 주가예측 메뉴를 지우며 이것만 옮겼다. 이 칸을 열 때만 묻는다 */}
+            <가치위치 market={market} symbol={symbol} />
           </div>
         </div>
       )}
