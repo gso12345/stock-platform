@@ -449,9 +449,14 @@ def 원천(monkeypatch):
         부름.append(("지표", symbol, market, 기다림))
         return 상자["지표"]
 
+    async def 분기(symbol):
+        부름.append(("분기", symbol))
+        return 상자.get("분기")
+
     monkeypatch.setattr(R.yf_service, "get_ohlcv", 시세)
     monkeypatch.setattr(R.fundamentals_service, "get_financials", 재무)
     monkeypatch.setattr(R.fundamentals_service, "get_fundamentals", 지표)
+    monkeypatch.setattr(R.kr_quarterly, "받기", 분기)
     return 부름, 상자
 
 
@@ -460,7 +465,9 @@ def test_가치_위치를_공식_값과_함께(client, 원천):
     r = client.get(f"{API}/KR/005930/valuation-position")
     assert r.status_code == 200, r.text
     d = r.json()
-    assert sorted(부름) == [("시세", "005930", "5y", "1d", "KR"), ("재무", "005930", "KR", 15), ("지표", "005930", "KR", 15)]
+    # 국내는 DART 분기(2016년~)도 묻는다(kr_quarterly)
+    assert sorted(부름) == [("분기", "005930"), ("시세", "005930", "5y", "1d", "KR"), ("재무", "005930", "KR", 15),
+                          ("지표", "005930", "KR", 15)]
     assert d["symbol"] == "005930" and d["market"] == "KR" and d["as_of"] == "2026-11-11"
     assert d["per"]["now"] == 9.33 and d["pbr"]["now"] == 2.42                     # 글로 온 수도 수로
     for 칸 in ("per", "pbr"):
@@ -488,7 +495,7 @@ def test_시세를_못_받으면_503_없으면_404(client, 원천):
     상자["봉들"] = []
     r = client.get(f"{API}/US/ZZZZ/valuation-position")
     assert r.status_code == 404 and "시세를 찾지 못했어요" in r.json()["detail"]
-    assert cache.get("valuation:position:v1:US:AAPL") is None and cache.get("valuation:position:v1:US:ZZZZ") is None
+    assert cache.get("valuation:position:v2:US:AAPL") is None and cache.get("valuation:position:v2:US:ZZZZ") is None
 
 
 def test_재무_받기가_터져도_빈칸으로(client, 원천):
@@ -506,13 +513,13 @@ def test_재무를_받으면_한_시간_못_받으면_5분만_들고_있는다(c
     가 = client.get(f"{API}/US/AAPL/valuation-position").json()
     나 = client.get(f"{API}/US/aapl/valuation-position").json()                  # 대소문자만 다른 같은 종목 — 다시 안 받는다
     assert 가 == 나 and [b[0] for b in 부름].count("재무") == 1
-    assert 담은["valuation:position:v1:US:AAPL"] == 3600
+    assert 담은["valuation:position:v2:US:AAPL"] == 3600
     상자["재무"] = {"annual": [], "quarterly": []}
     client.get(f"{API}/US/MSFT/valuation-position")
-    assert 담은["valuation:position:v1:US:MSFT"] == 300
+    assert 담은["valuation:position:v2:US:MSFT"] == 300
     상자["재무"] = None
     client.get(f"{API}/US/NVDA/valuation-position")
-    assert 담은["valuation:position:v1:US:NVDA"] == 300
+    assert 담은["valuation:position:v2:US:NVDA"] == 300
 
 
 def test_잘못된_주소(client, 원천):

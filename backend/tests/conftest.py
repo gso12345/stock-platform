@@ -87,6 +87,18 @@ def _빈손표시_치우기():
 
 
 @pytest.fixture(autouse=True)
+def _국내분기_받기_끄기():
+    """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
+    바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는
+    검사(test_국내_분기재무)는 가짜 주소를 직접 넣는다"""
+    from app.core.config import settings
+    원래 = settings.KR_QUARTERLY_URL
+    settings.KR_QUARTERLY_URL = ""
+    yield
+    settings.KR_QUARTERLY_URL = 원래
+
+
+@pytest.fixture(autouse=True)
 def _스크리닝_원천_끄기():
     """스크리닝 원천(KRX·SEC·네이버·DART)은 검사에서 받지 않는다 — 바깥에 나가면 느리고, 받은 것이
     검사용 DB 에 남아 다음 검사의 표에 섞인다. 들고 있는 시장 표도 검사마다 버린다

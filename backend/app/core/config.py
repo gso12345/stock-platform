@@ -66,6 +66,10 @@ class Settings(BaseSettings):
 
     # ── OpenDART (국내 공시/재무제표) ───────────────────
     DART_API_KEY: str = ""
+    # 국내 분기 순이익·자본(2016년~) — GitHub Actions 가 DART 재무정보 일괄다운로드로 주마다 만들어 올린 종목별 파일
+    # (.github/workflows/kr-quarterly.yml · services/fundamentals/dart_bulk·kr_quarterly). {code} 자리에 종목코드
+    KR_QUARTERLY_URL: str = ("https://raw.githubusercontent.com/gso12345/stock-platform/"
+                             "data-kr-quarterly/kr_quarterly/{code}.json")
 
     # ── KRX 정보데이터시스템 회원 (국내 전 종목 PER·PBR·배당·업종) ───
     # KRX 는 이제 로그인한 세션에만 자료를 준다(안 하면 'LOGOUT'). 넣으면 스크리닝이 로그인해서 받는다
