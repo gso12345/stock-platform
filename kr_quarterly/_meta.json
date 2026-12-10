@@ -1,0 +1,332 @@
+{
+ "v": 3,
+ "at": "2026-12-10T03:54:21+00:00",
+ "from_year": 2020,
+ "companies": 3005,
+ "files": [
+  {
+   "file": "2020_1Q_BS_20231117031456.zip",
+   "companies": 2062,
+   "bytes": 3966804,
+   "new": false
+  },
+  {
+   "file": "2020_1Q_PL_20231117043703.zip",
+   "companies": 2057,
+   "bytes": 2346353,
+   "new": false
+  },
+  {
+   "file": "2020_2Q_BS_20231117082257.zip",
+   "companies": 2064,
+   "bytes": 3970234,
+   "new": false
+  },
+  {
+   "file": "2020_2Q_PL_20231117094532.zip",
+   "companies": 2060,
+   "bytes": 3176053,
+   "new": false
+  },
+  {
+   "file": "2020_3Q_BS_20240517032914.zip",
+   "companies": 2111,
+   "bytes": 4091264,
+   "new": false
+  },
+  {
+   "file": "2020_3Q_PL_20240517033136.zip",
+   "companies": 2108,
+   "bytes": 3282092,
+   "new": false
+  },
+  {
+   "file": "2020_4Q_BS_20260403030235.zip",
+   "companies": 2177,
+   "bytes": 5265197,
+   "new": false
+  },
+  {
+   "file": "2020_4Q_PL_20260403030506.zip",
+   "companies": 2178,
+   "bytes": 3155028,
+   "new": false
+  },
+  {
+   "file": "2021_1Q_BS_20240713030235.zip",
+   "companies": 2170,
+   "bytes": 4143266,
+   "new": false
+  },
+  {
+   "file": "2021_1Q_PL_20240713030456.zip",
+   "companies": 2167,
+   "bytes": 2437648,
+   "new": false
+  },
+  {
+   "file": "2021_2Q_BS_20260224030236.zip",
+   "companies": 2190,
+   "bytes": 4200314,
+   "new": false
+  },
+  {
+   "file": "2021_2Q_PL_20260224030504.zip",
+   "companies": 2191,
+   "bytes": 3325983,
+   "new": false
+  },
+  {
+   "file": "2021_3Q_BS_20240713031119.zip",
+   "companies": 2204,
+   "bytes": 4246123,
+   "new": false
+  },
+  {
+   "file": "2021_3Q_PL_20240713031329.zip",
+   "companies": 2205,
+   "bytes": 3368398,
+   "new": false
+  },
+  {
+   "file": "2021_4Q_BS_20260708030303.zip",
+   "companies": 2260,
+   "bytes": 5552939,
+   "new": false
+  },
+  {
+   "file": "2021_4Q_PL_20260708030602.zip",
+   "companies": 2261,
+   "bytes": 3246874,
+   "new": false
+  },
+  {
+   "file": "2022_1Q_BS_20230718040056.zip",
+   "companies": 2208,
+   "bytes": 4216564,
+   "new": false
+  },
+  {
+   "file": "2022_1Q_PL_20230718040153.zip",
+   "companies": 2208,
+   "bytes": 2428976,
+   "new": false
+  },
+  {
+   "file": "2022_2Q_BS_20240611031922.zip",
+   "companies": 2264,
+   "bytes": 4387768,
+   "new": false
+  },
+  {
+   "file": "2022_2Q_PL_20240611032136.zip",
+   "companies": 2264,
+   "bytes": 3436111,
+   "new": false
+  },
+  {
+   "file": "2022_3Q_BS_20240611032740.zip",
+   "companies": 2271,
+   "bytes": 4402815,
+   "new": false
+  },
+  {
+   "file": "2022_3Q_PL_20240611032951.zip",
+   "companies": 2271,
+   "bytes": 3460519,
+   "new": false
+  },
+  {
+   "file": "2022_4Q_BS_20261202030249.zip",
+   "companies": 2328,
+   "bytes": 5767877,
+   "new": false
+  },
+  {
+   "file": "2022_4Q_PL_20261202030538.zip",
+   "companies": 2327,
+   "bytes": 3313429,
+   "new": false
+  },
+  {
+   "file": "2023_1Q_BS_20260814032653.zip",
+   "companies": 2316,
+   "bytes": 4462006,
+   "new": false
+  },
+  {
+   "file": "2023_1Q_PL_20260814033007.zip",
+   "companies": 2316,
+   "bytes": 2558618,
+   "new": false
+  },
+  {
+   "file": "2023_2Q_BS_20260814035018.zip",
+   "companies": 2358,
+   "bytes": 4560691,
+   "new": false
+  },
+  {
+   "file": "2023_2Q_PL_20260814035340.zip",
+   "companies": 2360,
+   "bytes": 3546142,
+   "new": false
+  },
+  {
+   "file": "2023_3Q_BS_20260814041607.zip",
+   "companies": 2547,
+   "bytes": 4993644,
+   "new": false
+  },
+  {
+   "file": "2023_3Q_PL_20260814041940.zip",
+   "companies": 2537,
+   "bytes": 3824859,
+   "new": false
+  },
+  {
+   "file": "2023_4Q_BS_20261202032307.zip",
+   "companies": 2598,
+   "bytes": 6479675,
+   "new": false
+  },
+  {
+   "file": "2023_4Q_PL_20261202032619.zip",
+   "companies": 2591,
+   "bytes": 3775331,
+   "new": false
+  },
+  {
+   "file": "2024_1Q_BS_20260814050647.zip",
+   "companies": 2590,
+   "bytes": 4979914,
+   "new": false
+  },
+  {
+   "file": "2024_1Q_PL_20260814051036.zip",
+   "companies": 2578,
+   "bytes": 2802783,
+   "new": false
+  },
+  {
+   "file": "2024_2Q_BS_20260909030316.zip",
+   "companies": 2627,
+   "bytes": 5073552,
+   "new": false
+  },
+  {
+   "file": "2024_2Q_PL_20260909030629.zip",
+   "companies": 2617,
+   "bytes": 3841624,
+   "new": false
+  },
+  {
+   "file": "2024_3Q_BS_20260909032531.zip",
+   "companies": 2630,
+   "bytes": 5107109,
+   "new": false
+  },
+  {
+   "file": "2024_3Q_PL_20260909032827.zip",
+   "companies": 2621,
+   "bytes": 3849640,
+   "new": false
+  },
+  {
+   "file": "2024_4Q_BS_20261210030321.zip",
+   "companies": 2670,
+   "bytes": 6599715,
+   "new": false
+  },
+  {
+   "file": "2024_4Q_PL_20261210030643.zip",
+   "companies": 2668,
+   "bytes": 3801002,
+   "new": false
+  },
+  {
+   "file": "2025_1Q_BS_20261120032950.zip",
+   "companies": 2672,
+   "bytes": 5088257,
+   "new": false
+  },
+  {
+   "file": "2025_1Q_PL_20261120033316.zip",
+   "companies": 2662,
+   "bytes": 2820318,
+   "new": false
+  },
+  {
+   "file": "2025_2Q_BS_20261208030319.zip",
+   "companies": 2705,
+   "bytes": 5182141,
+   "new": false
+  },
+  {
+   "file": "2025_2Q_PL_20261208030636.zip",
+   "companies": 2700,
+   "bytes": 3876636,
+   "new": false
+  },
+  {
+   "file": "2025_3Q_BS_20261117032908.zip",
+   "companies": 2690,
+   "bytes": 5199099,
+   "new": false
+  },
+  {
+   "file": "2025_3Q_PL_20261117033225.zip",
+   "companies": 2687,
+   "bytes": 3881739,
+   "new": false
+  },
+  {
+   "file": "2025_4Q_BS_20261209030322.zip",
+   "companies": 2733,
+   "bytes": 6713099,
+   "new": false
+  },
+  {
+   "file": "2025_4Q_PL_20261209030647.zip",
+   "companies": 2733,
+   "bytes": 3836030,
+   "new": false
+  },
+  {
+   "file": "2026_1Q_BS_20261204030332.zip",
+   "companies": 2704,
+   "bytes": 5154400,
+   "new": false
+  },
+  {
+   "file": "2026_1Q_PL_20261204030656.zip",
+   "companies": 2698,
+   "bytes": 2835749,
+   "new": false
+  },
+  {
+   "file": "2026_2Q_BS_20261210032729.zip",
+   "companies": 2715,
+   "bytes": 5247063,
+   "new": false
+  },
+  {
+   "file": "2026_2Q_PL_20261210033040.zip",
+   "companies": 2712,
+   "bytes": 3865613,
+   "new": false
+  },
+  {
+   "file": "2026_3Q_BS_20261209032742.zip",
+   "companies": 2719,
+   "bytes": 5251844,
+   "new": false
+  },
+  {
+   "file": "2026_3Q_PL_20261209033058.zip",
+   "companies": 2715,
+   "bytes": 3879835,
+   "new": false
+  }
+ ]
+}
