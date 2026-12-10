@@ -19,7 +19,7 @@ PER 자리)는 날마다 '그날 알려져 있던 최근 4분기 순이익' 으�
   · 기간의 끝은 보고서의 결산기준일 — 3월 결산 회사도 제 날짜로 선다
 
 파일 모양(kr_quarterly/{종목코드}.json)
-  {"v": 1, "code": "005930", "fs": "연결", "q": [["2026-03-31", 순이익, 자본], …], "y": [["2025-12-31", 순이익, 자본], …]}
+  {"v": 2, "code": "005930", "fs": "연결", "q": [["2026-03-31", 순이익, 자본], …], "y": [["2025-12-31", 순이익, 자본], …]}
   값이 없으면 null. q 는 분기(3개월) 순이익, y 는 연간 순이익. 둘 다 날짜 차례.
 
 돌리기 — python dart_bulk.py <내보낼 폴더> [시작 해] [--cache 보관 폴더] [--jobs 동시 수]
@@ -46,8 +46,10 @@ _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ch
 순이익칸 = ("ifrs-full_ProfitLossAttributableToOwnersOfParent", "ifrs-full_ProfitLoss")
 #: 자본 — 지배주주 몫, 없으면 자본총계
 자본칸 = ("ifrs-full_EquityAttributableToOwnersOfParent", "ifrs-full_Equity")
-#: 파일 모양의 판 — 서버(kr_quarterly)가 모르는 판이면 안 쓴다
-판 = 1
+#: 파일 모양의 판 — 서버(kr_quarterly)가 모르는 판이면 안 쓴다. 2: 다음 해 보고서의 정정된 값을 먼저 쓰고 4분기를
+#: 연간 − 1·2·3분기 합으로(1 은 그때그때 보고서 값이라 3,005곳 가운데 356곳이 어느 해엔가 분기 합과 연간이 15% 넘게
+#: 어긋났다). 서버는 받은 파일을 12시간 들고 있어, 판을 올려 옛 판을 곧바로 안 쓰게 한다
+판 = 2
 
 _목록꼴 = re.compile(r"download_ext002\(\s*'(\d{4})'\s*,\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*'([^']+\.zip)'\s*\)")
 _날꼴 = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -84,12 +86,14 @@ def _이름(정보: zipfile.ZipInfo) -> str:
 
 
 def 표읽기(zip바이트: bytes, 칸들: tuple[str, ...]) -> dict[str, dict]:
-    """일괄다운로드 zip 하나(손익 PL 또는 재무상태 BS) → {종목코드: {"끝": 결산기준일, "값": 당기, "누적": 당기 누적}}.
+    """일괄다운로드 zip 하나(손익 PL 또는 재무상태 BS) → {종목코드: {"끝": 결산기준일, "값": 당기, "누적": 당기 누적,
+    "전기": 지난해 같은 때(정정된 값), "전기누적": 지난해 같은 때 누적}}.
 
     zip 안에는 손익계산서·포괄손익계산서(또는 재무상태표)가 별도·연결 · 일반·금융·보험·은행·증권으로 나뉜 TSV(cp949)가
     여럿 있다. 종목마다 연결이 있으면 연결, 없으면 별도를 쓰고, 칸들 가운데 앞의 것부터 찾는다. '값' 은 첫 '당기' 열
-    (분기 보고서의 손익은 3개월 · 재무상태는 그 분기 말 · 사업보고서는 연간), '누적' 은 손익 분기 보고서의 '당기 … 누적'"""
-    모음: dict[str, dict[str, dict]] = {}          # 코드 → {"연결"|"별도": {"끝", 항목코드: (값, 누적)}}
+    (분기 보고서의 손익은 3개월 · 재무상태는 그 분기 말 · 사업보고서는 연간), '누적' 은 손익 분기 보고서의 '당기 … 누적'.
+    '전기' 는 손익 분기 보고서의 '전기 … 3개월', 사업보고서의 '전기'(지난해 연간) — 그 뒤에 정정된 값이다"""
+    모음: dict[str, dict[str, dict]] = {}          # 코드 → {"연결"|"별도": {"끝", 항목코드: (값, 누적, 전기, 전기누적)}}
     with zipfile.ZipFile(io.BytesIO(zip바이트)) as z:
         for 정보 in z.infolist():
             if not _이름(정보).lower().endswith(".txt"):
@@ -107,6 +111,14 @@ def 표읽기(zip바이트: bytes, 칸들: tuple[str, ...]) -> dict[str, dict]:
                     continue
                 값i = 당기들[0]
                 누적i = next((i for i in 당기들 if "누적" in 머리[i]), None)
+                # 지난해 같은 때 — 분기 보고서는 '전기 N분기 3개월'·'전기 N분기 누적', 사업보고서는 '전기'. 재무상태표의
+                # '전기말' 은 지난해 연말이라(같은 분기 말이 아니다) 안 쓴다
+                전기i = next((i for i, h in enumerate(머리) if h.startswith("전기") and "3개월" in h),
+                            next((i for i, h in enumerate(머리) if h == "전기"), None))
+                전기누적i = next((i for i, h in enumerate(머리) if h.startswith("전기") and "누적" in h), None)
+
+                def 열(칸: list, i: int | None) -> int | None:
+                    return _수(칸[i]) if i is not None and len(칸) > i else None
                 for 줄 in 줄들:
                     칸 = 줄.rstrip("\r\n").split("\t")
                     if len(칸) <= 값i or 칸[항목i].strip() not in 칸들:
@@ -117,9 +129,9 @@ def 표읽기(zip바이트: bytes, 칸들: tuple[str, ...]) -> dict[str, dict]:
                         continue
                     쪽 = "연결" if 칸[종류i].strip().endswith("연결") else "별도"
                     자리 = 모음.setdefault(코드, {}).setdefault(쪽, {"끝": 기준})
-                    값, 누적 = _수(칸[값i]), (_수(칸[누적i]) if 누적i is not None and len(칸) > 누적i else None)
+                    값 = _수(칸[값i])
                     if 값 is not None and 칸[항목i].strip() not in 자리:      # 같은 항목이 두 표(손익·포괄손익)에 있으면 앞의 것
-                        자리[칸[항목i].strip()] = (값, 누적)
+                        자리[칸[항목i].strip()] = (값, 열(칸, 누적i), 열(칸, 전기i), 열(칸, 전기누적i))
     out: dict[str, dict] = {}
     for 코드, 쪽들 in 모음.items():
         for 쪽 in ("연결", "별도"):
@@ -129,16 +141,30 @@ def 표읽기(zip바이트: bytes, 칸들: tuple[str, ...]) -> dict[str, dict]:
             항목 = next((자리[c] for c in 칸들 if c in 자리), None)
             if 항목 is None:
                 continue
-            out[코드] = {"끝": 자리["끝"], "값": 항목[0], "누적": 항목[1], "fs": 쪽}
+            out[코드] = {"끝": 자리["끝"], "값": 항목[0], "누적": 항목[1], "전기": 항목[2], "전기누적": 항목[3], "fs": 쪽}
             break
     return out
+
+
+def _한해앞(끝: str) -> str:
+    """'2026-03-31' → '2025-03-31'(2월 29일은 28일로)"""
+    y, m, d = int(끝[:4]) - 1, int(끝[5:7]), int(끝[8:10])
+    if m == 2 and d == 29:
+        d = 28
+    return f"{y:04d}-{m:02d}-{d:02d}"
 
 
 def 쌓기(손익: dict[tuple[int, str], dict], 자본: dict[tuple[int, str], dict]) -> dict[str, dict]:
     """보고서마다 읽은 표 → 종목별 분기·연간 줄.
 
-    손익·자본 — {(사업연도, 보고서): 표읽기 결과}. 분기 순이익은 그 보고서의 3개월 값, 4분기는 연간 − 3분기 누적(없으면
-    연간 − 1·2·3분기 합). 줄의 날짜는 그 보고서의 결산기준일(손익이 없으면 자본 쪽)."""
+    손익·자본 — {(사업연도, 보고서): 표읽기 결과}. 분기 순이익은 그 분기의 3개월 값, 4분기는 연간 − 1·2·3분기 합(한
+    분기라도 없으면 연간 − 3분기 누적) — 그래서 네 분기의 합이 늘 그해 연간과 같다. 줄의 날짜는 그 보고서의
+    결산기준일(손익이 없으면 자본 쪽, 그해 보고서가 없으면 다음 해 보고서의 날짜에서 한 해 앞).
+
+    정정 — 회사는 지난 분기 실적을 뒤 보고서에서 고쳐 낸다(중단영업 재분류 따위). 그때그때 보고서 값만 쓰면 네 분기의
+    합이 연간과 크게 어긋났다(네이버 2022년 — 분기 합 1조 1,879억 · 연간 7,603억. 전체 3,005곳 가운데 356곳이 어느 해엔가
+    15% 넘게 어긋나, 가치 위치가 분기 실적을 통째로 안 쓰고 연간으로 셈했다). 다음 해 보고서가 있으면 그 '전기'(정정된
+    지난해 같은 때) 값을 먼저 쓴다. 자본은 분기 말의 값이라 그해 보고서 것을 쓴다"""
     코드들 = {c for 표 in (*손익.values(), *자본.values()) for c in 표}
     해들 = sorted({해 for 해, _ in (*손익, *자본)})
     out: dict[str, dict] = {}
@@ -149,18 +175,26 @@ def 쌓기(손익: dict[tuple[int, str], dict], 자본: dict[tuple[int, str], di
         for 해 in 해들:
             pl = {k: 손익.get((해, k), {}).get(코드) for k in 보고서들}
             bs = {k: 자본.get((해, k), {}).get(코드) for k in 보고서들}
+            다음 = {k: 손익.get((해 + 1, k), {}).get(코드) for k in 보고서들}
             연결 |= any(x and x.get("fs") == "연결" for x in (*pl.values(), *bs.values()))
-            q값 = {k: (pl[k] or {}).get("값") for k in ("FQ", "HY", "TQ")}
-            연 = (pl["FY"] or {}).get("값")
+
+            def 고친값(k: str, 칸: str = "전기", 내칸: str = "값"):
+                """다음 해 보고서의 정정된 값, 없으면 그해 보고서 값"""
+                v = (다음[k] or {}).get(칸)
+                return v if v is not None else (pl[k] or {}).get(내칸)
+            q값 = {k: 고친값(k) for k in ("FQ", "HY", "TQ")}
+            연 = 고친값("FY")
             넷째 = None
             if 연 is not None:
-                구달 = (pl["TQ"] or {}).get("누적")
-                if 구달 is not None:
-                    넷째 = 연 - 구달
-                elif all(v is not None for v in q값.values()):
+                구달 = 고친값("TQ", "전기누적", "누적")
+                if all(v is not None for v in q값.values()):
                     넷째 = 연 - sum(q값.values())
+                elif 구달 is not None:
+                    넷째 = 연 - 구달
             for k in 보고서들:
                 끝 = (pl[k] or bs[k] or {}).get("끝")
+                if not 끝 and (다음[k] or {}).get("끝"):
+                    끝 = _한해앞(다음[k]["끝"])
                 if not 끝:
                     continue
                 순 = 넷째 if k == "FY" else q값[k]
