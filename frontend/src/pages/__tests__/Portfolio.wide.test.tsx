@@ -235,7 +235,8 @@ describe("내 자산 — PC 배치 (휴대폰 모양은 그대로)", () => {
       .getByRole("button", { name: "크게 보기 ›" }));
     await waitFor(() => expect(판들()).toEqual(["종목별", "포트폴리오별"]));
     // 위 칩도 따라 바뀐다 — 고른 기준이 정말 바뀌었다
-    expect(screen.getByRole("button", { name: "자산유형별" }).className).toContain("border-accent-blue");
+    expect(within(screen.getByRole("group", { name: "비중 기준" })).getByRole("button", { name: "자산유형별" }))
+      .toHaveAttribute("aria-pressed", "true");
   });
 
   it("비중: 한 포트폴리오만 볼 때는 옆에 포트폴리오별이 없다(위 칩과 같은 조건)", async () => {

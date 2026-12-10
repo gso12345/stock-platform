@@ -25,13 +25,16 @@ export interface 지표옵션 {
 }
 
 export default function MetricManagerModal({
-  전체, 선택된, 최대 = 20, onChange, onClose,
+  전체, 선택된, 최대 = 20, onChange, onClose, 색들,
 }: {
   전체: readonly 지표옵션[];
   선택된: string[];
   최대?: number;
   onChange: (keys: string[]) => void;
   onClose: () => void;
+  /** 그래프가 지금 쓰는 색(지표 → 색). 그래프는 단위 묶음 안 차례로 색을 매기므로 부르는 쪽이 넘긴다.
+   *  없으면 지표에 적힌 색 */
+  색들?: Record<string, string>;
 }) {
   const [추가열림, set추가열림] = useState(선택된.length === 0);
 
@@ -68,7 +71,7 @@ export default function MetricManagerModal({
               {handle}
               {/* 차트에서 쓰는 색을 여기서도 보여준다 — 어느 선이
                   어느 지표인지 창을 닫고 나서 헤매지 않게 */}
-              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 지표.color }} />
+              <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: 색들?.[지표.key] ?? 지표.color }} />
               <span className="flex-1 min-w-0 flex flex-col">
                 <span className="text-sm font-medium text-text-primary truncate">{지표.label}</span>
                 <span className="text-2xs text-text-dim">{지표.group}</span>
@@ -120,10 +123,11 @@ export default function MetricManagerModal({
                             ? 선택된.filter((k) => k !== opt.key)
                             : [...선택된, opt.key])
                         }
-                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
-                          골랐나 ? "text-white border-transparent" : "border-border text-text-muted hover:text-text-primary"
+                        /* 고른 것은 다른 칩과 같은 파랑 바탕·파랑 글씨. 예전엔 지표 색으로 칠한 바탕에 흰 글씨라
+                           노랑·하늘색 지표는 글씨가 흐렸다 */
+                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+                          골랐나 ? "bg-accent-blue/15 border-accent-blue/40 text-accent-blue" : "border-border text-text-muted hover:text-text-primary"
                         }`}
-                        style={골랐나 ? { background: opt.color + "cc", borderColor: opt.color } : {}}
                       >
                         {골랐나 && <Check size={11} />}
                         {opt.label}

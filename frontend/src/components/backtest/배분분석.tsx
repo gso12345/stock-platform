@@ -15,8 +15,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { 짧은돈 } from "@/utils/formatters";
-import { PIE_COLORS } from "@/constants/pieColors";
-import { 가로축, 그래프높이, 달눈금, 영점, 견줌색 } from "@/utils/chartTheme";
+import { 가로축, 그래프높이, 달눈금, 영점, 견줌색, 선커서, 조각색 } from "@/utils/chartTheme";
 import type { 자산배분결과, 롤링수익 } from "@/api/stocks";
 import { 숫자, 작은지표, 그래프범례, 견줌툴팁 } from "./결과부품";
 import { 과와, 받침있나 } from "@/utils/조사";
@@ -57,7 +56,7 @@ export function 자산마다칸({ r }: { r: 자산배분결과 }) {
   const 자산들 = r.asset_stats ?? [];
 
   const 줄들 = useMemo(() => 자산들.map((x, i) => ({
-    ...x, 이름: 자산이름(r, x.symbol), 색: PIE_COLORS[i % PIE_COLORS.length], 몫: x.weight * 100,
+    ...x, 이름: 자산이름(r, x.symbol), 색: 조각색(i, 자산들.length), 몫: x.weight * 100,
   })), [자산들, r]);
   /** 기여 막대를 재는 자 — 제일 크게 번(또는 잃은) 자산의 금액 */
   const 자 = Math.max(1, ...줄들.map((x) => Math.abs(x.contribution ?? 0)));
@@ -379,7 +378,7 @@ export function 롤링칸({ r }: { r: 자산배분결과 }) {
                                  margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
                   <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
                   <R.YAxis hide domain={["dataMin", "dataMax"]} />
-                  <R.Tooltip content={<견줌툴팁 날글={(d) => `${달눈금(d)}까지 ${해}년`}
+                  <R.Tooltip cursor={선커서} content={<견줌툴팁 날글={(d) => `${달눈금(d)}까지 ${해}년`}
                     줄들={[{ 키: "내것", 이름: "내 조합", 색: 견줌색.내것, 글: 연글 },
                            ...(벤치있음 && 벤치보기 ? [{ 키: "벤치", 이름: r.benchmark?.name ?? "벤치마크", 색: 견줌색.견줄것, 글: 연글 }] : [])]}
                     차이={벤치있음 && 벤치보기 ? { 가: "내것", 나: "벤치", 색: pnlColor,

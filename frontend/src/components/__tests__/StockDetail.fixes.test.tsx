@@ -72,8 +72,12 @@ describe("차트 여백이 실제로 적용된다", () => {
   });
 
   it("모든 차트가 margin prop 으로 받는다", () => {
-    const 쓴횟수 = (코드.match(/margin=\{chartProps\.margin\}/g) ?? []).length;
-    expect(쓴횟수).toBeGreaterThanOrEqual(11);
+    /* 재무 탭의 막대 그래프는 이제 한 부품(막대그래프)이 그린다 — 몇 번 적혔는지 세는 대신, 그래프를 여는 태그마다
+       margin= 이 있는지 본다(하나라도 빠지면 그 그래프의 여백이 안 먹는다) */
+    const 여는태그들 = [...코드.matchAll(/<R\.(BarChart|LineChart|AreaChart|ComposedChart)\b[^>]*>/g)].map((m) => m[0]);
+    expect(여는태그들.length).toBeGreaterThan(0);
+    for (const t of 여는태그들) expect(t, t).toMatch(/margin=\{/);
+    expect(코드).toMatch(/<R\.BarChart data=\{자료\} margin=\{chartProps\.margin\}/);
   });
 
   it("margin 에 as any 를 다시 붙이지 않는다", () => {

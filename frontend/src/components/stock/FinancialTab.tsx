@@ -7,23 +7,35 @@ import React from "react";
  * 파일 전체를 건드려야 했다. 차트만 보고 나가는 사람도 이 코드를 다
  * 받았다.
  *
- * 훅이 하나도 없는 순수 렌더라 그대로 떼어 낼 수 있었다. 필요한 값은
- * 전부 인자로 받는다 — 하나라도 빠지면 빌드가 짚어 준다. 화면을 눈으로
- * 볼 수 없는 상태에서 옮기는 것이라 '컴파일이 곧 검증' 이 되게 했다.
- * 안은 한 줄도 바꾸지 않았다.
+ * 필요한 값은 전부 인자로 받는다 — 하나라도 빠지면 빌드가 짚어 준다.
+ *
+ * 그래프는 한 모양(막대그래프)으로 그린다 — 색은 계열표(매출은 어느 칸에서나 1번 색), 막대는 24px 이하·끝만
+ * 둥글게·움직임 없이, 범례는 둘 이상일 때만, 음수가 있으면 0 선. 예전엔 막대 열두 개가 색·굵기·범례를 저마다
+ * 적어 같은 매출이 칸마다 달랐고, 눈금이 다른 PER(15배)·PBR(1.2배)이 한 축에 서서 PBR 막대가 바닥에 붙었다
+ * (사용자: "차트부분 통일해주고 편의성, 디자인뿐만아니라 모든 요소에서 개선해줘").
  */
 import { fmtKRW, fmtUSD, fmtNum } from "@/utils/formatters";
-import { 격자, 축, 툴팁 } from "@/utils/chartTheme";
+import { 격자, 축, 툴팁, 계열, 계열표, 계열색찾기, 막대, 막대묶음, 막대범례, 막대커서, 돈눈금 as 돈눈금글 } from "@/utils/chartTheme";
 import { Settings2, X } from "lucide-react";
 import 차트틀 from "@/components/chart/ChartFrame";
+import 기간칩 from "@/components/chart/기간칩";
+import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
 import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 import { StatCell, PeriodToggle, TransTable } from "@/components/stock/DetailBits";
 import MetricManagerModal from "@/components/stock/MetricManagerModal";
 import 가치위치 from "@/components/stock/가치위치";
+import { use저장된값 } from "@/hooks/useSaved";
 import type { Market } from "@/types";
 
+/** 그래프 한 계열 — 칸(자료의 열쇠)·이름(범례·툴팁)·색 */
+interface 계열줄 { 칸: string; 이름: string; 색: string }
+
+/** 밸류에이션 칸에서 고르는 지표 — 한 번에 하나를 제 눈금으로 */
+const 배수칸들 = ["per", "pbr", "psr", "eps", "bps"] as const;
+type 배수칸 = typeof 배수칸들[number];
+
 export default function 재무제표탭({
-  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
+  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, loadingMetrics = false, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
 }: {
   customMetricKeys: string[];
   /* detail 을 any 로 본 것. 본문이 이미 만들어 둔 것을 그대로 받는다 */
@@ -36,6 +48,8 @@ export default function 재무제표탭({
   isKR: boolean;
   isMobile: boolean;
   loadingFin: boolean;
+  /** 지표 이력(야후)을 처음 받는 중 — 표가 '아직 없다' 와 '받는 중' 을 가른다 */
+  loadingMetrics?: boolean;
   /** 밸류에이션의 가치 위치가 묻는 종목 */
   market: Market;
   selectedMetric: string;
@@ -48,7 +62,13 @@ export default function 재무제표탭({
   symbol: string;
   updateCustomMetricKeys: (keys: string[]) => void;
 }) {
-    const { mh, dEnhanced, mhYears, allYears, getVal } = finTabData;
+    const { dEnhanced, mhYears, allYears, getVal } = finTabData;
+    /* 표·그래프가 기다리는 자료(재무제표·지표 이력)를 아직 받는 중인가 */
+    const 받는중 = loadingFin || loadingMetrics;
+
+    /* 밸류에이션 그래프가 그릴 지표 — 이 기기에 기억한다(다음 종목에서도 PBR 을 보던 사람은 PBR) */
+    const [고른배수, set고른배수] = use저장된값<배수칸>("재무:그릴배수", "per",
+      (v) => (배수칸들 as readonly unknown[]).includes(v) ? (v as 배수칸) : undefined);
 
     // 재무제표 통화 포맷 (showKRW 토글 반영)
     const fmtFin = (v: number | null | undefined): string => {
@@ -75,6 +95,20 @@ export default function 재무제표탭({
       return fmtUSD(v);
     };
 
+    /* 금액 눈금 — 툴팁·표와 같은 돈으로(원화로 보기를 켜면 원화). 예전엔 툴팁만 원화로 바뀌고 눈금은 달러(B·M)로
+       남았다 */
+    const 돈눈금 = (v: number): string =>
+      돈눈금글(!isKR && showKRW ? v * exchangeRate : v, isKR || showKRW);
+
+    /* 기간 이름 — 눈금·툴팁이 표 머리와 같은 글을 쓴다(분기는 '2024 Q1', 추정 해는 '2026E' 그대로).
+       예전엔 눈금이 '2024Q1', 툴팁은 '2025-06-30' 처럼 받은 그대로였다 */
+    const 기간글 = (v: string): string => {
+      const s = String(v);
+      if (s.endsWith("E")) return s;
+      return finPeriod === "quarterly" ? s.slice(0, 7).replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : s.slice(0, 4);
+    };
+    const 기간이름 = finPeriod === "quarterly" ? "분기" : "연도";
+
     /* 차트도 아래 표와 같은 값을 그린다. 표는 지표 이력(야후)에 없는 해를 재무제표 응답(국내 DART·해외 FMP, 둘 다
        없으면 스크리닝과 같은 공시 일괄 자료)으로 채우는데(getVal), 차트는 지표 이력만 봐서 야후가 막히면 표는 찼는데
        차트는 '연결 중...' 이거나 빈 그래프였다 */
@@ -97,10 +131,55 @@ export default function 재무제표탭({
       /* 축·격자·툴팁 색은 테마 토큰에서 읽는다. 예전에는 다크 값을 손으로
          적어 두어 라이트 모드에서 차트만 어둡게 남았다 (utils/chartTheme) */
       cartesianGridProps: 격자,
-      xAxisProps: 축 as any,
+      xAxisProps: { ...축, tickFormatter: 기간글 } as any,
       yAxisProps: { ...축, width: isMobile ? 46 : 58 } as any,
-      tooltipProps: 툴팁 as any,
+      /* 막대 위에 마우스를 올리면 그 칸만 옅게 — recharts 기본(#ccc 상자)은 어두운 화면에서 칸 하나가 번쩍였다 */
+      tooltipProps: { ...툴팁, cursor: 막대커서, labelFormatter: 기간글 } as any,
     };
+
+    /** 막대 그래프 하나 — 축·격자·툴팁·범례·0 선을 한 모양으로. 범례는 계열이 둘 이상일 때만(하나면 제목이 곧 이름) */
+    const 막대그래프 = ({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "period" }: {
+      자료: any[];
+      계열들: 계열줄[];
+      높이: number;
+      눈금?: (v: number) => string;
+      값글: (v: number, 칸: string) => string;
+      설명: string;
+      x?: string;
+    }) => {
+      const 이름표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.이름]));
+      /* 음수(적자·투자 현금 유출·마이너스 PER)가 있으면 0 에 선 — 아래로 뻗은 막대가 어디서 시작하는지 */
+      const 음수 = 자료.some((r) => 계열들.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
+      return (
+        <차트틀 height={높이} 설명={설명}>
+          {(R) => (
+            <R.BarChart data={자료} margin={chartProps.margin} {...막대묶음}>
+              <R.CartesianGrid {...chartProps.cartesianGridProps}/>
+              <R.XAxis dataKey={x} {...chartProps.xAxisProps}/>
+              <R.YAxis {...chartProps.yAxisProps} tickFormatter={눈금}/>
+              <R.Tooltip {...chartProps.tooltipProps}
+                formatter={((v: unknown, n: string) => [v == null ? "—" : 값글(Number(v), n), 이름표[n] ?? n]) as any}/>
+              {계열들.length > 1 && <R.Legend {...막대범례} formatter={(v: string) => 이름표[v] ?? v}/>}
+              {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
+              {계열들.map((g) => <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}/>)}
+            </R.BarChart>
+          )}
+        </차트틀>
+      );
+    };
+
+    /* 밸류에이션 지표 — 고를 수 있는 것과 각자의 눈금·값 글 */
+    const 배수들: { id: 배수칸; label: string; 눈금: (v: number) => string; 값글: (v: number) => string }[] = [
+      { id: "per", label: "PER", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(1)}배` },
+      { id: "pbr", label: "PBR", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(2)}배` },
+      { id: "psr", label: "PSR", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(2)}배` },
+      { id: "eps", label: "EPS", 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)! },
+      { id: "bps", label: "BPS", 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)! },
+    ];
+
+    /* 그래프·표 자리 — 받는 중이면 같은 높이의 빈 자리, 다 받았는데 없으면 그렇다고 */
+    const 비었을때 = (높이: number, 글: string) =>
+      받는중 ? <차트자리 높이={높이} /> : <차트빈자리 높이={높이} 글={글} />;
 
     return (
       <div className="flex flex-col gap-4">
@@ -138,47 +217,44 @@ export default function 재무제표탭({
             <span className="text-base font-semibold text-text-primary">손익계산서</span>
             <PeriodToggle finPeriod={finPeriod} setFinPeriod={setFinPeriod} />
           </div>
+          {/* 받는 동안엔 그래프·표와 같은 자리를 옅게 — 예전엔 가운데 도는 원 하나라, 다 오면 아래가 한꺼번에 밀렸다 */}
           {loadingFin ? (
-            <div className="flex justify-center py-12"><div className="w-8 h-8 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/></div>
+            <div className="p-4 flex flex-col gap-4">
+              <차트자리 높이={chartH} />
+              <TransTable rows={[]} allYears={[]} getVal={getVal} finPeriod={finPeriod} 받는중 />
+            </div>
           ) : (
             <div className="p-4 flex flex-col gap-4">
               {/* 차트 */}
-              {financials&&(financials[finPeriod]?.length??0)>0 && (() => {
-                const finData = (financials[finPeriod] as any[]).filter((r:any) => r.revenue != null || r.op_income != null || r.net_income != null);
+              {(() => {
+                const finData = ((financials?.[finPeriod] ?? []) as any[]).filter((r:any) => r.revenue != null || r.op_income != null || r.net_income != null);
                 if (!finData.length) return null;
-                return (
-                <차트틀 height={chartH}>
-                  {(R) => (
-                    <R.BarChart data={finData} margin={chartProps.margin}>
-                      <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                      <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                      <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>{const a=Math.abs(v);return isKR?(a>=1e12?(v/1e12).toFixed(0)+"조":a>=1e8?(v/1e8).toFixed(0)+"억":String(v)):(a>=1e9?(v/1e9).toFixed(0)+"B":a>=1e6?(v/1e6).toFixed(0)+"M":String(v));}}/>
-                      <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,name:string)=>{const l:Record<string,string>={revenue:"매출",op_income:"영업이익",net_income:"당기순이익"};return[fmtFin(v),l[name]??name];}}/>
-                      <R.Legend formatter={v=>({revenue:"매출",op_income:"영업이익",net_income:"당기순이익"}[v as string]??v)}/>
-                      <R.Bar dataKey="revenue" fill="#3b82f6" radius={[2,2,0,0]} maxBarSize={35}/>
-                      <R.Bar dataKey="op_income" fill="#10b981" radius={[2,2,0,0]} maxBarSize={35}/>
-                      <R.Bar dataKey="net_income" fill="#8b5cf6" radius={[2,2,0,0]} maxBarSize={35}/>
-                    </R.BarChart>
-                  )}
-                </차트틀>
-                );
+                return 막대그래프({
+                  자료: finData, 높이: chartH, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
+                  계열들: [
+                    { 칸: "revenue",    이름: "매출",       색: 계열표.손익.revenue },
+                    { 칸: "op_income",  이름: "영업이익",   색: 계열표.손익.op_income },
+                    { 칸: "net_income", 이름: "당기순이익", 색: 계열표.손익.net_income },
+                  ],
+                  설명: `매출·영업이익·당기순이익 막대 그래프, ${finData.length}개 ${기간이름}`,
+                });
               })()}
               {/* 전치 테이블 */}
               <TransTable rows={[
-                { key:"revenue",          label:"매출",         fmt:(v)=>fmtFin(v), color:"text-accent-blue" },
-                { key:"revenue_growth",   label:"매출성장률",   fmt:(v)=>`${v.toFixed(1)}%`, color: "text-accent-blue" },
-                { key:"op_income",        label:"영업이익",     fmt:(v)=>fmtFin(v), color:"text-accent-green" },
-                { key:"op_income_growth", label:"영업이익성장률",fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-green" },
-                { key:"net_income",       label:"당기순이익",   fmt:(v)=>fmtFin(v), color:"text-accent-purple" },
-                { key:"net_income_growth",label:"순이익성장률", fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-purple" },
-                { key:"op_margin",        label:"영업이익률",   fmt:(v)=>`${v.toFixed(1)}%`, color:"text-text-secondary" },
-                { key:"net_margin",       label:"순이익률",     fmt:(v)=>`${v.toFixed(1)}%`, color:"text-text-secondary" },
-                { key:"eps",              label:"EPS",          fmt:(v)=>fmtEpsBps(v)!, color:"text-accent-cyan" },
+                { key:"revenue",          label:"매출",         fmt:(v)=>fmtFin(v), 색: 계열표.손익.revenue },
+                { key:"revenue_growth",   label:"매출성장률",   fmt:(v)=>`${v.toFixed(1)}%` },
+                { key:"op_income",        label:"영업이익",     fmt:(v)=>fmtFin(v), 색: 계열표.손익.op_income },
+                { key:"op_income_growth", label:"영업이익성장률",fmt:(v)=>`${v.toFixed(1)}%` },
+                { key:"net_income",       label:"당기순이익",   fmt:(v)=>fmtFin(v), 색: 계열표.손익.net_income },
+                { key:"net_income_growth",label:"순이익성장률", fmt:(v)=>`${v.toFixed(1)}%` },
+                { key:"op_margin",        label:"영업이익률",   fmt:(v)=>`${v.toFixed(1)}%` },
+                { key:"net_margin",       label:"순이익률",     fmt:(v)=>`${v.toFixed(1)}%` },
+                { key:"eps",              label:"EPS",          fmt:(v)=>fmtEpsBps(v)! },
                 /* 백엔드가 매출·영업이익·순이익과 함께 eps_growth 도
                    만들어 보내는데(_add_growth) 표에는 없었다. 주당 이익이
                    얼마나 늘었는지가 정작 주주에게 가장 가까운 숫자다 */
-                { key:"eps_growth",       label:"EPS성장률",    fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-cyan" },
-              ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+                { key:"eps_growth",       label:"EPS성장률",    fmt:(v)=>`${v.toFixed(1)}%` },
+              ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
             </div>
           )}
         </div>
@@ -206,97 +282,37 @@ export default function 재무제표탭({
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}
-            {/* PER/PBR 연도별 차트 — PER/PBR 없으면 EPS 차트, mh 비어있으면 dEnhanced로 단일 포인트 */}
+            {/* 해마다의 PER·PBR·PSR·EPS·BPS — 하나씩 제 눈금으로. 예전엔 PER(15배)·PBR(1.2배)·PSR 을 한 축에 세워
+                PBR 막대가 바닥에 붙어 안 보였다. 지난 자료가 없으면 그리지 않는다 — 지금 값은 바로 위 칸에 있다
+                (예전엔 '현재' 막대 하나짜리 그래프가 위 칸의 숫자를 되풀이했다) */}
             {(() => {
-              const hasMultiple = mh.some((r:any) => r.per != null || r.pbr != null);
-              const hasEps = mh.some((r:any) => r.eps != null);
-              // mh가 비어있어도 dEnhanced에 값이 있으면 단일 포인트로 차트 표시
-              if (!hasMultiple && !hasEps) {
-                const hasDEnhancedValuation = dEnhanced.per != null || dEnhanced.pbr != null || dEnhanced.eps != null;
-                if (!hasDEnhancedValuation) return null;
-                const singlePoint = [{
-                  period: "현재",
-                  per: dEnhanced.per,
-                  pbr: dEnhanced.pbr,
-                  psr: dEnhanced.psr,
-                  eps: dEnhanced.eps,
-                }];
-                if (dEnhanced.per != null || dEnhanced.pbr != null) {
-                  return (
-                    <차트틀 height={chartHSm}>
-                      {(R) => (
-                        <R.BarChart data={singlePoint} margin={chartProps.margin}>
-                          <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                          <R.XAxis dataKey="period" {...chartProps.xAxisProps}/>
-                          <R.YAxis {...chartProps.yAxisProps}/>
-                          <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,n:string)=>[Number(v).toFixed(2),{per:"PER",pbr:"PBR",psr:"PSR"}[n]??n]}/>
-                          <R.Legend formatter={v=>({per:"PER",pbr:"PBR",psr:"PSR"}[v as string]??v)}/>
-                          {dEnhanced.per!=null&&<R.Bar dataKey="per" fill="#3b82f6" radius={[2,2,0,0]} maxBarSize={25}/>}
-                          {dEnhanced.pbr!=null&&<R.Bar dataKey="pbr" fill="#10b981" radius={[2,2,0,0]} maxBarSize={25}/>}
-                          {dEnhanced.psr!=null&&<R.Bar dataKey="psr" fill="#8b5cf6" radius={[2,2,0,0]} maxBarSize={25}/>}
-                        </R.BarChart>
-                      )}
-                    </차트틀>
-                  );
-                }
-                if (dEnhanced.eps != null) {
-                  return (
-                    <차트틀 height={chartHSm}>
-                      {(R) => (
-                        <R.BarChart data={singlePoint.filter(r=>r.eps!=null)} margin={chartProps.margin}>
-                          <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                          <R.XAxis dataKey="period" {...chartProps.xAxisProps}/>
-                          <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>fmtEpsBps(v)!}/>
-                          <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number)=>[fmtEpsBps(v)!,"EPS"]}/>
-                          <R.Bar dataKey="eps" fill="#06b6d4" radius={[2,2,0,0]} maxBarSize={35}/>
-                        </R.BarChart>
-                      )}
-                    </차트틀>
-                  );
-                }
-                return null;
-              }
-              if (hasMultiple) {
-                return (
-                  <차트틀 height={chartHSm}>
-                    {(R) => (
-                      <R.BarChart data={mh} margin={chartProps.margin}>
-                        <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                        <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                        <R.YAxis {...chartProps.yAxisProps}/>
-                        <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,n:string)=>[Number(v).toFixed(2),{per:"PER",pbr:"PBR",psr:"PSR"}[n]??n]}/>
-                        <R.Legend formatter={v=>({per:"PER",pbr:"PBR",psr:"PSR"}[v as string]??v)}/>
-                        <R.Bar dataKey="per" fill="#3b82f6" radius={[2,2,0,0]} maxBarSize={25}/>
-                        <R.Bar dataKey="pbr" fill="#10b981" radius={[2,2,0,0]} maxBarSize={25}/>
-                        <R.Bar dataKey="psr" fill="#8b5cf6" radius={[2,2,0,0]} maxBarSize={25}/>
-                      </R.BarChart>
-                    )}
-                  </차트틀>
-                );
-              }
-              // EPS 차트 (PER/PBR 없을 때)
+              const 고를것 = 배수들.filter((h) => 차트줄(h.id).length > 0);
+              if (!고를것.length) return null;
+              const 이것 = 고를것.find((h) => h.id === 고른배수) ?? 고를것[0];
+              const 자료 = 차트줄(이것.id);
               return (
-                <차트틀 height={chartHSm}>
-                  {(R) => (
-                    <R.BarChart data={mh.filter((r:any)=>r.eps!=null)} margin={chartProps.margin}>
-                      <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                      <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                      <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>fmtEpsBps(v)!}/>
-                      <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number)=>[fmtEpsBps(v)!,"EPS"]}/>
-                      <R.Bar dataKey="eps" fill="#06b6d4" radius={[2,2,0,0]} maxBarSize={35}/>
-                    </R.BarChart>
+                <div className="flex flex-col gap-2">
+                  {고를것.length > 1 && (
+                    <기간칩 이름="그릴 지표" 크기="작음" 항목={고를것.map(({ id, label }) => ({ id, label }))}
+                      값={이것.id} 바꾸기={set고른배수} />
                   )}
-                </차트틀>
+                  {막대그래프({
+                    자료, 높이: chartHSm, 눈금: 이것.눈금, 값글: (v) => 이것.값글(v),
+                    계열들: [{ 칸: 이것.id, 이름: 이것.label, 색: 계열색찾기(이것.id) }],
+                    설명: `${이것.label} 막대 그래프, ${자료.length}개 ${기간이름}`,
+                  })}
+                </div>
               );
             })()}
             {/* 전치 테이블 */}
             <TransTable rows={[
-              { key:"per",  label:"PER",        fmt:(v)=>`${v.toFixed(1)}배`, color:"text-accent-blue" },
-              { key:"pbr",  label:"PBR",        fmt:(v)=>`${v.toFixed(2)}배`, color:"text-accent-green" },
-              { key:"psr",  label:"PSR",        fmt:(v)=>`${v.toFixed(2)}배`, color:"text-accent-purple" },
-              { key:"eps",  label:"EPS",  fmt:(v)=>fmtEpsBps(v)!, color:"text-accent-cyan" },
-              { key:"bps",  label:"BPS",  fmt:(v)=>fmtEpsBps(v)!, color:"text-text-secondary" },
-            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+              { key:"per",  label:"PER",  fmt:(v: number)=>`${v.toFixed(1)}배` },
+              { key:"pbr",  label:"PBR",  fmt:(v: number)=>`${v.toFixed(2)}배` },
+              { key:"psr",  label:"PSR",  fmt:(v: number)=>`${v.toFixed(2)}배` },
+              { key:"eps",  label:"EPS",  fmt:(v: number)=>fmtEpsBps(v)! },
+              { key:"bps",  label:"BPS",  fmt:(v: number)=>fmtEpsBps(v)! },
+            ].map((r) => ({ ...r, 색: r.key === 고른배수 ? 계열색찾기(r.key) : undefined }))}
+              allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
             {/* 가치 위치 — 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 연도별 표 밑에 둔다(사용자: "가치위치를
                 표 밑에 해줘"). 주가예측 메뉴를 지우며 이것만 옮겼다. 이 칸을 열 때만 묻는다 */}
             <가치위치 market={market} symbol={symbol} />
@@ -312,50 +328,47 @@ export default function 재무제표탭({
             <PeriodToggle finPeriod={finPeriod} setFinPeriod={setFinPeriod} />
           </div>
           <div className="p-4 flex flex-col gap-4">{(() => {
+            /* 종류 — fin(돈) · pct(이미 %) · ratio_pct(1.5 → 150%). 예전엔 유동비율이 그래프에서만 돈 눈금(1.5)으로,
+               표에서는 150% 로 나와 같은 값이 둘로 읽혔다 */
             const BASIC_METRICS = [
-              { key:"revenue",       label:"매출",         color:"#3b82f6", pct:false },
-              { key:"op_income",     label:"영업이익",     color:"#10b981", pct:false },
-              { key:"net_income",    label:"당기순이익",   color:"#8b5cf6", pct:false },
-              { key:"gross_margin",  label:"매출총이익률", color:"#3b82f6", pct:true  },
-              { key:"op_margin",     label:"영업이익률",   color:"#10b981", pct:true  },
-              { key:"net_margin",    label:"순이익률",     color:"#8b5cf6", pct:true  },
-              { key:"roe",           label:"ROE",          color:"#f59e0b", pct:true  },
-              { key:"debt_ratio",    label:"부채비율",     color:"#ef4444", pct:true  },
-              { key:"current_ratio", label:"유동비율",     color:"#10b981", pct:false },
-            ];
+              { key:"revenue",       label:"매출",         종류:"fin" },
+              { key:"op_income",     label:"영업이익",     종류:"fin" },
+              { key:"net_income",    label:"당기순이익",   종류:"fin" },
+              { key:"gross_margin",  label:"매출총이익률", 종류:"pct" },
+              { key:"op_margin",     label:"영업이익률",   종류:"pct" },
+              { key:"net_margin",    label:"순이익률",     종류:"pct" },
+              { key:"roe",           label:"ROE",          종류:"pct" },
+              { key:"debt_ratio",    label:"부채비율",     종류:"pct" },
+              { key:"current_ratio", label:"유동비율",     종류:"ratio_pct" },
+            ] as const;
             const curr = BASIC_METRICS.find(m => m.key === selectedMetric) ?? BASIC_METRICS[0];
-            const chartData = 차트줄(selectedMetric);
+            const 배 = curr.종류 === "ratio_pct" ? 100 : 1;
+            const chartData = 차트줄(curr.key).map((r: any) => ({ ...r, [curr.key]: r[curr.key] != null ? r[curr.key] * 배 : null }));
+            const 표글 = (종류: string, v: number) =>
+              종류 === "fin" ? fmtFin(v) : 종류 === "ratio_pct" ? `${(v * 100).toFixed(0)}%` : `${v.toFixed(1)}%`;
             return (<>
-              {/* 지표 선택 버튼 */}
-              <div className="flex flex-wrap gap-1">
-                {BASIC_METRICS.map(m=>(
-                  <button key={m.key} onClick={()=>setSelectedMetric(m.key)}
-                    className={`px-2.5 py-1 text-sm rounded-lg font-semibold border transition-all ${selectedMetric===m.key?"text-white border-transparent":"border-border text-text-muted hover:text-text-primary"}`}
-                    style={selectedMetric===m.key?{background:m.color+"cc",borderColor:m.color}:{}}
-                  >{m.label}</button>
-                ))}
-              </div>
+              {/* 지표 선택 — 다른 그래프의 칩과 같은 모양. 예전엔 고른 단추만 지표 색으로 칠해 흰 글씨가 노랑·하늘 위에서
+                  흐렸다 */}
+              <기간칩 이름="그릴 지표" 크기="작음" 줄바꿈
+                항목={BASIC_METRICS.map((m) => ({ id: m.key as string, label: m.label }))}
+                값={curr.key} 바꾸기={setSelectedMetric} />
               {/* 선택 지표 차트 */}
-              {chartData.length > 0 ? (
-                <차트틀 height={chartH}>
-                  {(R) => (
-                    <R.BarChart data={chartData} margin={chartProps.margin}>
-                      <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                      <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                      <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>curr.pct?`${v}%`:fmtFin(v)}/>
-                      <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number)=>[curr.pct?`${Number(v).toFixed(1)}%`:(fmtFin(v)), curr.label]}/>
-                      <R.Bar dataKey={selectedMetric} fill={curr.color} radius={[3,3,0,0]} maxBarSize={50}/>
-                    </R.BarChart>
-                  )}
-                </차트틀>
-              ) : <p className="text-text-muted text-base py-4 text-center">연결 중...</p>}
-              {/* 전치 테이블 */}
+              {chartData.length > 0
+                ? 막대그래프({
+                    자료: chartData, 높이: chartH,
+                    눈금: curr.종류 === "fin" ? 돈눈금 : (v) => `${Number(v.toFixed(1))}%`,
+                    값글: (v) => curr.종류 === "fin" ? fmtFin(v) : `${v.toFixed(curr.종류 === "ratio_pct" ? 0 : 1)}%`,
+                    계열들: [{ 칸: curr.key, 이름: curr.label, 색: 계열색찾기(curr.key) }],
+                    설명: `${curr.label} 막대 그래프, ${chartData.length}개 ${기간이름}`,
+                  })
+                : 비었을때(chartH, `${curr.label} 자료가 아직 없어요`)}
+              {/* 전치 테이블 — 그래프에 그린 줄에만 색 네모 */}
               <TransTable rows={BASIC_METRICS.map(m=>({
                 key: m.key,
                 label: m.label,
-                fmt: (v:number) => m.pct ? `${v.toFixed(1)}%` : (m.key==="current_ratio"||m.key==="quick_ratio" ? `${(v*100).toFixed(0)}%` : (fmtFin(v))),
-                color: "text-text-secondary",
-              }))} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+                fmt: (v:number) => 표글(m.종류, v),
+                색: m.key === curr.key ? 계열색찾기(m.key) : undefined,
+              }))} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
             </>);
           })()}
           </div>
@@ -382,30 +395,27 @@ export default function 재무제표탭({
                 <StatCell label="선행EPS" value={fmtEpsBps(dEnhanced.forward_eps)}/>
               </div>
             )}
-            {mhYears.length > 0 && (
-              <차트틀 height={chartHSm}>
-                {(R) => (
-                  <R.BarChart data={차트줄("gross_margin", "op_margin", "net_margin")} margin={chartProps.margin}>
-                    <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                    <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                    <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>`${v}%`}/>
-                    <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,n:string)=>[`${Number(v).toFixed(1)}%`,{gross_margin:"매출총이익률",op_margin:"영업이익률",net_margin:"순이익률"}[n]??n]}/>
-                    <R.Legend formatter={v=>({gross_margin:"매출총이익률",op_margin:"영업이익률",net_margin:"순이익률"}[v as string]??v)}/>
-                    <R.Bar dataKey="gross_margin" fill="#3b82f6" radius={[2,2,0,0]} maxBarSize={20}/>
-                    <R.Bar dataKey="op_margin"    fill="#10b981" radius={[2,2,0,0]} maxBarSize={20}/>
-                    <R.Bar dataKey="net_margin"   fill="#8b5cf6" radius={[2,2,0,0]} maxBarSize={20}/>
-                  </R.BarChart>
-                )}
-              </차트틀>
-            )}
+            {(() => {
+              const 자료 = 차트줄("gross_margin", "op_margin", "net_margin");
+              if (!자료.length) return null;
+              return 막대그래프({
+                자료, 높이: chartHSm, 눈금: (v) => `${Number(v.toFixed(1))}%`, 값글: (v) => `${v.toFixed(1)}%`,
+                계열들: [
+                  { 칸: "gross_margin", 이름: "매출총이익률", 색: 계열표.이익률.gross_margin },
+                  { 칸: "op_margin",    이름: "영업이익률",   색: 계열표.이익률.op_margin },
+                  { 칸: "net_margin",   이름: "순이익률",     색: 계열표.이익률.net_margin },
+                ],
+                설명: `매출총이익률·영업이익률·순이익률 막대 그래프, ${자료.length}개 ${기간이름}`,
+              });
+            })()}
             <TransTable rows={[
-              { key:"gross_margin", label:"매출총이익률", fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-blue" },
-              { key:"op_margin",    label:"영업이익률",   fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-green" },
-              { key:"net_margin",   label:"순이익률",     fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-purple" },
-              { key:"roe",          label:"ROE",          fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-yellow" },
-              { key:"roa",          label:"ROA",          fmt:(v)=>`${v.toFixed(1)}%`, color:"text-accent-cyan" },
-              { key:"eps",          label:"EPS",          fmt:(v)=>fmtEpsBps(v)!, color:"text-accent-cyan" },
-            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+              { key:"gross_margin", label:"매출총이익률", fmt:(v)=>`${v.toFixed(1)}%`, 색: 계열표.이익률.gross_margin },
+              { key:"op_margin",    label:"영업이익률",   fmt:(v)=>`${v.toFixed(1)}%`, 색: 계열표.이익률.op_margin },
+              { key:"net_margin",   label:"순이익률",     fmt:(v)=>`${v.toFixed(1)}%`, 색: 계열표.이익률.net_margin },
+              { key:"roe",          label:"ROE",          fmt:(v)=>`${v.toFixed(1)}%` },
+              { key:"roa",          label:"ROA",          fmt:(v)=>`${v.toFixed(1)}%` },
+              { key:"eps",          label:"EPS",          fmt:(v)=>fmtEpsBps(v)! },
+            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
           </div>
         </div>
       )}
@@ -432,30 +442,31 @@ export default function 재무제표탭({
                   color={dEnhanced.beta!=null?(dEnhanced.beta>1.5?"text-accent-red":dEnhanced.beta<0.5?"text-accent-green":"text-text-primary"):undefined}/>
               </div>
             )}
-            {/* 차트 */}
-            {mhYears.length > 0 && (
-              <차트틀 height={chartHSm}>
-                {(R) => (
-                  <R.BarChart data={차트줄("current_ratio", "quick_ratio", "debt_ratio")} margin={chartProps.margin}>
-                    <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                    <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                    <R.YAxis yAxisId="ratio" {...chartProps.yAxisProps} tickFormatter={(v:number)=>`${(v*100).toFixed(0)}%`}/>
-                    <R.YAxis yAxisId="pct" orientation="right" {...chartProps.yAxisProps} tickFormatter={(v:number)=>`${v}%`}/>
-                    <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,n:string)=>{const l:Record<string,string>={current_ratio:"유동비율",quick_ratio:"당좌비율",debt_ratio:"부채비율(%)"};return[n==="debt_ratio"?`${Number(v).toFixed(0)}%`:(n==="current_ratio"||n==="quick_ratio")?`${(Number(v)*100).toFixed(0)}%`:Number(v).toFixed(2),l[n]??n];}}/>
-                    <R.Legend formatter={v=>({current_ratio:"유동비율",quick_ratio:"당좌비율",debt_ratio:"부채비율(%)"}[v as string]??v)}/>
-                    <R.Bar yAxisId="ratio" dataKey="current_ratio" fill="#10b981" radius={[2,2,0,0]} maxBarSize={20}/>
-                    <R.Bar yAxisId="ratio" dataKey="quick_ratio"   fill="#3b82f6" radius={[2,2,0,0]} maxBarSize={20}/>
-                    <R.Bar yAxisId="pct"   dataKey="debt_ratio"    fill="#ef4444" radius={[2,2,0,0]} maxBarSize={20}/>
-                  </R.BarChart>
-                )}
-              </차트틀>
-            )}
+            {/* 차트 — 셋 다 % 로(유동·당좌비율 1.5 → 150%) 한 눈금에. 예전엔 유동·당좌는 왼쪽 눈금, 부채비율은 오른쪽
+                눈금인 두 축 그래프라 막대 높이끼리 견줄 수 없었다(같은 높이가 서로 다른 값) */}
+            {(() => {
+              const 자료 = 차트줄("current_ratio", "quick_ratio", "debt_ratio").map((r: any) => ({
+                ...r,
+                current_ratio: r.current_ratio != null ? r.current_ratio * 100 : null,
+                quick_ratio: r.quick_ratio != null ? r.quick_ratio * 100 : null,
+              }));
+              if (!자료.length) return null;
+              return 막대그래프({
+                자료, 높이: chartHSm, 눈금: (v) => `${Number(v.toFixed(0))}%`, 값글: (v) => `${v.toFixed(0)}%`,
+                계열들: [
+                  { 칸: "current_ratio", 이름: "유동비율", 색: 계열표.안정성.current_ratio },
+                  { 칸: "quick_ratio",   이름: "당좌비율", 색: 계열표.안정성.quick_ratio },
+                  { 칸: "debt_ratio",    이름: "부채비율", 색: 계열표.안정성.debt_ratio },
+                ],
+                설명: `유동비율·당좌비율·부채비율 막대 그래프, ${자료.length}개 ${기간이름}`,
+              });
+            })()}
             {/* 전치 테이블 */}
             <TransTable rows={[
-              { key:"debt_ratio",    label:"부채비율",   fmt:(v)=>`${v.toFixed(0)}%`,        color:"text-accent-red" },
-              { key:"current_ratio", label:"유동비율",   fmt:(v)=>`${(v*100).toFixed(0)}%`,  color:"text-accent-green" },
-              { key:"quick_ratio",   label:"당좌비율",   fmt:(v)=>`${(v*100).toFixed(0)}%`,  color:"text-accent-blue" },
-            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+              { key:"debt_ratio",    label:"부채비율",   fmt:(v)=>`${v.toFixed(0)}%`,        색: 계열표.안정성.debt_ratio },
+              { key:"current_ratio", label:"유동비율",   fmt:(v)=>`${(v*100).toFixed(0)}%`,  색: 계열표.안정성.current_ratio },
+              { key:"quick_ratio",   label:"당좌비율",   fmt:(v)=>`${(v*100).toFixed(0)}%`,  색: 계열표.안정성.quick_ratio },
+            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
           </div>
         </div>
       )}
@@ -469,54 +480,48 @@ export default function 재무제표탭({
           </div>
           <div className="p-4 flex flex-col gap-4">
             {/* 현금흐름 바 차트 */}
-            {차트줄("operating_cf").length > 0 && (
-              <div>
-                <p className="text-sm text-text-muted font-semibold mb-2">영업 / 투자 / 재무 현금흐름</p>
-                <차트틀 height={chartH}>
-                  {(R) => (
-                    <R.BarChart data={차트줄("operating_cf", "investing_cf", "financing_cf").filter((r:any)=>r.operating_cf!=null)} margin={chartProps.margin}>
-                      <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                      <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                      <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>{const a=Math.abs(v);return isKR?(a>=1e12?(v/1e12).toFixed(0)+"조":a>=1e8?(v/1e8).toFixed(0)+"억":String(v)):(a>=1e9?(v/1e9).toFixed(0)+"B":a>=1e6?(v/1e6).toFixed(0)+"M":String(v));}}/>
-                      <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number,name:string)=>{const l:Record<string,string>={operating_cf:"영업현금흐름",investing_cf:"투자현금흐름",financing_cf:"재무현금흐름"};return[fmtFin(v),l[name]??name];}}/>
-                      <R.Legend formatter={v=>({operating_cf:"영업현금흐름",investing_cf:"투자현금흐름",financing_cf:"재무현금흐름"}[v as string]??v)}/>
-                      <R.Bar dataKey="operating_cf" fill="#10b981" radius={[2,2,0,0]} maxBarSize={28}/>
-                      <R.Bar dataKey="investing_cf" fill="#ef4444" radius={[2,2,0,0]} maxBarSize={28}/>
-                      <R.Bar dataKey="financing_cf" fill="#f59e0b" radius={[2,2,0,0]} maxBarSize={28}/>
-                    </R.BarChart>
-                  )}
-                </차트틀>
-              </div>
-            )}
+            {(() => {
+              const 자료 = 차트줄("operating_cf", "investing_cf", "financing_cf").filter((r: any) => r.operating_cf != null);
+              if (!자료.length) return null;
+              return (
+                <div>
+                  <p className="text-sm text-text-muted font-semibold mb-2">영업 / 투자 / 재무 현금흐름</p>
+                  {막대그래프({
+                    자료, 높이: chartH, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
+                    계열들: [
+                      { 칸: "operating_cf", 이름: "영업현금흐름", 색: 계열표.현금흐름.operating_cf },
+                      { 칸: "investing_cf", 이름: "투자현금흐름", 색: 계열표.현금흐름.investing_cf },
+                      { 칸: "financing_cf", 이름: "재무현금흐름", 색: 계열표.현금흐름.financing_cf },
+                    ],
+                    설명: `영업·투자·재무 현금흐름 막대 그래프, ${자료.length}개 ${기간이름}`,
+                  })}
+                </div>
+              );
+            })()}
             {/* FCF 차트 */}
-            {차트줄("free_cf").length > 0 && (
-              <div>
-                <p className="text-sm text-text-muted font-semibold mb-2">잉여현금흐름 (FCF)</p>
-                <차트틀 height={chartHSm}>
-                  {(R) => (
-                    <R.BarChart data={차트줄("free_cf")} margin={chartProps.margin}>
-                      <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                      <R.XAxis dataKey="period" {...chartProps.xAxisProps} tickFormatter={(v:string)=>v.slice(0,finPeriod==="quarterly"?7:4)}/>
-                      <R.YAxis {...chartProps.yAxisProps} tickFormatter={(v:number)=>{const a=Math.abs(v);return isKR?(a>=1e12?(v/1e12).toFixed(0)+"조":a>=1e8?(v/1e8).toFixed(0)+"억":String(v)):(a>=1e9?(v/1e9).toFixed(0)+"B":a>=1e6?(v/1e6).toFixed(0)+"M":String(v));}}/>
-                      <R.Tooltip {...chartProps.tooltipProps} formatter={(v:number)=>[fmtFin(v),"FCF"]}/>
-                      <R.Bar dataKey="free_cf" radius={[2,2,0,0]} maxBarSize={35}
-                        fill="#3b82f6"
-                        label={false}
-                      />
-                    </R.BarChart>
-                  )}
-                </차트틀>
-              </div>
-            )}
+            {(() => {
+              const 자료 = 차트줄("free_cf");
+              if (!자료.length) return null;
+              return (
+                <div>
+                  <p className="text-sm text-text-muted font-semibold mb-2">잉여현금흐름 (FCF)</p>
+                  {막대그래프({
+                    자료, 높이: chartHSm, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
+                    계열들: [{ 칸: "free_cf", 이름: "FCF", 색: 계열표.현금흐름.free_cf }],
+                    설명: `잉여현금흐름 막대 그래프, ${자료.length}개 ${기간이름}`,
+                  })}
+                </div>
+              );
+            })()}
             {/* 전치 테이블 */}
             <TransTable rows={[
-              { key:"operating_cf", label:"영업현금흐름", fmt:(v)=>fmtFin(v), color:"text-accent-green" },
-              { key:"investing_cf", label:"투자현금흐름", fmt:(v)=>fmtFin(v), color:"text-accent-red" },
-              { key:"financing_cf", label:"재무현금흐름", fmt:(v)=>fmtFin(v), color:"text-accent-yellow" },
-              { key:"free_cf",      label:"FCF",         fmt:(v)=>fmtFin(v), color:"text-accent-blue" },
-              { key:"capex",        label:"CAPEX",        fmt:(v)=>fmtFin(v), color:"text-text-secondary" },
-              { key:"da",           label:"감가상각비",   fmt:(v)=>fmtFin(v), color:"text-text-secondary" },
-            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} />
+              { key:"operating_cf", label:"영업현금흐름", fmt:(v)=>fmtFin(v), 색: 계열표.현금흐름.operating_cf },
+              { key:"investing_cf", label:"투자현금흐름", fmt:(v)=>fmtFin(v), 색: 계열표.현금흐름.investing_cf },
+              { key:"financing_cf", label:"재무현금흐름", fmt:(v)=>fmtFin(v), 색: 계열표.현금흐름.financing_cf },
+              { key:"free_cf",      label:"FCF",         fmt:(v)=>fmtFin(v), 색: 계열표.현금흐름.free_cf },
+              { key:"capex",        label:"CAPEX",        fmt:(v)=>fmtFin(v) },
+              { key:"da",           label:"감가상각비",   fmt:(v)=>fmtFin(v) },
+            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
           </div>
         </div>
       )}
@@ -531,7 +536,22 @@ export default function 재무제표탭({
           if (opt.fmt === "epsbps") return fmtEpsBps(v)!;
           return `${v.toFixed(2)}x`;
         };
-        const COLORS = ["#3b82f6","#10b981","#8b5cf6","#f59e0b","#ef4444","#06b6d4","#f97316","#22c55e","#ec4899","#14b8a6"];
+        const UNIT_GROUPS = [
+          { fmts: ["fin"], label: isKR || showKRW ? "금액 (조원 / 억원)" : "금액 (B / M)", yFmt: 돈눈금 },
+          {
+            fmts: ["epsbps"],
+            label: isKR || showKRW ? "주당 (원)" : "주당 ($)",
+            yFmt: (v: number) => fmtEpsBps(v)!,
+          },
+          { fmts: ["pct", "ratio_pct"], label: "비율 (%)", yFmt: (v: number) => `${Number(v.toFixed(1))}%` },
+          { fmts: ["x"], label: "배수 (x)", yFmt: (v: number) => `${Number(v.toFixed(2))}x` },
+        ];
+        /* 색 — 같은 그래프(단위 묶음) 안에서 차례대로. 예전엔 고른 차례 전체로 열 가지 색을 돌려 써서, 한 그래프에
+           비슷한 색이 둘 서거나 열한째부터 첫 색이 되풀이됐다. 아홉째부터는 회색(기타) */
+        const 색표: Record<string, string> = {};
+        for (const g of UNIT_GROUPS) {
+          selectedOpts.filter((o) => g.fmts.includes(o.fmt)).forEach((o, i) => { 색표[o.key] = 계열(i); });
+        }
         return (
           <div className="flex flex-col gap-4">
             {/* 기간 토글 */}
@@ -555,18 +575,19 @@ export default function 재무제표탭({
                 <span className="text-text-dim font-normal">{customMetricKeys.length}/20</span>
               </button>
               {/* 고른 것을 여기서도 보여준다 — 창을 열지 않고도 무엇을
-                  보고 있는지 알 수 있게. 누르면 바로 뺀다 */}
+                  보고 있는지 알 수 있게. 누르면 바로 뺀다. 색은 앞의 작은 네모만(그래프의 그 막대) — 예전엔 칩 전체를
+                  지표 색으로 칠해 흰 글씨가 노랑·하늘 위에서 흐렸다 */}
               {selectedOpts.map((opt) => (
                 <button
                   key={opt.key}
                   onClick={() => updateCustomMetricKeys(customMetricKeys.filter((k) => k !== opt.key))}
                   aria-label={`${opt.label} 빼기`}
                   title="눌러서 빼기"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-white border border-transparent hover:opacity-80 transition-opacity"
-                  style={{ background: opt.color + "bb", borderColor: opt.color }}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold text-text-primary border border-border bg-bg-elevated/60 hover:bg-bg-hover transition-colors"
                 >
+                  <span aria-hidden="true" className="inline-block w-2 h-2 rounded-[2px]" style={{ background: 색표[opt.key] }} />
                   {opt.label}
-                  <X size={11} className="opacity-70" />
+                  <X size={11} className="text-text-muted" />
                 </button>
               ))}
             </div>
@@ -577,13 +598,14 @@ export default function 재무제표탭({
                 선택된={customMetricKeys}
                 onChange={updateCustomMetricKeys}
                 onClose={() => setShowCustomSelector(false)}
+                색들={색표}
               />
             )}
 
             {/* 선택된 지표 없을 때 */}
             {selectedOpts.length === 0 && (
               <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-12">
-                <p className="text-text-muted text-base">위에서 지표를 선택하세요</p>
+                <p className="text-text-secondary text-sm">위 '지표 관리' 에서 볼 지표를 고르세요</p>
               </div>
             )}
 
@@ -594,34 +616,6 @@ export default function 재무제표탭({
                 selectedOpts.forEach(opt => { row[opt.key] = getVal(opt.key, year); });
                 return row;
               });
-              const xFmt = (v: string) => finPeriod === "quarterly" ? v.replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : v;
-              const ttFmt = (v: number, name: string) => {
-                const opt = FIN_CUSTOM_OPTS.find(o => o.key === name);
-                return [opt ? fmtVal(opt, v) : v, opt?.label ?? name];
-              };
-              const legFmt = (v: string) => FIN_CUSTOM_OPTS.find(o => o.key === v)?.label ?? v;
-              const UNIT_GROUPS = [
-                {
-                  fmts: ["fin"],
-                  label: isKR ? "금액 (조원 / 억원)" : "금액 (B / M)",
-                  yFmt: (v: number) => { const a=Math.abs(v); return isKR?(a>=1e12?(v/1e12).toFixed(0)+"조":a>=1e8?(v/1e8).toFixed(0)+"억":String(v)):(a>=1e9?(v/1e9).toFixed(0)+"B":a>=1e6?(v/1e6).toFixed(0)+"M":v.toFixed(1)); },
-                },
-                {
-                  fmts: ["epsbps"],
-                  label: isKR ? "주당 (원)" : "주당 ($)",
-                  yFmt: (v: number) => { const a=Math.abs(v); return isKR?(a>=10000?(v/10000).toFixed(1)+"만":v.toLocaleString("ko-KR")):("$"+v.toFixed(2)); },
-                },
-                {
-                  fmts: ["pct", "ratio_pct"],
-                  label: "비율 (%)",
-                  yFmt: (v: number) => v.toFixed(1) + "%",
-                },
-                {
-                  fmts: ["x"],
-                  label: "배수 (x)",
-                  yFmt: (v: number) => v.toFixed(2) + "x",
-                },
-              ];
               return (
                 <>
                   {UNIT_GROUPS.map(group => {
@@ -633,20 +627,12 @@ export default function 재무제표탭({
                           <span className="text-base font-semibold text-text-primary">추이 차트 — {group.label}</span>
                         </div>
                         <div className="p-4">
-                          <차트틀 height={chartH}>
-                            {(R) => (
-                              <R.BarChart data={chartData} margin={chartProps.margin}>
-                                <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-                                <R.XAxis dataKey="year" {...chartProps.xAxisProps} tickFormatter={xFmt}/>
-                                <R.YAxis {...chartProps.yAxisProps} tickFormatter={group.yFmt}/>
-                                <R.Tooltip {...chartProps.tooltipProps} formatter={ttFmt as any}/>
-                                <R.Legend formatter={legFmt}/>
-                                {groupOpts.map(opt => (
-                                  <R.Bar key={opt.key} dataKey={opt.key} fill={COLORS[selectedOpts.indexOf(opt) % COLORS.length]} radius={[2,2,0,0]} maxBarSize={35}/>
-                                ))}
-                              </R.BarChart>
-                            )}
-                          </차트틀>
+                          {막대그래프({
+                            자료: chartData, 높이: chartH, x: "year", 눈금: group.yFmt,
+                            값글: (v, 칸) => { const opt = FIN_CUSTOM_OPTS.find((o) => o.key === 칸); return opt ? fmtVal(opt, v) : String(v); },
+                            계열들: groupOpts.map((opt) => ({ 칸: opt.key, 이름: opt.label, 색: 색표[opt.key] })),
+                            설명: `${groupOpts.map((o) => o.label).join("·")} 막대 그래프`,
+                          })}
                         </div>
                       </div>
                     );
@@ -667,11 +653,12 @@ export default function 재무제표탭({
                       key: opt.key,
                       label: opt.label,
                       fmt: (v: number) => fmtVal(opt, v),
-                      color: "text-text-primary",
+                      색: 색표[opt.key],
                     }))}
                     allYears={allYears}
                     getVal={getVal}
                     finPeriod={finPeriod}
+                    받는중={받는중}
                   />
                 </div>
               </div>

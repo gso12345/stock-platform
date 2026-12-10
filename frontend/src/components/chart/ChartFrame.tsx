@@ -28,6 +28,7 @@
  * 아래 내용이 밀려 내려가면서 읽던 자리를 잃는다.
  */
 import { useEffect, useState, type ReactElement } from "react";
+import { 차트자리 } from "./차트상태";
 
 type Recharts = typeof import("recharts");
 
@@ -56,10 +57,15 @@ export function 그래프미리받기(): void {
 }
 
 export default function 차트틀({
-  height, children,
+  height, children, 설명, 흐림 = false,
 }: {
   height: number;
   children: (R: Recharts) => ReactElement;
+  /** 그래프가 말하는 것을 한 문장으로 — 화면 읽기가 그림 대신 이것을 읽는다(role="img").
+   *  예: "삼성전자 3개월 흐름 — +20.0%, 최고 +25.0%, 최저 −3.0%". 그림만 있으면 '그래픽' 한 마디뿐이었다 */
+  설명?: string;
+  /** 다시 받는 중 — 앞의 그림을 지우지 않고 옅게 둔다(빈 상자가 번쩍이며 아래가 밀리지 않게) */
+  흐림?: boolean;
 }) {
   const [R, setR] = useState<Recharts | null>(받아둔것);
 
@@ -70,18 +76,18 @@ export default function 차트틀({
     return () => { 살아있음 = false; };
   }, [R]);
 
-  if (!R) {
-    return (
-      <div
-        style={{ height }}
-        className="w-full rounded-lg bg-bg-elevated animate-pulse"
-        aria-label="그래프 불러오는 중"
-      />
-    );
-  }
+  if (!R) return <차트자리 높이={height} />;
   return (
-    <R.ResponsiveContainer width="100%" height={height}>
-      {children(R)}
-    </R.ResponsiveContainer>
+    <div
+      role={설명 ? "img" : undefined}
+      aria-label={설명}
+      aria-busy={흐림 || undefined}
+      className="w-full transition-opacity duration-200"
+      style={{ opacity: 흐림 ? 0.55 : 1 }}
+    >
+      <R.ResponsiveContainer width="100%" height={height}>
+        {children(R)}
+      </R.ResponsiveContainer>
+    </div>
   );
 }

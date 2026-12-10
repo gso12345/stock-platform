@@ -39,7 +39,8 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueries, type QueryClient } from "@tanstack/react-query";
 import { portfolioApi, dashboardApi, type 자산흐름점 } from "@/api/stocks";
 import 차트틀 from "@/components/chart/ChartFrame";
-import { 가로축, 그래프높이, 기준점선, 툴팁 } from "@/utils/chartTheme";
+import { 가로축, 그래프높이, 기준점선, 툴팁, 선커서, 면투명 } from "@/utils/chartTheme";
+import 기간칩 from "@/components/chart/기간칩";
 import { Card, 못불러옴 } from "@/components/ui";
 import { use돈 } from "@/hooks/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -125,11 +126,15 @@ export function 올해일수(오늘 = new Date()): number {
  * 다시 켰을 때 다른 색이 되어 방금 보던 선이 어느 것인지 놓친다.
  * '없음' 은 목록에 안 둔다 — 그건 지수가 아니라 '다 끄기' 다.
  */
+/* 색 — 계열 색(--chart-n) 가운데, 내 자산 선(오름·내림 색: 초록·빨강·파랑)과도 지수끼리도 색맹 시뮬레이션에서
+   가장 잘 갈리는 차례를 셈으로 골랐다. 예전 색은 보라 코스피와 파랑 내림 선이 거의 같았고(ΔE 1.3), 주황 S&P 와
+   노랑 나스닥도 붙어 보였다. 코스피(가장 많이 켠다)는 세 주선 모두와 갈리는 호박색, 코스피와 같이 켜는 S&P 500 은
+   보라로 */
 export const 벤치마크들 = [
-  { id: "KOSPI",  label: "코스피",   색: "#8b5cf6" },
-  { id: "KOSDAQ", label: "코스닥",   색: "#06b6d4" },
-  { id: "SP500",  label: "S&P 500", 색: "#f97316" },
-  { id: "NASDAQ", label: "나스닥",   색: "#f59e0b" },
+  { id: "KOSPI",  label: "코스피",   색: "var(--chart-4)" },
+  { id: "KOSDAQ", label: "코스닥",   색: "var(--chart-3)" },
+  { id: "SP500",  label: "S&P 500", 색: "var(--chart-7)" },
+  { id: "NASDAQ", label: "나스닥",   색: "var(--chart-2)" },
 ] as const;
 
 /** recharts 의 dataKey 로 쓸 이름. 지수마다 한 칸씩 붙는다 */
@@ -537,19 +542,8 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
           )}
         </span>
         {/* 칩이 다섯 개라 좁은 화면에서 넘친다. 넘치면 잘리는 대신
-            옆으로 밀리게 둔다 — 잘린 칩은 있는 줄도 모른다 */}
-        <div className="flex rounded-lg border border-border overflow-x-auto scrollbar-hide">
-          {기간들.map((g) => (
-            <button
-              key={g.id}
-              onClick={() => set고른기간(g.id)}
-              aria-pressed={고른기간 === g.id}
-              className={`px-2.5 py-1 text-2xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                고른기간 === g.id ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-elevated"
-              }`}
-            >{g.label}</button>
-          ))}
-        </div>
+            옆으로 밀리게 둔다 — 잘린 칩은 있는 줄도 모른다(기간칩). 모양은 모든 그래프의 기간 칩과 같다 */}
+        <기간칩 이름="기간" 크기="작음" 항목={기간들} 값={고른기간} 바꾸기={set고른기간} />
       </div>
       {속}
     </Card>
@@ -635,13 +629,17 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
               onClick={() => set벤치들((앞) =>
                 앞.includes(b.id) ? 앞.filter((x) => x !== b.id) : [...앞, b.id])}
               aria-pressed={켬}
-              className="px-2 py-0.5 rounded-full text-2xs font-medium shrink-0 border transition-colors hover:text-text-primary"
-              /* 칩 색을 그 지수의 선 색과 맞춘다. 선이 넷이면 범례를
-                 한 번 더 읽는 대신 색으로 바로 잇는다 */
-              style={켬
-                ? { borderColor: b.색, color: b.색, background: `${b.색}1a` }
-                : { borderColor: "var(--border-default)", color: "var(--text-muted)" }}
-            >{b.label}</button>
+              className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-medium shrink-0 border transition-colors ${
+                켬 ? "border-text-muted/50 bg-bg-elevated text-text-primary"
+                   : "border-border text-text-muted hover:text-text-primary"
+              }`}
+            >
+              {/* 칩 앞의 짧은 선이 그 지수의 선 색이다 — 선이 넷이면 범례를 한 번 더 읽는 대신 색으로 바로 잇는다.
+                  글자는 글자색(예전엔 글자를 선 색으로 칠해 밝은 화면에서 노랑·하늘 글자가 흐렸다) */}
+              <span aria-hidden="true" className="inline-block w-2.5 h-0.5 rounded-full"
+                style={{ background: 켬 ? b.색 : "var(--text-dim)" }} />
+              {b.label}
+            </button>
           );
         })}
       </div>
@@ -652,7 +650,8 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
         <div className="flex flex-col gap-0.5 -mt-1">
           {지수변화.map((x) => (
             <p key={x.id} className="text-2xs text-text-secondary break-keep">
-              <span style={{ color: x.색 }}>{x.label}</span> {퍼센트글(x.값)} 대비{" "}
+              <span aria-hidden="true" className="inline-block w-2.5 h-0.5 rounded-full align-middle mr-1" style={{ background: x.색 }} />
+              <span className="text-text-primary">{x.label}</span> {퍼센트글(x.값)} 대비{" "}
               <span className={`font-semibold ${pnlColor(내수익률 - x.값)}`}>
                 {내수익률 >= x.값 ? "앞섬" : "뒤짐"} {Math.abs(내수익률 - x.값).toFixed(2)}%p
               </span>
@@ -667,8 +666,8 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
           <R.AreaChart data={그릴것} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
             <defs>
               <linearGradient id={칠id} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%"   stopColor={선색} stopOpacity={0.35} />
-                <stop offset="100%" stopColor={선색} stopOpacity={0} />
+                <stop offset="0%"   stopColor={선색} stopOpacity={면투명.위} />
+                <stop offset="100%" stopColor={선색} stopOpacity={면투명.아래} />
               </linearGradient>
             </defs>
             <R.XAxis dataKey="day" tickFormatter={짧은날} {...가로축} />
@@ -683,6 +682,7 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
             <R.YAxis yAxisId="손익축" hide domain={["dataMin", "dataMax"]} />
             <R.Tooltip
               {...툴팁}
+              cursor={선커서}
               /* 축은 % 지만 사람이 먼저 보는 것은 '얼마' 다. 내 자산과
                  원금은 % 옆에 금액을 같이 적는다 — 금액이 그래프에서
                  통째로 사라지면 % 만 보고는 규모를 알 수 없다.
@@ -726,7 +726,7 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
             {그린지수.map((b) => (
               <R.Area key={b.id} type="monotone" dataKey={지수키(b.id)} name={b.label}
                       stroke={b.색} strokeWidth={1.5}
-                      strokeDasharray="4 3" fill="none" dot={false}
+                      fill="none" dot={false}
                       connectNulls isAnimationActive={false} />
             ))}
             <R.Area type="monotone" dataKey="원금수익" name="원금"

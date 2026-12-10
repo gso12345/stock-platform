@@ -15,7 +15,7 @@ import { Card, cn } from "@/components/ui";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { useSettingsStore } from "@/store/settingsStore";
-import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색 } from "@/utils/chartTheme";
+import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색, 선커서 } from "@/utils/chartTheme";
 import { 큰지표, 작은지표, 그래프범례, 견줌툴팁 } from "./결과부품";
 import { 결과한줄, 신호값글, 퍼센트, 포인트 } from "./팩터";
 
@@ -77,7 +77,7 @@ export default function 팩터결과화면({ r }: { r: 팩터결과 }) {
               <R.LineChart data={r.curve} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
                 <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
                 <R.YAxis hide domain={["dataMin", "dataMax"]} />
-                <R.Tooltip content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
+                <R.Tooltip cursor={선커서} content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
                   줄들={[{ 키: "top", 이름, 색: 선색.top, 글: 점 },
                          { 키: "all", 이름: "기준", 색: 선색.all, 글: 점 },
                          { 키: "bottom", 이름: `아래쪽 ${r.pick_pct}%`, 색: 선색.bottom, 점선: true, 글: 점 }]}

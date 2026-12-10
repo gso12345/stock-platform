@@ -44,7 +44,8 @@ const 감싸기 = (ui: React.ReactNode) => {
 const 하루 = (date: string, foreign: number, institution: number, individual: number) =>
   ({ date, foreign, institution, individual, total: foreign + institution + individual });
 
-beforeEach(() => getSupplyDemand.mockReset());
+/* 기간·보기는 이 기기에 기억된다 — 앞 시험이 고른 60일이 다음 시험으로 새지 않게 비운다 */
+beforeEach(() => { getSupplyDemand.mockReset(); localStorage.clear(); });
 
 describe("안내판이 아니라 실제 데이터를 부른다", () => {
   it("종목상세에 '서비스 준비중' 이 남아 있지 않다", () => {
@@ -102,7 +103,9 @@ describe("값이 없을 때 고장난 것처럼 보이지 않는다", () => {
        실제로 렌더해 확인했으므로, 여기서는 두 문구가 갈라져 있다는 것만
        코드에서 확인한다 — 하나로 합쳐 버리는 퇴행을 막는 것이 목적이다. */
     const 소스 = (await import("../stock/SupplyDemandTab?raw")).default as string;
-    expect(소스).toMatch(/isError \? "잠시 후 다시 시도해 주세요"/);
+    /* 실패 갈래는 공용 '못 불러옴' 카드 — 까닭과 '다시 시도' 단추가 있다(예전엔 글만 있어 새로 고쳐야 했다) */
+    expect(소스).toMatch(/if \(isError && !행\.length\)/);
+    expect(소스).toMatch(/<못불러옴 사유=\{error\} 다시=\{\(\) => refetch\(\)\}/);
     expect(소스).toMatch(/집계된 수급이 없습니다/);
   });
 });

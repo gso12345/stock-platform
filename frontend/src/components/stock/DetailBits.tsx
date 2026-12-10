@@ -9,6 +9,7 @@
  */
 import React from "react";
 import { 용어힌트 } from "@/components/ui";
+import 기간칩 from "@/components/chart/기간칩";
 
 /* ── 지표 셀 ────────────────────────────────────────── */
 export function StatCell({ label, value, color, sub }: { label: string; value: React.ReactNode; color?: string; sub?: string }) {
@@ -29,31 +30,46 @@ export function StatCell({ label, value, color, sub }: { label: string; value: R
 /* 묶음 제목은 공용 부품으로 옮겼다 — 대시보드도 같은 모양을 쓴다. 여기서 들여오던 곳은 그대로 둔다 */
 export { SectionTitle } from "@/components/ui";
 
-/* ── 재무제표 탭 — 기간 토글 ─────────────────────────────── */
+/* ── 재무제표 탭 — 기간 토글 ───────────────────────────────
+   다른 그래프의 기간·봉 단추와 같은 칩(기간칩)이다. 예전엔 여기만 꽉 찬 파랑 단추였다 */
+const 재무기간들 = [
+  { id: "annual" as const, label: "연간" },
+  { id: "quarterly" as const, label: "분기" },
+];
 export function PeriodToggle({ finPeriod, setFinPeriod }: {
   finPeriod: "annual" | "quarterly";
   setFinPeriod: (v: "annual" | "quarterly") => void;
 }) {
-  return (
-    <div className="flex gap-1 p-0.5 rounded-lg border border-border bg-bg-primary">
-      {(["annual","quarterly"] as const).map(k=>(
-        <button key={k} onClick={()=>setFinPeriod(k)}
-          className={`px-2.5 py-1 text-sm font-semibold rounded-lg transition-all ${finPeriod===k?"bg-accent-blue text-white":"text-text-muted"}`}>
-          {k==="annual"?"연간":"분기"}
-        </button>
-      ))}
-    </div>
-  );
+  return <기간칩 이름="재무 기간" 항목={재무기간들} 값={finPeriod} 바꾸기={setFinPeriod} />;
+}
+
+/** 표의 줄 하나. 색 은 위 그래프에서 이 줄이 그리는 계열 색 — 이름 앞 작은 네모로만 단다(숫자는 늘 글자색) */
+export interface 표줄 {
+  key: string;
+  label: string;
+  fmt: (v: number) => string;
+  색?: string;
+  boldLabel?: boolean;
 }
 
 /* ── 재무제표 탭 — 전치 테이블 ──────────────────────────── */
-export function TransTable({ rows, allYears, getVal, finPeriod }: {
-  rows: { key: string; label: string; fmt: (v: number) => string; color: string; boldLabel?: boolean }[];
+export function TransTable({ rows, allYears, getVal, finPeriod, 받는중 = false }: {
+  rows: 표줄[];
   allYears: string[];
   getVal: (key: string, year: string) => number | null;
   finPeriod: "annual" | "quarterly";
+  /** 자료를 받는 중 — 해가 하나도 없을 때 '없다' 와 '아직' 을 가른다 */
+  받는중?: boolean;
 }) {
-  if (!allYears.length) return <p className="text-text-muted text-base py-4 text-center">연결 중...</p>;
+  /* 예전엔 해가 없으면 늘 '연결 중...' 이었다 — 받는 중이든, 다 받았는데 자료가 없는 종목이든. 없는 종목에서
+     끝없이 기다리라는 말만 남았다 */
+  if (!allYears.length) {
+    return 받는중
+      ? <div role="status" aria-label="표 불러오는 중" className="flex flex-col gap-2 py-2">
+          {[0, 1, 2].map((i) => <div key={i} className="h-5 rounded bg-bg-elevated animate-pulse" />)}
+        </div>
+      : <p className="text-text-secondary text-sm py-4 text-center">아직 재무 자료가 없어요</p>;
+  }
   const filteredRows = rows.filter(r => r.key);
   return (
     <div className="overflow-x-auto scrollbar-thin">
@@ -68,14 +84,21 @@ export function TransTable({ rows, allYears, getVal, finPeriod }: {
           </tr>
         </thead>
         <tbody>
-          {filteredRows.map(({ key, label, fmt, color, boldLabel })=>(
+          {filteredRows.map(({ key, label, fmt, 색, boldLabel })=>(
             <tr key={key} className="border-b border-border/30 hover:bg-bg-hover">
-              <td className={`py-1.5 pr-3 text-text-muted sticky left-0 bg-bg-card whitespace-nowrap ${boldLabel?"font-semibold":""}`}>{label}</td>
+              <td className={`py-1.5 pr-3 text-text-muted sticky left-0 bg-bg-card whitespace-nowrap ${boldLabel?"font-semibold":""}`}>
+                {/* 그래프의 어느 막대가 이 줄인지 — 색은 이 네모만 입는다. 예전엔 숫자를 계열 색(파랑·초록·보라)으로 칠해
+                    밝은 화면에서 노랑·하늘색 숫자가 흐려 안 읽혔다 */}
+                <span className="inline-flex items-center gap-1.5">
+                  {색 && <span aria-hidden="true" data-testid="계열점" className="inline-block w-2 h-2 rounded-[2px] flex-shrink-0" style={{ background: 색 }} />}
+                  {label}
+                </span>
+              </td>
               {allYears.map(y=>{
                 const v = getVal(key, y);
                 const isEst = y.endsWith("E");
                 return (
-                  <td key={y} className={`py-1.5 px-2 text-right font-mono ${color} ${isEst?"opacity-70 italic":""}`}>
+                  <td key={y} className={`py-1.5 px-2 text-right font-mono ${v != null ? "text-text-primary" : "text-text-dim"} ${isEst?"opacity-70 italic":""}`}>
                     {v!=null ? fmt(v) : "—"}
                   </td>
                 );

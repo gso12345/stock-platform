@@ -5,12 +5,12 @@
  * 차지했다. 목록은 훑어보는 곳이라 '무엇을 얼마나' 만 보이면 된다. 글을 열면 원 그래프가 그대로 나온다.
  *
  * 차트 묶음(recharts)을 끌어오지 않는다 — 피드가 그 110KB 를 기다리지 않게 하려고 원 그래프를 따로
- * 받도록 해 둔 까닭이 그대로 남는다. 색은 원 그래프와 같은 순서(PIE_COLORS)라 글을 열어도 같은 색이다.
+ * 받도록 해 둔 까닭이 그대로 남는다. 색은 원 그래프와 같은 순서(조각색 — 계열 색, 아홉 이상이면 여덟째부터 기타 회색)라 글을 열어도 같은 색이다.
  */
 import { useQuery } from "@tanstack/react-query";
 import { dashboardApi } from "@/api/stocks";
 import { 하루수명 } from "@/constants/portfolioQuery";
-import { PIE_COLORS } from "@/constants/pieColors";
+import { 조각색 } from "@/constants/pieColors";
 import { 종목별비중, type 공유종목 } from "@/utils/포트폴리오비중";
 
 /** 이름까지 보여 주는 종목 수 — 나머지는 '외 n종목' */
@@ -35,13 +35,13 @@ export default function 포트폴리오띠({ items }: { items: 공유종목[] })
       <div className="flex h-2 rounded-full overflow-hidden bg-bg-elevated" role="img"
         aria-label={`종목 비중 — ${비중들.map((b) => `${b.name} ${퍼센트(b.비중)}`).join(", ")}`}>
         {비중들.map((b, i) => (
-          <span key={b.symbol} style={{ width: `${b.비중 * 100}%`, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+          <span key={b.symbol} style={{ width: `${b.비중 * 100}%`, backgroundColor: 조각색(i, 비중들.length) }} />
         ))}
       </div>
       <ul className="flex flex-col gap-1">
         {비중들.slice(0, 보일종목수).map((b, i) => (
           <li key={b.symbol} className="flex items-center gap-2 text-xs min-w-0">
-            <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+            <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: 조각색(i, 비중들.length) }} />
             <span className="text-text-secondary truncate flex-1">{b.name}</span>
             <span className="num font-semibold text-text-primary">{퍼센트(b.비중)}</span>
           </li>

@@ -51,11 +51,28 @@ export interface ChartSettings {
   fib: boolean;
 }
 
-const MA_PALETTE = ["#f59e0b","#3b82f6","#8b5cf6","#10b981","#ef4444","#06b6d4","#ec4899","#14b8a6","#f97316","#6366f1"];
+/* 이동평균선 색 — 모든 그래프의 계열 색 차례(index.css --chart-1..8). 캔들 차트는 캔버스라 CSS 변수를 못 읽으므로
+   '계열:n' 으로 담고 그릴 때 그 테마의 값으로 푼다(계열풀기). 예전 기본값은 20일 파랑·60일 보라 — 색맹 시뮬레이션에서
+   거의 같은 색이라(ΔE 1.3) 두 선을 못 갈랐다 */
+const MA_PALETTE = ["계열:0","계열:1","계열:2","계열:3","계열:4","계열:5","계열:6","계열:7"];
+/** 예전에 담긴 색(손으로 고른 열 색) — 담긴 설정을 읽을 때 계열 차례로 바꾼다 */
+const 옛MA색 = new Set(["#f59e0b","#3b82f6","#8b5cf6","#10b981","#ef4444","#06b6d4","#ec4899","#14b8a6","#f97316","#6366f1"]);
+
+/** 테마별 계열 색 실제 값 — index.css 의 --chart-1..8 과 같다(DesignTokens 시험이 둘을 맞춰 본다) */
+export const 계열값 = {
+  dark:  ["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef","#eb6263"],
+  light: ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"],
+} as const;
+
+/** '계열:n' 을 그 테마의 색으로. 예전에 담긴 hex 는 그대로 */
+export function 계열풀기(색: string, 계열: readonly string[]): string {
+  const m = /^계열:(\d)$/.exec(색);
+  return m ? (계열[Number(m[1])] ?? 계열[0]) : 색;
+}
 
 const DEFAULT_SETTINGS: ChartSettings = {
   volume: true,
-  mas: [{ period: 20, color: MA_PALETTE[1] }, { period: 60, color: MA_PALETTE[2] }],
+  mas: [{ period: 20, color: MA_PALETTE[0] }, { period: 60, color: MA_PALETTE[1] }],
   emas: [],
   bb: false, bbPeriod: 20, bbMult: 2,
   rsi: false,  rsiPeriod: 14,
@@ -78,7 +95,14 @@ const STORAGE_KEY = "stkplt_chart_v2";
 function loadSettings(): ChartSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const 담긴것 = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as ChartSettings;
+      /* 예전 색으로 담긴 선은 그 자리 차례의 계열 색으로 — 담긴 20일·60일이 파랑·보라 그대로 남지 않게 */
+      const 바꾸기 = (줄: { period: number; color: string }[], 시작: number) =>
+        Array.isArray(줄) ? 줄.map((m, i) => 옛MA색.has(String(m.color).toLowerCase())
+          ? { ...m, color: MA_PALETTE[(시작 + i) % MA_PALETTE.length] } : m) : [];
+      return { ...담긴것, mas: 바꾸기(담긴것.mas, 0), emas: 바꾸기(담긴것.emas, 5) };
+    }
   } catch {}
   return { ...DEFAULT_SETTINGS };
 }
@@ -100,12 +124,18 @@ export function getThemeColors(colorScheme: ColorScheme, isLight: boolean) {
   // 상승/하락 색상 — 설정의 색상 테마(빨강/파랑 vs 초록/빨강)를 차트에도 동일하게 적용
   const up   = colorScheme === "red-blue" ? "#ef4444" : "#10b981";
   const down = colorScheme === "red-blue" ? "#3b82f6" : "#ef4444";
+  const text = isLight ? "#475569" : "#94a3b8";
   return {
     card:   isLight ? "#ffffff" : "#1a1f2e",
     border: isLight ? "#cbd5e1" : "#232840",
     up, down,
-    text:   isLight ? "#475569" : "#94a3b8",
+    text,
     blue:   "#3b82f6",
+    /** 계열 색(이 테마의 값) — 보조지표 선·이동평균선 */
+    계열:   isLight ? 계열값.light : 계열값.dark,
+    /** 과매수·과매도 같은 기준선 — 옅은 회색 점선. 예전엔 위는 빨강·아래는 초록으로 박혀 있어 빨강/파랑을 쓰는
+     *  사람에게는 '오름' 색이 과매수에 그어졌다. 기준은 자료가 아니라 자다 */
+    기준선: hexToRgba(text, 0.45),
   };
 }
 
@@ -157,10 +187,12 @@ function NumInput({ label, value, onChange: oc, min = 1, max = 500 }: {
 }
 
 /* ── 설정 패널 컴포넌트 ──────────────────────────────────── */
-function SettingsPanel({ settings, onChange, onClose }: {
+function SettingsPanel({ settings, onChange, onClose, 계열 }: {
   settings: ChartSettings;
   onChange: (s: ChartSettings) => void;
   onClose: () => void;
+  /** 이 테마의 계열 색 — 이동평균선 색 점을 그리는 선과 같은 색으로 */
+  계열: readonly string[];
 }) {
   const set = (patch: Partial<ChartSettings>) => onChange({ ...settings, ...patch });
   const [activeTab, setActiveTab] = useState<"trend" | "momentum" | "volatility" | "volume">("trend");
@@ -183,12 +215,13 @@ function SettingsPanel({ settings, onChange, onClose }: {
   const updateEMA = (i: number, period: number) =>
     set({ emas: settings.emas.map((e, j) => j === i ? { ...e, period } : e) });
 
-  const Toggle = ({ label, checked, onToggle, color }: { label: string; checked: boolean; onToggle: () => void; color?: string }) => (
-    <button onClick={onToggle}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
-        checked ? "text-white border-transparent" : "border-border text-text-muted hover:text-text-primary"
+  /* 켜고 끄는 단추 — 다른 칩과 같은 모양(고르면 옅은 파랑 바탕·파랑 글씨). 예전엔 지표마다 색 바탕에 흰 글씨라
+     노랑·하늘 바탕에서 글씨가 흐렸고, 그 색이 정작 그려지는 선 색과도 달랐다 */
+  const Toggle = ({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) => (
+    <button type="button" onClick={onToggle} aria-pressed={checked}
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+        checked ? "bg-accent-blue/15 border-accent-blue/40 text-accent-blue" : "border-border text-text-muted hover:text-text-primary"
       }`}
-      style={checked ? { background: (color ?? "#3b82f6") + "cc", borderColor: color ?? "#3b82f6" } : {}}
     >{label}</button>
   );
 
@@ -229,7 +262,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
             {/* 거래량 */}
             <div className="flex flex-col gap-2">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">거래량</span>
-              <Toggle label="거래량" checked={settings.volume} onToggle={() => set({ volume: !settings.volume })} color="#3b82f6"/>
+              <Toggle label="거래량" checked={settings.volume} onToggle={() => set({ volume: !settings.volume })}/>
             </div>
 
             {/* MA */}
@@ -242,7 +275,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
               </div>
               {settings.mas.map((m, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: m.color }}/>
+                  <div className="w-3 h-1 rounded-full flex-shrink-0" style={{ background: 계열풀기(m.color, 계열) }}/>
                   <input type="number" min={2} max={500} value={m.period}
                     onChange={e => updateMA(i, parseInt(e.target.value) || 2)}
                     className="w-16 bg-bg-primary border border-border rounded px-2 py-0.5 text-text-primary font-mono text-center text-xs focus:outline-none focus:border-accent-blue"
@@ -263,7 +296,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
               </div>
               {settings.emas.map((e, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: e.color }}/>
+                  <div className="w-3 h-1 rounded-full flex-shrink-0" style={{ background: 계열풀기(e.color, 계열) }}/>
                   <input type="number" min={2} max={500} value={e.period}
                     onChange={ev => updateEMA(i, parseInt(ev.target.value) || 2)}
                     className="w-16 bg-bg-primary border border-border rounded px-2 py-0.5 text-text-primary font-mono text-center text-xs focus:outline-none focus:border-accent-blue"
@@ -277,7 +310,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
             {/* 볼린저밴드 */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">볼린저밴드</span>
-              <Toggle label="볼린저밴드" checked={settings.bb} onToggle={() => set({ bb: !settings.bb })} color="#94a3b8"/>
+              <Toggle label="볼린저밴드" checked={settings.bb} onToggle={() => set({ bb: !settings.bb })}/>
               {settings.bb && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="기간" value={settings.bbPeriod} onChange={v => set({ bbPeriod: v })}/>
@@ -292,20 +325,20 @@ function SettingsPanel({ settings, onChange, onClose }: {
                 피보나치는 '어디까지 밀릴까' 를 보는 가장 흔한 자다. */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">추세 도구</span>
-              <Toggle label="일목균형표" checked={settings.ichimoku} onToggle={() => set({ ichimoku: !settings.ichimoku })} color="#8b5cf6"/>
-              <Toggle label="피보나치 되돌림" checked={settings.fib} onToggle={() => set({ fib: !settings.fib })} color="#f59e0b"/>
+              <Toggle label="일목균형표" checked={settings.ichimoku} onToggle={() => set({ ichimoku: !settings.ichimoku })}/>
+              <Toggle label="피보나치 되돌림" checked={settings.fib} onToggle={() => set({ fib: !settings.fib })}/>
             </div>
 
             {/* VWAP */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">VWAP</span>
-              <Toggle label="VWAP" checked={settings.vwap} onToggle={() => set({ vwap: !settings.vwap })} color="#a78bfa"/>
+              <Toggle label="VWAP" checked={settings.vwap} onToggle={() => set({ vwap: !settings.vwap })}/>
             </div>
 
             {/* Parabolic SAR */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">Parabolic SAR</span>
-              <Toggle label="SAR" checked={settings.sar} onToggle={() => set({ sar: !settings.sar })} color="#f43f5e"/>
+              <Toggle label="SAR" checked={settings.sar} onToggle={() => set({ sar: !settings.sar })}/>
               {settings.sar && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="가속계수" value={Math.round(settings.sarStep * 100)} onChange={v => set({ sarStep: v / 100 })} min={1} max={20}/>
@@ -321,13 +354,13 @@ function SettingsPanel({ settings, onChange, onClose }: {
           <>
             {/* RSI */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="RSI" checked={settings.rsi} onToggle={() => set({ rsi: !settings.rsi })} color="#f59e0b"/>
+              <Toggle label="RSI" checked={settings.rsi} onToggle={() => set({ rsi: !settings.rsi })}/>
               {settings.rsi && <div className="pl-2"><NumInput label="기간" value={settings.rsiPeriod} onChange={v => set({ rsiPeriod: v })}/></div>}
             </div>
 
             {/* MACD */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="MACD" checked={settings.macd} onToggle={() => set({ macd: !settings.macd })} color="#3b82f6"/>
+              <Toggle label="MACD" checked={settings.macd} onToggle={() => set({ macd: !settings.macd })}/>
               {settings.macd && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="단기(Fast)" value={settings.macdFast} onChange={v => set({ macdFast: v })}/>
@@ -339,7 +372,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
 
             {/* 스토캐스틱 */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="스토캐스틱" checked={settings.stoch} onToggle={() => set({ stoch: !settings.stoch })} color="#10b981"/>
+              <Toggle label="스토캐스틱" checked={settings.stoch} onToggle={() => set({ stoch: !settings.stoch })}/>
               {settings.stoch && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="%K 기간" value={settings.stochK} onChange={v => set({ stochK: v })}/>
@@ -350,25 +383,25 @@ function SettingsPanel({ settings, onChange, onClose }: {
 
             {/* CCI */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="CCI" checked={settings.cci} onToggle={() => set({ cci: !settings.cci })} color="#ec4899"/>
+              <Toggle label="CCI" checked={settings.cci} onToggle={() => set({ cci: !settings.cci })}/>
               {settings.cci && <div className="pl-2"><NumInput label="기간" value={settings.cciPeriod} onChange={v => set({ cciPeriod: v })}/></div>}
             </div>
 
             {/* Williams %R */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="Williams %R" checked={settings.williams} onToggle={() => set({ williams: !settings.williams })} color="#14b8a6"/>
+              <Toggle label="Williams %R" checked={settings.williams} onToggle={() => set({ williams: !settings.williams })}/>
               {settings.williams && <div className="pl-2"><NumInput label="기간" value={settings.williamsPeriod} onChange={v => set({ williamsPeriod: v })}/></div>}
             </div>
 
             {/* ADX */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="ADX" checked={settings.adx} onToggle={() => set({ adx: !settings.adx })} color="#fb923c"/>
+              <Toggle label="ADX" checked={settings.adx} onToggle={() => set({ adx: !settings.adx })}/>
               {settings.adx && <div className="pl-2"><NumInput label="기간" value={settings.adxPeriod} onChange={v => set({ adxPeriod: v })}/></div>}
             </div>
 
             {/* ROC */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="ROC" checked={settings.roc} onToggle={() => set({ roc: !settings.roc })} color="#34d399"/>
+              <Toggle label="ROC" checked={settings.roc} onToggle={() => set({ roc: !settings.roc })}/>
               {settings.roc && <div className="pl-2"><NumInput label="기간" value={settings.rocPeriod} onChange={v => set({ rocPeriod: v })}/></div>}
             </div>
           </>
@@ -377,7 +410,7 @@ function SettingsPanel({ settings, onChange, onClose }: {
         {/* ── 탭3: 변동성 ── */}
         {activeTab === "volatility" && (
           <div className="flex flex-col gap-1.5">
-            <Toggle label="ATR" checked={settings.atr} onToggle={() => set({ atr: !settings.atr })} color="#f97316"/>
+            <Toggle label="ATR" checked={settings.atr} onToggle={() => set({ atr: !settings.atr })}/>
             {settings.atr && <div className="pl-2"><NumInput label="기간" value={settings.atrPeriod} onChange={v => set({ atrPeriod: v })}/></div>}
           </div>
         )}
@@ -385,9 +418,9 @@ function SettingsPanel({ settings, onChange, onClose }: {
         {/* ── 탭4: 거래량분석 ── */}
         {activeTab === "volume" && (
           <div className="flex flex-col gap-3">
-            <Toggle label="OBV (누적거래량)" checked={settings.obv} onToggle={() => set({ obv: !settings.obv })} color="#6366f1"/>
+            <Toggle label="OBV (누적거래량)" checked={settings.obv} onToggle={() => set({ obv: !settings.obv })}/>
             <div className="flex flex-col gap-1.5">
-              <Toggle label="MFI (자금흐름지수)" checked={settings.mfi} onToggle={() => set({ mfi: !settings.mfi })} color="#22d3ee"/>
+              <Toggle label="MFI (자금흐름지수)" checked={settings.mfi} onToggle={() => set({ mfi: !settings.mfi })}/>
               {settings.mfi && <div className="pl-2"><NumInput label="기간" value={settings.mfiPeriod} onChange={v => set({ mfiPeriod: v })}/></div>}
             </div>
           </div>
@@ -695,14 +728,14 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
 
     // MA 라인들
     s.mas.forEach((m, i) => {
-      const line = main.addLineSeries({ color: m.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const line = main.addLineSeries({ color: 계열풀기(m.color, C.계열), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
       line.setData(calcMA(ohlcv, m.period).map(d => ({ time: d.time as any, value: d.value })));
       overlayRef.current.set(`ma_${i}`, line);
     });
 
     // EMA 라인들
     s.emas.forEach((e, i) => {
-      const line = main.addLineSeries({ color: e.color, lineWidth: 1, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const line = main.addLineSeries({ color: 계열풀기(e.color, C.계열), lineWidth: 1, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
       line.setData(calcEMA(ohlcv, e.period).map(d => ({ time: d.time as any, value: d.value })));
       overlayRef.current.set(`ema_${i}`, line);
     });
@@ -881,64 +914,65 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
                     지표값Ref.current.get(ct(ohlcv[ohlcv.length - 1])) ?? {}));
 
     if (s.rsi) addSub(rsiRef, "rsi", 110, c => {
-      c.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false })
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false })
         .setData(calcRSI(ohlcv, s.rsiPeriod).map(d => ({ time: d.time as any, value: d.value })));
       const refData = calcRSI(ohlcv, s.rsiPeriod);
       if (refData.length > 0) {
-        c.addLineSeries({ color: "#ef444460", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false })
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false })
           .setData(refData.map(d => ({ time: d.time as any, value: 70 })));
-        c.addLineSeries({ color: "#10b98160", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false })
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false })
           .setData(refData.map(d => ({ time: d.time as any, value: 30 })));
       }
     });
 
     if (s.macd) addSub(macdRef, "macd", 90, c => {
       const { macdLine, signalLine, histogram } = calcMACD(ohlcv, s.macdFast, s.macdSlow, s.macdSignal);
-      c.addHistogramSeries({ color: "#3b82f640", priceLineVisible: false })
-        .setData(histogram.map(d => ({ time: d.time as any, value: d.value, color: d.value >= 0 ? "#10b98160" : "#ef444460" })));
-      c.addLineSeries({ color: "#3b82f6", lineWidth: 1, priceLineVisible: false }).setData(macdLine.map(d => ({ time: d.time as any, value: d.value })));
-      c.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false }).setData(signalLine.map(d => ({ time: d.time as any, value: d.value })));
+      /* 막대는 설정의 오름·내림 색 — 예전엔 늘 초록·빨강이라 빨강/파랑을 쓰는 사람에게는 반대로 읽혔다 */
+      c.addHistogramSeries({ color: hexToRgba(C.up, 0.4), priceLineVisible: false })
+        .setData(histogram.map(d => ({ time: d.time as any, value: d.value, color: hexToRgba(d.value >= 0 ? C.up : C.down, 0.4) })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(macdLine.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[1], lineWidth: 1, priceLineVisible: false }).setData(signalLine.map(d => ({ time: d.time as any, value: d.value })));
     });
 
     if (s.stoch) addSub(stRef, "stoch", 90, c => {
       const { kLine, dLine } = calcStochastic(ohlcv, s.stochK, s.stochD);
-      c.addLineSeries({ color: "#10b981", lineWidth: 1, priceLineVisible: false }).setData(kLine.map(d => ({ time: d.time as any, value: d.value })));
-      c.addLineSeries({ color: "#f59e0b", lineWidth: 1, priceLineVisible: false }).setData(dLine.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(kLine.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[1], lineWidth: 1, priceLineVisible: false }).setData(dLine.map(d => ({ time: d.time as any, value: d.value })));
     });
 
     if (s.cci) addSub(cciRef, "cci", 90, c => {
       const data_ = calcCCI(ohlcv, s.cciPeriod);
-      c.addLineSeries({ color: "#ec4899", lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
       if (data_.length > 0) {
         const t100 = data_.map(d => ({ time: d.time as any, value: 100 }));
         const t_100 = data_.map(d => ({ time: d.time as any, value: -100 }));
-        c.addLineSeries({ color: "#ef444450", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(t100);
-        c.addLineSeries({ color: "#10b98150", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(t_100);
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(t100);
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(t_100);
       }
     });
 
     if (s.atr) addSub(atrRef, "atr", 90, c => {
-      c.addLineSeries({ color: "#f97316", lineWidth: 1, priceLineVisible: false })
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false })
         .setData(calcATR(ohlcv, s.atrPeriod).map(d => ({ time: d.time as any, value: d.value })));
     });
 
     if (s.obv) addSub(obvRef, "obv", 90, c => {
-      c.addLineSeries({ color: "#6366f1", lineWidth: 1, priceLineVisible: false })
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false })
         .setData(calcOBV(ohlcv).map(d => ({ time: d.time as any, value: d.value })));
     });
 
     if (s.williams) addSub(wrRef, "williams", 90, c => {
       const data_ = calcWilliams(ohlcv, s.williamsPeriod);
-      c.addLineSeries({ color: "#14b8a6", lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
       if (data_.length > 0) {
-        c.addLineSeries({ color: "#ef444450", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: -20 })));
-        c.addLineSeries({ color: "#10b98150", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: -80 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: -20 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: -80 })));
       }
     });
 
     // VWAP — 메인 차트 오버레이
     if (s.vwap) {
-      const line = main.addLineSeries({ color: "#a78bfa", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const line = main.addLineSeries({ color: C.계열[6], lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
       line.setData(calcVWAP(ohlcv).map(d => ({ time: d.time as any, value: d.value })));
       overlayRef.current.set("vwap", line);
     }
@@ -946,35 +980,36 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
     // Parabolic SAR — 메인 차트 오버레이 (점선 시리즈)
     if (s.sar) {
       const sarData = calcSAR(ohlcv, s.sarStep, s.sarMax);
-      const sarSeries = main.addLineSeries({ color: "#f43f5e", lineWidth: 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true, pointMarkersVisible: true } as any);
+      const sarSeries = main.addLineSeries({ color: C.계열[4], lineWidth: 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: true, pointMarkersVisible: true } as any);
       sarSeries.setData(sarData.map(d => ({ time: d.time as any, value: d.value })));
       overlayRef.current.set("sar", sarSeries);
     }
 
     if (s.adx) addSub(adxRef, "adx", 100, c => {
       const { adx, plusDI, minusDI } = calcADX(ohlcv, s.adxPeriod);
-      c.addLineSeries({ color: "#fb923c", lineWidth: 2, priceLineVisible: false }).setData(adx.map(d => ({ time: d.time as any, value: d.value })));
-      c.addLineSeries({ color: "#22c55e", lineWidth: 1, priceLineVisible: false }).setData(plusDI.map(d => ({ time: d.time as any, value: d.value })));
-      c.addLineSeries({ color: "#ef4444", lineWidth: 1, priceLineVisible: false }).setData(minusDI.map(d => ({ time: d.time as any, value: d.value })));
+      /* +DI·−DI 는 오르는 힘·내리는 힘 — 설정의 오름·내림 색. ADX 는 두 색 모두와 갈리는 호박색(계열 4번) */
+      c.addLineSeries({ color: C.계열[3], lineWidth: 2, priceLineVisible: false }).setData(adx.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.up, lineWidth: 1, priceLineVisible: false }).setData(plusDI.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.down, lineWidth: 1, priceLineVisible: false }).setData(minusDI.map(d => ({ time: d.time as any, value: d.value })));
       if (adx.length > 0) {
-        c.addLineSeries({ color: "#fb923c40", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(adx.map(d => ({ time: d.time as any, value: 25 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(adx.map(d => ({ time: d.time as any, value: 25 })));
       }
     });
 
     if (s.roc) addSub(rocRef, "roc", 90, c => {
       const data_ = calcROC(ohlcv, s.rocPeriod);
-      c.addLineSeries({ color: "#34d399", lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
       if (data_.length > 0) {
-        c.addLineSeries({ color: "#94a3b840", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 0 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 0 })));
       }
     });
 
     if (s.mfi) addSub(mfiRef, "mfi", 90, c => {
       const data_ = calcMFI(ohlcv, s.mfiPeriod);
-      c.addLineSeries({ color: "#22d3ee", lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
+      c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: d.value })));
       if (data_.length > 0) {
-        c.addLineSeries({ color: "#ef444450", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 80 })));
-        c.addLineSeries({ color: "#10b98150", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 20 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 80 })));
+        c.addLineSeries({ color: C.기준선, lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false }).setData(data_.map(d => ({ time: d.time as any, value: 20 })));
       }
     });
 
@@ -1013,16 +1048,17 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
     const ohlcv = ohlcvRef.current;
     if (!ohlcv.length) return;
     const s = settingsRef.current;
+    const 계열 = getThemeColors(colorScheme, 밝음).계열;
     s.mas.forEach((m, i) => {
       const series = overlayRef.current.get(`ma_${i}`);
       if (!series) return;
-      series.applyOptions({ color: m.color });
+      series.applyOptions({ color: 계열풀기(m.color, 계열) });
       series.setData(calcMA(ohlcv, m.period).map((d: any) => ({ time: d.time as any, value: d.value })));
     });
     s.emas.forEach((e, i) => {
       const series = overlayRef.current.get(`ema_${i}`);
       if (!series) return;
-      series.applyOptions({ color: e.color });
+      series.applyOptions({ color: 계열풀기(e.color, 계열) });
       series.setData(calcEMA(ohlcv, e.period).map((d: any) => ({ time: d.time as any, value: d.value })));
     });
   }, [overlayPeriods]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1073,7 +1109,8 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
     <div className="flex flex-col">
       {/* 설정 패널 */}
       {showSettings && (
-        <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)}/>
+        <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)}
+          계열={getThemeColors(colorScheme, 밝음).계열}/>
       )}
 
       {/* 메인 차트.

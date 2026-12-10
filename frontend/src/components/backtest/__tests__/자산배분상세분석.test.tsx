@@ -344,8 +344,8 @@ describe("자산마다 — 누가 얼마를 벌었나", () => {
       const li = [...카드("자산마다").querySelectorAll("li")].find((x) => x.textContent?.startsWith(이름))!;
       return li.querySelector<HTMLElement>("span.rounded-full")!;
     };
-    expect(점("S&P 500").style.background).toBe(색값(PIE_COLORS[0]));
-    expect(점("미국 장기국채").style.background).toBe(색값(PIE_COLORS[1]));
+    expect(점("S&P 500").style.background).toBe(PIE_COLORS[0]);
+    expect(점("미국 장기국채").style.background).toBe(PIE_COLORS[1]);
     expect(screen.getByTestId("자산마다-원")).toBeInTheDocument();
   });
 

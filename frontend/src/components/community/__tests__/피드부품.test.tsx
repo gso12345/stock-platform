@@ -289,4 +289,20 @@ describe("포트폴리오 색 띠", () => {
     expect(빈것.container.innerHTML).toBe("");
     expect(container).toBeTruthy();
   });
+
+  it("띠 색은 원 그래프와 같은 차례(계열 색) — 아홉 이상이면 여덟째부터 기타 회색, 돌려 쓰지 않는다", async () => {
+    /* 글을 열면 나오는 원 그래프(PortfolioChart)와 같은 색이어야 '어느 칸이 어느 종목' 인지 이어진다 */
+    const { unmount } = 감싸기(<포트폴리오띠 items={넷} />);
+    await screen.findByText("14.3%");
+    const 띠색 = () => [...screen.getByRole("img").querySelectorAll("span")].map((x) => (x as HTMLElement).style.backgroundColor);
+    expect(띠색()).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"]);
+    unmount();
+    const 열 = Array.from({ length: 10 }, (_, i) => ({
+      symbol: `00${i}`, market: "KR", name: `종목${i}`, shares: 10, avg_price: 1000, current_price: 1000 * (20 - i),
+    }));
+    감싸기(<포트폴리오띠 items={열} />);
+    await waitFor(() => expect(띠색()).toHaveLength(10));
+    expect(띠색().slice(0, 7)).toEqual(Array.from({ length: 7 }, (_, i) => `var(--chart-${i + 1})`));
+    expect(new Set(띠색().slice(7))).toEqual(new Set(["var(--chart-other)"]));
+  });
 });

@@ -57,9 +57,11 @@ describe("재무제표 — 스크리닝과 같은 공시 일괄 자료", () => {
     expect(screen.getByText("잉여현금흐름 (FCF)")).toBeTruthy();
   });
 
-  it("값이 하나도 없으면 차트 자리는 기다리는 글, 현금흐름 차트는 세우지 않는다", () => {
+  it("다 받았는데 값이 하나도 없으면 '없다' 고 말한다 — 끝없는 '연결 중...' 이 아니라. 현금흐름 차트는 세우지 않는다", () => {
     const { unmount } = 그리기({ annual: [], quarterly: [] }, false, "basic");
-    expect(screen.getAllByText("연결 중...").length).toBeGreaterThan(0);
+    expect(screen.queryByText("연결 중...")).toBeNull();
+    expect(screen.getByText("매출 자료가 아직 없어요")).toBeTruthy();
+    expect(screen.getByText("아직 재무 자료가 없어요")).toBeTruthy();
     unmount();
     그리기({ annual: [{ period: "2025", revenue: 1 }], quarterly: [] }, false, "cashflow");
     expect(screen.queryByText("영업 / 투자 / 재무 현금흐름")).toBeNull();

@@ -14,7 +14,8 @@ import { ASSET_PAGE_TABS } from "@/constants/tabs";
 import { Plus, Wallet, LogIn, ChevronUp, ChevronDown, ChevronsUpDown, LayoutGrid, Table2, DollarSign, Landmark, Receipt, TrendingUp, Settings2, RefreshCw, Eye, EyeOff, PieChart as PieIcon, Grid2x2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import 차트틀 from "@/components/chart/ChartFrame";
-import { 툴팁 } from "@/utils/chartTheme";
+import 기간칩 from "@/components/chart/기간칩";
+import { 툴팁, 원조각, 원조각접기, 원색, 조각색 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { use배당달력 } from "@/hooks/useDividendCalendar";
@@ -45,7 +46,8 @@ import { SortHead, HoldingCard, HoldingTableRow, type SortField, type 배당몫 
 
 
 /* ── Constants ─────────────────────────────────────────── */
-const PIE_COLORS  = ["#3b82f6","#10b981","#f59e0b","#8b5cf6","#ef4444","#06b6d4","#f97316","#84cc16","#ec4899","#14b8a6","#6366f1"];
+/* 원 그래프 색은 모든 그래프의 계열 색(utils/chartTheme 의 조각색). 예전엔 여기만 따로 열한 색을 적어 i % 11 로
+   돌려 썼다 — 열둘째 종목이 첫째와 같은 파랑이었다 */
 
 /* ── 미리보기 예시 데이터 (비로그인 시 표시) ────────────────── */
 type PreviewEnrichedBase = Omit<EnrichedItem, "isForexItem" | "nativeAvgPrice" | "nativeValue" | "nativePnl">;
@@ -146,7 +148,9 @@ export default function Portfolio() {
   const [deleteTarget,    setDeleteTarget]    = useState<PortfolioItem | null>(null);
   /** 사고팔기 창을 연 보유 */
   const [tradeTarget,     setTradeTarget]     = useState<EnrichedItem | null>(null);
-  const [chartMode,       setChartMode]       = useState<ChartMode>("stock");
+  /* 비중의 기준(종목별·자산유형별·포트폴리오별)과 모양(파이·지도)은 그 사람의 습관 — 이 기기에 기억한다 */
+  const [chartMode,       setChartMode]       = use저장된값<ChartMode>("내자산비중기준", "stock",
+    (v) => v === "stock" || v === "market" || v === "portfolio" ? v : undefined);
   const [modalError,      setModalError]      = useState<string | null>(null);
   const [viewMode,        setViewMode]        = useState<"table" | "card">(
     () => (typeof window !== "undefined" && window.innerWidth < 640) ? "card" : "table"
@@ -155,7 +159,8 @@ export default function Portfolio() {
   const [assetFilterTab,  setAssetFilterTab]  = useState<AssetClass | "전체">("전체");
   const [속탭,            set속탭]            = useState<자산탭>("자산");
   /* 파이 ↔ 지도. 종목이 열 개를 넘으면 파이는 조각이 얇아져 못 읽는다 */
-  const [구성모양,        set구성모양]        = useState<"파이" | "지도">("파이");
+  const [구성모양,        set구성모양]        = use저장된값<"파이" | "지도">("내자산비중모양", "파이",
+    (v) => v === "파이" || v === "지도" ? v : undefined);
   /* 원그래프 크기만 화면 폭을 따라간다(높이·반지름은 숫자로 넘겨야 해서
      CSS 로 못 바꾼다). 넓은 화면에서 180px 짜리 그래프는 옆의 목록에
      비해 너무 작아 무엇이 큰 조각인지 한눈에 안 들어왔다 */
@@ -769,14 +774,10 @@ export default function Portfolio() {
       if (merged[e.symbol]) merged[e.symbol].value += e.currentValueKRW;
       else merged[e.symbol] = { name, value: e.currentValueKRW };
     });
-    const sorted = Object.values(merged).sort((a, b) => b.value - a.value);
-    const top  = sorted.slice(0, 10);
-    const rest = sorted.slice(10);
-    const data = top.map((e) => ({ name: e.name, value: Math.round(e.value) }));
-    if (rest.length > 0) {
-      data.push({ name: "기타", value: Math.round(rest.reduce((s, e) => s + e.value, 0)) });
-    }
-    return data;
+    /* 다 넘긴다(큰 차례) — 원 그래프가 그릴 때 일곱 + 기타로 접는다(원조각접기). 예전엔 여기서 열 + 기타로 미리
+       접어, 다른 기준 칸(다른기준비중)도 '기타' 를 종목 하나처럼 셌다 */
+    return Object.values(merged).sort((a, b) => b.value - a.value)
+      .map((e) => ({ name: e.name, value: Math.round(e.value) }));
   }, [enriched]);
 
   const marketPieData = useMemo(() => {
@@ -819,11 +820,14 @@ export default function Portfolio() {
   [isLoggedIn, stockPieData, previewStockPie, marketPieData, previewMarketPie, isAllView, portfolios.length,
    portfolioPieData, chartMode]);
 
-  /* 범례용 합계·비율 — 매 렌더마다 reduce를 다시 돌리지 않도록 미리 계산 */
+  /* 원 그래프와 그 옆 목록이 그리는 것 — 큰 차례로 일곱 + 기타(아홉 이상일 때). 원 조각과 목록 줄이 하나씩 맞고
+     색도 같다(원색). 합계·비율은 매 렌더마다 reduce 를 다시 돌리지 않도록 미리 계산 */
   const pieLegend = useMemo(() => {
-    const total = activePieData.reduce((s, e) => s + e.value, 0);
-    return activePieData.map((e) => ({
+    const 접은것 = 원조각접기(activePieData);
+    const total = 접은것.reduce((s, e) => s + e.value, 0);
+    return 접은것.map((e, i) => ({
       ...e,
+      색: 원색(e, i),
       pct: total > 0 ? (e.value / total) * 100 : 0,
     }));
   }, [activePieData]);
@@ -1330,13 +1334,13 @@ export default function Portfolio() {
               <div className="flex h-2 rounded-full overflow-hidden bg-bg-elevated" role="img"
                 aria-label={`자산유형별 ${구성요약.유형들.map((u) => `${u.이름} ${u.비중.toFixed(0)}%`).join(", ")}`}>
                 {구성요약.유형들.map((u, i) => (
-                  <span key={u.이름} style={{ width: `${u.비중}%`, background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                  <span key={u.이름} style={{ width: `${u.비중}%`, background: 조각색(i, 구성요약.유형들.length) }} />
                 ))}
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-text-secondary">
                 {구성요약.유형들.map((u, i) => (
                   <span key={u.이름} className="flex items-center gap-1 whitespace-nowrap">
-                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: 조각색(i, 구성요약.유형들.length) }} />
                     {u.이름} <b className="font-mono num font-semibold text-text-primary">{u.비중.toFixed(0)}%</b>
                   </span>
                 ))}
@@ -1449,39 +1453,22 @@ export default function Portfolio() {
       )}
       {속탭 === "비중" && hasDisplay && (
         <Card className="flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-border -mx-4 px-4 pb-0 gap-2">
-            <div ref={비중탭줄} className={`flex overflow-x-auto scrollbar-hide ${비중탭줄흐림}`}>
-              {([
-                { id: "stock",  label: "종목별" },
-                { id: "market", label: "자산유형별" },
-                ...(isAllView && portfolios.length > 1 ? [{ id: "portfolio", label: "포트폴리오별" }] : []),
-              ] as { id: ChartMode; label: string }[]).map(({ id, label }) => (
-                <button key={id} onClick={() => setChartMode(id)}
-                  className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
-                    chartMode === id ? "border-accent-blue text-accent-blue" : "border-transparent text-text-muted hover:text-text-primary"
-                  }`}
-                >{label}</button>
-              ))}
+          {/* 기준·모양 고르기 — 다른 그래프와 같은 칩(예전엔 밑줄 탭 + 꽉 찬 파랑 아이콘 단추였다) */}
+          <div className="flex items-center justify-between border-b border-border -mx-4 px-4 pb-2.5 gap-2">
+            <div ref={비중탭줄} className={`min-w-0 overflow-x-auto scrollbar-hide ${비중탭줄흐림}`}>
+              <기간칩 이름="비중 기준" 값={chartMode} 바꾸기={setChartMode} 항목={[
+                { id: "stock" as ChartMode,  label: "종목별" },
+                { id: "market" as ChartMode, label: "자산유형별" },
+                ...(isAllView && portfolios.length > 1 ? [{ id: "portfolio" as ChartMode, label: "포트폴리오별" }] : []),
+              ]} />
             </div>
             {/* 파이 ↔ 지도.
-                파이는 종목이 예닐곱 개를 넘으면 조각이 얇아져 못 읽는다.
-                그래서 열한 번째부터 '기타' 로 뭉쳐 두고 있었는데, 스무
-                종목을 가진 사람에게는 절반이 '기타' 인 그림이 된다. */}
-            <div className="flex gap-0.5 p-0.5 mb-1.5 rounded-lg border border-border bg-bg-primary shrink-0 self-center">
-              {([
-                { id: "파이", icon: PieIcon,  label: "원그래프로 보기" },
-                { id: "지도", icon: Grid2x2,  label: "지도로 보기" },
-              ] as const).map((v) => (
-                <button key={v.id} onClick={() => set구성모양(v.id)}
-                  aria-pressed={구성모양 === v.id} aria-label={v.label} title={v.label}
-                  className={`p-1.5 rounded-lg transition-all ${
-                    구성모양 === v.id ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
-                  }`}
-                >
-                  <v.icon size={13} />
-                </button>
-              ))}
-            </div>
+                파이는 종목이 예닐곱 개를 넘으면 조각이 얇아져 못 읽는다 — 일곱 + 기타로 접는다(원조각접기).
+                스무 종목을 가진 사람은 지도로 다 본다. */}
+            <기간칩 이름="비중 모양" 값={구성모양} 바꾸기={set구성모양} className="shrink-0" 항목={[
+              { id: "파이" as const, label: null, 이름: "원그래프로 보기", 풀이: "원그래프로 보기", 아이콘: <PieIcon size={13} /> },
+              { id: "지도" as const, label: null, 이름: "지도로 보기",     풀이: "지도로 보기",     아이콘: <Grid2x2 size={13} /> },
+            ]} />
           </div>
           {/* 아주 넓은 화면(xl)에서는 고른 기준 옆에 다른 기준(다른기준비중) — 칩을 갈아 끼우지 않고 한눈에 */}
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-6">
@@ -1506,23 +1493,26 @@ export default function Portfolio() {
             <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 lg:gap-8 items-center sm:items-start lg:items-center lg:justify-center">
               {/* 파이 차트 — 넓은 화면에서는 크게(넓은화면 참고) */}
               <div className="flex-shrink-0 w-full sm:w-44 lg:w-64">
-                <차트틀 height={넓은화면 ? 250 : 180}>
+                <차트틀 height={넓은화면 ? 250 : 180}
+                  설명={`비중 원 그래프 — ${pieLegend.slice(0, 3).map((e) => `${e.name} ${e.pct.toFixed(1)}%`).join(", ")}${pieLegend.length > 3 ? ` 외 ${pieLegend.length - 3}` : ""}`}>
                   {(R) => (
                   <R.PieChart key={chartMode}>
                     <R.Pie
-                      data={activePieData} dataKey="value" nameKey="name"
+                      data={pieLegend} dataKey="value" nameKey="name"
                       cx="50%" cy="50%" outerRadius={넓은화면 ? 108 : 72} innerRadius={넓은화면 ? 52 : 30}
-                      isAnimationActive animationBegin={0} animationDuration={700} animationEasing="ease-out"
+                      {...원조각}
                     >
-                      {activePieData.map((_, i) => (
-                        <R.Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      {pieLegend.map((e) => (
+                        <R.Cell key={e.name} fill={e.색} />
                       ))}
                     </R.Pie>
+                    {/* 조각 이름·몫까지 — 예전엔 금액만 떠서 어느 조각인지 목록과 맞춰 봐야 했다 */}
                     <R.Tooltip
                       {...툴팁}
                       itemStyle={{ color: "var(--text-primary)" }}
-                      labelStyle={{ ...툴팁.labelStyle, display: "none" }}
-                      formatter={(v: number) => [돈.원줄임(Number(v)), ""]}
+                      formatter={(v: number, n: string, item: any) =>
+                        [`${돈.원줄임(Number(v))} · ${(item?.payload?.pct ?? 0).toFixed(1)}%`,
+                         item?.payload?.묶음 ? `${n} (${item.payload.묶음}개)` : n]}
                     />
                   </R.PieChart>
                   )}
@@ -1534,21 +1524,22 @@ export default function Portfolio() {
                 /* 왼쪽 줄을 위에서 아래로 다 채운 뒤 오른쪽으로 — 큰 순서가
                    1·2·3… 으로 내려가며 읽힌다(가로로 채우면 1위 왼쪽, 2위 오른쪽) */
                 style={{ gridTemplateRows: `repeat(${Math.ceil(pieLegend.length / 2)}, auto)` }}>
-                {pieLegend.map((entry, i) => {
+                {pieLegend.map((entry) => {
                     const pct = entry.pct;
                     return (
                       <div key={entry.name} className="flex items-center gap-2 py-1">
-                        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                          style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" data-testid="조각점"
+                          style={{ background: entry.색 }} />
                         {/* 이름이 먼저다 — PC 의 두 줄 범례에서는 작은 막대(원그래프와 같은 말)를 빼고 그 자리를 이름에
                             준다. 예전엔 1024~1280px 에서 이름 칸이 50px 로 눌려 'TIG…' 처럼 안 보였다
                             (사용자: "내 자산 비중에 PC로하면 종목명이 안떠") */}
                         <span className="flex-1 text-xs text-text-secondary truncate min-w-[4.5rem]" title={entry.name}>
                           {entry.name}
+                          {"묶음" in entry && entry.묶음 != null && <span className="text-text-dim"> {entry.묶음}개</span>}
                         </span>
                         <div className="flex-shrink-0 w-16 h-1.5 bg-bg-elevated rounded-full overflow-hidden hidden sm:block lg:hidden 2xl:block">
-                          <div className="h-full rounded-full transition-all duration-700"
-                            style={{ width: `${Math.min(100, pct)}%`, background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                          <div className="h-full rounded-full transition-all"
+                            style={{ width: `${Math.min(100, pct)}%`, background: entry.색 }} />
                         </div>
                         <span className="text-xs font-mono font-semibold text-text-primary w-10 text-right flex-shrink-0">
                           {pct.toFixed(1)}%
@@ -1568,7 +1559,7 @@ export default function Portfolio() {
           {다른기준들.length > 0 && (
             <aside className="hidden xl:flex flex-col gap-3 w-64 shrink-0" aria-label="다른 기준으로 본 비중">
               {다른기준들.map((g) => (
-                <다른기준비중 key={g.id} 제목={g.제목} 덩이들={g.덩이들} 색들={PIE_COLORS}
+                <다른기준비중 key={g.id} 제목={g.제목} 덩이들={g.덩이들}
                   onSelect={() => setChartMode(g.id)} />
               ))}
             </aside>

@@ -1,10 +1,10 @@
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import 차트틀 from "@/components/chart/ChartFrame";
-import { 툴팁 } from "@/utils/chartTheme";
+import 기간칩 from "@/components/chart/기간칩";
+import { 차트빈자리 } from "@/components/chart/차트상태";
+import { 툴팁, 원조각, 원조각접기, 원색, 조각색, 기타색 } from "@/utils/chartTheme";
 import { fmtKRWCompact } from "@/utils/formatters";
 import { Link } from "react-router-dom";
-
-import { PIE_COLORS } from "@/constants/pieColors";
 
 function autoClassifyAsset(market: string, name: string, symbol: string): string {
   const h = `${name} ${symbol}`.toUpperCase();
@@ -52,8 +52,12 @@ export default function PortfolioChart({
   exchangeRate: number;
   title?: string;
 }) {
-  const [mode, setMode] = useState<ChartMode>("stock");
+  /* 종목별/자산유형별/포트폴리오별. 기억하지 않는다 — 이 그래프는 남의 포트폴리오(피드 글·프로필)에도 쓰여, 내가
+     고른 보기가 남의 글까지 바꾸면 피드의 색 띠(종목별)와 열어 본 원이 서로 다른 그림이 된다 */
+  const [고른보기, setMode] = useState<ChartMode>("stock");
   const showPortfolioTab = portfolios.length > 1;
+  /* 포트폴리오가 하나로 줄면 '포트폴리오별' 칩이 사라진다 — 기억한 보기가 그것이면 종목별로 */
+  const mode: ChartMode = 고른보기 === "portfolio" && !showPortfolioTab ? "stock" : 고른보기;
 
   const allEnriched = useMemo(() => {
     const map: Record<string, { symbol: string; name: string; market: string; assetType: string; value: number }> = {};
@@ -111,52 +115,58 @@ export default function PortfolioChart({
     [portfolios, exchangeRate]
   );
 
-  const activePieData = mode === "stock" ? stockPieData : mode === "type" ? typePieData : portfolioPieData;
+  /* 큰 차례로 — 원 조각과 목록이 같은 차례·같은 색이어야 어느 조각이 무엇인지 읽힌다 */
+  const activePieData = [...(mode === "stock" ? stockPieData : mode === "type" ? typePieData : portfolioPieData)]
+    .sort((a, b) => b.value - a.value);
   const legendData = mode === "stock" ? allEnriched : activePieData.map(e => ({ ...e, symbol: (e as any).symbol, market: (e as any).market }));
+  /* 원은 일곱 + 기타로 접는다(아홉 이상일 때) — 작은 조각 열 개가 색을 돌려 쓰며 같은 색으로 붙어 있던 것 */
+  const 원자료 = 원조각접기(activePieData);
+  const total = activePieData.reduce((s, e) => s + e.value, 0);
 
   const TABS: { id: ChartMode; label: string }[] = [
     { id: "stock", label: "종목별" },
     { id: "type", label: "자산유형별" },
     ...(showPortfolioTab ? [{ id: "portfolio" as ChartMode, label: "포트폴리오별" }] : []),
   ];
+  const 보기이름 = TABS.find((t) => t.id === mode)?.label ?? "";
+  const 설명 = `${보기이름} 비중 원 그래프 — ` + 원자료.slice(0, 3)
+    .map((d) => `${d.name} ${total > 0 ? ((d.value / total) * 100).toFixed(1) : 0}%`).join(", ")
+    + (원자료.length > 3 ? ` 외 ${원자료.length - 3}` : "");
 
   return (
     <div className="bg-bg-card border border-border rounded-2xl overflow-hidden">
-      <div className="flex items-center justify-between border-b border-border px-4 pt-3 pb-0">
-        <div className="flex">
-          {TABS.map(({ id, label }) => (
-            <button key={id} onClick={() => setMode(id)}
-              className={`px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-all ${
-                mode === id ? "border-accent-blue text-accent-blue" : "border-transparent text-text-muted hover:text-text-primary"
-              }`}
-            >{label}</button>
-          ))}
-        </div>
-        {title && <span className="text-xs font-semibold text-text-muted pb-2">{title}</span>}
+      {/* 보기 고르기 — 다른 그래프의 칩과 같은 모양(예전엔 여기만 밑줄 탭이었다) */}
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <기간칩 이름="비중 보기" 항목={TABS} 값={mode} 바꾸기={setMode} />
+        {title && <span className="text-xs font-semibold text-text-muted truncate">{title}</span>}
       </div>
 
       <div className="p-4">
         {legendData.length === 0 ? (
-          <div className="h-[160px] flex items-center justify-center text-text-muted text-sm">데이터 없음</div>
+          <차트빈자리 높이={160} 글="아직 담은 종목이 없어요" />
         ) : (
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-center sm:items-start">
             <div className="flex-shrink-0 w-full sm:w-44">
-              <차트틀 height={180}>
+              <차트틀 height={180} 설명={설명}>
                 {(R) => (
                   <R.PieChart key={mode}>
                     <R.Pie
-                      data={activePieData} dataKey="value" nameKey="name"
+                      data={원자료} dataKey="value" nameKey="name"
                       cx="50%" cy="50%" outerRadius={72} innerRadius={30}
-                      isAnimationActive animationBegin={0} animationDuration={700} animationEasing="ease-out"
+                      {...원조각}
                     >
-                      {activePieData.map((_, i) => <R.Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                      {원자료.map((d, i) => <R.Cell key={d.name} fill={원색(d, i)} />)}
                     </R.Pie>
-                    {/* 다른 그래프와 같은 상자 — 예전엔 어두운 색을 박아 두어 밝은 화면에서도 검은 상자가 떴다 */}
+                    {/* 다른 그래프와 같은 상자 — 예전엔 어두운 색을 박아 두어 밝은 화면에서도 검은 상자가 떴다.
+                        조각 이름과 몫까지 — 예전엔 금액만 떠서 어느 조각인지 목록과 맞춰 봐야 했다 */}
                     <R.Tooltip
                       {...툴팁}
                       itemStyle={{ color: "var(--text-primary)" }}
-                      labelStyle={{ ...툴팁.labelStyle, display: "none" }}
-                      formatter={(v: any) => [fmtKRWCompact(Number(v)), ""]}
+                      formatter={(v: any, n: any, item: any) => {
+                        const 몫 = total > 0 ? ` · ${((Number(v) / total) * 100).toFixed(1)}%` : "";
+                        const 묶음 = item?.payload?.묶음 ? ` (${item.payload.묶음}개)` : "";
+                        return [`${fmtKRWCompact(Number(v))}${몫}`, `${n}${묶음}`];
+                      }}
                     />
                   </R.PieChart>
                 )}
@@ -164,15 +174,15 @@ export default function PortfolioChart({
             </div>
             <div className="flex-1 min-w-0 w-full self-center flex flex-col gap-0.5 py-1">
               {(() => {
-                const total = activePieData.reduce((s, e) => s + e.value, 0);
-                return legendData.map((entry, i) => {
+                return legendData.map((entry) => {
                   const pct = total > 0 ? (entry.value / total) * 100 : 0;
                   const e = entry as any;
-                  const colorIdx = activePieData.findIndex(d => d.name === entry.name);
-                  const color = PIE_COLORS[(colorIdx >= 0 ? colorIdx : i) % PIE_COLORS.length];
+                  /* 원에 없는 줄(매입가가 없어 0원)은 회색 — 조각이 없는데 색이 있으면 어느 조각인지 찾게 된다 */
+                  const 자리 = activePieData.findIndex(d => d.name === entry.name);
+                  const color = 자리 >= 0 ? 조각색(자리, activePieData.length) : 기타색;
                   return (
                     <div key={entry.name} className="flex items-center gap-2 py-1">
-                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />
+                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} data-testid="조각점" />
                       {mode === "stock" && e.symbol && e.market ? (
                         <Link to={`/stocks/${e.market}/${e.symbol}`} className="flex-1 text-xs text-text-secondary hover:text-accent-blue truncate min-w-0 transition-colors">
                           {entry.name}
@@ -181,7 +191,7 @@ export default function PortfolioChart({
                         <span className="flex-1 text-xs text-text-secondary truncate min-w-0">{entry.name}</span>
                       )}
                       <div className="flex-shrink-0 w-16 h-1.5 bg-bg-elevated rounded-full overflow-hidden hidden sm:block">
-                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
+                        <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
                       </div>
                       <span className="text-xs font-mono font-semibold text-text-primary w-10 text-right flex-shrink-0">
                         {entry.value > 0 ? `${pct.toFixed(1)}%` : "—"}

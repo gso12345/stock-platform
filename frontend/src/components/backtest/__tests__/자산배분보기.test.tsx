@@ -527,11 +527,9 @@ describe("담은 자산", () => {
        어느 자산인지 읽힌다 */
     const 줄 = (이름: string) => screen.getByText(이름).parentElement!;
     const 점색 = (이름: string) => (줄(이름).querySelector("span.rounded-full") as HTMLElement).style.background;
-    const 기대 = (hex: string) => {
-      const n = parseInt(hex.slice(1), 16);
-      return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
-    };
-    expect(점색("S&P 500")).toBe(기대(PIE_COLORS[0]));
+    /* 색은 계열 색 토큰(var(--chart-1)…) — 화면이 테마에 맞춰 푼다 */
+    expect(점색("S&P 500")).toBe(PIE_COLORS[0]);
+    expect(PIE_COLORS[0]).toBe("var(--chart-1)");
   });
 
   it("실제로 계산에 쓴 비중이라고 말해 준다", async () => {

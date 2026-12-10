@@ -526,3 +526,27 @@ describe("강조색이 두 군데에 있다 — 어긋나면 안 된다", () => 
     expect(걸린것, `없는 색 변수를 쓰고 있다: ${걸린것.join(", ")}`).toEqual([]);
   });
 });
+
+describe("계열 색 — CSS 토큰과 캔버스(캔들 차트) 값이 같다", () => {
+  /* 캔들 차트는 캔버스에 그려 CSS 변수를 못 읽는다. 그래서 StockChart 가 같은 값을 따로 들고 있다 — 한쪽만 바뀌면
+     이동평균선·보조지표 색이 다른 그래프의 같은 차례 색과 어긋난다 */
+  it("다크(:root)·라이트(html.light)의 --chart-1..8 이 StockChart 의 계열값과 같다", async () => {
+    const css = fs.readFileSync(path.join(뿌리, "index.css"), "utf8");
+    const { 계열값 } = await import("@/components/chart/StockChart");
+    const 블록 = (머리: string) => {
+      const i = css.indexOf(머리);
+      return css.slice(i, css.indexOf("}", i));
+    };
+    const 값들 = (덩이: string) =>
+      Array.from({ length: 8 }, (_, n) => (덩이.match(new RegExp(`--chart-${n + 1}:\\s*(#[0-9a-fA-F]{6})`)) ?? [])[1]?.toLowerCase());
+    expect(값들(블록(":root {"))).toEqual([...계열값.dark]);
+    expect(값들(블록("html.light {"))).toEqual([...계열값.light]);
+  });
+});
+
+describe("그래프 범례 글자", () => {
+  it("범례 글자는 계열 색이 아니라 글자색 — recharts 가 붙이는 인라인 색을 덮는다", () => {
+    const css = fs.readFileSync(path.join(뿌리, "index.css"), "utf8");
+    expect(css).toMatch(/\.recharts-legend-item-text\s*\{\s*color:\s*var\(--text-secondary\)\s*!important;/);
+  });
+});

@@ -14,7 +14,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Bookmark, Download, Share2 } from "lucide-react";
 import { Card, ChangeBadge, ChipTabs, formatNumber, 고른칩, cn } from "@/components/ui";
 import 차트틀 from "@/components/chart/ChartFrame";
-import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색 } from "@/utils/chartTheme";
+import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색, 선커서, 면투명 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { use넓은화면 } from "@/hooks/useWideScreen";
@@ -220,13 +220,14 @@ export default function 단일결과화면({ r, 돌린자본, 요청시작, 공�
                 <R.ComposedChart data={곡선} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
                   <defs>
                     <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--accent-blue)" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="var(--accent-blue)" stopOpacity={0} />
+                      {/* 선과 같은 색을 옅게 — 예전엔 선은 계열 파랑, 칠은 강조 파랑이었다 */}
+                      <stop offset="0%" stopColor={견줌색.내것} stopOpacity={면투명.위} />
+                      <stop offset="100%" stopColor={견줌색.내것} stopOpacity={면투명.아래} />
                     </linearGradient>
                   </defs>
                   <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
                   <R.YAxis hide domain={["dataMin", "dataMax"]} />
-                  <R.Tooltip content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
+                  <R.Tooltip cursor={선커서} content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
                     줄들={[{ 키: "value", 이름: "내 전략", 색: 견줌색.내것, 글: (v) => 금액(v) },
                            ...(들고있음 && 들고보기 ? [{ 키: "들고", 이름: "들고 있기", 색: 견줌색.견줄것, 글: (v: number) => 금액(v) }] : [])]}
                     차이={들고있음 && 들고보기 ? { 가: "value", 나: "들고", 색: pnlColor,

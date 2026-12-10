@@ -29,9 +29,8 @@ import { 결과CSV } from "./결과내보내기";
 import { 달마다표 } from "./분석부품";
 import { 큰지표, 작은지표, 머리단추, 그래프범례, 견줌툴팁, 짧은날 } from "./결과부품";
 import { 자산마다칸, 상관칸, 롤링칸 } from "./배분분석";
-import { PIE_COLORS } from "@/constants/pieColors";
 import { use넓은화면 } from "@/hooks/useWideScreen";
-import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 툴팁, 견줌색 } from "@/utils/chartTheme";
+import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 툴팁, 견줌색, 선커서, 면투명, 조각색, 원조각 } from "@/utils/chartTheme";
 
 const 차트틀 = lazy(() => import("@/components/chart/ChartFrame"));
 
@@ -194,15 +193,16 @@ function 자산흐름({ r }: { r: 자산배분결과 }) {
             <R.AreaChart data={합친것} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
               <defs>
                 <linearGradient id="bt-alloc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--accent-blue)" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="var(--accent-blue)" stopOpacity={0} />
+                  {/* 선과 같은 색(견줌색.내것)을 옅게 — 예전엔 선은 계열 파랑, 칠은 강조 파랑으로 따로 놀았다 */}
+                  <stop offset="0%" stopColor={견줌색.내것} stopOpacity={면투명.위} />
+                  <stop offset="100%" stopColor={견줌색.내것} stopOpacity={면투명.아래} />
                 </linearGradient>
               </defs>
               <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
               {/* 세로축은 안 그린다 — 좁은 화면에서 금액 눈금이 가로폭을 먹는다. 높이는 최고·최저 점선이 말한다 */}
               <R.YAxis hide {...축설정(로그켬)} domain={축설정(로그켬).domain ?? ["dataMin", "dataMax"]} />
               {/* 툴팁 — 날마다 두 선의 값과 **차이**(내 조합 − 벤치마크). 견줄 때 묻는 것은 '얼마나 앞섰나' 다 */}
-              <R.Tooltip content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
+              <R.Tooltip cursor={선커서} content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
                 줄들={[{ 키: "내것", 이름: "내 조합", 색: 견줌색.내것, 글: (v) => 돈(v, r.currency) },
                        ...(벤치그림 ? [{ 키: "벤치", 이름: 벤치이름, 색: 견줌색.견줄것, 글: (v: number) => 돈(v, r.currency) }] : []),
                        ...(넣은있음 ? [{ 키: "넣은", 이름: "넣은 돈", 색: "var(--text-muted)", 점선: true, 글: (v: number) => 돈(v, r.currency) }] : [])]}
@@ -351,14 +351,14 @@ export function 낙폭칸({ r, 내이름 = "내 조합" }: { r: 낙폭자료; �
                       빨강과 견줄 것의 주황은 거의 같은 색이라(ΔE 3.4) 두 선을 못 가른다. 낙폭이라는 것은 0 아래로 내려가는
                       모양이 이미 말한다 */}
                   <linearGradient id="bt-dd" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={견줌색.내것} stopOpacity={0.05} />
-                    <stop offset="100%" stopColor={견줌색.내것} stopOpacity={0.35} />
+                    <stop offset="0%" stopColor={견줌색.내것} stopOpacity={0.04} />
+                    <stop offset="100%" stopColor={견줌색.내것} stopOpacity={면투명.위} />
                   </linearGradient>
                 </defs>
                 <R.XAxis dataKey="date" tickFormatter={달눈금} {...가로축} />
                 <R.YAxis hide domain={["dataMin", 0]} />
                 {/* 차이 = 내 낙폭 − 견줄 것의 낙폭. 플러스면 내 쪽이 덜 빠졌다(오름 색) */}
-                <R.Tooltip content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
+                <R.Tooltip cursor={선커서} content={<견줌툴팁 날글={(d) => d.replace(/-/g, ".")}
                   줄들={[{ 키: "내것", 이름: 내이름, 색: 견줌색.내것, 글: 낙폭글 },
                          ...(벤치그림 ? [{ 키: "벤치", 이름: 벤치이름, 색: 견줌색.견줄것, 글: 낙폭글 }] : [])]}
                   차이={벤치그림 ? { 가: "내것", 나: "벤치", 색: pnlColor,
@@ -1040,7 +1040,7 @@ function 담은자산({ r }: { r: 자산배분결과 }) {
     key: `${a.market}:${a.symbol}`,
     name: a.name || a.symbol,
     몫: 합 > 0 ? (Number(a.weight) || 0) / 합 * 100 : 0,
-    색: PIE_COLORS[i % PIE_COLORS.length],
+    색: 조각색(i, 것들.length),
   }));
   /* 비중 0 인 자산은 원에 안 그린다 — 빈 조각은 선 하나로 남아 헷갈린다 */
   const 그릴것 = 조각들.filter((x) => x.몫 > 0);
@@ -1058,10 +1058,10 @@ function 담은자산({ r }: { r: 자산배분결과 }) {
                 <R.PieChart>
                   <R.Pie data={그릴것} dataKey="몫" nameKey="name"
                          cx="50%" cy="50%" outerRadius={넓음 ? 92 : 72} innerRadius={넓음 ? 40 : 30}
-                         isAnimationActive={false}>
+                         {...원조각}>
                     {그릴것.map((x) => <R.Cell key={x.key} fill={x.색} />)}
                   </R.Pie>
-                  <R.Tooltip {...툴팁} formatter={(v: number) => [`${v.toFixed(1)}%`, ""]} />
+                  <R.Tooltip {...툴팁} itemStyle={{ color: "var(--text-primary)" }} formatter={(v: number, n: string) => [`${v.toFixed(1)}%`, n]} />
                 </R.PieChart>
               )}
             </차트틀>

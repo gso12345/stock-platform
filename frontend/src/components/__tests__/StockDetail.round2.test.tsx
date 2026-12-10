@@ -206,7 +206,10 @@ describe("모양을 앱에 맞춘다", () => {
        지워도 통과한다 — 개수로 못 박는다 */
     expect((코드.match(/aria-pressed=\{showKRW\}/g) ?? []).length).toBe(3);
     expect(코드).toMatch(/aria-pressed=\{logScale\}/);
-    expect((코드.match(/aria-pressed=\{chartType===value\}/g) ?? []).length).toBe(2);
+    /* 캔들/라인/영역은 기간칩(눌림을 aria-pressed 로 알린다) 하나를 카드와 전체보기 두 곳이 같이 쓴다 */
+    expect(코드).toMatch(/<기간칩 이름="모양" 값=\{chartType\}/);
+    expect((코드.match(/\{모양칩\}/g) ?? []).length).toBe(2);
+    expect((코드.match(/\{로그단추\}/g) ?? []).length).toBe(2);
   });
 
   it("아이콘만 있는 버튼에 이름이 있다", () => {

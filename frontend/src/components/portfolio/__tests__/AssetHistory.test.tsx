@@ -657,7 +657,7 @@ describe("등락 색상 설정을 따른다", () => {
     /* 지수 색은 지수마다 못 박는다 — 켠 순서로 바뀌면 껐다 켤 때마다
        방금 보던 선이 어느 것인지 놓친다 */
     await waitFor(() => expect(screen.getByTestId("선색들"))
-      .toHaveTextContent("지수_KOSPI=#8b5cf6"));
+      .toHaveTextContent("지수_KOSPI=var(--chart-4)"));
   });
 });
 

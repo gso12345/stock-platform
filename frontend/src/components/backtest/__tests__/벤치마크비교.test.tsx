@@ -130,10 +130,11 @@ describe("선의 모양과 색 — 소스에서", () => {
   });
 
   it("견줄 것의 색은 차트 변수 — 다크·라이트 모두에 같은 주황", () => {
-    expect(견줌색).toEqual({ 내것: "var(--accent-blue)", 견줄것: "var(--chart-bench)" });
+    /* 계열 색 1번(파랑)·2번(주황) — 두 바탕 각각의 값이 색맹·대비 검사를 통과했다(index.css --chart-n) */
+    expect(견줌색).toEqual({ 내것: "var(--chart-1)", 견줄것: "var(--chart-bench)" });
     const css = 읽기("index.css");
-    expect(css).toMatch(/--chart-bench:\s*#ea580c;/);
-    //: 라이트에서 덮지 않는다(같은 값이 두 바탕 모두에서 색 검사를 통과했다)
+    expect(css).toMatch(/--chart-bench:\s*var\(--chart-2\);/);
+    //: 라이트에서 따로 덮지 않는다 — --chart-2 가 바탕마다 제 값으로 바뀐다
     const 라이트 = css.slice(css.indexOf("html.light {"), css.indexOf("}", css.indexOf("html.light {")));
     expect(라이트).not.toMatch(/--chart-bench/);
   });

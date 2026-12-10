@@ -21,11 +21,15 @@
  * 두 벌로 두면 언젠가 한쪽만 고쳐져서, 같아 보이는 두 그래프가 다른
  * 규칙으로 그려진다.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
 import 차트틀, { 그래프미리받기 } from "@/components/chart/ChartFrame";
-import { 가로축, 기준점선, 툴팁 } from "@/utils/chartTheme";
+import 기간칩 from "@/components/chart/기간칩";
+import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
+import { 가로축, 기준점선, 툴팁, 선커서, 면투명 } from "@/utils/chartTheme";
+import { 선줄이기, 흐름점상한 } from "@/utils/선줄이기";
+import { use저장된값 } from "@/hooks/useSaved";
 import { 못불러옴 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
@@ -130,7 +134,7 @@ export function 흐름만들기(봉들: OHLCV[] | undefined, 일수: number, 분
 }
 
 export default function PriceTrend({
-  market = "", symbol = "", 원천, 기간들 = 기간표, 통화 = "KRW", 자세히, height = 400,
+  market = "", symbol = "", 원천, 기간들 = 기간표, 통화 = "KRW", 자세히, height = 400, 기억열쇠 = "흐름기간:종목", 이름,
 }: {
   market?: string;
   symbol?: string;
@@ -146,8 +150,13 @@ export default function PriceTrend({
    *  안 튄다 — 160px 로 못 박혀 있어서, 자세히를 눌렀다 돌아오면
    *  차트가 3분의 1로 쪼그라들었다 */
   height?: number;
+  /** 고른 기간을 이 기기에 남겨 둘 칸 — 종목·지수가 따로 기억한다. 예전엔 열 때마다 3개월로 돌아가 1년을 보는
+   *  사람은 매번 다시 눌렀다 */
+  기억열쇠?: string;
+  /** 화면 읽기가 그래프 대신 읽을 설명의 앞머리(종목·지수 이름) */
+  이름?: string;
 }) {
-  const [고른기간, set고른기간] = useState<string>("3개월");
+  const [고른기간, set고른기간] = use저장된값<string>(기억열쇠, "3개월");
   /* 오름·내림 색은 설정을 따른다(초록/빨강 · 빨강/파랑). 이 그래프만
      안 따르면 같은 화면 안에서 빨강의 뜻이 둘이 된다 */
   const 배색 = useSettingsStore((s) => s.colorScheme);
@@ -169,7 +178,7 @@ export default function PriceTrend({
      데이터가 온 뒤에 코드를 받기 시작하면 첫 그림이 왕복 하나만큼 늦다 */
   useEffect(() => { 그래프미리받기(); }, []);
 
-  const { data, isLoading, isError, error, refetch } = useQuery<OHLCV[]>({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData } = useQuery<OHLCV[]>({
     /* 열쇠의 인자 순서를 **종목상세와 같게** 둔다.
      *
      *  여기만 (기간, 간격) 이고 종목상세는 (간격, 기간) 이었다. 그래서
@@ -192,6 +201,9 @@ export default function PriceTrend({
   });
 
   const 점들 = useMemo(() => 흐름만들기(data, 일수, 분봉), [data, 일수, 분봉]);
+  /* 그리는 점은 상한까지만 — '전체' 는 일봉이 만 개를 넘어 마우스를 움직일 때마다 버벅였다. 꼭짓점을 지키며 줄이고
+     (LTTB), 수익·최고·최저는 줄이기 전 점들로 셈한다 */
+  const 그릴점 = useMemo(() => 선줄이기(점들, 흐름점상한, (p) => p.수익), [점들]);
   const 변화 = 점들.length ? 점들[점들.length - 1].수익 : null;
   const 선색 = (변화 ?? 0) >= 0 ? 오름 : 내림;
   /* 칠 무늬 id 에 색을 섞는다. 고정 id 로 두면 색이 다른 그래프가 한
@@ -215,20 +227,8 @@ export default function PriceTrend({
   const 머리 = (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-semibold text-text-primary shrink-0">흐름</span>
-      {/* 칩이 다섯 개라 좁은 화면에서 넘친다. 넘치면 잘리는 대신 옆으로
-          밀리게 둔다 — 잘린 칩은 있는 줄도 모른다 */}
-      <div className="flex rounded-lg border border-border overflow-x-auto scrollbar-hide">
-        {기간들.map((g) => (
-          <button
-            key={g.id}
-            onClick={() => set고른기간(g.id)}
-            aria-pressed={고른기간 === g.id}
-            className={`px-2.5 py-1 text-2xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              고른기간 === g.id ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-elevated"
-            }`}
-          >{g.label}</button>
-        ))}
-      </div>
+      {/* 모든 그래프가 같은 기간 고르기(기간칩) — 넘치면 잘리지 않고 옆으로 밀린다 */}
+      <기간칩 이름="기간" 크기="작음" 항목={기간들} 값={기간.id} 바꾸기={set고른기간} />
       {/* ── '간단히' 와 같은 자리에 둔다 ──
           캔들 쪽 '간단히' 는 머리줄 오른쪽 끝에 있는데 이 버튼은 카드
           맨 아래 가운데에 있었다. 그래서 오갈 때마다 버튼이 화면
@@ -252,16 +252,11 @@ export default function PriceTrend({
   );
 
   if (isError) return 틀(<못불러옴 사유={error} 다시={() => refetch()} compact />);
-  if (isLoading && !data) {
-    return 틀(<div className="rounded-lg bg-bg-elevated animate-pulse" style={{ height }} />);
-  }
-  if (점들.length < 2) {
-    return 틀(
-      <div className="flex items-center justify-center" style={{ height }}>
-        <p className="text-sm text-text-secondary">이 기간에 그릴 값이 없어요</p>
-      </div>,
-    );
-  }
+  if (isLoading && !data) return 틀(<차트자리 높이={height} />);
+  if (점들.length < 2) return 틀(<차트빈자리 높이={height} 글="이 기간에 그릴 값이 없어요" />);
+
+  const 설명 = `${이름 ? `${이름} ` : ""}${기간.label} 흐름 — ${퍼센트글(변화 ?? 0)}`
+    + (끝점 ? `, 최고 ${퍼센트글(끝점.최고)}, 최저 ${퍼센트글(끝점.최저)}` : "");
 
   return 틀(
     <>
@@ -282,13 +277,14 @@ export default function PriceTrend({
         </div>
       </div>
 
-      <차트틀 height={height}>
+      {/* 다른 기간을 받는 동안 앞 그림을 옅게 둔다 — 빈 상자로 번쩍이며 아래가 밀리지 않게 */}
+      <차트틀 height={height} 설명={설명} 흐림={isPlaceholderData}>
         {(R) => (
-          <R.AreaChart data={점들} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
+          <R.AreaChart data={그릴점} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
             <defs>
               <linearGradient id={칠id} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%"   stopColor={선색} stopOpacity={0.35} />
-                <stop offset="100%" stopColor={선색} stopOpacity={0} />
+                <stop offset="0%"   stopColor={선색} stopOpacity={면투명.위} />
+                <stop offset="100%" stopColor={선색} stopOpacity={면투명.아래} />
               </linearGradient>
             </defs>
             <R.XAxis dataKey="day" tickFormatter={짧은날} {...가로축} />
@@ -297,6 +293,7 @@ export default function PriceTrend({
             <R.YAxis hide domain={["dataMin", "dataMax"]} />
             <R.Tooltip
               {...툴팁}
+              cursor={선커서}
               /* %만 적으면 그날 얼마였는지가 사라진다. 둘 다 적는다 */
               formatter={(v: number, _n: string, 항: { payload?: 흐름점 }) => [
                 `${퍼센트글(Number(v))} · ${값글(항?.payload?.close ?? 0)}`, "종가",
