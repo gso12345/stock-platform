@@ -365,6 +365,50 @@ def _어림주식수(r: dict) -> "float | None":
     return 시총 / 시세 if 시총 > 0 and 시세 > 0 and math.isfinite(시총 / 시세) else None
 
 
+#: 야후 손익계산서 줄 이름 — 앞의 것부터 찾는다. 2026-12 야후가 'Total Revenue'·EPS(Diluted·Basic)·'EBITDA'·(국내)
+#: 'Gross Profit' 줄을 빼고 'Operating Revenue'·'Normalized EBITDA'·'Cost Of Revenue' 만 준다(확인: AAPL·NVDA·JPM·
+#: 삼성전자·SK하이닉스·NAVER·KB금융). 재무제표(_yf_financials)와 지표 이력(metrics)이 'Total Revenue' 만 찾아
+#: 모든 종목의 매출이 비었다 — 손익계산서 그래프·표에 매출이 안 나왔다(사용자: "손익계산서에 매출이 안나옴")
+야후줄 = {
+    "매출": ("Total Revenue", "Operating Revenue"),
+    "매출원가": ("Cost Of Revenue", "Reconciled Cost Of Revenue"),
+    "매출총이익": ("Gross Profit",),
+    "영업이익": ("Operating Income", "Total Operating Income As Reported"),
+    "순이익": ("Net Income", "Net Income Common Stockholders",
+              "Net Income From Continuing Operation Net Minority Interest"),
+    "EBIT": ("EBIT",),
+    "EBITDA": ("EBITDA", "Normalized EBITDA"),
+    "EPS": ("Diluted EPS", "Basic EPS"),
+    "이자비용": ("Interest Expense", "Interest Expense Non Operating"),
+}
+
+
+def 야후값(표, 이름들, 칸) -> Optional[float]:
+    """표(줄 = 항목, 칸 = 기간)에서 이름들 가운데 그 칸에 값이 있는 첫 줄의 값. NaN·무한·없음은 다음 이름으로,
+    다 없으면 None — 앞 이름의 줄이 있어도 그 해만 비었으면 뒤 이름으로 메운다"""
+    if 표 is None or getattr(표, "empty", True):
+        return None
+    for 이름 in 이름들:
+        if 이름 not in 표.index:
+            continue
+        try:
+            v = float(표.at[이름, 칸])
+        except Exception:
+            continue
+        if math.isfinite(v):
+            return v
+    return None
+
+
+def 야후손익(표, 칸) -> dict:
+    """한 기간의 손익 — 매출·영업이익·순이익·매출총이익·EBIT·EBITDA·EPS·이자비용(없으면 None).
+    매출총이익 줄이 없으면 매출 − 매출원가(국내 종목은 이제 그 줄을 안 준다)"""
+    값 = {k: 야후값(표, 이름들, 칸) for k, 이름들 in 야후줄.items()}
+    if 값["매출총이익"] is None and 값["매출"] is not None and 값["매출원가"] is not None:
+        값["매출총이익"] = 값["매출"] - 값["매출원가"]
+    return 값
+
+
 def 연간흐름(표, 주식수: "float | None" = None) -> dict:
     """야후 연간 손익계산서(줄 = 항목, 칸 = 회계연도 끝) → {fin_years, rev_hist, eps_hist,
     rev_cagr_3y, eps_cagr_3y, eps_basis}. 오래된 해부터, 값이 없는 해는 None(막대 자리를 비운다).

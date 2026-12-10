@@ -127,7 +127,8 @@ describe("누가 담았는지 한눈에 읽힌다", () => {
     /* 색만으로 알리면 색을 구분 못 하는 사람에게는 아무 정보가 아니다 */
     getSupplyDemand.mockResolvedValue([하루("2026-08-05", 5_0000_0000, -3_0000_0000, -2_0000_0000)]);
     감싸기(<SupplyDemandTab symbol="005930" isMobile={false} />);
-    await waitFor(() => expect(screen.getByText("외국인")).toBeInTheDocument());
+    // '외국인' 은 누적 칸과 그래프 아래 이름표(눌러서 빼고 넣기) 두 곳에 있다
+    await waitFor(() => expect(screen.getAllByText("외국인").length).toBeGreaterThan(0));
     expect(screen.getAllByText("순매수").length).toBe(1);
     expect(screen.getAllByText("순매도").length).toBe(2);
   });

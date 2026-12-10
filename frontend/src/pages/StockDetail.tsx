@@ -32,7 +32,6 @@ import { 관심폴더메뉴 } from "@/components/watchlist/WatchlistStar";
 import { EtfHoldingsTab } from "@/components/stock/EtfHoldingsTab";
 import DailyTab from "@/components/stock/DailyTab";
 import NewsTab from "@/components/stock/NewsTab";
-import 기간칩 from "@/components/chart/기간칩";
 import PriceTrend from "@/components/stock/PriceTrend";
 import { AddToPortfolioModal } from "@/components/watchlist/WatchlistModals";
 
@@ -252,62 +251,6 @@ export default function StockDetail() {
 
   // 현재 캔들 값이 속한 그룹 key 반환
   const activeGroupKey = CANDLE_GROUPS.find(g => g.options.some(o => o.value === candleType))?.key ?? "day";
-
-  /* 봉 단추 — 카드 머리와 전체보기 두 곳이 같은 것을 그린다. 예전엔 두 벌을 따로 적어, 전체보기 쪽만 꽉 찬 파랑
-     단추·큰 글씨로 남았다. 감싸는 div(ref 가 달린 곳)는 자리마다 따로 둔다 — 바깥을 누르면 닫는 판정이 둘을 각자 본다 */
-  const 봉단추들 = () => CANDLE_GROUPS.map(group => {
-    const isActive = group.key === activeGroupKey;
-    const currentOpt = group.options.find(o => o.value === candleType);
-    return (
-      <div key={group.key} className="relative">
-        <button
-          type="button"
-          aria-pressed={isActive}
-          aria-haspopup={isActive && group.options.length > 1 ? "true" : undefined}
-          aria-expanded={isActive && group.options.length > 1 ? openGroup === group.key : undefined}
-          onClick={() => {
-            if (isActive) {
-              setOpenGroup(prev => prev === group.key ? null : group.key);
-            } else {
-              onCandleChange(group.options[0].value);
-              setOpenGroup(null);
-            }
-          }}
-          className={`px-2.5 py-1 text-xs rounded-lg font-semibold whitespace-nowrap transition-colors ${isActive ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-hover hover:text-text-primary"}`}
-        >
-          {isActive ? (currentOpt?.label ?? group.label) : group.label}
-        </button>
-        {openGroup === group.key && (
-          <div className="absolute top-full left-0 mt-1 z-50 flex flex-col gap-0.5 p-1 rounded-lg border border-border bg-bg-card shadow-float min-w-[64px]">
-            {group.options.map(opt => (
-              <button key={opt.value} type="button" aria-pressed={candleType === opt.value}
-                onClick={() => { onCandleChange(opt.value); setOpenGroup(null); }}
-                className={`px-3 py-1.5 text-xs rounded-lg font-semibold whitespace-nowrap transition-colors ${candleType === opt.value ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:text-text-primary hover:bg-bg-hover"}`}
-              >{opt.label}</button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  });
-  const 봉묶음모양 = "relative inline-flex items-center gap-0.5 rounded-lg border border-border bg-bg-elevated/60 p-0.5";
-
-  /* 캔들/라인/영역·LOG — 카드와 전체보기가 같은 칩을 쓴다 */
-  const 모양칩 = (
-    <기간칩 이름="모양" 값={chartType} 바꾸기={setChartType} 항목={[
-      { id: "candle", label: "캔들", 아이콘: <CandlestickChart size={11} /> },
-      { id: "line",   label: "라인", 아이콘: <LineChart size={11} /> },
-      { id: "area",   label: "영역", 아이콘: <AreaChart size={11} /> },
-    ] as const} />
-  );
-  const 로그단추 = (
-    <button type="button" aria-pressed={logScale} onClick={()=>setLogScale(v=>!v)}
-      title="로그 눈금 — 오래 오른 종목도 같은 비율의 오르내림이 같은 높이로"
-      className={`px-2.5 py-1 text-xs rounded-lg border font-semibold transition-colors ${logScale?"bg-accent-blue/15 border-accent-blue/40 text-accent-blue":"border-border text-text-muted hover:bg-bg-hover hover:text-text-primary"}`}
-    >
-      LOG
-    </button>
-  );
 
   const isIntraday = ["1m","2m","5m","15m","30m","60m","90m"].includes(candleType);
 
@@ -1443,9 +1386,38 @@ export default function StockDetail() {
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
           {/* 봉 종류 */}
           <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-2">
-            {/* 봉 고르기 — 모양은 모든 그래프의 기간칩과 같다(묶음마다 고를 봉이 여럿이라 펼침 목록은 여기만) */}
-            <div ref={candleDropdownRef} role="group" aria-label="봉" className={봉묶음모양}>
-              {봉단추들()}
+            <div ref={candleDropdownRef} className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary relative">
+              {CANDLE_GROUPS.map(group => {
+                const isActive = group.key === activeGroupKey;
+                const currentOpt = group.options.find(o => o.value === candleType);
+                return (
+                  <div key={group.key} className="relative">
+                    <button
+                      onClick={() => {
+                        if (isActive) {
+                          setOpenGroup(prev => prev === group.key ? null : group.key);
+                        } else {
+                          onCandleChange(group.options[0].value);
+                          setOpenGroup(null);
+                        }
+                      }}
+                      className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${isActive ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+                    >
+                      {isActive ? (currentOpt?.label ?? group.label) : group.label}
+                    </button>
+                    {openGroup === group.key && (
+                      <div className="absolute top-full left-0 mt-1 z-50 flex flex-col gap-0.5 p-1 rounded-lg border border-border bg-bg-card shadow-float min-w-[64px]">
+                        {group.options.map(opt => (
+                          <button key={opt.value}
+                            onClick={() => { onCandleChange(opt.value); setOpenGroup(null); }}
+                            className={`px-3 py-1.5 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${candleType === opt.value ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}
+                          >{opt.label}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <div className="ml-auto flex items-center gap-1">
               {/* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐
@@ -1475,8 +1447,24 @@ export default function StockDetail() {
           {/* 차트 설정 — 톱니를 눌렀을 때만 */}
           {차트설정열림 && (
           <div className="px-4 py-2 border-b border-border bg-bg-secondary flex flex-wrap items-center gap-3">
-            {모양칩}
-            {로그단추}
+            <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
+              {([
+                { value:"candle", label:"캔들",  Icon: CandlestickChart },
+                { value:"line",   label:"라인",  Icon: LineChart },
+                { value:"area",   label:"영역",  Icon: AreaChart },
+              ] as const).map(({ value, label, Icon })=>(
+                <button key={value} aria-pressed={chartType===value} onClick={()=>setChartType(value)}
+                  className={`flex items-center gap-1 px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${chartType===value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
+                >
+                  <Icon size={11}/>{label}
+                </button>
+              ))}
+            </div>
+            <button aria-pressed={logScale} onClick={()=>setLogScale(v=>!v)}
+              className={`px-2.5 py-1 text-sm rounded-lg border font-semibold transition-all ${logScale?"bg-accent-blue/20 border-accent-blue/50 text-accent-blue":"border-border text-text-muted hover:text-text-primary"}`}
+            >
+              LOG
+            </button>
           </div>
           )}
           {ohlcv?.length ? (
@@ -1570,12 +1558,49 @@ export default function StockDetail() {
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card flex-shrink-0">
             <div className="flex items-center gap-3 flex-wrap">
               <span className="font-bold text-text-primary">{d?.name ?? sym}</span>
-              {/* 카드 머리와 같은 단추들 — 예전엔 여기만 꽉 찬 파랑·큰 글씨였다 */}
-              <div ref={candleDropdownFsRef} role="group" aria-label="봉" className={봉묶음모양}>
-                {봉단추들()}
+              <div ref={candleDropdownFsRef} className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary relative">
+                {CANDLE_GROUPS.map(group => {
+                  const isActive = group.key === activeGroupKey;
+                  const currentOpt = group.options.find(o => o.value === candleType);
+                  return (
+                    <div key={group.key} className="relative">
+                      <button
+                        onClick={() => {
+                          if (isActive) {
+                            setOpenGroup(prev => prev === group.key ? null : group.key);
+                          } else {
+                            onCandleChange(group.options[0].value);
+                            setOpenGroup(null);
+                          }
+                        }}
+                        className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${isActive ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+                      >
+                        {isActive ? (currentOpt?.label ?? group.label) : group.label}
+                      </button>
+                      {openGroup === group.key && (
+                        <div className="absolute top-full left-0 mt-1 z-50 flex flex-col gap-0.5 p-1 rounded-lg border border-border bg-bg-card shadow-float min-w-[64px]">
+                          {group.options.map(opt => (
+                            <button key={opt.value}
+                              onClick={() => { onCandleChange(opt.value); setOpenGroup(null); }}
+                              className={`px-3 py-1.5 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${candleType === opt.value ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}
+                            >{opt.label}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              {모양칩}
-              {로그단추}
+              <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
+                {([{value:"candle",label:"캔들"},{value:"line",label:"라인"},{value:"area",label:"영역"}] as const).map(({value,label})=>(
+                  <button key={value} aria-pressed={chartType===value} onClick={()=>setChartType(value)}
+                    className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${chartType===value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
+                  >{label}</button>
+                ))}
+              </div>
+              <button aria-pressed={logScale} onClick={()=>setLogScale(v=>!v)}
+                className={`px-2.5 py-1 text-sm rounded-lg border font-semibold transition-all ${logScale?"bg-accent-blue/20 border-accent-blue/50 text-accent-blue":"border-border text-text-muted"}`}
+              >LOG</button>
             </div>
             <button aria-label="전체화면 끄기" onClick={()=>setFullscreen(false)} className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
               <X size={16}/>

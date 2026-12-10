@@ -15,18 +15,14 @@ import React from "react";
 import type { 전망응답 } from "@/types";
 import { Tabs } from "@/components/ui";
 import { fmtKRW, fmtUSD, fmtNum } from "@/utils/formatters";
-import { 격자, 축, 툴팁, 계열표, 막대, 막대묶음, 막대범례, 막대커서, 돈눈금, 기타색 } from "@/utils/chartTheme";
+import { 격자, 축, 툴팁, 계열표, 막대, 막대묶음, 막대커서, 돈눈금, 기타색 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { 오름색, 내림색, usePnlColors } from "@/hooks/usePnlColors";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
 import { StatCell } from "@/components/stock/DetailBits";
 
-const 컨센서스기간들 = [
-  { id: "annual" as const, label: "연간" },
-  { id: "quarterly" as const, label: "분기" },
-];
 
 export default function 투자의견탭({
   analystData, analystSubTab, consensusPeriod, exchangeRate, forecasts, loadingForecasts = false, isKR, isMobile, loadingAnalyst, setAnalystSubTab, setConsensusPeriod, setShowKRW, showKRW,
@@ -48,6 +44,8 @@ export default function 투자의견탭({
   showKRW: boolean;
 }) {
     const 배색 = useSettingsStore((s) => s.colorScheme);
+    /* 컨센서스 그래프의 매출·영업이익·순이익 — 아래 이름표로 빼고 넣는다(훅은 맨 위에서 — 그래프는 조건부로 그린다) */
+    const [숨긴추정, 추정바꾸기] = use숨긴계열("컨센서스");
     const { gain: 오름글, loss: 내림글 } = usePnlColors(배색);
     const ad = analystData as any;
     const pt = ad?.price_targets;
@@ -346,7 +344,15 @@ export default function 투자의견탭({
           const fcstData = forecasts?.[consensusPeriod] ?? [];
           const chartHSm = isMobile ? 185 : 240;
           const 기간고르기 = (
-            <기간칩 이름="컨센서스 기간" 항목={컨센서스기간들} 값={consensusPeriod} 바꾸기={setConsensusPeriod} className="w-fit" />
+            /* 연간/분기 토글 */
+            <div className="flex gap-1 p-0.5 rounded-lg border border-border bg-bg-primary w-fit">
+              {(["annual","quarterly"] as const).map(k => (
+                <button key={k} onClick={() => setConsensusPeriod(k)} aria-pressed={consensusPeriod===k}
+                  className={`px-3 py-1 text-sm font-semibold rounded-lg transition-all ${consensusPeriod===k?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}>
+                  {k==="annual" ? "연간" : "분기"}
+                </button>
+              ))}
+            </div>
           );
           /* 컨센서스는 따로 받는다(forecasts). 아직 안 왔으면 자리를, 왔는데 비었으면 '없다' 를 — 예전엔 받는 동안에도
              '컨센서스 데이터가 없습니다' 가 먼저 떴다 */
@@ -417,7 +423,8 @@ export default function 투자의견탭({
             : [{ 칸: "eps_est", 이름: "EPS", 색: 계열표.추정.eps_est }];
           const 이름표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.이름]));
           const 색표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.색]));
-          const 음수 = chartData.some((r: any) => 계열들.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
+          const { 보이는: 보이는추정, 숨김: 숨긴추정칸 } = 보이는계열(계열들, 숨긴추정);
+          const 음수 = chartData.some((r: any) => 보이는추정.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
 
           return (
             <div className="flex flex-col gap-3">
@@ -435,12 +442,16 @@ export default function 투자의견탭({
                         <R.YAxis {...cYAxis} tickFormatter={hasRevenueChart ? (v: number) => 돈눈금(v, inKRW) : (v: number) => fmtEpsV(v)}/>
                         <R.Tooltip {...cTooltip} labelFormatter={(v: string) => `${v}E`}
                           formatter={((v: unknown, n: string) => [v == null ? "—" : (hasRevenueChart ? fmtAmt(Number(v)) : fmtEpsV(Number(v))), `${이름표[n] ?? n} 추정`]) as any}/>
-                        {계열들.length > 1 && <R.Legend {...막대범례} formatter={(v: string) => 이름표[v] ?? v}/>}
                         {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
-                        {계열들.map((g) => <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}/>)}
+                        {보이는추정.map((g) => <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}/>)}
                       </R.BarChart>
                     )}
                   </차트틀>
+                  {계열들.length > 1 && (
+                    <div className="pt-1.5">
+                      <계열토글 계열들={계열들} 숨김={숨긴추정칸} 바꾸기={추정바꾸기} />
+                    </div>
+                  )}
                 </div>
               )}
               {/* 테이블 */}

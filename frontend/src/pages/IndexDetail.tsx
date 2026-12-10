@@ -9,7 +9,6 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, Maximize2, X, ChevronDown } from "lucide-react";
 import StockChart from "@/components/chart/StockChart";
 import PriceTrend, { 지수기간표, type 흐름원천 } from "@/components/stock/PriceTrend";
-import 기간칩 from "@/components/chart/기간칩";
 import { use저장된값 } from "@/hooks/useSaved";
 
 
@@ -210,9 +209,14 @@ export default function IndexDetail() {
         <div className="flex items-center justify-between px-4 pt-3 pb-2.5 border-b border-border flex-wrap gap-2">
           <span className="text-sm font-semibold text-text-primary">지수 차트</span>
           <div className="flex items-center gap-2 flex-wrap">
-            {/* 봉 고르기 — 모든 그래프와 같은 기간칩 */}
-            <기간칩 이름="봉" 항목={CANDLE_TYPES.map((ct) => ({ id: ct.value, label: ct.label }))}
-                    값={candleType} 바꾸기={setCandleType} />
+            {/* 봉 선택 */}
+            <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
+              {CANDLE_TYPES.map(ct=>(
+                <button key={ct.value} onClick={()=>setCandleType(ct.value)}
+                  className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all ${candleType===ct.value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
+                >{ct.label}</button>
+              ))}
+            </div>
             <div className="flex items-center gap-1">
               <button aria-label="새로고침" onClick={()=>refetchChart()} className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
                 <RefreshCw size={13}/>
@@ -357,8 +361,13 @@ export default function IndexDetail() {
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card flex-shrink-0">
             <div className="flex items-center gap-3">
               <span className="font-bold text-text-primary">{info?.display_name ?? indexName}</span>
-              <기간칩 이름="봉" 항목={CANDLE_TYPES.map((ct) => ({ id: ct.value, label: ct.label }))}
-                      값={candleType} 바꾸기={setCandleType} />
+              <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
+                {CANDLE_TYPES.map(ct=>(
+                  <button key={ct.value} onClick={()=>setCandleType(ct.value)}
+                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all ${candleType===ct.value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
+                  >{ct.label}</button>
+                ))}
+              </div>
             </div>
             <button aria-label="전체화면 끄기" onClick={()=>setFullscreen(false)} className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
               <X size={16}/>

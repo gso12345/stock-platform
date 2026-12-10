@@ -9,7 +9,6 @@
  */
 import React from "react";
 import { 용어힌트 } from "@/components/ui";
-import 기간칩 from "@/components/chart/기간칩";
 
 /* ── 지표 셀 ────────────────────────────────────────── */
 export function StatCell({ label, value, color, sub }: { label: string; value: React.ReactNode; color?: string; sub?: string }) {
@@ -30,17 +29,21 @@ export function StatCell({ label, value, color, sub }: { label: string; value: R
 /* 묶음 제목은 공용 부품으로 옮겼다 — 대시보드도 같은 모양을 쓴다. 여기서 들여오던 곳은 그대로 둔다 */
 export { SectionTitle } from "@/components/ui";
 
-/* ── 재무제표 탭 — 기간 토글 ───────────────────────────────
-   다른 그래프의 기간·봉 단추와 같은 칩(기간칩)이다. 예전엔 여기만 꽉 찬 파랑 단추였다 */
-const 재무기간들 = [
-  { id: "annual" as const, label: "연간" },
-  { id: "quarterly" as const, label: "분기" },
-];
+/* ── 재무제표 탭 — 기간 토글 ─────────────────────────────── */
 export function PeriodToggle({ finPeriod, setFinPeriod }: {
   finPeriod: "annual" | "quarterly";
   setFinPeriod: (v: "annual" | "quarterly") => void;
 }) {
-  return <기간칩 이름="재무 기간" 항목={재무기간들} 값={finPeriod} 바꾸기={setFinPeriod} />;
+  return (
+    <div className="flex gap-1 p-0.5 rounded-lg border border-border bg-bg-primary">
+      {(["annual","quarterly"] as const).map(k=>(
+        <button key={k} onClick={()=>setFinPeriod(k)} aria-pressed={finPeriod===k}
+          className={`px-2.5 py-1 text-sm font-semibold rounded-lg transition-all ${finPeriod===k?"bg-accent-blue text-white":"text-text-muted"}`}>
+          {k==="annual"?"연간":"분기"}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** 표의 줄 하나. 색 은 위 그래프에서 이 줄이 그리는 계열 색 — 이름 앞 작은 네모로만 단다(숫자는 늘 글자색) */

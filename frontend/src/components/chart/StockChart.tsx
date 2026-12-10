@@ -215,13 +215,13 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
   const updateEMA = (i: number, period: number) =>
     set({ emas: settings.emas.map((e, j) => j === i ? { ...e, period } : e) });
 
-  /* 켜고 끄는 단추 — 다른 칩과 같은 모양(고르면 옅은 파랑 바탕·파랑 글씨). 예전엔 지표마다 색 바탕에 흰 글씨라
-     노랑·하늘 바탕에서 글씨가 흐렸고, 그 색이 정작 그려지는 선 색과도 달랐다 */
-  const Toggle = ({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) => (
-    <button type="button" onClick={onToggle} aria-pressed={checked}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-        checked ? "bg-accent-blue/15 border-accent-blue/40 text-accent-blue" : "border-border text-text-muted hover:text-text-primary"
+  /* 켜고 끄는 단추 — 켜면 그 지표가 그려지는 색 바탕 */
+  const Toggle = ({ label, checked, onToggle, color }: { label: string; checked: boolean; onToggle: () => void; color?: string }) => (
+    <button onClick={onToggle} aria-pressed={checked}
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+        checked ? "text-white border-transparent" : "border-border text-text-muted hover:text-text-primary"
       }`}
+      style={checked ? { background: (color ?? "#3b82f6") + "cc", borderColor: color ?? "#3b82f6" } : {}}
     >{label}</button>
   );
 
@@ -262,7 +262,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
             {/* 거래량 */}
             <div className="flex flex-col gap-2">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">거래량</span>
-              <Toggle label="거래량" checked={settings.volume} onToggle={() => set({ volume: !settings.volume })}/>
+              <Toggle label="거래량" checked={settings.volume} onToggle={() => set({ volume: !settings.volume })} color="#3b82f6"/>
             </div>
 
             {/* MA */}
@@ -310,7 +310,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
             {/* 볼린저밴드 */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">볼린저밴드</span>
-              <Toggle label="볼린저밴드" checked={settings.bb} onToggle={() => set({ bb: !settings.bb })}/>
+              <Toggle label="볼린저밴드" checked={settings.bb} onToggle={() => set({ bb: !settings.bb })} color="#94a3b8"/>
               {settings.bb && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="기간" value={settings.bbPeriod} onChange={v => set({ bbPeriod: v })}/>
@@ -325,20 +325,20 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
                 피보나치는 '어디까지 밀릴까' 를 보는 가장 흔한 자다. */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">추세 도구</span>
-              <Toggle label="일목균형표" checked={settings.ichimoku} onToggle={() => set({ ichimoku: !settings.ichimoku })}/>
-              <Toggle label="피보나치 되돌림" checked={settings.fib} onToggle={() => set({ fib: !settings.fib })}/>
+              <Toggle label="일목균형표" checked={settings.ichimoku} onToggle={() => set({ ichimoku: !settings.ichimoku })} color="#8b5cf6"/>
+              <Toggle label="피보나치 되돌림" checked={settings.fib} onToggle={() => set({ fib: !settings.fib })} color="#f59e0b"/>
             </div>
 
             {/* VWAP */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">VWAP</span>
-              <Toggle label="VWAP" checked={settings.vwap} onToggle={() => set({ vwap: !settings.vwap })}/>
+              <Toggle label="VWAP" checked={settings.vwap} onToggle={() => set({ vwap: !settings.vwap })} color={계열[6]}/>
             </div>
 
             {/* Parabolic SAR */}
             <div className="flex flex-col gap-1.5">
               <span className="text-2xs font-semibold text-text-muted uppercase tracking-wide border-b border-border pb-1">Parabolic SAR</span>
-              <Toggle label="SAR" checked={settings.sar} onToggle={() => set({ sar: !settings.sar })}/>
+              <Toggle label="SAR" checked={settings.sar} onToggle={() => set({ sar: !settings.sar })} color={계열[4]}/>
               {settings.sar && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="가속계수" value={Math.round(settings.sarStep * 100)} onChange={v => set({ sarStep: v / 100 })} min={1} max={20}/>
@@ -354,13 +354,13 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
           <>
             {/* RSI */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="RSI" checked={settings.rsi} onToggle={() => set({ rsi: !settings.rsi })}/>
+              <Toggle label="RSI" checked={settings.rsi} onToggle={() => set({ rsi: !settings.rsi })} color={계열[0]}/>
               {settings.rsi && <div className="pl-2"><NumInput label="기간" value={settings.rsiPeriod} onChange={v => set({ rsiPeriod: v })}/></div>}
             </div>
 
             {/* MACD */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="MACD" checked={settings.macd} onToggle={() => set({ macd: !settings.macd })}/>
+              <Toggle label="MACD" checked={settings.macd} onToggle={() => set({ macd: !settings.macd })} color={계열[0]}/>
               {settings.macd && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="단기(Fast)" value={settings.macdFast} onChange={v => set({ macdFast: v })}/>
@@ -372,7 +372,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
 
             {/* 스토캐스틱 */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="스토캐스틱" checked={settings.stoch} onToggle={() => set({ stoch: !settings.stoch })}/>
+              <Toggle label="스토캐스틱" checked={settings.stoch} onToggle={() => set({ stoch: !settings.stoch })} color={계열[0]}/>
               {settings.stoch && (
                 <div className="pl-2 flex flex-col gap-1">
                   <NumInput label="%K 기간" value={settings.stochK} onChange={v => set({ stochK: v })}/>
@@ -383,25 +383,25 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
 
             {/* CCI */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="CCI" checked={settings.cci} onToggle={() => set({ cci: !settings.cci })}/>
+              <Toggle label="CCI" checked={settings.cci} onToggle={() => set({ cci: !settings.cci })} color={계열[0]}/>
               {settings.cci && <div className="pl-2"><NumInput label="기간" value={settings.cciPeriod} onChange={v => set({ cciPeriod: v })}/></div>}
             </div>
 
             {/* Williams %R */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="Williams %R" checked={settings.williams} onToggle={() => set({ williams: !settings.williams })}/>
+              <Toggle label="Williams %R" checked={settings.williams} onToggle={() => set({ williams: !settings.williams })} color={계열[0]}/>
               {settings.williams && <div className="pl-2"><NumInput label="기간" value={settings.williamsPeriod} onChange={v => set({ williamsPeriod: v })}/></div>}
             </div>
 
             {/* ADX */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="ADX" checked={settings.adx} onToggle={() => set({ adx: !settings.adx })}/>
+              <Toggle label="ADX" checked={settings.adx} onToggle={() => set({ adx: !settings.adx })} color={계열[3]}/>
               {settings.adx && <div className="pl-2"><NumInput label="기간" value={settings.adxPeriod} onChange={v => set({ adxPeriod: v })}/></div>}
             </div>
 
             {/* ROC */}
             <div className="flex flex-col gap-1.5">
-              <Toggle label="ROC" checked={settings.roc} onToggle={() => set({ roc: !settings.roc })}/>
+              <Toggle label="ROC" checked={settings.roc} onToggle={() => set({ roc: !settings.roc })} color={계열[0]}/>
               {settings.roc && <div className="pl-2"><NumInput label="기간" value={settings.rocPeriod} onChange={v => set({ rocPeriod: v })}/></div>}
             </div>
           </>
@@ -410,7 +410,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
         {/* ── 탭3: 변동성 ── */}
         {activeTab === "volatility" && (
           <div className="flex flex-col gap-1.5">
-            <Toggle label="ATR" checked={settings.atr} onToggle={() => set({ atr: !settings.atr })}/>
+            <Toggle label="ATR" checked={settings.atr} onToggle={() => set({ atr: !settings.atr })} color={계열[0]}/>
             {settings.atr && <div className="pl-2"><NumInput label="기간" value={settings.atrPeriod} onChange={v => set({ atrPeriod: v })}/></div>}
           </div>
         )}
@@ -418,9 +418,9 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
         {/* ── 탭4: 거래량분석 ── */}
         {activeTab === "volume" && (
           <div className="flex flex-col gap-3">
-            <Toggle label="OBV (누적거래량)" checked={settings.obv} onToggle={() => set({ obv: !settings.obv })}/>
+            <Toggle label="OBV (누적거래량)" checked={settings.obv} onToggle={() => set({ obv: !settings.obv })} color={계열[0]}/>
             <div className="flex flex-col gap-1.5">
-              <Toggle label="MFI (자금흐름지수)" checked={settings.mfi} onToggle={() => set({ mfi: !settings.mfi })}/>
+              <Toggle label="MFI (자금흐름지수)" checked={settings.mfi} onToggle={() => set({ mfi: !settings.mfi })} color={계열[0]}/>
               {settings.mfi && <div className="pl-2"><NumInput label="기간" value={settings.mfiPeriod} onChange={v => set({ mfiPeriod: v })}/></div>}
             </div>
           </div>

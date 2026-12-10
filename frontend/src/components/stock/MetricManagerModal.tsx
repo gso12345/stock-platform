@@ -123,11 +123,14 @@ export default function MetricManagerModal({
                             ? 선택된.filter((k) => k !== opt.key)
                             : [...선택된, opt.key])
                         }
-                        /* 고른 것은 다른 칩과 같은 파랑 바탕·파랑 글씨. 예전엔 지표 색으로 칠한 바탕에 흰 글씨라
-                           노랑·하늘색 지표는 글씨가 흐렸다 */
-                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-                          골랐나 ? "bg-accent-blue/15 border-accent-blue/40 text-accent-blue" : "border-border text-text-muted hover:text-text-primary"
+                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
+                          골랐나 ? "text-white border-transparent" : "border-border text-text-muted hover:text-text-primary"
                         }`}
+                        /* 고른 것은 그 지표의 색 바탕 — 그래프에 그려진 색이 있으면 그 색(색들) */
+                        style={골랐나 ? (() => {
+                          const 색 = 색들?.[opt.key] ?? opt.color;
+                          return { background: `color-mix(in srgb, ${색} 80%, transparent)`, borderColor: 색 };
+                        })() : {}}
                       >
                         {골랐나 && <Check size={11} />}
                         {opt.label}

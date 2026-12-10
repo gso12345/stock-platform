@@ -105,7 +105,7 @@ describe("수급 — 일별은 날마다 한 막대", () => {
     getSupplyDemand.mockReturnValue(new Promise(() => {}));
     감싸기(<SupplyDemandTab symbol="005930" isMobile={false} />);
     expect(await screen.findByRole("status", { name: "수급 불러오는 중" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "수급 기간" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "20일" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("못 받으면 '다시 시도' 로 다시 묻는다", async () => {
@@ -182,10 +182,11 @@ describe("컨센서스", () => {
     quarterly: [],
   } as any;
 
-  it("연간/분기는 다른 그래프와 같은 칩 · 그래프는 계열 색 · 표 숫자는 글자색", async () => {
+  it("연간/분기는 예전 단추 · 그래프는 계열 색 · 표 숫자는 글자색", async () => {
     의견그리기({ analystSubTab: "consensus", forecasts: 전망 });
-    const 묶음 = screen.getByRole("group", { name: "컨센서스 기간" });
-    expect(within(묶음).getByRole("button", { name: "연간" })).toHaveAttribute("aria-pressed", "true");
+    const 연간 = screen.getByRole("button", { name: "연간" });
+    expect(연간).toHaveAttribute("aria-pressed", "true");
+    expect(연간.className).toMatch(/bg-accent-blue text-white/);
     const 그림 = await screen.findByRole("img", { name: /매출·영업이익·순이익 추정 막대 그래프, 2개 연도/ });
     const 색들 = new Set([...그림.querySelectorAll(".recharts-bar-rectangle path")].map((p) => p.getAttribute("fill")));
     expect(색들).toEqual(new Set(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]));
@@ -202,12 +203,53 @@ describe("컨센서스", () => {
     unmount();
     의견그리기({ analystSubTab: "consensus", forecasts: { annual: [], quarterly: [] } as any, consensusPeriod: "quarterly" });
     expect(screen.getByText("분기 컨센서스 자료가 아직 없어요")).toBeTruthy();
-    expect(screen.getByRole("group", { name: "컨센서스 기간" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "분기" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("여백을 margin= 으로 넘긴다 — 펼쳐 넘기면 recharts 가 못 알아본다", () => {
     const 코드 = 투자의견원문.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(코드).not.toMatch(/\{\.\.\.cMargin\}/);
     expect(코드).toMatch(/<R\.BarChart data=\{chartData\} margin=\{cMargin\}/);
+  });
+});
+
+describe("이름표를 눌러 빼고 넣기 — 수급·컨센서스", () => {
+  it("수급: 개인을 빼면 외국인·기관만 쌓는다 — 누적 흐름에서도 빠져 있다(같이 기억)", async () => {
+    const u = userEvent.setup();
+    getSupplyDemand.mockResolvedValue([하루("2026-08-05", 3e9, -1e9, -2e9), 하루("2026-08-06", -1e9, 2e9, -1e9)]);
+    감싸기(<SupplyDemandTab symbol="005930" isMobile={false} />);
+    const 그림 = await screen.findByRole("img", { name: /일별 순매수/ });
+    const 이름표 = screen.getByRole("group", { name: "그래프에 넣을 투자자" });
+    await u.click(within(이름표).getByRole("button", { name: "개인" }));
+    const 색들 = () => new Set([...screen.getByRole("img", { name: /순매수/ }).querySelectorAll(".recharts-bar-rectangle path, .recharts-line-curve")]
+      .map((p) => p.getAttribute("fill") === "none" ? p.getAttribute("stroke") : p.getAttribute("fill")));
+    expect(색들()).toEqual(new Set(["var(--chart-1)", "var(--chart-2)"]));
+    expect(그림).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "누적 흐름" }));
+    await screen.findByRole("img", { name: /누적 순매수 흐름/ });
+    expect(screen.getByRole("img", { name: /누적 순매수 흐름/ }).querySelectorAll(".recharts-line").length).toBe(2);
+    // 누적 숫자 칸은 셋 다 그대로(뺀 것은 그래프에서만)
+    expect(screen.getByText("개인", { selector: "span" })).toBeTruthy();
+  });
+
+  it("수급 기간 단추는 예전 모양 — 고른 것은 꽉 찬 파랑", async () => {
+    getSupplyDemand.mockResolvedValue([하루("2026-08-05", 1, 1, 1)]);
+    감싸기(<SupplyDemandTab symbol="005930" isMobile={false} />);
+    const 단추 = await screen.findByRole("button", { name: "20일" });
+    expect(단추.className).toMatch(/bg-accent-blue text-white/);
+    expect(screen.getByRole("button", { name: "60일" }).className).toMatch(/bg-bg-card border border-border/);
+  });
+
+  it("컨센서스: 매출을 빼면 영업이익·순이익만", async () => {
+    const u = userEvent.setup();
+    의견그리기({ analystSubTab: "consensus", forecasts: {
+      annual: [
+        { period: "2026", type: "forecast", revenue_est: 3e14, op_income_est: 4e13, net_income_est: 3e13 },
+        { period: "2027", type: "forecast", revenue_est: 3.3e14, op_income_est: 5e13, net_income_est: 4e13 },
+      ], quarterly: [] } as any });
+    const 그림 = await screen.findByRole("img", { name: /매출·영업이익·순이익 추정 막대 그래프/ });
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "매출" }));
+    const 색들 = new Set([...그림.querySelectorAll(".recharts-bar-rectangle path")].map((p) => p.getAttribute("fill")));
+    expect(색들).toEqual(new Set(["var(--chart-2)", "var(--chart-3)"]));
   });
 });

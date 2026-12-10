@@ -20,13 +20,13 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
 import { 차트자리 } from "@/components/chart/차트상태";
 import { 못불러옴 } from "@/components/ui";
 import { Users } from "lucide-react";
 import { stocksApi } from "@/api/stocks";
 import { use저장된값 } from "@/hooks/useSaved";
-import { 격자, 축, 툴팁, 영점, 계열표, 막대묶음, 막대범례, 막대커서, 선범례, 선커서 } from "@/utils/chartTheme";
+import { 격자, 축, 툴팁, 영점, 계열표, 막대묶음, 막대커서, 선커서 } from "@/utils/chartTheme";
 
 /* 재무제표 탭과 같은 색 규칙을 쓴다 — 화면마다 외국인 색이 달라지면 안 된다 */
 const 색 = 계열표.수급;
@@ -97,11 +97,33 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
     });
   }, [행]);
 
+  /* 외국인·기관·개인 — 그래프 아래 이름표를 누르면 빼고 다시 누르면 넣는다(일별·누적 흐름이 같이 쓴다) */
+  const [숨긴투자자, 투자자바꾸기] = use숨긴계열("수급");
+  const 투자자계열 = 투자자.map((k) => ({ 칸: k as string, 이름: 이름[k], 색: 색[k] }));
+  const { 보이는: 보이는투자자, 숨김: 숨긴칸 } = 보이는계열(투자자계열, 숨긴투자자);
+  const 보임 = (k: string) => 보이는투자자.some((g) => g.칸 === k);
+
   const 높이 = isMobile ? 240 : 320;
+  /* 기간·보기 — 앱의 다른 필터 칩과 같은 모양 */
+  const 알약 = (켬: boolean) => `px-3 py-1.5 text-sm font-semibold rounded-lg transition-all ${
+    켬 ? "bg-accent-blue text-white" : "bg-bg-card border border-border text-text-muted hover:text-text-primary"
+  }`;
   const 기간고르기 = (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <기간칩 이름="수급 기간" 항목={기간들} 값={days} 바꾸기={setDays} />
-      <기간칩 이름="수급 보기" 항목={보기들} 값={보는것} 바꾸기={set보는것} />
+      <div className="flex gap-1.5">
+        {기간들.map(({ id: d, label }) => (
+          <button key={d} aria-pressed={days === d} onClick={() => setDays(d)} className={알약(days === d)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-1.5">
+        {보기들.map(({ id, label }) => (
+          <button key={id} aria-pressed={보는것 === id} onClick={() => set보는것(id)} className={알약(보는것 === id)}>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -203,8 +225,7 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
                   cursor={막대커서}
                   formatter={(v: number, n: string) => [금액(v), 이름[n as keyof typeof 이름] ?? n]}
                 />
-                <R.Legend {...막대범례} formatter={(n: string) => 이름[n as keyof typeof 이름] ?? n} />
-                {투자자.map((k) => (
+                {투자자.filter(보임).map((k) => (
                   <R.Bar key={k} dataKey={k} stackId="수급" fill={색[k]} maxBarSize={24} isAnimationActive={false}
                     stroke={굵음 ? "var(--bg-card)" : undefined} strokeWidth={굵음 ? 1 : 0} />
                 ))}
@@ -220,14 +241,16 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
                   cursor={선커서}
                   formatter={(v: number, n: string) => [금액(v), 이름[n.replace("누적_", "") as keyof typeof 이름] ?? n]}
                 />
-                <R.Legend {...선범례} formatter={(n: string) => 이름[n.replace("누적_", "") as keyof typeof 이름] ?? n} />
-                {투자자.map((k) => (
+                {투자자.filter(보임).map((k) => (
                   <R.Line key={k} type="monotone" dataKey={`누적_${k}`} stroke={색[k]} strokeWidth={2}
                     dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--bg-card)" }} isAnimationActive={false} />
                 ))}
               </R.LineChart>
             )}
           </차트틀>
+          <div className="pt-1.5">
+            <계열토글 이름="그래프에 넣을 투자자" 계열들={투자자계열} 숨김={숨긴칸} 바꾸기={투자자바꾸기} />
+          </div>
         </div>
       </div>
     </div>

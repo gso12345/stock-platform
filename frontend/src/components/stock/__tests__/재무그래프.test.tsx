@@ -63,7 +63,9 @@ describe("같은 것은 같은 색 — 계열 색 토큰", () => {
     const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익 막대 그래프, 2개 연도/ });
     const 색 = new Set(막대색들(그림));
     expect(색).toEqual(new Set(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]));
-    expect(그림.querySelector(".recharts-legend-wrapper")).not.toBeNull();
+    // 범례 자리에 눌러서 빼고 넣는 이름표
+    const 이름표 = screen.getByRole("group", { name: "그래프에 넣을 것" });
+    expect(within(이름표).getAllByRole("button").map((b) => b.textContent)).toEqual(["매출", "영업이익", "당기순이익"]);
     // 예전 손 색(#3b82f6·#10b981·#8b5cf6)은 없다
     expect(그림.innerHTML).not.toMatch(/#3b82f6|#10b981|#8b5cf6/i);
   });
@@ -85,55 +87,87 @@ describe("같은 것은 같은 색 — 계열 색 토큰", () => {
     const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
     const 막대 = 그림.querySelector(".recharts-bar-rectangle path")!;
     expect(Number(막대.getAttribute("width"))).toBeLessThanOrEqual(24);
-    // 막대 하나만 있으면 범례가 없어도 되지만 손익은 세 계열을 그리는 그래프라 범례를 단다
-    expect(그림.querySelector(".recharts-legend-wrapper")).not.toBeNull();
+  });
+
+  it("매출은 표와 같은 값으로 — 재무제표 응답에 매출이 비어도 지표 이력에 있으면 그래프에 나온다", async () => {
+    /* 운영에서 재무제표 응답의 매출이 전 종목 null 이던 때(야후 줄 이름이 바뀜) 표에는 있는 매출이 그래프에서만 사라졌다
+       (사용자: "손익계산서에 매출이 안나옴"). 그래프도 표처럼 getVal(지표 이력 → 재무제표 응답)로 읽는다 */
+    const 해들 = ["2024", "2025"];
+    const 지표 = { "2024": { revenue: 3e12 }, "2025": { revenue: 4e12 } } as Record<string, Record<string, number>>;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <재무제표탭 customMetricKeys={[]} d={{}} exchangeRate={1400} finPeriod="annual" finSubTab="income"
+          finTabData={{ mh: [], dEnhanced: {}, mhYears: 해들, allYears: 해들,
+            getVal: (k: string, y: string) => 지표[y]?.[k] ?? (k === "op_income" ? 5e11 : null) }}
+          financials={{ annual: 해들.map((p) => ({ period: p, revenue: null, op_income: 5e11 })), quarterly: [] }}
+          isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST" selectedMetric="revenue"
+          setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
+          showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
+    expect(new Set(막대색들(그림))).toContain("var(--chart-1)");
   });
 });
 
-describe("PER·PBR 을 한 축에 세우지 않는다", () => {
+describe("PER·PBR·PSR 을 한꺼번에 — 눌러서 빼고 넣기", () => {
+  /* 사용자: "PER PBR PSR을 한꺼번에 보되 PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 해서 원하는 지표만
+     그래프에 나올 수 있도록 해줘" */
   const 연간 = [
     { period: "2024", per: 15.2, pbr: 1.21, psr: 2.1 },
     { period: "2025", per: 12.8, pbr: 1.05, psr: 1.9 },
   ];
 
-  it("하나씩 골라 제 눈금으로 — 처음은 PER, 범례 없이(한 계열)", async () => {
+  it("처음엔 셋이 다 그려진다 — 아래 이름표 셋이 켜져 있다", async () => {
     그리기({ 연간, finSubTab: "valuation" });
-    const 묶음 = await screen.findByRole("group", { name: "그릴 지표" });
-    expect(within(묶음).getByRole("button", { name: "PER" })).toHaveAttribute("aria-pressed", "true");
-    const 그림 = await screen.findByRole("img", { name: /^PER 막대 그래프/ });
-    expect(new Set(막대색들(그림))).toEqual(new Set(["var(--chart-1)"]));
-    expect(그림.querySelector(".recharts-legend-wrapper")).toBeNull();
+    const 그림 = await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    expect(new Set(막대색들(그림))).toEqual(new Set(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]));
+    const 이름표 = screen.getByRole("group", { name: "그래프에 넣을 것" });
+    for (const n of ["PER", "PBR", "PSR"]) {
+      expect(within(이름표).getByRole("button", { name: n })).toHaveAttribute("aria-pressed", "true");
+    }
     expect(눈금글(그림).some((t) => /배$/.test(t ?? ""))).toBe(true);
   });
 
-  it("PBR 을 고르면 PBR 만 그리고, 다음에 열어도 PBR", async () => {
+  it("PER 을 누르면 PER 이 빠지고 PBR·PSR 이 제 눈금으로 커진다 — 또 누르면 다시 생긴다", async () => {
+    const u = userEvent.setup();
+    그리기({ 연간, finSubTab: "valuation" });
+    const 그림 = await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    const 꼭대기 = () => Math.max(...눈금글(screen.getByRole("img", { name: /PER·PBR·PSR 막대 그래프/ }))
+      .map((t) => parseFloat(t ?? "")).filter(Number.isFinite));
+    expect(꼭대기()).toBeGreaterThanOrEqual(15);
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "PER" }));
+    expect(new Set(막대색들(screen.getByRole("img", { name: /PER·PBR·PSR 막대 그래프/ })))).toEqual(new Set(["var(--chart-2)", "var(--chart-3)"]));
+    expect(꼭대기()).toBeLessThanOrEqual(3);
+    expect(screen.getByRole("img", { name: /PER 뺌/ })).toBeTruthy();
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "PER" }));
+    expect(new Set(막대색들(그림))).toEqual(new Set(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]));
+  });
+
+  it("뺀 것은 기억한다 — 다음 종목을 열어도 PER 이 빠져 있다", async () => {
+    const u = userEvent.setup();
     const { unmount } = 그리기({ 연간, finSubTab: "valuation" });
-    await userEvent.click(await screen.findByRole("button", { name: "PBR" }));
-    const 그림 = await screen.findByRole("img", { name: /^PBR 막대 그래프/ });
-    // PBR 은 1.x 배 — 제 눈금이면 꼭대기 눈금이 2배 안쪽이다(PER 와 같이 서면 15배 눈금에 바닥에 붙었다)
-    const 수들 = 눈금글(그림).map((t) => parseFloat(t ?? "")).filter(Number.isFinite);
-    expect(Math.max(...수들)).toBeLessThanOrEqual(2);
-    // 표에서도 PBR 줄에 그래프 색 네모
-    const 표 = screen.getByRole("table");
-    expect(within(within(표).getByText("PBR").closest("tr")!).getByTestId("계열점")).toBeTruthy();
-    expect(within(within(표).getByText("PER").closest("tr")!).queryByTestId("계열점")).toBeNull();
+    await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "PER" }));
     unmount();
     그리기({ 연간, finSubTab: "valuation" });
-    expect(await screen.findByRole("img", { name: /^PBR 막대 그래프/ })).toBeTruthy();
+    const 그림 = await screen.findByRole("img", { name: /PER 뺌/ });
+    expect(new Set(막대색들(그림))).toEqual(new Set(["var(--chart-2)", "var(--chart-3)"]));
   });
 
-  it("기억한 것이 이 종목에 없으면 있는 것으로", async () => {
-    localStorage.setItem("내자산:재무:그릴배수", JSON.stringify("psr"));
-    그리기({ 연간: [{ period: "2025", per: 10 }], finSubTab: "valuation" });
-    expect(await screen.findByRole("img", { name: /^PER 막대 그래프/ })).toBeTruthy();
-    // 고를 것이 하나뿐이면 칩 묶음도 없다
-    expect(screen.queryByRole("group", { name: "그릴 지표" })).toBeNull();
-  });
-
-  it("엉뚱한 값이 기억돼 있어도 PER 로", async () => {
-    localStorage.setItem("내자산:재무:그릴배수", JSON.stringify("<script>"));
-    그리기({ 연간, finSubTab: "valuation" });
-    expect(await screen.findByRole("img", { name: /^PER 막대 그래프/ })).toBeTruthy();
+  it("지난 배수가 없으면 지금 값 하나라도 — 위 칸과 같은 값", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <재무제표탭 customMetricKeys={[]} d={{ market_cap: 1 }} exchangeRate={1400} finPeriod="annual" finSubTab="valuation"
+          finTabData={{ mh: [], dEnhanced: { per: 9.3, pbr: 1.4 }, mhYears: [], allYears: [], getVal: () => null }}
+          financials={{ annual: [], quarterly: [] }} isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST"
+          selectedMetric="revenue" setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
+          setShowKRW={vi.fn()} showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("img", { name: /^지금 PER·PBR 막대 그래프/ })).toBeTruthy();
   });
 });
 
@@ -220,34 +254,50 @@ describe("받는 중과 '없음' 을 가른다", () => {
   });
 });
 
-describe("지표 칩 — 다른 그래프와 같은 모양", () => {
-  it("기본 지표 아홉 가지가 한 묶음, 넘치면 다음 줄로(밀려 숨지 않게)", () => {
+describe("고르는 단추 — 예전 모양(사용자: \"고르는 단추 칩 하나로 바꾼거 이상해 다시 예전처럼 되돌려줘\")", () => {
+  it("기본 지표 아홉 단추 — 고른 것만 그 지표(그래프 막대) 색 바탕에 흰 글씨", () => {
     그리기({ finSubTab: "basic", 연간: [{ period: "2025", revenue: 1 }] });
-    const 묶음 = screen.getByRole("group", { name: "그릴 지표" });
-    expect(within(묶음).getAllByRole("button")).toHaveLength(9);
-    expect(묶음.className).toMatch(/flex-wrap/);
-    expect(within(묶음).getByRole("button", { name: "매출" })).toHaveAttribute("aria-pressed", "true");
+    const 매출 = screen.getByRole("button", { name: "매출" });
+    expect(매출).toHaveAttribute("aria-pressed", "true");
+    expect(매출.className).toMatch(/text-white/);
+    expect(매출.getAttribute("style") ?? "").toMatch(/var\(--chart-1\)/);
+    const 영업 = screen.getByRole("button", { name: "영업이익" });
+    expect(영업).toHaveAttribute("aria-pressed", "false");
+    expect(영업.className).toMatch(/border-border/);
+    expect(screen.queryByRole("group", { name: "그릴 지표" })).toBeNull();
   });
 
-  it("연간/분기도 같은 칩", () => {
+  it("연간/분기 — 고른 것은 꽉 찬 파랑", () => {
     그리기({ 연간: [{ period: "2025", revenue: 1 }] });
-    const 묶음 = screen.getByRole("group", { name: "재무 기간" });
-    expect(within(묶음).getByRole("button", { name: "연간" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(묶음).getByRole("button", { name: "분기" })).toHaveAttribute("aria-pressed", "false");
+    const 연간 = screen.getByRole("button", { name: "연간" });
+    expect(연간).toHaveAttribute("aria-pressed", "true");
+    expect(연간.className).toMatch(/bg-accent-blue text-white/);
+    expect(screen.getByRole("button", { name: "분기" }).className).not.toMatch(/bg-accent-blue/);
   });
 
-  it("사용자 지표: 같은 그래프 안에서 차례대로 색 — 칩은 지표 색 바탕이 아니라 색 네모", async () => {
+  it("사용자 지표 칩 — 그래프 막대 색 바탕(같은 그래프 안 차례대로 색)", async () => {
     그리기({
       finSubTab: "custom", customMetricKeys: ["revenue", "per", "op_income"],
       연간: [{ period: "2025", revenue: 1e12, op_income: 1e11, per: 12 }],
     });
-    const 매출칩 = screen.getByRole("button", { name: "매출 빼기" });
-    expect(매출칩.getAttribute("style") ?? "").not.toMatch(/background/);
-    expect(매출칩.querySelector("span")).toHaveStyle({ background: "var(--chart-1)" });
+    const 칩색 = (n: string) => screen.getByRole("button", { name: `${n} 빼기` }).getAttribute("style") ?? "";
+    expect(칩색("매출")).toMatch(/var\(--chart-1\)/);
     // 영업이익은 금액 그래프의 둘째 → 2번 색, PER 은 배수 그래프의 첫째 → 1번 색
-    expect(screen.getByRole("button", { name: "영업이익 빼기" }).querySelector("span")).toHaveStyle({ background: "var(--chart-2)" });
-    expect(screen.getByRole("button", { name: "PER 빼기" }).querySelector("span")).toHaveStyle({ background: "var(--chart-1)" });
+    expect(칩색("영업이익")).toMatch(/var\(--chart-2\)/);
+    expect(칩색("PER")).toMatch(/var\(--chart-1\)/);
+    expect(screen.getByRole("button", { name: "매출 빼기" }).className).toMatch(/text-white/);
     const 금액 = await screen.findByRole("img", { name: /매출·영업이익 막대 그래프/ });
     expect(new Set(막대색들(금액))).toEqual(new Set(["var(--chart-1)", "var(--chart-2)"]));
+  });
+
+  it("사용자 지표 그래프도 이름표로 빼고 넣는다", async () => {
+    const u = userEvent.setup();
+    그리기({
+      finSubTab: "custom", customMetricKeys: ["revenue", "op_income"],
+      연간: [{ period: "2025", revenue: 1e12, op_income: 1e11 }],
+    });
+    const 금액 = await screen.findByRole("img", { name: /매출·영업이익 막대 그래프/ });
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "매출" }));
+    expect(new Set(막대색들(금액))).toEqual(new Set(["var(--chart-2)"]));
   });
 });

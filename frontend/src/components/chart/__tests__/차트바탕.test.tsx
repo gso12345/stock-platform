@@ -1,13 +1,12 @@
 /**
- * 모든 그래프가 함께 쓰는 바탕 — 기간칩 · 그래프 자리 · 긴 선 줄이기 · 계열 색 · 원 조각 · 금액 눈금 · 그래프 틀.
+ * 모든 그래프가 함께 쓰는 바탕 — 계열토글 · 그래프 자리 · 긴 선 줄이기 · 계열 색 · 원 조각 · 금액 눈금 · 그래프 틀.
  *
  * (사용자: "차트부분 통일해주고 편의성, 디자인뿐만아니라 모든 요소에서 개선해줘")
  */
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import 기간칩 from "../기간칩";
+import 계열토글, { use숨긴계열, 보이는계열 } from "../계열토글";
 import { 차트자리, 차트빈자리 } from "../차트상태";
 import 차트틀 from "../ChartFrame";
 import { 선줄이기, 흐름점상한 } from "@/utils/선줄이기";
@@ -15,71 +14,82 @@ import {
   계열, 계열색, 기타색, 계열표, 계열색찾기, 원조각접기, 원색, 조각색, 원조각최대, 돈눈금, 막대, 막대묶음, 격자,
 } from "@/utils/chartTheme";
 
-describe("기간칩 — 모든 그래프의 기간·보기 고르기", () => {
-  const 항목 = [{ id: "1개월", label: "1개월" }, { id: "3개월", label: "3개월" }, { id: "1년", label: "1년" }];
-
-  function 그리기(처음 = "3개월", 덧: Partial<React.ComponentProps<typeof 기간칩<string>>> = {}) {
-    const 바뀜 = vi.fn();
-    function 틀() {
-      const [값, set값] = useState(처음);
-      return <기간칩 이름="기간" 항목={항목} 값={값} 바꾸기={(v) => { 바뀜(v); set값(v); }} {...덧} />;
-    }
-    render(<틀 />);
-    return 바뀜;
+describe("계열토글 — 그래프 아래 이름표를 눌러 빼고 넣기", () => {
+  /* 사용자: "PER PBR PSR을 한꺼번에 보되 PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 해서 원하는 지표만
+     그래프에 나올 수 있도록 해줘(다른 곳도 통일해줘)" */
+  const 셋 = [
+    { 칸: "per", 이름: "PER", 색: "var(--chart-1)" },
+    { 칸: "pbr", 이름: "PBR", 색: "var(--chart-2)" },
+    { 칸: "psr", 이름: "PSR", 색: "var(--chart-3)" },
+  ];
+  function 틀({ 열쇠 = "시험" }: { 열쇠?: string }) {
+    const [숨긴, 바꾸기] = use숨긴계열(열쇠);
+    const { 보이는, 숨김 } = 보이는계열(셋, 숨긴);
+    return (
+      <>
+        <p data-testid="그린것">{보이는.map((g) => g.칸).join(",")}</p>
+        <계열토글 계열들={셋} 숨김={숨김} 바꾸기={바꾸기} />
+      </>
+    );
   }
+  beforeEach(() => localStorage.clear());
 
-  it("묶음에 이름, 고른 것만 눌림 — 화면 읽기가 '기간, 단추 묶음' 으로 읽는다", () => {
-    그리기();
-    const 묶음 = screen.getByRole("group", { name: "기간" });
-    expect(within(묶음).getByRole("button", { name: "3개월" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(묶음).getByRole("button", { name: "1개월" })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("탭 한 번에 묶음 하나 — 고른 단추만 탭 차례", () => {
-    그리기();
-    const 단추들 = screen.getAllByRole("button");
-    expect(단추들.map((b) => b.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
-  });
-
-  it("고른 값이 목록에 없으면 첫 단추가 탭 차례 — 키보드로 못 들어가는 묶음이 되지 않게", () => {
-    그리기("없는값");
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
-  });
-
-  it("화살표로 옆을 고르고 초점도 옮긴다 — 끝에서 처음으로 돈다 · Home/End", async () => {
+  it("처음엔 다 켜져 있다 — 누르면 빠지고, 또 누르면 다시 생긴다", async () => {
     const u = userEvent.setup();
-    const 바뀜 = 그리기();
-    screen.getByRole("button", { name: "3개월" }).focus();
-    await u.keyboard("{ArrowRight}");
-    expect(바뀜).toHaveBeenLastCalledWith("1년");
-    expect(screen.getByRole("button", { name: "1년" })).toHaveFocus();
-    await u.keyboard("{ArrowRight}");
-    expect(바뀜).toHaveBeenLastCalledWith("1개월");
-    await u.keyboard("{End}");
-    expect(바뀜).toHaveBeenLastCalledWith("1년");
-    await u.keyboard("{Home}");
-    expect(바뀜).toHaveBeenLastCalledWith("1개월");
-    await u.keyboard("{ArrowLeft}");
-    expect(바뀜).toHaveBeenLastCalledWith("1년");
+    render(<틀 />);
+    const per = screen.getByRole("button", { name: "PER" });
+    expect(per).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("그린것")).toHaveTextContent("per,pbr,psr");
+    await u.click(per);
+    expect(per).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("그린것")).toHaveTextContent("pbr,psr");
+    expect(per.className).toMatch(/line-through/);
+    await u.click(per);
+    expect(screen.getByTestId("그린것")).toHaveTextContent("per,pbr,psr");
   });
 
-  it("누르면 고른다 · 아이콘만 있는 칩은 이름으로 읽힌다", async () => {
-    const 바뀜 = vi.fn();
-    render(<기간칩 이름="모양" 값="a" 바꾸기={바뀜} 항목={[
-      { id: "a", label: null, 이름: "원그래프로 보기", 아이콘: <svg /> },
-      { id: "b", label: null, 이름: "지도로 보기", 아이콘: <svg /> },
-    ]} />);
-    await userEvent.click(screen.getByRole("button", { name: "지도로 보기" }));
-    expect(바뀜).toHaveBeenCalledWith("b");
+  it("하나는 남긴다 — 마지막 하나는 누를 수 없다", async () => {
+    const u = userEvent.setup();
+    render(<틀 />);
+    await u.click(screen.getByRole("button", { name: "PER" }));
+    await u.click(screen.getByRole("button", { name: "PBR" }));
+    const psr = screen.getByRole("button", { name: "PSR" });
+    expect(psr).toBeDisabled();
+    expect(psr).toHaveAttribute("title", "하나는 남겨 둬요");
+    expect(screen.getByTestId("그린것")).toHaveTextContent("psr");
   });
 
-  it("넘치면 옆으로 밀린다(기본) · 줄바꿈을 주면 다음 줄로", () => {
-    const { unmount } = render(<기간칩 이름="가" 항목={항목} 값="1년" 바꾸기={() => {}} />);
-    expect(screen.getByRole("group").className).toMatch(/overflow-x-auto/);
+  it("뺀 것은 그래프마다 이 기기에 기억한다 — 다른 그래프에는 안 번진다", async () => {
+    const u = userEvent.setup();
+    const { unmount } = render(<틀 열쇠="가" />);
+    await u.click(screen.getByRole("button", { name: "PBR" }));
     unmount();
-    render(<기간칩 이름="나" 항목={항목} 값="1년" 바꾸기={() => {}} 줄바꿈 />);
-    expect(screen.getByRole("group").className).toMatch(/flex-wrap/);
-    expect(screen.getByRole("group").className).not.toMatch(/overflow-x-auto/);
+    const 다시 = render(<틀 열쇠="가" />);
+    expect(screen.getByTestId("그린것")).toHaveTextContent("per,psr");
+    다시.unmount();
+    render(<틀 열쇠="나" />);
+    expect(screen.getByTestId("그린것")).toHaveTextContent("per,pbr,psr");
+  });
+
+  it("기억한 것이 있는 계열을 다 가리면 다 보인다 — 빈 그래프가 되지 않게", () => {
+    expect(보이는계열(셋, ["per", "pbr", "psr"]).보이는.map((g) => g.칸)).toEqual(["per", "pbr", "psr"]);
+    expect(보이는계열(셋.slice(0, 1), ["per"]).보이는.map((g) => g.칸)).toEqual(["per"]);
+    expect([...보이는계열(셋, ["pbr", "없는것"]).숨김]).toEqual(["pbr"]);
+  });
+
+  it("엉뚱한 값이 기억돼 있어도 다 보인다", () => {
+    localStorage.setItem("내자산:숨긴계열:시험", JSON.stringify("per"));
+    render(<틀 />);
+    expect(screen.getByTestId("그린것")).toHaveTextContent("per,pbr,psr");
+  });
+
+  it("켠 것은 색 네모, 뺀 것은 속 빈 네모", async () => {
+    const u = userEvent.setup();
+    render(<틀 />);
+    await u.click(screen.getByRole("button", { name: "PBR" }));
+    const [가, 나] = screen.getAllByTestId("토글네모");
+    expect(가).toHaveStyle({ background: "var(--chart-1)" });
+    expect(나.getAttribute("style") ?? "").toMatch(/inset 0 0 0 1\.5px var\(--chart-2\)/);
   });
 });
 

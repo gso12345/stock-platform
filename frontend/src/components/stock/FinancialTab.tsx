@@ -9,30 +9,69 @@ import React from "react";
  *
  * 필요한 값은 전부 인자로 받는다 — 하나라도 빠지면 빌드가 짚어 준다.
  *
- * 그래프는 한 모양(막대그래프)으로 그린다 — 색은 계열표(매출은 어느 칸에서나 1번 색), 막대는 24px 이하·끝만
- * 둥글게·움직임 없이, 범례는 둘 이상일 때만, 음수가 있으면 0 선. 예전엔 막대 열두 개가 색·굵기·범례를 저마다
- * 적어 같은 매출이 칸마다 달랐고, 눈금이 다른 PER(15배)·PBR(1.2배)이 한 축에 서서 PBR 막대가 바닥에 붙었다
- * (사용자: "차트부분 통일해주고 편의성, 디자인뿐만아니라 모든 요소에서 개선해줘").
+ * 그래프는 한 모양(재무막대)으로 그린다 — 색은 계열표(매출은 어느 칸에서나 1번 색), 막대는 24px 이하·끝만
+ * 둥글게·움직임 없이, 음수가 있으면 0 선. 계열이 여럿이면 아래 이름표(계열토글)를 눌러 그 계열을 빼고 넣는다 —
+ * PER·PBR·PSR 을 한꺼번에 보다가 PER 을 빼면 PBR·PSR 이 제 눈금으로 커진다(사용자: "PER PBR PSR을 한꺼번에 보되
+ * PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 … 다른 곳도 통일해줘").
  */
 import { fmtKRW, fmtUSD, fmtNum } from "@/utils/formatters";
-import { 격자, 축, 툴팁, 계열, 계열표, 계열색찾기, 막대, 막대묶음, 막대범례, 막대커서, 돈눈금 as 돈눈금글 } from "@/utils/chartTheme";
+import { 격자, 축, 툴팁, 계열, 계열표, 계열색찾기, 막대, 막대묶음, 막대커서, 돈눈금 as 돈눈금글 } from "@/utils/chartTheme";
 import { Settings2, X } from "lucide-react";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
 import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 import { StatCell, PeriodToggle, TransTable } from "@/components/stock/DetailBits";
 import MetricManagerModal from "@/components/stock/MetricManagerModal";
 import 가치위치 from "@/components/stock/가치위치";
-import { use저장된값 } from "@/hooks/useSaved";
 import type { Market } from "@/types";
 
-/** 그래프 한 계열 — 칸(자료의 열쇠)·이름(범례·툴팁)·색 */
+/** 그래프 한 계열 — 칸(자료의 열쇠)·이름(이름표·툴팁)·색 */
 interface 계열줄 { 칸: string; 이름: string; 색: string }
 
-/** 밸류에이션 칸에서 고르는 지표 — 한 번에 하나를 제 눈금으로 */
-const 배수칸들 = ["per", "pbr", "psr", "eps", "bps"] as const;
-type 배수칸 = typeof 배수칸들[number];
+interface 재무막대속성 {
+  자료: any[];
+  계열들: 계열줄[];
+  높이: number;
+  눈금?: (v: number) => string;
+  값글: (v: number, 칸: string) => string;
+  설명: string;
+  x?: string;
+  /** 뺀 계열을 기억할 그래프 이름(손익·배수…) */
+  열쇠: string;
+  /** 탭의 축·격자·툴팁·여백(chartProps) */
+  틀: { margin: object; cartesianGridProps: object; xAxisProps: object; yAxisProps: object; tooltipProps: object };
+}
+
+/** 막대 그래프 한 벌 — 축·격자·툴팁·0 선을 한 모양으로. 계열이 둘 이상이면 아래 이름표를 눌러 빼고 넣는다(계열토글).
+ *  부품으로 둔다 — 뺀 계열을 기억하는 훅을 그래프마다 부른다 */
+function 재무막대({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "period", 열쇠, 틀 }: 재무막대속성) {
+  const [숨긴, 바꾸기] = use숨긴계열(`재무:${열쇠}`);
+  const { 보이는, 숨김 } = 보이는계열(계열들, 숨긴);
+  const 이름표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.이름]));
+  /* 음수(적자·투자 현금 유출·마이너스 PER)가 있으면 0 에 선 — 아래로 뻗은 막대가 어디서 시작하는지 */
+  const 음수 = 자료.some((r) => 보이는.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
+  const 뺀것 = 계열들.filter((g) => 숨김.has(g.칸)).map((g) => g.이름);
+  const R틀 = 틀 as any;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <차트틀 height={높이} 설명={뺀것.length ? `${설명} — ${뺀것.join("·")} 뺌` : 설명}>
+        {(R) => (
+          <R.BarChart data={자료} margin={R틀.margin} {...막대묶음}>
+            <R.CartesianGrid {...R틀.cartesianGridProps}/>
+            <R.XAxis dataKey={x} {...R틀.xAxisProps}/>
+            <R.YAxis {...R틀.yAxisProps} tickFormatter={눈금}/>
+            <R.Tooltip {...R틀.tooltipProps}
+              formatter={((v: unknown, n: string) => [v == null ? "—" : 값글(Number(v), n), 이름표[n] ?? n]) as any}/>
+            {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
+            {보이는.map((g) => <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}/>)}
+          </R.BarChart>
+        )}
+      </차트틀>
+      {계열들.length > 1 && <계열토글 계열들={계열들} 숨김={숨김} 바꾸기={바꾸기} />}
+    </div>
+  );
+}
 
 export default function 재무제표탭({
   customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, loadingMetrics = false, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
@@ -65,10 +104,6 @@ export default function 재무제표탭({
     const { dEnhanced, mhYears, allYears, getVal } = finTabData;
     /* 표·그래프가 기다리는 자료(재무제표·지표 이력)를 아직 받는 중인가 */
     const 받는중 = loadingFin || loadingMetrics;
-
-    /* 밸류에이션 그래프가 그릴 지표 — 이 기기에 기억한다(다음 종목에서도 PBR 을 보던 사람은 PBR) */
-    const [고른배수, set고른배수] = use저장된값<배수칸>("재무:그릴배수", "per",
-      (v) => (배수칸들 as readonly unknown[]).includes(v) ? (v as 배수칸) : undefined);
 
     // 재무제표 통화 포맷 (showKRW 토글 반영)
     const fmtFin = (v: number | null | undefined): string => {
@@ -137,45 +172,8 @@ export default function 재무제표탭({
       tooltipProps: { ...툴팁, cursor: 막대커서, labelFormatter: 기간글 } as any,
     };
 
-    /** 막대 그래프 하나 — 축·격자·툴팁·범례·0 선을 한 모양으로. 범례는 계열이 둘 이상일 때만(하나면 제목이 곧 이름) */
-    const 막대그래프 = ({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "period" }: {
-      자료: any[];
-      계열들: 계열줄[];
-      높이: number;
-      눈금?: (v: number) => string;
-      값글: (v: number, 칸: string) => string;
-      설명: string;
-      x?: string;
-    }) => {
-      const 이름표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.이름]));
-      /* 음수(적자·투자 현금 유출·마이너스 PER)가 있으면 0 에 선 — 아래로 뻗은 막대가 어디서 시작하는지 */
-      const 음수 = 자료.some((r) => 계열들.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
-      return (
-        <차트틀 height={높이} 설명={설명}>
-          {(R) => (
-            <R.BarChart data={자료} margin={chartProps.margin} {...막대묶음}>
-              <R.CartesianGrid {...chartProps.cartesianGridProps}/>
-              <R.XAxis dataKey={x} {...chartProps.xAxisProps}/>
-              <R.YAxis {...chartProps.yAxisProps} tickFormatter={눈금}/>
-              <R.Tooltip {...chartProps.tooltipProps}
-                formatter={((v: unknown, n: string) => [v == null ? "—" : 값글(Number(v), n), 이름표[n] ?? n]) as any}/>
-              {계열들.length > 1 && <R.Legend {...막대범례} formatter={(v: string) => 이름표[v] ?? v}/>}
-              {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
-              {계열들.map((g) => <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}/>)}
-            </R.BarChart>
-          )}
-        </차트틀>
-      );
-    };
-
-    /* 밸류에이션 지표 — 고를 수 있는 것과 각자의 눈금·값 글 */
-    const 배수들: { id: 배수칸; label: string; 눈금: (v: number) => string; 값글: (v: number) => string }[] = [
-      { id: "per", label: "PER", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(1)}배` },
-      { id: "pbr", label: "PBR", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(2)}배` },
-      { id: "psr", label: "PSR", 눈금: (v) => `${Number(v.toFixed(2))}배`, 값글: (v) => `${v.toFixed(2)}배` },
-      { id: "eps", label: "EPS", 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)! },
-      { id: "bps", label: "BPS", 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)! },
-    ];
+    /** 막대 그래프 하나 — 모양은 재무막대 한 곳에. 탭의 축·격자·툴팁(chartProps)을 넘긴다 */
+    const 막대그래프 = (속성: Omit<재무막대속성, "틀">) => <재무막대 {...속성} 틀={chartProps} />;
 
     /* 그래프·표 자리 — 받는 중이면 같은 높이의 빈 자리, 다 받았는데 없으면 그렇다고 */
     const 비었을때 = (높이: number, 글: string) =>
@@ -226,10 +224,13 @@ export default function 재무제표탭({
           ) : (
             <div className="p-4 flex flex-col gap-4">
               {/* 차트 */}
+              {/* 표와 같은 값으로(차트줄) — 예전엔 재무제표 응답만 봐서, 거기 매출이 빠지면(야후 줄 이름이 바뀌었을 때)
+                  아래 표에는 있는 매출이 그래프에서만 사라졌다 */}
               {(() => {
-                const finData = ((financials?.[finPeriod] ?? []) as any[]).filter((r:any) => r.revenue != null || r.op_income != null || r.net_income != null);
+                const finData = 차트줄("revenue", "op_income", "net_income");
                 if (!finData.length) return null;
                 return 막대그래프({
+                  열쇠: "손익",
                   자료: finData, 높이: chartH, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
                   계열들: [
                     { 칸: "revenue",    이름: "매출",       색: 계열표.손익.revenue },
@@ -282,37 +283,57 @@ export default function 재무제표탭({
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}
-            {/* 해마다의 PER·PBR·PSR·EPS·BPS — 하나씩 제 눈금으로. 예전엔 PER(15배)·PBR(1.2배)·PSR 을 한 축에 세워
-                PBR 막대가 바닥에 붙어 안 보였다. 지난 자료가 없으면 그리지 않는다 — 지금 값은 바로 위 칸에 있다
-                (예전엔 '현재' 막대 하나짜리 그래프가 위 칸의 숫자를 되풀이했다) */}
+            {/* PER·PBR·PSR 을 한꺼번에 — 아래 이름표를 누르면 그 지표가 빠지고 다시 누르면 생긴다. PER(15배) 를 빼면
+                PBR·PSR(1~2배) 이 제 눈금으로 커진다. 지난 배수가 없으면 EPS, 그것도 없으면 지금 값 하나라도 */}
             {(() => {
-              const 고를것 = 배수들.filter((h) => 차트줄(h.id).length > 0);
-              if (!고를것.length) return null;
-              const 이것 = 고를것.find((h) => h.id === 고른배수) ?? 고를것[0];
-              const 자료 = 차트줄(이것.id);
-              return (
-                <div className="flex flex-col gap-2">
-                  {고를것.length > 1 && (
-                    <기간칩 이름="그릴 지표" 크기="작음" 항목={고를것.map(({ id, label }) => ({ id, label }))}
-                      값={이것.id} 바꾸기={set고른배수} />
-                  )}
-                  {막대그래프({
-                    자료, 높이: chartHSm, 눈금: 이것.눈금, 값글: (v) => 이것.값글(v),
-                    계열들: [{ 칸: 이것.id, 이름: 이것.label, 색: 계열색찾기(이것.id) }],
-                    설명: `${이것.label} 막대 그래프, ${자료.length}개 ${기간이름}`,
-                  })}
-                </div>
-              );
+              const 배수계열: 계열줄[] = [
+                { 칸: "per", 이름: "PER", 색: 계열표.배수.per },
+                { 칸: "pbr", 이름: "PBR", 색: 계열표.배수.pbr },
+                { 칸: "psr", 이름: "PSR", 색: 계열표.배수.psr },
+              ];
+              const 배수눈금 = (v: number) => `${Number(v.toFixed(2))}배`;
+              const 배수값 = (v: number, 칸: string) => `${v.toFixed(칸 === "per" ? 1 : 2)}배`;
+              const eps계열: 계열줄[] = [{ 칸: "eps", 이름: "EPS", 색: 계열표.주당.eps }];
+              const 배수자료 = 차트줄("per", "pbr", "psr");
+              if (배수자료.length) {
+                const 있는 = 배수계열.filter((g) => 배수자료.some((r: any) => r[g.칸] != null));
+                return 막대그래프({
+                  열쇠: "배수", 자료: 배수자료, 높이: chartHSm, 눈금: 배수눈금, 값글: 배수값, 계열들: 있는,
+                  설명: `${있는.map((g) => g.이름).join("·")} 막대 그래프, ${배수자료.length}개 ${기간이름}`,
+                });
+              }
+              const eps자료 = 차트줄("eps");
+              if (eps자료.length) {
+                return 막대그래프({
+                  열쇠: "EPS", 자료: eps자료, 높이: chartHSm, 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)!,
+                  계열들: eps계열, 설명: `EPS 막대 그래프, ${eps자료.length}개 ${기간이름}`,
+                });
+              }
+              // 지난 자료가 없으면 지금 값 하나라도(위 칸과 같은 값)
+              const 지금: Record<string, any> = { period: "현재", per: dEnhanced.per, pbr: dEnhanced.pbr, psr: dEnhanced.psr, eps: dEnhanced.eps };
+              const 지금배수 = 배수계열.filter((g) => 지금[g.칸] != null);
+              if (지금배수.length) {
+                return 막대그래프({
+                  열쇠: "배수", 자료: [지금], 높이: chartHSm, 눈금: 배수눈금, 값글: 배수값, 계열들: 지금배수,
+                  설명: `지금 ${지금배수.map((g) => g.이름).join("·")} 막대 그래프`,
+                });
+              }
+              if (지금.eps != null) {
+                return 막대그래프({
+                  열쇠: "EPS", 자료: [지금], 높이: chartHSm, 눈금: (v) => fmtEpsBps(v)!, 값글: (v) => fmtEpsBps(v)!,
+                  계열들: eps계열, 설명: "지금 EPS 막대 그래프",
+                });
+              }
+              return null;
             })()}
             {/* 전치 테이블 */}
             <TransTable rows={[
-              { key:"per",  label:"PER",  fmt:(v: number)=>`${v.toFixed(1)}배` },
-              { key:"pbr",  label:"PBR",  fmt:(v: number)=>`${v.toFixed(2)}배` },
-              { key:"psr",  label:"PSR",  fmt:(v: number)=>`${v.toFixed(2)}배` },
-              { key:"eps",  label:"EPS",  fmt:(v: number)=>fmtEpsBps(v)! },
-              { key:"bps",  label:"BPS",  fmt:(v: number)=>fmtEpsBps(v)! },
-            ].map((r) => ({ ...r, 색: r.key === 고른배수 ? 계열색찾기(r.key) : undefined }))}
-              allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
+              { key:"per",  label:"PER",  fmt:(v)=>`${v.toFixed(1)}배`, 색: 계열표.배수.per },
+              { key:"pbr",  label:"PBR",  fmt:(v)=>`${v.toFixed(2)}배`, 색: 계열표.배수.pbr },
+              { key:"psr",  label:"PSR",  fmt:(v)=>`${v.toFixed(2)}배`, 색: 계열표.배수.psr },
+              { key:"eps",  label:"EPS",  fmt:(v)=>fmtEpsBps(v)! },
+              { key:"bps",  label:"BPS",  fmt:(v)=>fmtEpsBps(v)! },
+            ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
             {/* 가치 위치 — 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 연도별 표 밑에 둔다(사용자: "가치위치를
                 표 밑에 해줘"). 주가예측 메뉴를 지우며 이것만 옮겼다. 이 칸을 열 때만 묻는다 */}
             <가치위치 market={market} symbol={symbol} />
@@ -347,15 +368,23 @@ export default function 재무제표탭({
             const 표글 = (종류: string, v: number) =>
               종류 === "fin" ? fmtFin(v) : 종류 === "ratio_pct" ? `${(v * 100).toFixed(0)}%` : `${v.toFixed(1)}%`;
             return (<>
-              {/* 지표 선택 — 다른 그래프의 칩과 같은 모양. 예전엔 고른 단추만 지표 색으로 칠해 흰 글씨가 노랑·하늘 위에서
-                  흐렸다 */}
-              <기간칩 이름="그릴 지표" 크기="작음" 줄바꿈
-                항목={BASIC_METRICS.map((m) => ({ id: m.key as string, label: m.label }))}
-                값={curr.key} 바꾸기={setSelectedMetric} />
+              {/* 지표 선택 버튼 — 고른 것은 그래프 막대와 같은 색 바탕 */}
+              <div className="flex flex-wrap gap-1">
+                {BASIC_METRICS.map(m=>{
+                  const 색 = 계열색찾기(m.key);
+                  const 고름 = curr.key === m.key;
+                  return (
+                    <button key={m.key} onClick={()=>setSelectedMetric(m.key)} aria-pressed={고름}
+                      className={`px-2.5 py-1 text-sm rounded-lg font-semibold border transition-all ${고름?"text-white border-transparent":"border-border text-text-muted hover:text-text-primary"}`}
+                      style={고름?{background:`color-mix(in srgb, ${색} 80%, transparent)`,borderColor:색}:{}}
+                    >{m.label}</button>
+                  );
+                })}
+              </div>
               {/* 선택 지표 차트 */}
               {chartData.length > 0
                 ? 막대그래프({
-                    자료: chartData, 높이: chartH,
+                    열쇠: "기본", 자료: chartData, 높이: chartH,
                     눈금: curr.종류 === "fin" ? 돈눈금 : (v) => `${Number(v.toFixed(1))}%`,
                     값글: (v) => curr.종류 === "fin" ? fmtFin(v) : `${v.toFixed(curr.종류 === "ratio_pct" ? 0 : 1)}%`,
                     계열들: [{ 칸: curr.key, 이름: curr.label, 색: 계열색찾기(curr.key) }],
@@ -399,7 +428,7 @@ export default function 재무제표탭({
               const 자료 = 차트줄("gross_margin", "op_margin", "net_margin");
               if (!자료.length) return null;
               return 막대그래프({
-                자료, 높이: chartHSm, 눈금: (v) => `${Number(v.toFixed(1))}%`, 값글: (v) => `${v.toFixed(1)}%`,
+                열쇠: "이익률", 자료, 높이: chartHSm, 눈금: (v) => `${Number(v.toFixed(1))}%`, 값글: (v) => `${v.toFixed(1)}%`,
                 계열들: [
                   { 칸: "gross_margin", 이름: "매출총이익률", 색: 계열표.이익률.gross_margin },
                   { 칸: "op_margin",    이름: "영업이익률",   색: 계열표.이익률.op_margin },
@@ -452,6 +481,7 @@ export default function 재무제표탭({
               }));
               if (!자료.length) return null;
               return 막대그래프({
+                열쇠: "건전성",
                 자료, 높이: chartHSm, 눈금: (v) => `${Number(v.toFixed(0))}%`, 값글: (v) => `${v.toFixed(0)}%`,
                 계열들: [
                   { 칸: "current_ratio", 이름: "유동비율", 색: 계열표.안정성.current_ratio },
@@ -487,6 +517,7 @@ export default function 재무제표탭({
                 <div>
                   <p className="text-sm text-text-muted font-semibold mb-2">영업 / 투자 / 재무 현금흐름</p>
                   {막대그래프({
+                    열쇠: "현금흐름",
                     자료, 높이: chartH, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
                     계열들: [
                       { 칸: "operating_cf", 이름: "영업현금흐름", 색: 계열표.현금흐름.operating_cf },
@@ -506,6 +537,7 @@ export default function 재무제표탭({
                 <div>
                   <p className="text-sm text-text-muted font-semibold mb-2">잉여현금흐름 (FCF)</p>
                   {막대그래프({
+                    열쇠: "FCF",
                     자료, 높이: chartHSm, 눈금: 돈눈금, 값글: (v) => fmtFin(v),
                     계열들: [{ 칸: "free_cf", 이름: "FCF", 색: 계열표.현금흐름.free_cf }],
                     설명: `잉여현금흐름 막대 그래프, ${자료.length}개 ${기간이름}`,
@@ -575,19 +607,18 @@ export default function 재무제표탭({
                 <span className="text-text-dim font-normal">{customMetricKeys.length}/20</span>
               </button>
               {/* 고른 것을 여기서도 보여준다 — 창을 열지 않고도 무엇을
-                  보고 있는지 알 수 있게. 누르면 바로 뺀다. 색은 앞의 작은 네모만(그래프의 그 막대) — 예전엔 칩 전체를
-                  지표 색으로 칠해 흰 글씨가 노랑·하늘 위에서 흐렸다 */}
+                  보고 있는지 알 수 있게. 누르면 바로 뺀다. 칩 색은 그래프의 그 막대 색 */}
               {selectedOpts.map((opt) => (
                 <button
                   key={opt.key}
                   onClick={() => updateCustomMetricKeys(customMetricKeys.filter((k) => k !== opt.key))}
                   aria-label={`${opt.label} 빼기`}
                   title="눌러서 빼기"
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold text-text-primary border border-border bg-bg-elevated/60 hover:bg-bg-hover transition-colors"
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-white border border-transparent hover:opacity-80 transition-opacity"
+                  style={{ background: `color-mix(in srgb, ${색표[opt.key]} 73%, transparent)`, borderColor: 색표[opt.key] }}
                 >
-                  <span aria-hidden="true" className="inline-block w-2 h-2 rounded-[2px]" style={{ background: 색표[opt.key] }} />
                   {opt.label}
-                  <X size={11} className="text-text-muted" />
+                  <X size={11} className="opacity-70" />
                 </button>
               ))}
             </div>
@@ -628,6 +659,7 @@ export default function 재무제표탭({
                         </div>
                         <div className="p-4">
                           {막대그래프({
+                            열쇠: `사용자:${group.fmts.join(",")}`,
                             자료: chartData, 높이: chartH, x: "year", 눈금: group.yFmt,
                             값글: (v, 칸) => { const opt = FIN_CUSTOM_OPTS.find((o) => o.key === 칸); return opt ? fmtVal(opt, v) : String(v); },
                             계열들: groupOpts.map((opt) => ({ 칸: opt.key, 이름: opt.label, 색: 색표[opt.key] })),

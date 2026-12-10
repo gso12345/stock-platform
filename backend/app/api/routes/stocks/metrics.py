@@ -12,11 +12,15 @@ from fastapi import Path, Request
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.dart_service import dart_service
-from app.services.market.yf_service import _resolve_kr_symbol
+from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
 
 from ._공용 import _run, _SYMBOL_PATTERN, _시한내결과, limiter, router_새로
 
 router = router_새로()
+
+#: 담아 둔 지표 이력의 판 — 받는 법이 바뀌어 예전 것이 틀렸으면 올린다(판이 다르면 신선해도 다시 받는다).
+#: 2: 야후 'Operating Revenue' — 1판은 'Total Revenue' 만 찾아 매출·PSR·이익률이 비었다
+지표판 = 2
 
 #: 컨센서스를 뒤에서 새로 받고 있는 종목 (get_forecasts)
 _컨센서스받는중: set[str] = set()
@@ -34,17 +38,23 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     재무제표는 분기에 한 번 바뀌므로 하루 지난 값도 충분히 쓸 만하다."""
     from app.models.stock import MetricsHistoryCache
     from app.services.fundamentals.fundamentals_service import _db_get, _db_set
-    ck = f"metrics_hist5:{symbol}"  # v5: DART 첫 연도 성장률 보완
+    ck = f"metrics_hist6:{symbol}"  # v6: 야후 'Operating Revenue'(지표판 2) · v5: DART 첫 연도 성장률 보완
     if c := cache.get(ck):
         return c
 
+    def _지금판(d) -> bool:
+        return isinstance(d, dict) and d.get("_판") == 지표판
+
     db_fresh = await _run(_db_get, MetricsHistoryCache, symbol, market, 24)
-    if db_fresh:
+    if db_fresh and _지금판(db_fresh):
         cache.set(ck, db_fresh, 3600)
         return db_fresh
 
     db_stale = await _run(_db_get, MetricsHistoryCache, symbol, market, 720)  # 30일까지 stale 허용
-    _stale_mh = db_stale or cache.get_stale(ck)
+    # 옛 판(받는 법이 바뀌기 전 — 매출이 빈 것)은 '지난 값' 으로 곧바로 내주지 않고 지금 다시 받는다. 받은 것의 빈 칸만
+    # 옛 판으로 메우고, 못 받으면 옛 판이라도 내준다
+    옛판 = next((d for d in (db_fresh, db_stale) if d and not _지금판(d)), None)
+    _stale_mh = (db_stale if _지금판(db_stale) else None) or cache.get_stale(ck)
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
@@ -64,14 +74,17 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
             for col in fin_df.columns:
                 p = str(col)[:10]
                 rows.setdefault(p, {"period": p})
-                rev          = sv(fin_df, "Total Revenue", col)
-                op           = sv(fin_df, "Operating Income", col) or sv(fin_df, "EBIT", col)
-                net          = sv(fin_df, "Net Income", col)
-                gross        = sv(fin_df, "Gross Profit", col)
-                ebit         = sv(fin_df, "EBIT", col) or op
-                interest_exp = sv(fin_df, "Interest Expense", col)
-                # EPS: DataFrame 직접 읽기 (현재 주식수보다 정확, 주식분할·자사주 영향 없음)
-                eps_df       = sv(fin_df, "Diluted EPS", col) or sv(fin_df, "Basic EPS", col)
+                # 줄 이름은 야후가 바꾼다 — 'Total Revenue' 만 찾다가 매출·PSR·이익률이 전 종목 비었다(yf_service.야후줄)
+                손익 = 야후손익(fin_df, col)
+                rev          = 손익["매출"]
+                op           = 손익["영업이익"] if 손익["영업이익"] is not None else 손익["EBIT"]
+                net          = 손익["순이익"]
+                gross        = 손익["매출총이익"]
+                ebit         = 손익["EBIT"] if 손익["EBIT"] is not None else op
+                interest_exp = 손익["이자비용"]
+                # EPS: DataFrame 직접 읽기 (현재 주식수보다 정확, 주식분할·자사주 영향 없음) — 야후가 줄을 빼면 아래에서
+                # 순이익 ÷ 주식 수로
+                eps_df       = 손익["EPS"]
                 rows[p]["revenue"]    = int(rev) if rev else None
                 rows[p]["op_income"]  = int(op)  if op  else None
                 rows[p]["net_income"] = int(net) if net else None
@@ -293,7 +306,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
             except Exception:
                 pass
 
-            return {"annual": annual, "quarterly": quarterly}
+            return {"annual": annual, "quarterly": quarterly, "_판": 지표판}
         except Exception:
             return {"annual": [], "quarterly": []}
 
@@ -307,6 +320,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                 r = {
                     "annual":    _merge_forecast_lists(r.get("annual", []),    _stale_mh.get("annual", [])),
                     "quarterly": _merge_forecast_lists(r.get("quarterly", []), _stale_mh.get("quarterly", [])),
+                    "_판": 지표판,
                 }
                 cache.set(ck, r, 3600)
                 # DB 에도 남긴다 — 재시작해도 이 6번을 다시 하지 않도록
@@ -323,8 +337,18 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     except asyncio.TimeoutError:
         result = {"annual": [], "quarterly": []}
     if result.get("annual") or result.get("quarterly"):
+        if 옛판:
+            # 이번에 비어 온 기간·칸만 옛 판으로 메운다(있는 값은 새것)
+            result = {
+                "annual":    _merge_forecast_lists(result.get("annual", []),    옛판.get("annual", [])),
+                "quarterly": _merge_forecast_lists(result.get("quarterly", []), 옛판.get("quarterly", [])),
+                "_판": 지표판,
+            }
         cache.set(ck, result, 3600)
         await _run(_db_set, MetricsHistoryCache, symbol, market, result)
+    elif 옛판:
+        cache.set(ck, 옛판, 60)   # 못 받았다 — 옛 판이라도 보이고 곧 다시 받는다
+        return 옛판
     else:
         cache.set(ck, result, 60)  # 완전 실패 시 짧게 캐시해 빠른 재시도 허용
     return result

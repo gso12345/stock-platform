@@ -77,7 +77,9 @@ describe("차트 여백이 실제로 적용된다", () => {
     const 여는태그들 = [...코드.matchAll(/<R\.(BarChart|LineChart|AreaChart|ComposedChart)\b[^>]*>/g)].map((m) => m[0]);
     expect(여는태그들.length).toBeGreaterThan(0);
     for (const t of 여는태그들) expect(t, t).toMatch(/margin=\{/);
-    expect(코드).toMatch(/<R\.BarChart data=\{자료\} margin=\{chartProps\.margin\}/);
+    // 재무 탭의 막대는 한 부품(재무막대)이 그린다 — 탭의 chartProps(여백 포함)를 그대로 넘겨 margin= 으로 쓴다
+    expect(코드).toMatch(/<R\.BarChart data=\{자료\} margin=\{R틀\.margin\}/);
+    expect(코드).toMatch(/<재무막대 \{\.\.\.속성\} 틀=\{chartProps\} \/>/);
   });
 
   it("margin 에 as any 를 다시 붙이지 않는다", () => {

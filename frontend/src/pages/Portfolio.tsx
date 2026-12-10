@@ -14,7 +14,6 @@ import { ASSET_PAGE_TABS } from "@/constants/tabs";
 import { Plus, Wallet, LogIn, ChevronUp, ChevronDown, ChevronsUpDown, LayoutGrid, Table2, DollarSign, Landmark, Receipt, TrendingUp, Settings2, RefreshCw, Eye, EyeOff, PieChart as PieIcon, Grid2x2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
 import { 툴팁, 원조각, 원조각접기, 원색, 조각색 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors } from "@/hooks/usePnlColors";
@@ -1453,22 +1452,39 @@ export default function Portfolio() {
       )}
       {속탭 === "비중" && hasDisplay && (
         <Card className="flex flex-col gap-3">
-          {/* 기준·모양 고르기 — 다른 그래프와 같은 칩(예전엔 밑줄 탭 + 꽉 찬 파랑 아이콘 단추였다) */}
-          <div className="flex items-center justify-between border-b border-border -mx-4 px-4 pb-2.5 gap-2">
-            <div ref={비중탭줄} className={`min-w-0 overflow-x-auto scrollbar-hide ${비중탭줄흐림}`}>
-              <기간칩 이름="비중 기준" 값={chartMode} 바꾸기={setChartMode} 항목={[
-                { id: "stock" as ChartMode,  label: "종목별" },
-                { id: "market" as ChartMode, label: "자산유형별" },
-                ...(isAllView && portfolios.length > 1 ? [{ id: "portfolio" as ChartMode, label: "포트폴리오별" }] : []),
-              ]} />
+          <div className="flex items-center justify-between border-b border-border -mx-4 px-4 pb-0 gap-2">
+            <div ref={비중탭줄} className={`flex overflow-x-auto scrollbar-hide ${비중탭줄흐림}`}>
+              {([
+                { id: "stock",  label: "종목별" },
+                { id: "market", label: "자산유형별" },
+                ...(isAllView && portfolios.length > 1 ? [{ id: "portfolio", label: "포트폴리오별" }] : []),
+              ] as { id: ChartMode; label: string }[]).map(({ id, label }) => (
+                <button key={id} onClick={() => setChartMode(id)}
+                  className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
+                    chartMode === id ? "border-accent-blue text-accent-blue" : "border-transparent text-text-muted hover:text-text-primary"
+                  }`}
+                >{label}</button>
+              ))}
             </div>
             {/* 파이 ↔ 지도.
-                파이는 종목이 예닐곱 개를 넘으면 조각이 얇아져 못 읽는다 — 일곱 + 기타로 접는다(원조각접기).
-                스무 종목을 가진 사람은 지도로 다 본다. */}
-            <기간칩 이름="비중 모양" 값={구성모양} 바꾸기={set구성모양} className="shrink-0" 항목={[
-              { id: "파이" as const, label: null, 이름: "원그래프로 보기", 풀이: "원그래프로 보기", 아이콘: <PieIcon size={13} /> },
-              { id: "지도" as const, label: null, 이름: "지도로 보기",     풀이: "지도로 보기",     아이콘: <Grid2x2 size={13} /> },
-            ]} />
+                파이는 종목이 예닐곱 개를 넘으면 조각이 얇아져 못 읽는다.
+                그래서 열한 번째부터 '기타' 로 뭉쳐 두고 있었는데, 스무
+                종목을 가진 사람에게는 절반이 '기타' 인 그림이 된다. */}
+            <div className="flex gap-0.5 p-0.5 mb-1.5 rounded-lg border border-border bg-bg-primary shrink-0 self-center">
+              {([
+                { id: "파이", icon: PieIcon,  label: "원그래프로 보기" },
+                { id: "지도", icon: Grid2x2,  label: "지도로 보기" },
+              ] as const).map((v) => (
+                <button key={v.id} onClick={() => set구성모양(v.id)}
+                  aria-pressed={구성모양 === v.id} aria-label={v.label} title={v.label}
+                  className={`p-1.5 rounded-lg transition-all ${
+                    구성모양 === v.id ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
+                  }`}
+                >
+                  <v.icon size={13} />
+                </button>
+              ))}
+            </div>
           </div>
           {/* 아주 넓은 화면(xl)에서는 고른 기준 옆에 다른 기준(다른기준비중) — 칩을 갈아 끼우지 않고 한눈에 */}
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-6">

@@ -21,6 +21,9 @@ FUND_FRESH_H = 24    # 펀더멘털 신선 기준: 24시간
 FUND_STALE_H = 720   # 30일까지는 stale로 사용
 FIN_FRESH_H  = 6     # 재무제표 신선 기준: 6시간
 FIN_STALE_H  = 168   # 7일까지는 stale로 사용
+#: 담아 둔 재무제표의 판 — 받는 법이 바뀌어 예전 것이 틀렸으면 올린다. 판이 다른 것은 신선해도 다시 받는다(못 받으면
+#: 그것이라도 보인다). 2: 야후 'Operating Revenue' — 1판은 매출이 전 종목 비어 있었다(사용자: "손익계산서에 매출이 안나옴")
+재무판 = 2
 
 
 # ── DB 읽기/쓰기 ──────────────────────────────────────────────
@@ -135,6 +138,18 @@ async def _fetch_fund(symbol: str, market: str) -> dict:
 
 
 async def _fetch_fin(symbol: str, market: str) -> dict:
+    """원천에서 받은 재무제표에 지금 판(재무판)을 단다 — 담아 둔 것의 판을 읽을 때 견준다"""
+    r = await _fetch_fin_원천(symbol, market)
+    if r and (r.get("annual") or r.get("quarterly")):
+        return {**r, "_판": 재무판}
+    return r
+
+
+def _지금판(d) -> bool:
+    return isinstance(d, dict) and d.get("_판") == 재무판
+
+
+async def _fetch_fin_원천(symbol: str, market: str) -> dict:
     loop = asyncio.get_running_loop()
 
     if market == "KR":
@@ -165,7 +180,7 @@ async def _fetch_fin(symbol: str, market: str) -> dict:
 
 async def _yf_financials(symbol: str, market: str) -> dict:
     import yfinance as yf
-    from app.services.market.yf_service import _resolve_kr_symbol
+    from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():
@@ -194,15 +209,21 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                 rows = []
                 for col in fin.columns:
                     period = str(col)[:10]
+                    # 줄 이름은 야후가 바꾼다 — 'Total Revenue' 가 'Operating Revenue' 가 되어 매출이 전 종목 비었다.
+                    # 바뀐 이름까지 한 곳(yf_service.야후줄)에서 찾는다
+                    손익 = 야후손익(fin, col)
+
+                    def 정수(v):
+                        return int(v) if v is not None else None
                     rd = {
                         "period":       period,
-                        "revenue":      sv(fin, "Total Revenue", col),
-                        "op_income":    sv(fin, "Operating Income", col) or sv(fin, "EBIT", col),
-                        "net_income":   sv(fin, "Net Income", col),
-                        "gross_profit": sv(fin, "Gross Profit", col),
-                        "ebit":         sv(fin, "EBIT", col),
-                        "ebitda":       sv(fin, "EBITDA", col),
-                        "eps":          sv(fin, "Diluted EPS", col) or sv(fin, "Basic EPS", col),
+                        "revenue":      정수(손익["매출"]),
+                        "op_income":    정수(손익["영업이익"] if 손익["영업이익"] is not None else 손익["EBIT"]),
+                        "net_income":   정수(손익["순이익"]),
+                        "gross_profit": 정수(손익["매출총이익"]),
+                        "ebit":         정수(손익["EBIT"]),
+                        "ebitda":       정수(손익["EBITDA"]),
+                        "eps":          손익["EPS"],
                     }
                     if cf is not None and not cf.empty and col in cf.columns:
                         rd["operating_cf"] = sv(cf, "Operating Cash Flow", col) or sv(cf, "Total Cash From Operating Activities", col)
@@ -423,19 +444,21 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
     """in-memory → DB fresh → DB stale(+bg갱신) → 외부 API fetch — `기다림` 은 _투자지표 와 같다"""
     ck = f"financials:{symbol}"
 
-    if fresh := cache.get(ck):
+    if (fresh := cache.get(ck)) and _지금판(fresh):
         return fresh
 
     db_fresh = await _run(_db_get, FinancialsCache, symbol, market, FIN_FRESH_H)
-    if db_fresh:
+    if db_fresh and _지금판(db_fresh):
         cache.set(ck, db_fresh, 3600)
         return db_fresh
 
     db_stale = await _run(_db_get, FinancialsCache, symbol, market, FIN_STALE_H)
-    if db_stale:
+    if db_stale and _지금판(db_stale):
         cache.set(ck, db_stale, 1800)
         asyncio.create_task(_bg_fin(symbol, market))
         return db_stale
+    # 옛 판(받는 법이 바뀌기 전에 담은 것) — 신선해도 다시 받는다. 못 받으면 그것이라도 보인다
+    옛판 = db_fresh or db_stale
 
     # 재무제표는 '틀은 왔는데 속이 빈' 응답이 흔하다. 그런 것을 성공으로
     # 담으면 빈 표가 한 시간 굳으므로, 여기서 미리 빈손으로 바꾼다.
@@ -449,7 +472,7 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
 
     return await 캐시_우선_비동기(
         ck, _받기, {"annual": [], "quarterly": []},
-        지난값=cache.get_stale(ck), 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
+        지난값=cache.get_stale(ck) or 옛판, 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
 
 
 async def _bg_fund(symbol: str, market: str):

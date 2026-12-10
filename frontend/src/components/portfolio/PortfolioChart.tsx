@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
 import { 차트빈자리 } from "@/components/chart/차트상태";
 import { 툴팁, 원조각, 원조각접기, 원색, 조각색, 기타색 } from "@/utils/chartTheme";
 import { fmtKRWCompact } from "@/utils/formatters";
@@ -135,10 +134,17 @@ export default function PortfolioChart({
 
   return (
     <div className="bg-bg-card border border-border rounded-2xl overflow-hidden">
-      {/* 보기 고르기 — 다른 그래프의 칩과 같은 모양(예전엔 여기만 밑줄 탭이었다) */}
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <기간칩 이름="비중 보기" 항목={TABS} 값={mode} 바꾸기={setMode} />
-        {title && <span className="text-xs font-semibold text-text-muted truncate">{title}</span>}
+      <div className="flex items-center justify-between border-b border-border px-4 pt-3 pb-0">
+        <div className="flex">
+          {TABS.map(({ id, label }) => (
+            <button key={id} onClick={() => setMode(id)} aria-pressed={mode === id}
+              className={`px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-all ${
+                mode === id ? "border-accent-blue text-accent-blue" : "border-transparent text-text-muted hover:text-text-primary"
+              }`}
+            >{label}</button>
+          ))}
+        </div>
+        {title && <span className="text-xs font-semibold text-text-muted pb-2">{title}</span>}
       </div>
 
       <div className="p-4">

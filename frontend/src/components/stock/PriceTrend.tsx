@@ -25,7 +25,6 @@ import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
 import 차트틀, { 그래프미리받기 } from "@/components/chart/ChartFrame";
-import 기간칩 from "@/components/chart/기간칩";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
 import { 가로축, 기준점선, 툴팁, 선커서, 면투명 } from "@/utils/chartTheme";
 import { 선줄이기, 흐름점상한 } from "@/utils/선줄이기";
@@ -227,8 +226,20 @@ export default function PriceTrend({
   const 머리 = (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-semibold text-text-primary shrink-0">흐름</span>
-      {/* 모든 그래프가 같은 기간 고르기(기간칩) — 넘치면 잘리지 않고 옆으로 밀린다 */}
-      <기간칩 이름="기간" 크기="작음" 항목={기간들} 값={기간.id} 바꾸기={set고른기간} />
+      {/* 칩이 다섯 개라 좁은 화면에서 넘친다. 넘치면 잘리는 대신 옆으로
+          밀리게 둔다 — 잘린 칩은 있는 줄도 모른다 */}
+      <div className="flex rounded-lg border border-border overflow-x-auto scrollbar-hide">
+        {기간들.map((g) => (
+          <button
+            key={g.id}
+            onClick={() => set고른기간(g.id)}
+            aria-pressed={기간.id === g.id}
+            className={`px-2.5 py-1 text-2xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              기간.id === g.id ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-elevated"
+            }`}
+          >{g.label}</button>
+        ))}
+      </div>
       {/* ── '간단히' 와 같은 자리에 둔다 ──
           캔들 쪽 '간단히' 는 머리줄 오른쪽 끝에 있는데 이 버튼은 카드
           맨 아래 가운데에 있었다. 그래서 오갈 때마다 버튼이 화면

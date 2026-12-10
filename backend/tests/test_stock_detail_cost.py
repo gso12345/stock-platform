@@ -43,7 +43,9 @@ class TestDB캐시:
         from app.models.stock import MetricsHistoryCache
         cache.clear()
 
-        저장된 = {"annual": [{"period": "2025", "revenue": 1}], "quarterly": []}
+        from app.api.routes.stocks import metrics as _판곳
+        # 지금 판(_판)으로 담긴 것 — 옛 판(야후 줄 이름이 바뀌기 전, 매출이 빈 것)은 신선해도 다시 받는다(아래 시험)
+        저장된 = {"annual": [{"period": "2025", "revenue": 1}], "quarterly": [], "_판": _판곳.지표판}
 
         def 가짜_db_get(model, symbol, market, max_age_h):
             assert model is MetricsHistoryCache
@@ -68,6 +70,34 @@ class TestDB캐시:
         결과 = asyncio.run(stocks.get_metrics_history.__wrapped__(
             가짜요청(), "KR", "005930"))
         assert 결과 == 저장된
+
+    def test_옛_판이면_신선해도_다시_받는다(self, monkeypatch):
+        """야후 줄 이름이 바뀌기 전에 담은 것(판 없음)은 매출이 비어 있다 — 24시간 안이어도 다시 받는다"""
+        import asyncio
+        from app.core.cache import cache
+        cache.clear()
+        옛것 = {"annual": [{"period": "2025", "revenue": None, "op_income": 3}], "quarterly": []}
+
+        import app.services.fundamentals.fundamentals_service as fs
+        monkeypatch.setattr(fs, "_db_get", lambda model, symbol, market, max_age_h: 옛것)
+        monkeypatch.setattr(fs, "_db_set", lambda *a, **k: None)
+        불림 = []
+        from app.api.routes.stocks import metrics as _metrics
+
+        def 받으러_감(*a, **k):
+            불림.append(a)
+            raise RuntimeError("시험 — 야후는 막혀 있다")
+        monkeypatch.setattr(_metrics, "_resolve_kr_symbol", 받으러_감)
+
+        class 가짜요청:
+            class client:
+                host = "127.0.0.1"
+            headers: dict = {}
+            scope: dict = {"type": "http"}
+
+        with pytest.raises(RuntimeError):
+            asyncio.run(stocks.get_metrics_history.__wrapped__(가짜요청(), "KR", "005930"))
+        assert 불림, "옛 판인데 다시 받으러 가지 않았다"
 
     def test_새로_받았을_때_저장한다(self):
         """읽기만 하고 쓰지 않으면 DB 캐시는 영원히 비어 있다 —
@@ -94,7 +124,7 @@ class TestDB캐시:
         import asyncio
         from app.core.cache import cache
         cache.clear()
-        cache.set("metrics_hist5:005930", {"annual": [{"period": "메모리"}]}, 60)
+        cache.set("metrics_hist6:005930", {"annual": [{"period": "메모리"}]}, 60)
 
         import app.services.fundamentals.fundamentals_service as fs
         monkeypatch.setattr(fs, "_db_get",
