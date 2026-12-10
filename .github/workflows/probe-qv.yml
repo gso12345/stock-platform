@@ -1,4 +1,4 @@
-name: 배포 확인(임시) — 국내 분기 재무 · 지수 간단 차트
+name: 배포 확인(임시) — 국내 분기 재무(판 2) · 지수 간단 차트
 on:
   push:
     branches: [claude/initial-load-performance-2RJGW]
