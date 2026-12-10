@@ -1,0 +1,35 @@
+name: 배포 확인(임시) — 야후 손익 줄 이름
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-yrows.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q "yfinance==1.7.0" pandas
+      - name: 읽기만
+        shell: python
+        run: |
+          import yfinance as yf, pandas as pd
+          pd.set_option("display.width", 250)
+          for 종목 in ("AAPL", "NVDA", "JPM", "005930.KS", "035420.KS", "105560.KS", "000660.KS"):
+              t = yf.Ticker(종목)
+              for 칸 in ("financials", "quarterly_financials"):
+                  try:
+                      df = getattr(t, 칸)
+                  except Exception as e:
+                      print(종목, 칸, "오류", e, flush=True); continue
+                  if df is None or df.empty:
+                      print(종목, 칸, "비었음", flush=True); continue
+                  print(f"== {종목} {칸} 칸={[str(c)[:10] for c in df.columns]}", flush=True)
+                  for 이름 in df.index:
+                      if any(k in 이름 for k in ("Revenue", "EPS", "Net Income", "Operating Income", "EBITDA", "EBIT", "Gross Profit", "Interest")):
+                          값들 = [None if pd.isna(v) else int(v) if abs(v) > 1000 else round(float(v), 2) for v in df.loc[이름].tolist()]
+                          print(f"   {이름}: {값들}", flush=True)
