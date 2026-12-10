@@ -11,6 +11,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 vi.mock("@/components/chart/StockChart", () => ({ default: () => <div data-testid="차트" /> }));
+/* 흐름 차트(기본)는 그리지 않고 자리만 — 재촉 간격만 본다 */
+vi.mock("@/components/chart/ChartFrame", () => ({
+  그래프미리받기: vi.fn(),
+  default: () => <div data-testid="흐름" />,
+}));
 vi.mock("@/api/stocks", () => ({
   dashboardApi: {
     getIndexDetail: vi.fn(() => Promise.resolve({ index: "KOSPI100", name: "코스피 100", value: 2701.5, change: 1, change_rate: 0.1 })),
@@ -38,12 +43,16 @@ function 띄우기() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(dashboardApi.getIndexOHLCV).mockReset();
+  localStorage.clear();
 });
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("지수 상세 그래프를 다시 묻는 간격", () => {
+describe("지수 상세 그래프를 다시 묻는 간격 — 캔들(자세히)", () => {
+  /* 캔들은 '자세히' 를 골라 둔 사람에게만 나온다 — 고른 것은 이 기기에 남는다(종목 상세와 같은 칸) */
+  beforeEach(() => { localStorage.setItem("내자산:자세한차트", "true"); });
+
   it("빈 채로 오면 다섯 번만 재촉하고 멈춘다", async () => {
     vi.mocked(dashboardApi.getIndexOHLCV).mockImplementation(() => Promise.resolve([]) as any);
     띄우기();
@@ -74,5 +83,31 @@ describe("지수 상세 그래프를 다시 묻는 간격", () => {
     await 지나기(10);
     await 지나기(120_000);
     expect(차트셈()).toBe(1);
+  });
+});
+
+describe("지수 상세 그래프를 다시 묻는 간격 — 흐름(기본)", () => {
+  it("빈 채로 오면 캔들처럼 다섯 번만 재촉하고 멈춘다", async () => {
+    vi.mocked(dashboardApi.getIndexOHLCV).mockImplementation(() => Promise.resolve([]) as any);
+    띄우기();
+    await 지나기(10);
+    expect(차트셈()).toBe(1);
+    await 지나기(4_000 * 5 + 100);
+    expect(차트셈()).toBe(6);
+    await 지나기(120_000);
+    expect(차트셈()).toBe(6);
+    // 흐름 차트의 칩 기간(3개월 일봉)만 물었다 — 캔들의 전체 일봉(max)은 묻지 않는다
+    expect(vi.mocked(dashboardApi.getIndexOHLCV).mock.calls.every(([, 기간, 간격]) => 기간 === "3mo" && 간격 === "1d")).toBe(true);
+  });
+
+  it("실패하는 동안에는 1분마다", async () => {
+    vi.mocked(dashboardApi.getIndexOHLCV).mockImplementation(() => Promise.reject(new Error("503")) as any);
+    띄우기();
+    await 지나기(10);
+    expect(차트셈()).toBe(1);
+    await 지나기(59_000);
+    expect(차트셈()).toBe(1);
+    await 지나기(2_000);
+    expect(차트셈()).toBe(2);
   });
 });

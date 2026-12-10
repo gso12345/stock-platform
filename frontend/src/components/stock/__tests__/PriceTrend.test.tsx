@@ -15,7 +15,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { 흐름만들기, 기간표, 짧은날 } from "@/components/stock/PriceTrend";
+import { 흐름만들기, 기간표, 짧은날, 지수기간표, 분봉인가 } from "@/components/stock/PriceTrend";
 
 const 봉 = (date: string, close: number) =>
   ({ date, open: close, high: close, low: close, close, volume: 1 });
@@ -108,6 +108,42 @@ describe("기간표", () => {
   it("기간이 길수록 일수도 길다", () => {
     const 일수들 = 기간표.map((g) => g.일수);
     expect(일수들).toEqual([...일수들].sort((a, b) => a - b));
+  });
+});
+
+describe("지수기간표 — 대시보드 지수의 간단한 차트", () => {
+  it("지수 길이 받는 기간·간격만 쓴다", () => {
+    /* 지수 길(backend dashboard._PERIOD_PATTERN · _INTERVAL_PATTERN)은 이것 밖이면 422 로 막는다 — 칩을 눌렀는데
+       그래프가 안 나온다 */
+    const 기간들 = ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"];
+    const 간격들 = ["1d", "1wk", "1mo", "1y"];
+    for (const g of 지수기간표) {
+      expect(기간들).toContain(g.기간);
+      expect(간격들).toContain(g.간격);
+    }
+  });
+
+  it("분봉 칩(1일)은 없다 — 지수 길이 분봉을 안 받는다", () => {
+    expect(지수기간표.map((g) => g.id)).toEqual(["1개월", "3개월", "1년", "3년", "10년", "전체"]);
+    expect(지수기간표.some((g) => 분봉인가(g.간격))).toBe(false);
+  });
+
+  it("받는 기간이 보여 줄 일수보다 짧지 않다 — 3년은 5년을 받아 자른다", () => {
+    const 받는일수: Record<string, number> = { "1mo": 31, "3mo": 92, "1y": 366, "5y": 1830, "10y": 3660, "max": Infinity };
+    for (const g of 지수기간표) expect(받는일수[g.기간]).toBeGreaterThanOrEqual(g.일수);
+  });
+
+  it("기간이 길수록 일수도 길다", () => {
+    const 일수들 = 지수기간표.map((g) => g.일수);
+    expect(일수들).toEqual([...일수들].sort((a, b) => a - b));
+  });
+});
+
+describe("분봉인가", () => {
+  it("분 단위만 분봉이다 — 주봉(1wk)·월봉(1mo)은 아니다", () => {
+    expect(분봉인가("5m")).toBe(true);
+    expect(분봉인가("15m")).toBe(true);
+    for (const 간격 of ["1d", "1wk", "1mo", "1y"]) expect(분봉인가(간격)).toBe(false);
   });
 });
 
@@ -236,6 +272,18 @@ describe("종목 흐름 화면", () => {
     그리기();
     await waitFor(() => expect(stocksApi.getOHLCV)
       .toHaveBeenCalledWith("KR", "005930", "3mo", "1d"));
+  });
+
+  it("캐시 열쇠는 종목상세와 같은 (시장, 심볼, 간격, 기간) — 같은 봉을 두 번 받지 않는다", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter><PriceTrend market="KR" symbol="005930" /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId("차트");
+    expect(qc.getQueryData(["stock-ohlcv", "KR", "005930", "1d", "3mo"])).toHaveLength(3);
+    expect(qc.getQueryData(["stock-ohlcv", "KR", "005930", "3mo", "1d"])).toBeUndefined();
   });
 
   it("기간을 바꾸면 그 기간으로 다시 물어본다", async () => {

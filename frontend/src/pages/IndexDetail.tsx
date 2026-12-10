@@ -8,6 +8,8 @@ import { Card, ChangeBadge, 못불러옴} from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, Maximize2, X, ChevronDown } from "lucide-react";
 import StockChart from "@/components/chart/StockChart";
+import PriceTrend, { 지수기간표, type 흐름원천 } from "@/components/stock/PriceTrend";
+import { use저장된값 } from "@/hooks/useSaved";
 
 
 const CANDLE_TYPES = [
@@ -50,9 +52,17 @@ export default function IndexDetail() {
   const [mainTab, setMainTab] = useState<"chart" | "daily">("chart");
   const [dailyMonths, setDailyMonths] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  /* 기본은 간단한 흐름 차트, '자세히' 를 누르면 캔들 — 종목 상세와 같은 규칙·같은 저장 칸(사용자: "대시보드 지수도
+     간단한 차트가 가능하도록 만들어줘"). 예전엔 캔들만 있어 '얼마나 올랐나' 를 첫 봉과 끝 봉으로 암산해야 했다 */
+  const [자세한차트, set자세한차트] = use저장된값<boolean>("자세한차트", false);
 
   const indexName = name?.toUpperCase() ?? "";
   const meta      = INDEX_INFO[indexName] ?? { region:"—", desc:"", isKR:false };
+  /** 흐름 차트가 받을 곳 — 캔들 차트와 같은 열쇠 모양(지수·기간·간격)이라 같은 봉은 한 번만 묻는다 */
+  const 지수원천 = useMemo<흐름원천>(() => ({
+    열쇠: (기간, 간격) => ["index-ohlcv", indexName, 기간, 간격],
+    받기: (기간, 간격) => dashboardApi.getIndexOHLCV(indexName, 기간, 간격),
+  }), [indexName]);
 
   // 지수 변경 시 일별 개월 초기화
   useEffect(() => { setDailyMonths(1); }, [indexName]);
@@ -82,12 +92,12 @@ export default function IndexDetail() {
     },
   });
 
-  // 차트 전용: max 기간, 차트 탭이 활성화될 때만 fetch
+  // 캔들 전용: max 기간, 차트 탭에서 '자세히' 를 골랐을 때만 받는다 — 흐름 차트는 기간마다 제 것을 받는다(PriceTrend)
   const { data: ohlcv, isLoading: loadingChart, isError: 차트못받음,
           error: 차트실패사유, refetch: refetchChart } = useQuery({
     queryKey: ["index-ohlcv", indexName, "max", candleType],
     queryFn: () => dashboardApi.getIndexOHLCV(indexName, "max", candleType),
-    enabled: !!indexName && mainTab === "chart",
+    enabled: !!indexName && mainTab === "chart" && 자세한차트,
     staleTime: 300_000,
     /* 빈 채로 오면 몇 번만 재촉하고 멈춘다 — 실패하는 동안은 1분마다. 예전엔 빈 동안(실패해도) 4초마다 끝없이
        물어, 원천이 없는 지수(코스피100)의 상세를 열어 두면 화면 하나가 분당 15번 서버를 두드렸다(점검) */
@@ -155,7 +165,15 @@ export default function IndexDetail() {
               {(info as any)._demo && <span className="text-2xs px-1 py-0.5 rounded bg-accent-yellow/10 text-accent-yellow border border-accent-yellow/20">DEMO</span>}
             </div>
           </div>
-          <button aria-label="새로고침" onClick={()=>{refetchInfo();if(mainTab==="chart")refetchChart();}} className="ml-auto p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
+          <button aria-label="새로고침" onClick={()=>{
+              refetchInfo();
+              /* 흐름 차트일 때 캔들(max 전체)을 새로 받지 않는다 — refetch 는 enabled 를 안 본다. 흐름 차트의 지금 칸만
+                 다시 받는다(보고 있는 것만 — 꺼진 캔들 질의는 그대로) */
+              if (mainTab==="chart") {
+                if (자세한차트) refetchChart();
+                else qc.invalidateQueries({ queryKey: ["index-ohlcv", indexName], refetchType: "active" });
+              }
+            }} className="ml-auto p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
             <RefreshCw size={14}/>
           </button>
         </Card>
@@ -180,8 +198,12 @@ export default function IndexDetail() {
         ))}
       </div>
 
-      {/* 차트 탭 */}
-      {mainTab==="chart" && (
+      {/* 차트 탭 — 기본은 흐름(얼마나 움직였나), '자세히' 를 누르면 캔들 */}
+      {mainTab==="chart" && !자세한차트 && (
+        <PriceTrend 원천={지수원천} 기간들={지수기간표} 통화="PT" height={400}
+                    자세히={() => set자세한차트(true)} />
+      )}
+      {mainTab==="chart" && 자세한차트 && (
       <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
         <div className="flex items-center justify-between px-4 pt-3 pb-2.5 border-b border-border flex-wrap gap-2">
           <span className="text-sm font-semibold text-text-primary">지수 차트</span>
@@ -200,6 +222,12 @@ export default function IndexDetail() {
               </button>
               <button onClick={()=>setFullscreen(true)} className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors" title="전체보기">
                 <Maximize2 size={13}/>
+              </button>
+              {/* 흐름으로 돌아갈 길 — 종목 상세의 '간단히' 와 같은 자리(머리줄 오른쪽 끝) */}
+              <button onClick={()=>set자세한차트(false)}
+                className="px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
+                           text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
+                간단히
               </button>
             </div>
           </div>
@@ -326,7 +354,7 @@ export default function IndexDetail() {
       )}
 
       {/* 전체보기 모달 */}
-      {mainTab==="chart" && fullscreen && ohlcv?.length && (
+      {mainTab==="chart" && 자세한차트 && fullscreen && ohlcv?.length && (
         <div className="fixed inset-0 z-50 bg-bg-base flex flex-col modal-backdrop"
           style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card flex-shrink-0">
@@ -353,7 +381,8 @@ export default function IndexDetail() {
       {/* 기간 요약 */}
       {/* ohlcv?.length > 1 로 두면 undefined 와 비교하는 꼴이라 아래에서
           ohlcv 가 좁혀지지 않는다. 값은 같지만 타입이 못 따라온다 */}
-      {mainTab==="chart" && ohlcv && ohlcv.length > 1 && (
+      {/* 캔들(max 전체)의 요약이다 — 흐름 차트는 제 칩 기간의 수익·최고·최저를 이미 적는다 */}
+      {mainTab==="chart" && 자세한차트 && ohlcv && ohlcv.length > 1 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label:"기간 시작", value: ohlcv[0]?.close },

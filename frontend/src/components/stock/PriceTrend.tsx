@@ -30,7 +30,18 @@ import { 못불러옴 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 import { 퍼센트글, 최고최저 } from "@/components/portfolio/AssetHistory";
+import { 빌때재촉 } from "@/utils/refetch";
 import type { OHLCV } from "@/types";
+
+/** 칩 하나 — 기간·간격은 서버에 그대로 묻는 값, 일수는 화면에서 자를 길이 */
+export interface 기간항목 { id: string; label: string; 일수: number; 기간: string; 간격: string }
+
+/** 봉을 어디서 받나 — 안 주면 종목(stocksApi). 지수 상세는 지수 길로 받는다 */
+export interface 흐름원천 {
+  /** react-query 열쇠 — 같은 봉을 받는 다른 화면과 같은 열쇠를 써야 두 번 안 묻는다 */
+  열쇠: (기간: string, 간격: string) => readonly unknown[];
+  받기: (기간: string, 간격: string) => Promise<OHLCV[]>;
+}
 
 /**
  * 기간 칩.
@@ -55,6 +66,23 @@ export const 기간표 = [
 ] as const;
 
 export type 기간id = (typeof 기간표)[number]["id"];
+
+/**
+ * 지수 칩 — 지수 길(/dashboard/index/{이름}/ohlcv)이 받는 기간·간격만 쓴다(사용자: "대시보드 지수도 간단한 차트가
+ * 가능하도록"). 지수 길은 분봉을 안 받아 '1일' 이 없고(오늘 움직임은 위 현재값이 말한다), 3년(3y)도 안 받아 5년을
+ * 받아 3년만 쓴다. 10년·전체는 주·월봉 — 일봉 전체는 S&P 500 이면 2만 5천 점이라 모양만 보는 그래프에는 너무 많다
+ */
+export const 지수기간표: readonly 기간항목[] = [
+  { id: "1개월", label: "1개월", 일수: 30,    기간: "1mo", 간격: "1d" },
+  { id: "3개월", label: "3개월", 일수: 90,    기간: "3mo", 간격: "1d" },
+  { id: "1년",   label: "1년",   일수: 365,   기간: "1y",  간격: "1d" },
+  { id: "3년",   label: "3년",   일수: 1095,  기간: "5y",  간격: "1d" },
+  { id: "10년",  label: "10년",  일수: 3650,  기간: "10y", 간격: "1wk" },
+  { id: "전체",  label: "전체",  일수: 36500, 기간: "max", 간격: "1mo" },
+];
+
+/** 분봉인가 — '5m'·'15m' 따위. 주봉(1wk)·월봉(1mo)은 분봉이 아니다(날짜만 남긴다) */
+export const 분봉인가 = (간격: string) => /^\d+m$/.test(간격);
 
 /** 축 라벨. 일봉은 "8/26", 분봉은 "09:30" — 하루치인데 날짜만 적으면
  *  모든 눈금이 같은 글자가 된다 */
@@ -102,12 +130,16 @@ export function 흐름만들기(봉들: OHLCV[] | undefined, 일수: number, 분
 }
 
 export default function PriceTrend({
-  market, symbol, 통화 = "KRW", 자세히, height = 400,
+  market = "", symbol = "", 원천, 기간들 = 기간표, 통화 = "KRW", 자세히, height = 400,
 }: {
-  market: string;
-  symbol: string;
-  /** 값을 어떻게 적을까 — 툴팁과 최고·최저 줄에 쓴다 */
-  통화?: "KRW" | "USD";
+  market?: string;
+  symbol?: string;
+  /** 종목이 아닌 것(지수)의 봉 — 주면 market·symbol 대신 이것으로 받는다 */
+  원천?: 흐름원천;
+  /** 기간 칩 — 기본은 종목 칩(기간표). 지수는 지수기간표 */
+  기간들?: readonly 기간항목[];
+  /** 값을 어떻게 적을까 — 툴팁과 최고·최저 줄에 쓴다. PT 는 지수 포인트(단위 없이 소수 둘째 자리) */
+  통화?: "KRW" | "USD" | "PT";
   /** '자세히' 를 눌렀을 때. 안 주면 그 버튼을 안 그린다 */
   자세히?: () => void;
   /** 그래프 높이. 자세히 차트와 같은 값을 받아야 오갈 때 화면이
@@ -115,7 +147,7 @@ export default function PriceTrend({
    *  차트가 3분의 1로 쪼그라들었다 */
   height?: number;
 }) {
-  const [고른기간, set고른기간] = useState<기간id>("3개월");
+  const [고른기간, set고른기간] = useState<string>("3개월");
   /* 오름·내림 색은 설정을 따른다(초록/빨강 · 빨강/파랑). 이 그래프만
      안 따르면 같은 화면 안에서 빨강의 뜻이 둘이 된다 */
   const 배색 = useSettingsStore((s) => s.colorScheme);
@@ -123,9 +155,15 @@ export default function PriceTrend({
   const 오름 = 오름색(배색);
   const 내림 = 내림색(배색);
 
-  const 기간 = 기간표.find((g) => g.id === 고른기간) ?? 기간표[2];
+  const 기간 = 기간들.find((g) => g.id === 고른기간) ?? 기간들.find((g) => g.id === "3개월") ?? 기간들[0];
   const 일수 = 기간.일수;
-  const 분봉 = 기간.간격 !== "1d";
+  /* 예전엔 '1d 가 아니면 분봉' 이었다 — 지수 칩의 주봉(1wk)·월봉(1mo)이 분봉으로 셈해져 날짜에 시각이 붙고 너무
+     자주(1분) 다시 물을 뻔했다 */
+  const 분봉 = 분봉인가(기간.간격);
+  const 받는법: 흐름원천 = 원천 ?? {
+    열쇠: (기간값, 간격) => ["stock-ohlcv", market, symbol, 간격, 기간값],
+    받기: (기간값, 간격) => stocksApi.getOHLCV(market, symbol, 기간값, 간격),
+  };
 
   /* 가격을 묻는 동안 그래프 코드도 같이 받는다 — 종목 상세의 기본 차트라,
      데이터가 온 뒤에 코드를 받기 시작하면 첫 그림이 왕복 하나만큼 늦다 */
@@ -142,13 +180,15 @@ export default function PriceTrend({
      *  부르는 쪽 인자 순서(period, interval)와 열쇠 순서(interval,
      *  period)가 다른 것이 헷갈림의 뿌리인데, 열쇠 쪽을 바꾸면 종목상세
      *  세 곳을 다 고쳐야 한다. 수가 적은 이쪽을 맞춘다. */
-    queryKey: ["stock-ohlcv", market, symbol, 기간.간격, 기간.기간],
-    queryFn: () => stocksApi.getOHLCV(market, symbol, 기간.기간, 기간.간격),
-    enabled: !!symbol,
+    queryKey: 받는법.열쇠(기간.기간, 기간.간격),
+    queryFn: () => 받는법.받기(기간.기간, 기간.간격),
+    enabled: !!원천 || !!symbol,
     /* 일봉은 자주 안 바뀐다. 분봉은 장중에 계속 바뀌므로 짧게 본다 —
-       '1일' 을 눌렀는데 여섯 시간 전 값이면 보는 뜻이 없다 */
-    staleTime: 분봉 ? 60_000 : 21_600_000,
+       '1일' 을 눌렀는데 여섯 시간 전 값이면 보는 뜻이 없다. 지수는 캔들 차트(지수 상세)와 같은 5분 */
+    staleTime: 분봉 ? 60_000 : 원천 ? 300_000 : 21_600_000,
     placeholderData: (prev) => prev,
+    /* 지수 길은 원천을 받는 동안 빈 것을 준다 — 캔들 차트처럼 몇 번만 재촉한다(utils/refetch) */
+    refetchInterval: 원천 ? 빌때재촉<OHLCV[]>(false) : undefined,
   });
 
   const 점들 = useMemo(() => 흐름만들기(data, 일수, 분봉), [data, 일수, 분봉]);
@@ -164,10 +204,12 @@ export default function PriceTrend({
     "내수익",
   ), [점들]);
 
-  /** 값 적기 — 국내는 원, 해외는 달러 */
+  /** 값 적기 — 국내는 원, 해외는 달러, 지수는 포인트(단위 없이) */
   const 값글 = (v: number) =>
     통화 === "USD"
       ? `$${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+      : 통화 === "PT"
+      ? v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : `${Math.round(v).toLocaleString()}원`;
 
   const 머리 = (
@@ -176,7 +218,7 @@ export default function PriceTrend({
       {/* 칩이 다섯 개라 좁은 화면에서 넘친다. 넘치면 잘리는 대신 옆으로
           밀리게 둔다 — 잘린 칩은 있는 줄도 모른다 */}
       <div className="flex rounded-lg border border-border overflow-x-auto scrollbar-hide">
-        {기간표.map((g) => (
+        {기간들.map((g) => (
           <button
             key={g.id}
             onClick={() => set고른기간(g.id)}

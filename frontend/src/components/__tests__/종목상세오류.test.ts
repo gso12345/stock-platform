@@ -131,22 +131,27 @@ describe("같은 봉을 두 번 받지 않는다", () => {
     ];
     const 열쇠들: string[] = [];
     for (const f of 곳들) {
-      for (const m of 읽기(f).matchAll(/queryKey: \["stock-ohlcv",([^\]]*)\]/g)) {
+      /* PriceTrend 는 지수도 그리게 되면서 열쇠를 '받는 법(흐름원천)' 의 열쇠: (기간값, 간격) => [...] 로 만든다 —
+         queryKey: 바로 뒤가 아니어도 잡는다 */
+      for (const m of 읽기(f).matchAll(/\["stock-ohlcv",([^\]]*)\]/g)) {
         열쇠들.push(m[1].trim());
       }
     }
     expect(열쇠들.length).toBeGreaterThanOrEqual(4);
     /* 넷째 자리가 간격("1d"·"5m"·candleType), 다섯째가 기간이어야 한다.
-       PriceTrend 는 기간.간격 / 기간.기간 이라 이름으로 확인한다 */
-    const 뒤집힌것 = 열쇠들.filter((k) => /기간\.기간,\s*기간\.간격/.test(k));
+       PriceTrend 는 간격 / 기간값(예전엔 기간.간격 / 기간.기간) 이라 이름으로 확인한다 */
+    const 뒤집힌것 = 열쇠들.filter((k) => /기간\.기간,\s*기간\.간격|기간값,\s*간격/.test(k));
     expect(뒤집힌것, `순서가 뒤집힌 열쇠: ${뒤집힌것.join(" | ")}`).toEqual([]);
   });
 
   it("PriceTrend 가 종목상세와 같은 순서를 쓴다", () => {
     const s = 읽기("src/components/stock/PriceTrend.tsx");
-    expect(s).toContain('queryKey: ["stock-ohlcv", market, symbol, 기간.간격, 기간.기간]');
+    expect(s).toContain('열쇠: (기간값, 간격) => ["stock-ohlcv", market, symbol, 간격, 기간값]');
     // 부르는 쪽은 (period, interval) 그대로 — 여긴 API 서명이라 안 바꾼다
-    expect(s).toContain("stocksApi.getOHLCV(market, symbol, 기간.기간, 기간.간격)");
+    expect(s).toContain("stocksApi.getOHLCV(market, symbol, 기간값, 간격)");
+    // 열쇠·받기를 부를 때도 (기간, 간격) 차례로 넘긴다 — 위 두 줄의 인자 이름과 맞물린다
+    expect(s).toContain("queryKey: 받는법.열쇠(기간.기간, 기간.간격)");
+    expect(s).toContain("queryFn: () => 받는법.받기(기간.기간, 기간.간격)");
   });
 });
 
