@@ -1,8 +1,8 @@
-name: 배포 확인(임시) — 국내 분기 재무 판 3 다시
+name: 배포 확인(임시) — 국내 분기 재무 출처
 on:
   push:
     branches: [claude/initial-load-performance-2RJGW]
-    paths: [".github/workflows/probe-qv3.yml"]
+    paths: [".github/workflows/probe-qv4.yml"]
 permissions:
   contents: read
 jobs:
@@ -38,21 +38,26 @@ jobs:
                   print("자료", 코드, s, b[:120], flush=True)
 
           # 새 종목(아무도 안 물은 것)부터 — 서버가 판 3 파일을 쓰면 from 이 5년 창의 첫날(2021-12) 근처
-          종목들 = ["000270", "068270", "105560", "005930", "000660", "035420", "005380"]
+          종목들 = ["012330", "051900", "000270", "068270", "105560", "005930", "000660", "035420", "005380"]
           for i in range(36):
               s, b = 받기(f"{API}/stocks/KR/{종목들[i % 2]}/valuation-position")
               try:
                   per = json.loads(b).get("per") or {}
               except Exception:
                   per = {}
-              print("기다림", i, 종목들[i % 2], s, per.get("from"), per.get("days"), flush=True)
-              if s == 200 and per.get("from") and per["from"] < "2022-06-01":
+              try:
+                  출처 = json.loads(b).get("quarterly_source", "없음(옛 서버)")
+              except Exception:
+                  출처 = None
+              print("기다림", i, 종목들[i % 2], s, per.get("from"), per.get("days"), 출처, flush=True)
+              if s == 200 and isinstance(출처, dict) and (출처.get("source") == "DART" or i >= 8):
                   break
               time.sleep(30)
           for 종목 in 종목들:
               s, b = 받기(f"{API}/stocks/KR/{종목}/valuation-position")
               try:
                   d = json.loads(b)
+                  print("출처", 종목, d.get("quarterly_source"), flush=True)
                   for 칸 in ("per", "pbr"):
                       x = d[칸]
                       if x.get("why") is None and x.get("now"):
