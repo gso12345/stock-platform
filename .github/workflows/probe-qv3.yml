@@ -1,0 +1,67 @@
+name: 배포 확인(임시) — 국내 분기 재무 판 3 다시
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-qv3.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          RAW = "https://raw.githubusercontent.com/gso12345/stock-platform/data-kr-quarterly/kr_quarterly/"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(주소, 시한=120):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=시한) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()[:300]
+              except Exception as e:
+                  return None, str(e)[:300].encode()
+
+          for 코드 in ("000270", "005930"):
+              s, b = 받기(RAW + f"{코드}.json")
+              try:
+                  d = json.loads(b); print("자료", 코드, s, "판", d.get("v"), "분기", len(d["q"]), flush=True)
+              except Exception:
+                  print("자료", 코드, s, b[:120], flush=True)
+
+          # 새 종목(아무도 안 물은 것)부터 — 서버가 판 3 파일을 쓰면 from 이 5년 창의 첫날(2021-12) 근처
+          종목들 = ["000270", "068270", "105560", "005930", "000660", "035420", "005380"]
+          for i in range(36):
+              s, b = 받기(f"{API}/stocks/KR/{종목들[i % 2]}/valuation-position")
+              try:
+                  per = json.loads(b).get("per") or {}
+              except Exception:
+                  per = {}
+              print("기다림", i, 종목들[i % 2], s, per.get("from"), per.get("days"), flush=True)
+              if s == 200 and per.get("from") and per["from"] < "2022-06-01":
+                  break
+              time.sleep(30)
+          for 종목 in 종목들:
+              s, b = 받기(f"{API}/stocks/KR/{종목}/valuation-position")
+              try:
+                  d = json.loads(b)
+                  for 칸 in ("per", "pbr"):
+                      x = d[칸]
+                      if x.get("why") is None and x.get("now"):
+                          n = x["now"]
+                          print("가치", 종목, 칸, "from", x["from"], "days", x["days"], "basis", x["basis"], "지금", n,
+                                "쌀 때", round(n * x["cheapest"]["vs_now"], 2), x["cheapest"]["date"],
+                                "가운데", round(n / x["vs_median"], 2),
+                                "비쌀 때", round(n * x["priciest"]["vs_now"], 2), x["priciest"]["date"], flush=True)
+                      else:
+                          print("가치", 종목, 칸, x.get("why"), x.get("now"), flush=True)
+              except Exception:
+                  print("가치", 종목, s, b[:200], flush=True)
