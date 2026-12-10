@@ -1,0 +1,52 @@
+name: 배포 확인(임시) — 손익 매출
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-rev.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(길, 시한=180):
+              for 번 in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(API + 길, headers=머리), timeout=시한) as r:
+                          return r.status, json.loads(r.read())
+                  except urllib.error.HTTPError as e:
+                      return e.code, e.read()[:300].decode("utf-8", "replace")
+                  except Exception as e:
+                      print("다시", 길, e, flush=True); time.sleep(20)
+              return None, None
+
+          # 서버 깨우기
+          print("깨우기", 받기("/health")[0], flush=True)
+          종목들 = [("KR", "005930"), ("KR", "000660"), ("KR", "035420"), ("KR", "105560"), ("US", "AAPL"), ("US", "NVDA")]
+          for 시장, 종목 in 종목들:
+              for 길 in ("financials", "metrics-history"):
+                  s, d = 받기(f"/stocks/{시장}/{종목}/{길}")
+                  if not isinstance(d, dict):
+                      print(종목, 길, s, str(d)[:200], flush=True); continue
+                  for 기간 in ("annual", "quarterly"):
+                      줄들 = d.get(기간) or []
+                      칸들 = sorted({k for r in 줄들 for k in r.keys()})
+                      매출 = [(r.get("period"), r.get("revenue")) for r in 줄들]
+                      print(f"{종목} {길} {기간}: {len(줄들)}줄 source={d.get('source')} 칸={칸들}", flush=True)
+                      print(f"   매출: {매출}", flush=True)
+          # 화면 재현용 — 삼성전자·애플 원본 그대로
+          for 시장, 종목 in (("KR", "005930"), ("US", "AAPL")):
+              for 길 in ("financials", "metrics-history", "detail", "forecasts"):
+                  s, d = 받기(f"/stocks/{시장}/{종목}/{길}")
+                  print(f"원본 {종목} {길} {s} " + json.dumps(d, ensure_ascii=False, separators=(",", ":")), flush=True)
