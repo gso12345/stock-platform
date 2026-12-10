@@ -19,7 +19,7 @@ from app.core.config import settings
 log = logging.getLogger(__name__)
 
 #: 파일 모양의 판(dart_bulk.판) — 이것만 읽는다(옛 판은 정정 전 값이라 버린다)
-아는판 = 2
+아는판 = 3
 #: 받은 파일을 들고 있는 시간 — 파일은 주마다 바뀐다
 보관초 = 12 * 3600
 #: 없거나 못 받았을 때 — 짧게만(가지가 막 만들어졌을 때 곧 다시 본다)
