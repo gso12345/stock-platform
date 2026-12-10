@@ -1,0 +1,71 @@
+name: 배포 확인(임시) — 지수 간단 차트
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-idx.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          from urllib.parse import quote
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          WEB = "https://stock-platform-one.vercel.app"
+          RAW = "https://raw.githubusercontent.com/gso12345/stock-platform/data-kr-quarterly/kr_quarterly/"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(주소, 시한=120):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=시한) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()[:300]
+              except Exception as e:
+                  return None, str(e)[:300].encode()
+
+          # ── 지수 — 간단 차트가 묻는 기간·간격 ──
+          for 기간, 간격 in (("3mo", "1d"), ("5y", "1d"), ("10y", "1wk"), ("max", "1mo")):
+              for 지수 in ("KOSPI", "KOSPI100", "SP500"):
+                  t0 = time.time()
+                  s, b = 받기(f"{API}/dashboard/index/{지수}/ohlcv?period={기간}&interval={간격}")
+                  try:
+                      d = json.loads(b)
+                      print("지수", 지수, 기간, 간격, s, round(time.time() - t0, 2), "봉", len(d), "첫", d[0]["date"] if d else None, "끝", d[-1]["date"] if d else None, flush=True)
+                  except Exception:
+                      print("지수", 지수, 기간, 간격, s, b[:200], flush=True)
+
+          # ── 화면(버셀) — 지수 상세 조각에 흐름 차트(자세한차트 칸)가 들어갔나 ──
+          def 글(길):
+              with urllib.request.urlopen(urllib.request.Request(WEB + quote(길), headers=머리), timeout=60) as r:
+                  return r.read().decode("utf-8", "replace")
+          for i in range(30):
+              html = 글("/")
+              남은 = re.findall(r'src="(/assets/[^"]+\.js)"', html)
+              본것, 찾음 = set(), False
+              while 남은 and len(본것) < 150:
+                  길 = 남은.pop()
+                  if 길 in 본것:
+                      continue
+                  본것.add(길)
+                  try:
+                      본문 = 글(길)
+                  except Exception:
+                      continue
+                  if "index-ohlcv" in 본문 and "자세한차트" in 본문 and "index-daily" in 본문:
+                      찾음 = True
+                      print("화면 조각", 길, flush=True)
+                  for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문):
+                      남은.append("/assets/" + 이름)
+              print("화면", i, len(본것), 찾음, flush=True)
+              if 찾음:
+                  break
+              time.sleep(30)
