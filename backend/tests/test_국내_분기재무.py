@@ -464,6 +464,18 @@ class Test받기:
         assert 담은["kr_quarterly:005930"] == ({}, K.없음보관초)
         assert asyncio.run(K.받기("005930")) is None and len(손님.물음) == 1      # 10분 안에는 다시 안 묻는다
 
+    @pytest.mark.parametrize("응답,까닭", [((404, None), "http 404"), ((200, {"v": 2, "q": [], "y": []}), "v2"),
+                                        ((200, ["모양이", "다름"]), "모양"), ((200, RuntimeError("끊김")), "RuntimeError")])
+    def test_못_쓴_까닭을_남기고_받으면_지운다(self, 손님, 응답, 까닭):
+        K.못쓴까닭.clear()
+        손님.응답 = 응답
+        assert asyncio.run(K.받기("005930")) is None and K.못쓴까닭["005930"] == 까닭
+        assert K.출처("005930.KS", None) == {"source": None, "why": 까닭}
+        cache.delete("kr_quarterly:005930")
+        손님.응답 = (200, _파일)
+        assert asyncio.run(K.받기("005930")) == _파일 and "005930" not in K.못쓴까닭
+        assert K.출처("005930", _파일) == {"source": "DART", "first": "2025-03-31", "quarters": 2, "v": _파일["v"]}
+
     def test_주소가_비면_안_묻는다(self, 손님, monkeypatch):
         monkeypatch.setattr(settings, "KR_QUARTERLY_URL", "")
         assert asyncio.run(K.받기("005930")) is None and 손님.물음 == []
@@ -575,8 +587,20 @@ class Test가치위치에_쓰인다:
 
     def test_해외는_묻지_않는다(self, 원천):
         *_, 부름 = 원천
-        assert TestClient(app).get(f"{API}/US/AAPL/valuation-position").status_code == 200
-        assert 부름 == []
+        r = TestClient(app).get(f"{API}/US/AAPL/valuation-position")
+        assert r.status_code == 200 and 부름 == [] and "quarterly_source" not in r.json()
+
+    def test_분기_자료_출처를_싣는다(self, 원천):
+        """서버 기록을 볼 수 없는 곳(운영 확인)에서도 DART 분기를 받았는지 · 못 받았으면 왜인지 보이게"""
+        _, _, 상자, _ = 원천
+        d = TestClient(app).get(f"{API}/KR/005930/valuation-position").json()
+        assert d["quarterly_source"] == {"source": "DART", "first": "2020-03-31", "quarters": len(상자["분기"]["q"]),
+                                         "v": 상자["분기"]["v"]}
+        상자["분기"] = None
+        K.못쓴까닭["000660"] = "http 429"
+        d = TestClient(app).get(f"{API}/KR/000660/valuation-position").json()
+        assert d["quarterly_source"] == {"source": None, "why": "http 429"}
+        K.못쓴까닭.clear()
 
     def test_DART_분기를_못_받으면_5분만_들고_있는다(self, 원천, monkeypatch):
         _, _, 상자, _ = 원천

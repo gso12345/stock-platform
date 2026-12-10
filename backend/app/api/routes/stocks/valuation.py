@@ -91,6 +91,9 @@ async def valuation_position(
     for 칸 in ("per", "pbr"):
         결과[칸]["now"] = _공식값(지표.get(칸))
     결과.update(symbol=symbol, market=market)
+    if market == "KR":
+        #: 국내 분기 자료가 어디서 왔나(DART 일괄이면 처음 분기·분기 수, 못 받았으면 그 까닭)
+        결과["quarterly_source"] = kr_quarterly.출처(symbol, 분기)
     받았나 = isinstance(재무, dict) and bool(재무.get("annual") or 재무.get("quarterly"))
     #: 국내인데 DART 분기를 못 받았으면(파일이 아직 없거나 막힘) 짧게만 — 받게 되면 곧 긴 분기로 다시 셈한다
     다받았나 = 받았나 and (market != "KR" or 분기 is not None)

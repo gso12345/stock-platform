@@ -35,6 +35,11 @@ def _맞는꼴(d) -> bool:
             and isinstance(d.get("q"), list) and isinstance(d.get("y"), list))
 
 
+#: 종목마다 마지막으로 못 쓴 까닭 — 'http 404' · 'v2'(모르는 판) · 'ReadTimeout' 따위. 가치 위치 응답의 출처 칸에 싣는다
+#: (서버 기록을 볼 수 없는 곳에서도 왜 DART 분기를 못 썼는지 보이게)
+못쓴까닭: dict[str, str] = {}
+
+
 async def 받기(symbol: str) -> Optional[dict]:
     """그 종목의 파일 — {"v", "code", "fs", "q": [[끝, 순이익, 자본]…], "y": […]}. 없거나 못 받으면 None"""
     코드 = _종목코드(symbol)
@@ -43,20 +48,32 @@ async def 받기(symbol: str) -> Optional[dict]:
     ck = f"kr_quarterly:{코드}"
     if (있던것 := cache.get(ck)) is not None:
         return 있던것 or None                                # {} 는 '없음' 을 들고 있는 것
+    까닭 = None
     try:
         import httpx
         from app.core.http import SSL
         async with httpx.AsyncClient(timeout=8, verify=SSL, follow_redirects=True) as cl:
             r = await cl.get(settings.KR_QUARTERLY_URL.format(code=코드))
         d = r.json() if r.status_code == 200 else None
+        if r.status_code != 200:
+            까닭 = f"http {r.status_code}"
     except Exception as e:
         log.info("국내 분기 재무 받기 실패 %s %s", 코드, type(e).__name__)
-        d = None
+        d, 까닭 = None, type(e).__name__
     if not _맞는꼴(d):
+        못쓴까닭[코드] = 까닭 or (f"v{d.get('v')}" if isinstance(d, dict) else "모양")
         cache.set(ck, {}, 없음보관초)
         return None
+    못쓴까닭.pop(코드, None)
     cache.set(ck, d, 보관초)
     return d
+
+
+def 출처(symbol: str, d: Optional[dict]) -> dict:
+    """가치 위치 응답에 싣는 분기 자료 출처 — 받았으면 처음 분기·분기 수, 못 받았으면 그 까닭"""
+    if _맞는꼴(d) and d["q"]:
+        return {"source": "DART", "first": d["q"][0][0], "quarters": len(d["q"]), "v": d.get("v")}
+    return {"source": None, "why": 못쓴까닭.get(_종목코드(symbol))}
 
 
 def _합(줄들: list, dart줄: list) -> list:
