@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
-import { Users, BarChart2, Megaphone, ShieldCheck, Activity, Database, MessageSquare, Flag, ScrollText } from "lucide-react";
+import { Users, BarChart2, Megaphone, ShieldCheck, Activity, Database, MessageSquare, Flag, ScrollText, History } from "lucide-react";
 import SystemTab from "@/components/admin/SystemTab";
 
 import { adminApi } from "@/components/admin/adminApi";
@@ -15,8 +15,9 @@ import BannerTab from "@/components/admin/BannerTab";
 import CacheTab from "@/components/admin/CacheTab";
 import ReportsTab from "@/components/admin/ReportsTab";
 import AdminLogTab from "@/components/admin/AdminLogTab";
+import UpdateLogTab from "@/components/admin/UpdateLogTab";
 
-type Tab = "dashboard" | "users" | "community" | "banner" | "cache" | "reports" | "system" | "logs";
+type Tab = "dashboard" | "users" | "community" | "banner" | "cache" | "reports" | "system" | "logs" | "updates";
 
 export default function Admin() {
   const { isAdmin, username } = useAuthStore();
@@ -78,6 +79,7 @@ export default function Admin() {
           { id: "cache",     Icon: Database,      label: "캐시",      badge: 0 },
           { id: "system",    Icon: Activity,      label: "시스템",    badge: 0 },
           { id: "logs",      Icon: ScrollText,    label: "관리 기록", badge: 0 },
+          { id: "updates",   Icon: History,       label: "업데이트 내역", badge: 0 },
         ] as { id: Tab; Icon: any; label: string; badge: number }[]).map(({ id, Icon, label, badge }) => (
           <button
             key={id}
@@ -108,6 +110,7 @@ export default function Admin() {
       {tab === "cache"     && <CacheTab qc={qc} />}
       {tab === "system"    && <SystemTab />}
       {tab === "logs"      && <AdminLogTab />}
+      {tab === "updates"   && <UpdateLogTab />}
     </div>
   );
 }
