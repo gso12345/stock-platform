@@ -217,7 +217,7 @@ async def _ohlcv(market: str, symbol: str, period: str, interval: str) -> list:
 
 
 @router.get("/{market}/{symbol}/nxt")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def get_stock_nxt(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """대체거래소(넥스트레이드/NXT) 시세 — KR 종목 중 NXT 거래 가능 종목만 시세 반환"""
     if market != "KR" or not settings.KIS_APP_KEY:
@@ -228,9 +228,28 @@ async def get_stock_nxt(request: Request, market: Literal["KR","US","ETF"], symb
 
 
 @router.get("/{market}/{symbol}/detail")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def get_stock_detail(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    # 바깥(네이버·Finnhub·야후)에 물어야 할 때만 예산을 쓴다 — 다 썼으면 지난 시세라도, 그것도 없으면 429
+    if _상세_바깥필요(market, symbol):
+        지난 = cache.get_stale(f"price:{symbol}")
+        지난 = 지난 if 지난 and 지난.get("price") and not 지난.get("_demo") else None
+        if (답 := 예산_쓰기(request, "detail", 지난)) is not None:
+            return 표로_채운_상세(market, symbol, 답)
     return 표로_채운_상세(market, symbol, await _상세(market, symbol))
+
+
+def _상세_바깥필요(market: str, symbol: str) -> bool:
+    """이번 상세가 바깥에 나가는가 — 캐시(또는 남이 받는 중인 것)로 답할 수 있으면 아니다"""
+    if market == "KR":
+        fresh = cache.get(f"price:{symbol}")
+        if fresh and fresh.get("price") and fresh.get("open") and not fresh.get("_demo"):
+            return False
+        return not 네이버_받는중인가(symbol.replace(".KS", "").replace(".KQ", ""))
+    if settings.FINNHUB_API_KEY:
+        return cache.get(f"fh:quote:{symbol}") is None      # 시세는 15초만 든다 — 나머지는 한 시간
+    지난 = cache.get_stale(f"price:{symbol}")
+    return not (지난 and 지난.get("price") and not 지난.get("_demo"))
 
 
 #: 종목 상세 칸 → 스크리닝 표 칸. 상세의 원천(네이버·Finnhub·야후 캐시)이 비운 칸만 표의 값으로 채운다.
@@ -292,7 +311,6 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
 
 async def _상세(market: str, symbol: str) -> dict:
     if market == "KR":
-        from app.services.market.price_fetcher import fetch_naver_stock
         code6 = symbol.replace(".KS","").replace(".KQ","")
 
         # 신선한 캐시에 open/high/low까지 있으면 Naver 재요청 생략
@@ -300,7 +318,7 @@ async def _상세(market: str, symbol: str) -> dict:
         fresh = cache.get(f"price:{symbol}")
 
         if fresh and fresh.get("price") and fresh.get("open") and not fresh.get("_demo"):
-            price = fresh
+            price = dict(fresh)                       # 담긴 것을 고쳐 쓰지 않게 한 벌 떠서
         else:
             # 가격만 기다린다.
             #
@@ -312,8 +330,13 @@ async def _상세(market: str, symbol: str) -> dict:
             # 지표는 아래에서 캐시에 있으면 그 자리에서 채우고, 없으면
             # 백그라운드로 받는다. 화면 쪽도 detail 에 지표가 비면
             # fundamentals 를 따로 부르므로(StockDetail.tsx) 곧 채워진다.
-            naver_res = await fetch_naver_stock(code6)
-            price = naver_res if naver_res and naver_res.get("price") else None
+            #
+            # 같은 종목을 동시에 두 번 안 받고(탭 여럿·사람 여럿), 받은 것은 15초 들고 있는다 — 화면은 장중 15초마다
+            # 상세를 다시 묻는다. 예전엔 요청마다 네이버 두 건을 새 클라이언트로 받고 어디에도 안 담았다(점검)
+            naver_res = await 네이버_상세(code6)
+            price = dict(naver_res) if naver_res and naver_res.get("price") else None
+            if price:
+                cache.set(f"price:{symbol}", dict(price), 15)
 
         # Naver 실패 시 캐시 → yfinance 폴백
         if not price or not price.get("price"):
@@ -368,7 +391,7 @@ async def _상세(market: str, symbol: str) -> dict:
             "net_margin", "debt_ratio", "current_ratio", "quick_ratio",
             "beta", "payout_ratio", "sector", "industry", "description",
         )
-        fund_ck = f"fund:{symbol}"
+        fund_ck = 지표열쇠(symbol, "KR")
         fund_data = cache.get(fund_ck) or cache.get_stale(fund_ck)
         if fund_data:
             for key in _KR_FUND_KEYS:
@@ -499,7 +522,7 @@ async def _상세(market: str, symbol: str) -> dict:
                         "roa", "current_ratio", "quick_ratio",
                         "payout_ratio", "description", "sector", "industry",
                     )
-                    fund_ck = f"fund:{symbol}"
+                    fund_ck = 지표열쇠(symbol, market)
                     fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)
                     if fund_cached:
                         for f in _VALUATION_FIELDS:
@@ -519,7 +542,7 @@ async def _상세(market: str, symbol: str) -> dict:
                                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                                 try:
                                     from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
-                                    await asyncio.wait_for(_정식(_sym_fund, "US"), timeout=20)
+                                    await asyncio.wait_for(_정식(_sym_fund, market), timeout=20)
                                 except Exception:
                                     pass
 
@@ -529,7 +552,7 @@ async def _상세(market: str, symbol: str) -> dict:
             except Exception:
                 pass
 
-        fund_ck = f"fund:{symbol}"
+        fund_ck = 지표열쇠(symbol, market)
         fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)
 
         cached = cache.get_stale(f"price:{symbol}")
@@ -546,7 +569,7 @@ async def _상세(market: str, symbol: str) -> dict:
                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                 try:
                     from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
-                    await asyncio.wait_for(_정식(_sym_f2, "US"), timeout=20)
+                    await asyncio.wait_for(_정식(_sym_f2, market), timeout=20)
                 except Exception:
                     pass
 
@@ -576,14 +599,22 @@ async def _상세(market: str, symbol: str) -> dict:
 
 
 @router.get("/{market}/{symbol}/fundamentals")
-async def get_fundamentals(market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """벨류에이션 지표 (PER, PBR, ROE 등) — DB 캐시 우선"""
+@limiter.limit("60/minute")
+async def get_fundamentals(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    """벨류에이션 지표 (PER, PBR, ROE 등) — DB 캐시 우선.
+
+    전용 제한이 없었다(앱 전체 기본만). 캐시가 빈 종목 한 번에 네이버 + 야후로 나간다. 상장 목록에 없는 종목은
+    바깥에 안 묻고 {} (fundamentals_service._바깥에_물어도_되나), 바깥 조회는 주소마다 예산 안에서."""
     from app.services.fundamentals.fundamentals_service import get_fundamentals as _svc
-    return await _svc(symbol, market)
+    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals"))
 
 
 @router.get("/{market}/{symbol}/financials")
-async def get_financials(market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선"""
+@limiter.limit("60/minute")
+async def get_financials(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선.
+
+    국내 미스 한 번에 DART 최대 22번(연간 5해 + 분기 6개 × 연결/별도), 해외는 FMP 4번(무료 하루 250회)이었다(점검).
+    상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/외부예산), 못 받은 것도 10분 기억한다."""
     from app.services.fundamentals.fundamentals_service import get_financials as _svc
-    return await _svc(symbol, market)
+    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))

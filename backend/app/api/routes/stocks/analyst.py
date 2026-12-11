@@ -2,6 +2,12 @@
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
 공용 폴백·시한 처리는 _공용 에 있다.
+
+── 캐시 열쇠에 시장을 넣는다 ────────────────────────────────────
+예전 열쇠는 `earnings:{symbol}` · `analyst:v3:{symbol}` 이었다. 로그인 없이 `/stocks/KR/AAPL/earnings` 를 한 번
+부르면(야후에 'AAPL.KS' 로 물어 빈손이다) 그 빈 결과가 미국 AAPL 의 자리에 한 시간 담겼다(점검). 이제 열쇠에
+시장을 넣고(실적열쇠·투자의견열쇠), **빈 결과는 '빈손 표시' 로만** 기억한다 — 좋은 값을 빈 것이 덮지 못한다.
+DB 캐시는 처음부터 (종목, 시장) 으로 담았으므로 옛 값을 그대로 이어 쓴다.
 """
 import asyncio
 import re
@@ -9,22 +15,67 @@ from typing import Literal
 
 from fastapi import Path, Request
 
+from app.core import fetchcache
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
+from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.yf_service import _resolve_kr_symbol, yf_service
 
-from ._공용 import _run, _SYMBOL_PATTERN, _시한내결과, limiter, router_새로
+from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 
+#: 실적·투자의견이 비어 온 종목을 다시 안 묻는 시간(초). 컨센서스가 없는 종목(소형주·ETF)은 거의 늘 비어 있고,
+#: 하루에 몇 번 바뀌는 값도 아니다 — 1분마다 다시 묻던 것을 한 시간으로
+빈손_보관초 = 3600
+#: 실적을 기다려 주는 상한(초). 넘으면 500 대신 지금 있는 것(없으면 빈 실적)을 주고 받는 일은 뒤에서 이어 간다
+실적_기다림 = 15
+#: 실적 DB — 하루 안이면 신선, 30일까지는 지난 값으로 쓴다
+실적_신선시간 = 24
+실적_지난시간 = 720
+
+
+def 실적열쇠(symbol: str, market: str) -> str:
+    return f"earnings:{market}:{symbol}"
+
+
+def 투자의견열쇠(symbol: str, market: str) -> str:
+    return f"analyst:v3:{market}:{symbol}"
+
+
+def _실적이_비었나(r) -> bool:
+    return not (isinstance(r, dict) and any(r.get(k) for k in ("history", "upcoming", "eps_estimate", "revenue_estimate")))
+
+
 @router.get("/{market}/{symbol}/earnings")
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """실적발표 일정 및 과거 실적 (yfinance)"""
-    ck = f"earnings:{symbol}"
+    """실적발표 일정 및 과거 실적 (yfinance)
+
+    메모리 → DB(하루 신선·30일 지난 값) → 야후(한 사람만, 15초까지만 기다린다).
+    예전엔 야후가 15초를 넘기면 500 이 났고(화면 머리의 실적 D-day 배지가 모든 탭에서 이걸 부른다), 그때는 아무것도
+    안 담아 다음 사람도 15초를 기다렸다. 빈 결과도 기억하지 않아 실적이 없는 종목은 매번 야후에 갔다."""
+    from app.models.stock import EarningsCache
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    ck = 실적열쇠(symbol, market)
+    빈값 = {"history": [], "upcoming": []}
     if c := cache.get(ck):
         return c
+
+    try:
+        담긴, 나이 = await DB에서(_db_읽기, EarningsCache, symbol, market, 실적_지난시간)
+    except Exception:
+        담긴, 나이 = None, None
+    if 담긴 and 나이 is not None and 나이 <= 실적_신선시간:
+        cache.set(ck, 담긴, 3600)
+        return 담긴
+    지난 = 담긴 or cache.get_stale(ck)
+
+    # 바깥에 나갈 참이면(빈손 표시도, 받는 중도 아니면) 예산을 쓴다 — 다 썼으면 지난 값, 그것도 없으면 429
+    if not (fetchcache.빈손인가(ck) or fetchcache.받는중인가(ck)):
+        if (답 := 예산_쓰기(request, "earnings", 지난)) is not None:
+            return 답
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
@@ -65,9 +116,16 @@ async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbo
         except Exception:
             return {"history": [], "upcoming": []}
 
-    result = await _run(_fetch)
-    cache.set(ck, result, 3600)
-    return result
+    async def _받기():
+        r = await asyncio.get_running_loop().run_in_executor(None, _fetch)
+        return None if _실적이_비었나(r) else r       # 빈 것은 빈손 표시로만(한 시간) — 좋은 값을 안 덮는다
+
+    async def _담기(r):
+        cache.set(ck, r, 3600)
+        await DB에서(_db_set, EarningsCache, symbol, market, r)
+
+    return await fetchcache.캐시_우선_비동기(
+        ck, _받기, 빈값, miss_ttl=빈손_보관초, 지난값=지난, 담기=_담기, 대기=실적_기다림)
 
 
 # yfinance recommendationKey → 한글 라벨 (전용 컨센서스 모듈이 비어있을 때 보조 소스로 사용)
@@ -80,26 +138,31 @@ _REC_KEY_LABEL = {
 
 
 @router.get("/{market}/{symbol}/analyst")
-@limiter.limit("10/minute")
+@limiter.limit("60/minute")
 async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """애널리스트 투자의견 — 목표주가, 의견분포, 최근 리포트
-    in-memory → DB fresh(24h) → DB stale(30일, +백그라운드 갱신) → 외부 API 순으로 조회.
-    DB에 영속 저장해 Render 재시작으로 메모리 캐시가 비워져도 데이터가 사라지지 않게 한다."""
+    in-memory → DB(한 번 읽어 나이로: 24h 신선 / 30일 지난 값 + 백그라운드 갱신) → 외부 API 순으로 조회.
+    DB에 영속 저장해 Render 재시작으로 메모리 캐시가 비워져도 데이터가 사라지지 않게 한다.
+
+    빈 결과는 한 시간 '빈손 표시' 로만 기억한다 — 예전엔 아무것도 안 담아, 컨센서스가 없는 종목은 열 때마다
+    야후 여섯 가지(최악 72초)를 다시 물었다. 바깥 조회는 주소마다 분당 10번(core/외부예산)."""
     from app.models.stock import AnalystCache
-    from app.services.fundamentals.fundamentals_service import _db_get, _db_set
-    ck = f"analyst:v3:{symbol}"
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    ck = 투자의견열쇠(symbol, market)
     if c := cache.get(ck):
         return c
 
-    db_fresh = await _run(_db_get, AnalystCache, symbol, market, 24)
-    if db_fresh:
-        cache.set(ck, db_fresh, 86400)
-        return db_fresh
+    담긴, 나이 = await DB에서(_db_읽기, AnalystCache, symbol, market, 720)   # 30일까지는 stale로 사용
+    if 담긴 and 나이 is not None and 나이 <= 24:
+        cache.set(ck, 담긴, 86400)
+        return 담긴
 
-    db_stale = await _run(_db_get, AnalystCache, symbol, market, 720)  # 30일까지는 stale로 사용
+    db_stale = 담긴
     stale_analyst = db_stale or cache.get_stale(ck)
     if db_stale:
         cache.set(ck, db_stale, 3600)
+    if fetchcache.빈손인가(ck):
+        return stale_analyst or {}            # 방금 물어봤는데 빈손이었다
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
@@ -152,16 +215,10 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
 
         # 요청마다 새 풀을 만들면 시한을 넘긴 작업의 스레드가 그대로 쌓인다
         # (app/core/executor.py 참고). 크기가 정해진 공용 풀에 얹는다.
-        f_apt  = detail_executor.submit(_get_apt)
-        f_rs   = detail_executor.submit(_get_rs)
-        f_ud   = detail_executor.submit(_get_ud)
-        f_fund = detail_executor.submit(_get_fund)
-        f_fhpt = detail_executor.submit(_get_fh_pt)
-        f_fhrec= detail_executor.submit(_get_fh_rec)
-        apt, rs, ud, fund, fh_pt, fh_rec = (
-            _시한내결과(f, 12)
-            for f in (f_apt, f_rs, f_ud, f_fund, f_fhpt, f_fhrec)
-        )
+        # 여섯 개를 마감 하나(12초)로 기다린다 — 하나씩 기다리면 최악 6 × 12 = 72초였다(시한내결과들)
+        apt, rs, ud, fund, fh_pt, fh_rec = 시한내결과들(
+            [detail_executor.submit(f) for f in (_get_apt, _get_rs, _get_ud, _get_fund, _get_fh_pt, _get_fh_rec)],
+            12)
 
         result: dict = {}
 
@@ -340,46 +397,59 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
             return {}
 
     if stale_analyst:
-        # stale 캐시(메모리 또는 DB) 즉시 반환, 백그라운드에서 갱신 + DB 영속 저장
-        async def _bg_analyst():
-            try:
-                loop2 = asyncio.get_running_loop()
-                r2 = await asyncio.wait_for(loop2.run_in_executor(None, _fetch), timeout=20)
-                if market == "KR":
-                    naver_r = await _fetch_kr_analyst()
-                    r2 = {**r2, **naver_r}
-                _enrich_analyst_fallback(r2, yf_sym, market)
-                _fill_analyst_gaps(r2, stale_analyst)
-                if r2:
-                    cache.set(ck, r2, 86400)
-                    await _run(_db_set, AnalystCache, symbol, market, r2)
-            except Exception:
-                pass
-        asyncio.get_running_loop().create_task(_bg_analyst())
+        # stale 캐시(메모리 또는 DB) 즉시 반환, 백그라운드에서 갱신 + DB 영속 저장.
+        # 한 번에 하나만(같은 종목을 여럿이 열어도), 예산이 있을 때만 — 없으면 지난 값으로 충분하다
+        if not fetchcache.받는중인가(ck) and 예산_쓰기(request, "analyst", stale_analyst) is None:
+            fetchcache._받는중[ck] = __import__("time").time()
+
+            async def _bg_analyst():
+                try:
+                    loop2 = asyncio.get_running_loop()
+                    r2 = await asyncio.wait_for(loop2.run_in_executor(None, _fetch), timeout=20)
+                    if market == "KR":
+                        naver_r = await _fetch_kr_analyst()
+                        r2 = {**r2, **naver_r}
+                    _enrich_analyst_fallback(r2, yf_sym, market, symbol)
+                    _fill_analyst_gaps(r2, stale_analyst)
+                    if r2:
+                        cache.set(ck, r2, 86400)
+                        await DB에서(_db_set, AnalystCache, symbol, market, r2)
+                except Exception:
+                    pass
+                finally:
+                    fetchcache._받는중.pop(ck, None)
+            asyncio.get_running_loop().create_task(_bg_analyst())
         return stale_analyst
 
+    if fetchcache.받는중인가(ck):
+        return {}                              # 남이 받는 중 — 줄 서지 않는다(곧 담긴다)
+    예산_쓰기(request, "analyst")              # 지난 값이 없다 — 다 썼으면 429
+    fetchcache._받는중[ck] = __import__("time").time()
     try:
-        result = await asyncio.wait_for(
-            asyncio.get_running_loop().run_in_executor(None, _fetch),
-            timeout=20
-        )
-    except Exception:
-        result = {}
+        try:
+            result = await asyncio.wait_for(
+                asyncio.get_running_loop().run_in_executor(None, _fetch),
+                timeout=20
+            )
+        except Exception:
+            result = {}
 
-    # KR 종목: Naver 컨센서스 목표주가·의견 보완
-    if market == "KR":
-        naver_analyst = await _fetch_kr_analyst()
-        # Naver 데이터를 우선, yfinance로 보완
-        result = {**result, **naver_analyst}
+        # KR 종목: Naver 컨센서스 목표주가·의견 보완
+        if market == "KR":
+            naver_analyst = await _fetch_kr_analyst()
+            # Naver 데이터를 우선, yfinance로 보완
+            result = {**result, **naver_analyst}
 
-    _enrich_analyst_fallback(result, yf_sym, market)
-    _fill_analyst_gaps(result, stale_analyst)
+        _enrich_analyst_fallback(result, yf_sym, market, symbol)
+        _fill_analyst_gaps(result, stale_analyst)
+    finally:
+        fetchcache._받는중.pop(ck, None)
 
     if result:
         cache.set(ck, result, 86400)
-        await _run(_db_set, AnalystCache, symbol, market, result)
-    elif stale_analyst:
-        return stale_analyst
+        await DB에서(_db_set, AnalystCache, symbol, market, result)
+    else:
+        fetchcache.빈손_표시(ck, 빈손_보관초)   # 빈 결과는 한 시간 — 담긴 좋은 값은 안 건드린다
     return result or {}
 
 
@@ -392,10 +462,12 @@ def _fill_analyst_gaps(result: dict, stale: dict | None):
             result[k] = v
 
 
-def _enrich_analyst_fallback(result: dict, symbol: str, market: str):
-    """price/fund 캐시로 투자의견·목표주가 보완 — 1차 조회가 비어있을 때 모든 시장 공통 폴백"""
-    fund_cached  = cache.get(f"fund:{symbol}") or cache.get_stale(f"fund:{symbol}")
-    price_cached = cache.get(f"price:{symbol}") or cache.get_stale(f"price:{symbol}")
+def _enrich_analyst_fallback(result: dict, symbol: str, market: str, 원래기호: str | None = None):
+    """price/fund 캐시로 투자의견·목표주가 보완 — 1차 조회가 비어있을 때 모든 시장 공통 폴백.
+    symbol 은 야후 기호(국내는 꼬리가 붙는다), 원래기호는 화면이 부른 기호 — 둘 중 담긴 쪽을 쓴다"""
+    후보 = [x for x in dict.fromkeys((원래기호, symbol)) if x]
+    fund_cached = next((v for x in 후보 if (v := cache.get_stale(지표열쇠(x, market)))), None)
+    price_cached = next((v for x in 후보 if (v := cache.get_stale(f"price:{x}"))), None)
     for src in [fund_cached, price_cached]:
         if not src:
             continue
@@ -423,7 +495,7 @@ def _enrich_analyst_fallback(result: dict, symbol: str, market: str):
 
 
 @router.get("/{market}/{symbol}/dividends")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def get_stock_dividends(
     request: Request,
     market: Literal["KR", "US", "ETF"],

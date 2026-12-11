@@ -185,9 +185,27 @@ def 예산_쓰기(request, 이름: str, 지난값=None):
 
 
 # ── 국내 주식 ──────────────────────────────────────────────
+def _네이버열쇠(code6: str) -> tuple:
+    return ("naver_detail", code6)
+
+
+async def 네이버_상세(code6: str) -> "dict | None":
+    """네이버 모바일 상세(basic + integration 두 건) — 같은 종목을 동시에 두 번 받지 않는다(core/겹침).
+
+    탭 여럿·사람 여럿이 같은 종목을 한꺼번에 열면 요청마다 네이버 두 건씩 나갔다(점검). 먼저 받은 쪽의 것을 같이
+    쓴다. 받은 것은 부른 쪽이 price:{종목} 에 15초 담는다(상세·시세 모두)."""
+    from app.core.겹침 import 한번만
+    from app.services.market.price_fetcher import fetch_naver_stock
+    return await 한번만(_네이버열쇠(code6), lambda: fetch_naver_stock(code6))
+
+
+def 네이버_받는중인가(code6: str) -> bool:
+    from app.core.겹침 import 도는중인가
+    return 도는중인가(_네이버열쇠(code6))
+
+
 async def get_kr_price(symbol: str) -> dict:
     """KIS → 캐시 → Naver → 순위캐시 → yfinance 순으로 폴백"""
-    from app.services.market.price_fetcher import fetch_naver_stock
     code6 = symbol.replace(".KS","").replace(".KQ","")
     ck = f"price:{symbol}"
 
@@ -205,8 +223,9 @@ async def get_kr_price(symbol: str) -> dict:
 
     # 2순위: Naver 모바일 API
     try:
-        naver = await fetch_naver_stock(code6)
+        naver = await 네이버_상세(code6)
         if naver and naver.get("price"):
+            naver = dict(naver)
             cache.set(ck, naver, 15)
             return naver
     except Exception:

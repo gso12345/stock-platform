@@ -10,18 +10,11 @@ import { 구름시리즈 } from "./CloudSeries";
 import type { ChartType } from "./candles";
 import { useSettingsStore, type ColorScheme } from "@/store/settingsStore";
 import { use밝은테마 } from "@/hooks/use밝은테마";
+import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 
-/* ── 내보내기 (StockDetail에서 사용) ────────────────────── */
-export const CANDLE_TYPES = [
-  { label: "1분",   value: "1m"  }, { label: "2분",   value: "2m"  },
-  { label: "5분",   value: "5m"  }, { label: "15분",  value: "15m" },
-  { label: "30분",  value: "30m" }, { label: "60분",  value: "60m" },
-  { label: "90분",  value: "90m" }, { label: "일봉",  value: "1d"  },
-  { label: "5일봉", value: "5d"  }, { label: "주봉",  value: "1wk" },
-  { label: "월봉",  value: "1mo" }, { label: "3월봉", value: "3mo" },
-  { label: "연봉",  value: "1y"  },
-] as const;
-
+/* ── 내보내기 ───────────────────────────────────────────
+   봉 종류·기간은 candles.ts 에 있다(차트 없이도 쓰는 값). 예전 import 가 되게 다시 내보낸다.
+   예전에 여기 있던 CANDLE_TYPES 는 아무도 안 읽어 뺐다 — 지수 상세는 제 목록을 따로 둔다 */
 export { CANDLE_GROUPS, CANDLE_MAX_PERIOD } from "./candles";
 
 /* ── 지표 설정 타입 ─────────────────────────────────────── */
@@ -121,9 +114,10 @@ function hexToRgba(hex: string, alpha: number) {
 /** 밝음 — 지금 화면이 라이트인가(use밝은테마). 예전엔 여기서 클래스를 한 번 읽어, 차트가 떠 있는 동안 테마가 바뀌면
  *  옛 색이 남았다 */
 export function getThemeColors(colorScheme: ColorScheme, isLight: boolean) {
-  // 상승/하락 색상 — 설정의 색상 테마(빨강/파랑 vs 초록/빨강)를 차트에도 동일하게 적용
-  const up   = colorScheme === "red-blue" ? "#ef4444" : "#10b981";
-  const down = colorScheme === "red-blue" ? "#3b82f6" : "#ef4444";
+  /* 상승/하락 색 — 설정의 색상 테마(빨강/파랑 vs 초록/빨강)를 손익 색과 같은 자리(오름색·내림색)에서 가져온다.
+     여기에 값을 따로 적어 두면 한쪽만 고쳐져, 같은 화면 안에서 빨강이 한 번은 오름이고 한 번은 내림이 된다 */
+  const up   = 오름색(colorScheme);
+  const down = 내림색(colorScheme);
   const text = isLight ? "#475569" : "#94a3b8";
   return {
     card:   isLight ? "#ffffff" : "#1a1f2e",
@@ -147,6 +141,10 @@ interface Props {
   isKR?: boolean;
   chartType?: ChartType;
   logScale?: boolean;
+  /** 왼쪽 끝(옛날 쪽)에 닿으면 부른다 — 부모가 더 오래된 봉을 받아 data 앞에 붙여 준다.
+   *  처음부터 '최대' 를 받으면 수천 봉을 받고 셈하느라 첫 그림이 늦다. 부모는 일봉 2년치로 열고, 이것이
+   *  불리면 '최대' 로 바꾼다. 봉이 450개 이상일 때만, 자료가 늘 때까지 한 번만 부른다 */
+  더받기?: () => void;
 }
 
 function preprocessData(data: OHLCV[]) {
@@ -159,6 +157,8 @@ function preprocessData(data: OHLCV[]) {
     return { ...d, date: raw.slice(0, 10), time };
   });
 }
+/** 차트에 넣는 봉들 — 날짜를 차트의 시각(일봉 'YYYY-MM-DD', 분봉 유닉스 초)으로 바꾼 것 */
+type 봉자료 = ReturnType<typeof preprocessData>;
 
 /* ── NumInput — SettingsPanel 외부에 정의해 리렌더시 재마운트 방지 ── */
 function NumInput({ label, value, onChange: oc, min = 1, max = 500 }: {

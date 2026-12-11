@@ -151,8 +151,12 @@ async def _fetch_naver_one(cl: httpx.AsyncClient, code6: str) -> dict | None:
 
 
 async def fetch_naver_stock(code6: str) -> dict | None:
-    """네이버 모바일 API (basic + integration) 로 한국 종목 실시간 조회"""
-    async with httpx.AsyncClient(timeout=10, headers=NAVER_HEADERS, verify=SSL) as cl:
+    """네이버 모바일 API (basic + integration) 로 한국 종목 실시간 조회.
+
+    클라이언트는 빌려 쓴다(core/http.빌린_비동기) — 서버 루프에서는 연결을 같이 쓰고, 다른 루프에서는 예전처럼
+    지었다 닫는다. 예전엔 부를 때마다 새로 지어 TLS 악수를 매번 새로 했다(종목 상세가 요청마다 부른다)."""
+    from app.core.http import 빌린_비동기
+    async with 빌린_비동기("naver", timeout=10, headers=NAVER_HEADERS) as cl:
         return await _fetch_naver_one(cl, code6)
 
 
