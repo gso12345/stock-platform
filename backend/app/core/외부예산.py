@@ -73,8 +73,20 @@ def 남은수(request, 이름: str) -> int:
     return _세기.get_window_stats(_한도[이름], 이름, 누구).remaining
 
 
-def 다씀(request, 이름: str) -> HTTPException:
-    """예산을 다 썼을 때 돌려줄 429 — 언제 다시 되는지(Retry-After)를 같이 싣는다."""
+class 예산다씀(HTTPException):
+    """바깥 조회 예산을 다 썼다 — 429. 언제 다시 되는지(Retry-After)를 같이 싣는다.
+    HTTPException 이라 라우트 안 어디서 나든 FastAPI 가 그대로 429 로 내보낸다."""
+
+    def __init__(self, 뒤초: int = 60):
+        super().__init__(
+            status_code=429,
+            detail="잠깐 사이에 너무 많은 종목을 새로 불러왔어요. 잠시 뒤 다시 해 주세요.",
+            headers={"Retry-After": str(max(1, int(뒤초)))},
+        )
+
+
+def 다씀(request, 이름: str) -> 예산다씀:
+    """예산을 다 썼을 때 낼 429 — 창이 언제 비는지로 Retry-After 를 잡는다."""
     뒤 = 60
     누구 = _누구(request)
     if 누구:
@@ -83,11 +95,23 @@ def 다씀(request, 이름: str) -> HTTPException:
             뒤 = max(1, int(math.ceil(창.reset_time - time.time())))
         except Exception:
             pass
-    return HTTPException(
-        status_code=429,
-        detail="잠깐 사이에 너무 많은 종목을 새로 불러왔어요. 잠시 뒤 다시 해 주세요.",
-        headers={"Retry-After": str(뒤)},
-    )
+    return 예산다씀(뒤)
+
+
+class 허락:
+    """서비스에 넘기는 '바깥에 물어도 되나' — 부를 때마다 그 요청의 예산 한 칸을 쓴다.
+
+    캐시가 어디까지 있는지는 서비스만 안다(메모리 → DB → 바깥). 그래서 라우트가 미리 세지 않고, 서비스가
+    정말 바깥에 나가려는 순간에 이것을 부른다 — 캐시에서 내준 요청은 안 센다."""
+
+    def __init__(self, request, 이름: str):
+        self.request, self.이름 = request, 이름
+
+    def __call__(self) -> bool:
+        return 쓰기(self.request, self.이름)
+
+    def 다씀(self) -> 예산다씀:
+        return 다씀(self.request, self.이름)
 
 
 def 비우기() -> None:

@@ -503,7 +503,7 @@ def _예산_확인(ck: str, 바깥허락) -> "object":
     지난 = cache.get_stale(ck)
     if 지난 is not None:
         return 지난
-    raise 외부예산.예산다씀(ck)
+    raise 바깥허락.다씀() if hasattr(바깥허락, "다씀") else 외부예산.예산다씀()
 
 
 async def _투자지표(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:

@@ -35,20 +35,22 @@ vi.mock("@/store/settingsStore", () => ({
 }));
 
 import MetricManagerModal from "../stock/MetricManagerModal";
+import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 
+/* 지표에 색은 없다 — 그래프가 매긴 색을 부르는 쪽이 넘긴다(색들) */
 const 옵션 = [
-  { key: "revenue",    label: "매출",       group: "손익계산서", color: "#3b82f6" },
-  { key: "op_income",  label: "영업이익",   group: "손익계산서", color: "#10b981" },
-  { key: "net_income", label: "당기순이익", group: "손익계산서", color: "#8b5cf6" },
-  { key: "roe",        label: "ROE",        group: "수익성",     color: "#06b6d4" },
-  { key: "per",        label: "PER",        group: "밸류에이션", color: "#f59e0b" },
+  { key: "revenue",    label: "매출",       group: "손익계산서" },
+  { key: "op_income",  label: "영업이익",   group: "손익계산서" },
+  { key: "net_income", label: "당기순이익", group: "손익계산서" },
+  { key: "roe",        label: "ROE",        group: "수익성" },
+  { key: "per",        label: "PER",        group: "밸류에이션" },
 ];
 
-function 그리기(선택된: string[], onChange = vi.fn(), 최대 = 20) {
+function 그리기(선택된: string[], onChange = vi.fn(), 최대 = 20, 색들?: Record<string, string>) {
   const r = render(
     <MetricManagerModal
       전체={옵션} 선택된={선택된} 최대={최대}
-      onChange={onChange} onClose={() => {}}
+      onChange={onChange} onClose={() => {}} 색들={색들}
     />,
   );
   return { ...r, onChange };
@@ -79,10 +81,52 @@ describe("관심종목 폴더순서와 같은 방식", () => {
   });
 
   it("차트에서 쓰는 색을 목록에서도 보여준다", () => {
-    /* 창을 닫고 나서 어느 선이 어느 지표인지 헤매지 않게 */
+    /* 창을 닫고 나서 어느 선이 어느 지표인지 헤매지 않게 — 그래프가 매긴 색(색들)을 그대로 */
+    const { container } = 그리기(["revenue", "op_income"], vi.fn(), 20,
+      { revenue: "var(--chart-1)", op_income: "var(--chart-2)" });
+    expect(container.querySelector('[style="background: var(--chart-1);"]')).not.toBeNull();
+    expect(container.querySelector('[style="background: var(--chart-2);"]')).not.toBeNull();
+  });
+
+  it("그래프에 아직 색이 없는 지표는 기타색(회색) — 손으로 적은 hex 가 아니라", () => {
     const { container } = 그리기(["revenue"]);
-    const 점 = container.querySelector('[style*="rgb(59, 130, 246)"], [style*="#3b82f6"]');
-    expect(점).not.toBeNull();
+    expect(container.querySelector('[style="background: var(--chart-other);"]')).not.toBeNull();
+    expect(container.innerHTML).not.toMatch(/#[0-9a-f]{6}|rgb\(/i);
+  });
+});
+
+describe("손가락 크기와 읽히는 글자", () => {
+  it("닫기 단추는 44px — 휴대폰에서 빗나가지 않게", () => {
+    그리기(["revenue"]);
+    const 닫기 = screen.getByRole("button", { name: "닫기" });
+    expect(닫기.className).toMatch(/\bw-11\b/);
+    expect(닫기.className).toMatch(/\bh-11\b/);
+  });
+
+  it("고른 칩은 계열 색을 어둡게 섞은 바탕(칩바탕)에 흰 글자 — 밝은 색에 흰 글자가 안 읽혔다", async () => {
+    const u = userEvent.setup();
+    그리기(["revenue"], vi.fn(), 20, { revenue: "var(--chart-4)" });
+    await u.click(screen.getByRole("button", { name: /지표 추가/ }));
+    const 매출 = screen.getByRole("button", { name: "매출" });
+    expect(매출.className).toMatch(/text-white/);
+    expect(매출.getAttribute("style")).toContain("background: color-mix(in srgb, var(--chart-4) 62%, black)");
+    // 고르지 않은 칩은 바탕이 없다
+    expect(screen.getByRole("button", { name: "ROE" }).getAttribute("style") ?? "").toBe("");
+  });
+
+  it("그래프에 색이 없는 고른 칩은 기타색을 어둡게", async () => {
+    const u = userEvent.setup();
+    그리기(["roe"]);
+    await u.click(screen.getByRole("button", { name: /지표 추가/ }));
+    expect(screen.getByRole("button", { name: "ROE" }).getAttribute("style"))
+      .toContain("color-mix(in srgb, var(--chart-other) 62%, black)");
+  });
+});
+
+describe("지표 목록에 죽은 색이 없다", () => {
+  it("FIN_CUSTOM_OPTS 에 hex color 가 없다 — 그래프는 계열 색을 쓴다", () => {
+    for (const o of FIN_CUSTOM_OPTS) expect(o).not.toHaveProperty("color");
+    expect(FIN_CUSTOM_OPTS.length).toBeGreaterThan(25);
   });
 });
 

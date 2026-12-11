@@ -83,6 +83,18 @@ describe("계열토글 — 그래프 아래 이름표를 눌러 빼고 넣기", 
     expect(screen.getByTestId("그린것")).toHaveTextContent("per,pbr,psr");
   });
 
+  it("이름표는 손가락으로 누를 만한 크기 — 위아래 py-1.5, 줄 사이는 벌리지 않는다", () => {
+    /* 예전 py-0.5 는 높이 20px 남짓이라 옆 이름표를 누르곤 했다 */
+    render(<틀 />);
+    for (const 단추 of screen.getAllByRole("button")) {
+      expect(단추.className).toMatch(/\bpx-2\b/);
+      expect(단추.className).toMatch(/\bpy-1\.5\b/);
+      expect(단추.className).not.toMatch(/\bpy-0\.5\b/);
+    }
+    const 묶음 = screen.getByRole("group", { name: "그래프에 넣을 것" });
+    expect(묶음.className).toMatch(/\bgap-y-0\b/);
+  });
+
   it("켠 것은 색 네모, 뺀 것은 속 빈 네모", async () => {
     const u = userEvent.setup();
     render(<틀 />);
