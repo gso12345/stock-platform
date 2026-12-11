@@ -105,6 +105,19 @@ describe("52주 위치 바", () => {
     const { container } = render(<RangeBar low={100} high={100} current={100} fmt={원} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("그림 하나로 읽힌다 — 어디서 어디 사이에 지금이 어디쯤인지 한 문장", () => {
+    /* 점과 띠는 화면 읽기에 아무 말도 안 한다 */
+    render(<RangeBar low={100} high={200} current={150} fmt={원}
+      lowLabel="52주 최저 ₩100" highLabel="52주 최고 ₩200" />);
+    const 그림 = screen.getByRole("img");
+    expect(그림.getAttribute("aria-label")).toBe("52주 최저 ₩100, 52주 최고 ₩200 사이에서 지금 ₩150 — 50% 지점");
+  });
+
+  it("이름표를 안 주면 값으로 말한다", () => {
+    render(<RangeBar low={100} high={200} current={260} fmt={원} />);
+    expect(screen.getByRole("img", { name: "최저 ₩100, 최고 ₩200 사이에서 지금 ₩260 — 100% 지점" })).toBeInTheDocument();
+  });
 });
 
 describe("끊겨 있던 길을 잇는다", () => {

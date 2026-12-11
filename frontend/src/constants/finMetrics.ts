@@ -7,44 +7,44 @@
  */
 export const FIN_CUSTOM_OPTS = [
   // 손익계산서
-  { key: "revenue",           label: "매출",           group: "손익계산서",   fmt: "fin",    color: "#3b82f6" },
-  { key: "op_income",         label: "영업이익",       group: "손익계산서",   fmt: "fin",    color: "#10b981" },
-  { key: "net_income",        label: "당기순이익",     group: "손익계산서",   fmt: "fin",    color: "#8b5cf6" },
-  { key: "eps",               label: "EPS",            group: "손익계산서",   fmt: "epsbps", color: "#22d3ee" },
-  { key: "revenue_growth",    label: "매출성장률",     group: "손익계산서",   fmt: "pct",    color: "#60a5fa" },
-  { key: "op_income_growth",  label: "영업이익성장률", group: "손익계산서",   fmt: "pct",    color: "#34d399" },
-  { key: "net_income_growth", label: "순이익성장률",   group: "손익계산서",   fmt: "pct",    color: "#a78bfa" },
+  { key: "revenue",           label: "매출",           group: "손익계산서",   fmt: "fin" },
+  { key: "op_income",         label: "영업이익",       group: "손익계산서",   fmt: "fin" },
+  { key: "net_income",        label: "당기순이익",     group: "손익계산서",   fmt: "fin" },
+  { key: "eps",               label: "EPS",            group: "손익계산서",   fmt: "epsbps" },
+  { key: "revenue_growth",    label: "매출성장률",     group: "손익계산서",   fmt: "pct" },
+  { key: "op_income_growth",  label: "영업이익성장률", group: "손익계산서",   fmt: "pct" },
+  { key: "net_income_growth", label: "순이익성장률",   group: "손익계산서",   fmt: "pct" },
   // 마진
-  { key: "gross_margin",      label: "총이익률",       group: "마진",         fmt: "pct",    color: "#94a3b8" },
-  { key: "op_margin",         label: "영업이익률",     group: "마진",         fmt: "pct",    color: "#10b981" },
-  { key: "net_margin",        label: "순이익률",       group: "마진",         fmt: "pct",    color: "#8b5cf6" },
+  { key: "gross_margin",      label: "총이익률",       group: "마진",         fmt: "pct" },
+  { key: "op_margin",         label: "영업이익률",     group: "마진",         fmt: "pct" },
+  { key: "net_margin",        label: "순이익률",       group: "마진",         fmt: "pct" },
   // 수익성
-  { key: "roe",               label: "ROE",            group: "수익성",       fmt: "pct",    color: "#06b6d4" },
-  { key: "roa",               label: "ROA",            group: "수익성",       fmt: "pct",    color: "#0ea5e9" },
+  { key: "roe",               label: "ROE",            group: "수익성",       fmt: "pct" },
+  { key: "roa",               label: "ROA",            group: "수익성",       fmt: "pct" },
   /* ROCE 는 뺐다 — 백엔드가 이 값을 만들지 않는다(stocks.py 의 _process 는
      roce 를 계산하지 않는다). 목록에 두면 20칸 중 하나를 골라 놓고 영원히
      '—' 만 보게 된다. 백엔드가 주기 시작하면 그때 되살린다. */
   // 밸류에이션
-  { key: "per",               label: "PER",            group: "밸류에이션",   fmt: "x",      color: "#f59e0b" },
-  { key: "forward_per",       label: "선행PER",        group: "밸류에이션",   fmt: "x",      color: "#fbbf24" },
-  { key: "pbr",               label: "PBR",            group: "밸류에이션",   fmt: "x",      color: "#f97316" },
-  { key: "psr",               label: "PSR",            group: "밸류에이션",   fmt: "x",      color: "#eab308" },
-  { key: "peg",               label: "PEG",            group: "밸류에이션",   fmt: "x",      color: "#84cc16" },
-  { key: "ev_ebitda",         label: "EV/EBITDA",      group: "밸류에이션",   fmt: "x",      color: "#a3e635" },
+  { key: "per",               label: "PER",            group: "밸류에이션",   fmt: "x" },
+  { key: "forward_per",       label: "선행PER",        group: "밸류에이션",   fmt: "x" },
+  { key: "pbr",               label: "PBR",            group: "밸류에이션",   fmt: "x" },
+  { key: "psr",               label: "PSR",            group: "밸류에이션",   fmt: "x" },
+  { key: "peg",               label: "PEG",            group: "밸류에이션",   fmt: "x" },
+  { key: "ev_ebitda",         label: "EV/EBITDA",      group: "밸류에이션",   fmt: "x" },
   // 재무건전성
-  { key: "debt_ratio",        label: "부채비율",       group: "재무건전성",   fmt: "pct",    color: "#ef4444" },
-  { key: "current_ratio",     label: "유동비율",       group: "재무건전성",   fmt: "ratio_pct", color: "#22c55e" },
-  { key: "interest_coverage", label: "이자보상비율",   group: "재무건전성",   fmt: "x",      color: "#16a34a" },
-  { key: "net_debt",          label: "순부채",         group: "재무건전성",   fmt: "fin",    color: "#dc2626" },
-  { key: "total_assets",      label: "총자산",         group: "재무건전성",   fmt: "fin",    color: "#6b7280" },
-  { key: "equity",            label: "자기자본",       group: "재무건전성",   fmt: "fin",    color: "#4b5563" },
+  { key: "debt_ratio",        label: "부채비율",       group: "재무건전성",   fmt: "pct" },
+  { key: "current_ratio",     label: "유동비율",       group: "재무건전성",   fmt: "ratio_pct" },
+  { key: "interest_coverage", label: "이자보상비율",   group: "재무건전성",   fmt: "x" },
+  { key: "net_debt",          label: "순부채",         group: "재무건전성",   fmt: "fin" },
+  { key: "total_assets",      label: "총자산",         group: "재무건전성",   fmt: "fin" },
+  { key: "equity",            label: "자기자본",       group: "재무건전성",   fmt: "fin" },
   // 현금흐름
-  { key: "operating_cf",      label: "영업현금흐름",   group: "현금흐름",     fmt: "fin",    color: "#10b981" },
-  { key: "investing_cf",      label: "투자현금흐름",   group: "현금흐름",     fmt: "fin",    color: "#ef4444" },
-  { key: "financing_cf",      label: "재무현금흐름",   group: "현금흐름",     fmt: "fin",    color: "#f59e0b" },
-  { key: "free_cf",           label: "잉여현금흐름",   group: "현금흐름",     fmt: "fin",    color: "#3b82f6" },
-  { key: "capex",             label: "CAPEX",          group: "현금흐름",     fmt: "fin",    color: "#8b5cf6" },
-  { key: "da",                label: "감가상각비",     group: "현금흐름",     fmt: "fin",    color: "#64748b" },
+  { key: "operating_cf",      label: "영업현금흐름",   group: "현금흐름",     fmt: "fin" },
+  { key: "investing_cf",      label: "투자현금흐름",   group: "현금흐름",     fmt: "fin" },
+  { key: "financing_cf",      label: "재무현금흐름",   group: "현금흐름",     fmt: "fin" },
+  { key: "free_cf",           label: "잉여현금흐름",   group: "현금흐름",     fmt: "fin" },
+  { key: "capex",             label: "CAPEX",          group: "현금흐름",     fmt: "fin" },
+  { key: "da",                label: "감가상각비",     group: "현금흐름",     fmt: "fin" },
 ] as const;
 
 export const FIN_CUSTOM_KEY = "stkplt_fin_custom_v1";

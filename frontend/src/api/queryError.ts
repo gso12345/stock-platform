@@ -14,6 +14,7 @@
  * 않는다. 그건 그 화면이 할 일이고, 여기는 '아무 말도 없는 것' 을
  * 막는 바닥이다.
  */
+import { 읽을수있는오류 } from "@/utils/errors";
 
 type 듣는이 = (메시지: string) => void;
 
@@ -71,4 +72,13 @@ export function 사람말로(e: any): string {
 export function _비우기(): void {
   마지막 = { 글: "", 때: 0 };
   듣는이들 = [];
+}
+
+/** 바꾸기(걸기·켜기·고치기·지우기)에 실패했을 때 보일 말 — 서버가 사람 말로 까닭을 줬으면(400·409·422) 그 말을, 아니면
+ *  사람말로. 예전엔 '알림은 30개까지 걸 수 있어요' 같은 서버의 까닭이 '불러오지 못했습니다' 로 바뀌어 보였다 —
+ *  무엇을 하면 되는지(안 쓰는 것을 지우기)가 사라진다 */
+export function 바꾸기실패말(e: any, 기본 = "바꾸지 못했어요. 잠시 뒤 다시 해 주세요"): string {
+  const 코드: number | undefined = e?.response?.status;
+  if (코드 === 400 || 코드 === 409 || 코드 === 422) return 읽을수있는오류(e?.response?.data?.detail, 기본);
+  return 사람말로(e) || 기본;
 }

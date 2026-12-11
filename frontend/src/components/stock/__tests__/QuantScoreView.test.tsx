@@ -14,9 +14,11 @@
  * 그리고 '어디가 좋고 어디가 나쁜가' 를 다섯 칸을 눈으로 훑어 비교해야
  * 했다. 그건 화면이 할 일이다.
  */
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
-import QuantScoreView, { 강점약점, 게이지길이, 점수색값 } from "@/components/stock/QuantScoreView";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import QuantScoreView, { 강점약점, 게이지길이, 점수색값, 순위줄 } from "@/components/stock/QuantScoreView";
+import { scoreColor, gradeColor } from "@/utils/quant";
 import type { QuantFactor, QuantScoreResult } from "@/api/stocks";
 
 const 지표 = (key: string, value: number | null, score: number | null) =>
@@ -44,14 +46,42 @@ const 그리기 = (덮: Partial<React.ComponentProps<typeof QuantScoreView>> = {
 describe("점수색값", () => {
   it("scoreColor 와 같은 경계를 쓴다", () => {
     /* 경계가 어긋나면 같은 점수가 글자와 막대에서 다른 색이 된다 */
-    expect(점수색값(60)).toBe("#10b981");
-    expect(점수색값(59)).toBe("#f59e0b");
-    expect(점수색값(40)).toBe("#f59e0b");
-    expect(점수색값(39)).toBe("#ef4444");
+    expect(점수색값(60)).toBe("var(--good)");
+    expect(점수색값(59)).toBe("var(--text-secondary)");
+    expect(점수색값(40)).toBe("var(--text-secondary)");
+    expect(점수색값(39)).toBe("var(--warn)");
+  });
+
+  it("scoreColor 와 같은 색 — 글자 클래스 'text-X' 가 막대의 'var(--X)'", () => {
+    /* 경계만 같고 색이 다르면(글자는 good, 막대는 초록 hex) 같은 점수가 두 색이 된다 */
+    for (const s of [0, 39, 40, 59, 60, 100]) {
+      expect(점수색값(s)).toBe(`var(--${scoreColor(s).replace(/^text-/, "")})`);
+    }
+  });
+
+  it("좋다·나쁘다는 오름·내림 색(초록·빨강·파랑)을 쓰지 않는다", () => {
+    /* 빨강=오름 설정에서 낮은 점수의 빨간 막대가 '올랐다' 로 읽혔다 */
+    for (const s of [0, 39, 40, 59, 60, 100]) {
+      expect(scoreColor(s)).not.toMatch(/accent-(green|red|blue|yellow)/);
+      expect(점수색값(s)).not.toMatch(/^#/);
+    }
   });
 
   it("값이 없으면 흐린 색", () => {
     expect(점수색값(null)).toBe("var(--text-dim)");
+    expect(scoreColor(null)).toBe("text-text-muted");
+  });
+});
+
+describe("등급 색", () => {
+  it("S 보라 · A/B good · C 가운데 · D/F warn", () => {
+    expect(gradeColor("S")).toBe("text-accent-purple");
+    expect(gradeColor("A")).toBe("text-good");
+    expect(gradeColor("B")).toBe("text-good");
+    expect(gradeColor("C")).toBe("text-text-secondary");
+    expect(gradeColor("D")).toBe("text-warn");
+    expect(gradeColor("F")).toBe("text-warn");
+    expect(gradeColor(null)).toBe("text-text-muted");
   });
 });
 
@@ -131,9 +161,33 @@ describe("화면", () => {
     const { container } = 그리기();
     const 색들 = [...container.querySelectorAll<HTMLElement>("[style*='background']")]
       .map((e) => e.style.background);
-    expect(색들).toContain("rgb(16, 185, 129)");   // 92점 — 초록
-    expect(색들).toContain("rgb(239, 68, 68)");    // 31점 — 빨강
+    expect(색들).toContain("var(--good)");          // 92점 — 좋음
+    expect(색들).toContain("var(--warn)");          // 31점 — 주의
     expect(색들).not.toContain("rgb(59, 130, 246)"); // 늘 파랑이던 것
+  });
+
+  it("강점·약점 칩은 good·warn 옅은 바탕에 같은 색 글자 — 초록·빨강이 아니다", () => {
+    그리기();
+    const 줄 = screen.getByTestId("강점약점");
+    const 강 = within(줄).getByText("강점");
+    const 약 = within(줄).getByText("약점");
+    expect(강.className).toMatch(/\bbg-good\/15\b/);
+    expect(강.className).toMatch(/\btext-good\b/);
+    expect(약.className).toMatch(/\bbg-warn\/15\b/);
+    expect(약.className).toMatch(/\btext-warn\b/);
+    expect(줄.innerHTML).not.toMatch(/accent-(green|red)/);
+  });
+
+  it("제목은 h2 — 화면 읽기가 제목으로 건너뛴다", () => {
+    그리기();
+    expect(screen.getByRole("heading", { level: 2, name: "퀀트 점수" })).toBeInTheDocument();
+  });
+
+  it("자본잠식 안내는 warn — 내림 색(빨강)이 아니다", () => {
+    render(<순위줄 r={{ flags: { capital_impaired: true } } as never} />);
+    const 글 = screen.getByText(/자본잠식이에요/);
+    expect(글.className).toMatch(/\btext-warn\b/);
+    expect(글.className).not.toMatch(/accent-red/);
   });
 
   it("불러오는 중에는 자리를 잡아 둔다", () => {
@@ -163,6 +217,27 @@ describe("화면", () => {
   it("점수가 없어도 안 터진다", () => {
     그리기({ quantScore: 점수({ total_score: null, grade: null }) });
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  });
+});
+
+describe("못 받았을 때", () => {
+  /* 예전엔 게이지가 '—' 인 채 빈 칸으로 남아, 이 종목은 점수를 못 내는 줄 알았다. 서버가 자다 깨는 중이면
+     한 번 더 누르면 되는 일이다 */
+  it("점수가 없으면 '못 불러옴' 과 다시 시도 — 누르면 다시 묻는다", async () => {
+    const 다시 = vi.fn();
+    그리기({ quantScore: undefined, 오류: { response: { status: 500 } }, 다시 });
+    expect(screen.getByText("서버에 문제가 있어 불러오지 못했습니다")).toBeInTheDocument();
+    expect(screen.queryByTestId("강점약점")).toBeNull();
+    // 기준 수정은 남긴다 — 기준을 바꾸면 다시 묻는다
+    expect(screen.getByRole("button", { name: "기준 수정" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(다시).toHaveBeenCalledTimes(1);
+  });
+
+  it("앞서 받은 점수가 있으면 오류가 있어도 그 점수를 보인다", () => {
+    그리기({ 오류: { response: { status: 500 } }, 다시: vi.fn() });
+    expect(screen.getByText("78")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
   });
 });
 

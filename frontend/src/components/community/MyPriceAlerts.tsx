@@ -20,11 +20,13 @@
  * 방식이다. 서버를 기다리면 왕복 둘(고치기 + 목록 다시 받기) 동안
  * 아무 일도 안 일어난 것처럼 보여서 한 번 더 누르게 된다.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { BellRing, ChevronDown, ChevronRight, X } from "lucide-react";
 import { alertsApi, type 가격알림 } from "@/api/stocks";
+import { 바꾸기실패말 } from "@/api/queryError";
+import { 종목주소 } from "@/utils/종목주소";
 
 /** 알림 목록의 열쇠 — **종목 상세의 종과 같은 것을 쓴다.**
  *
@@ -104,17 +106,27 @@ export default function MyPriceAlerts({ open, onToggle }: {
     if (ctx?.이전) qc.setQueryData(알림열쇠, ctx.이전);
   };
 
+  /* 켜기·지우기가 안 됐을 때의 까닭. 예전엔 조용히 되돌리기만 해서, 스위치가 혼자 도로 꺼진 것처럼 보였다 —
+     서버는 다시 켤 때도 30개 상한을 지키는데('30개까지 걸 수 있어요'), 그 말이 어디에도 안 나왔다 */
+  const [실패말, set실패말] = useState("");
+
   const 켜고끄기 = useMutation({
     mutationFn: (a: 가격알림) => alertsApi.toggleAlert(a.id),
-    onMutate: (a) => 미리고치기((items) => items.map(
-      (x) => x.id === a.id ? { ...x, is_active: !x.is_active } : x)),
-    onError: (_e, _v, ctx) => 되돌리기(ctx),
+    onMutate: (a) => {
+      set실패말("");
+      return 미리고치기((items) => items.map(
+        (x) => x.id === a.id ? { ...x, is_active: !x.is_active } : x));
+    },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set실패말(바꾸기실패말(e)); },
   });
 
   const 지우기 = useMutation({
     mutationFn: (a: 가격알림) => alertsApi.deleteAlert(a.id),
-    onMutate: (a) => 미리고치기((items) => items.filter((x) => x.id !== a.id)),
-    onError: (_e, _v, ctx) => 되돌리기(ctx),
+    onMutate: (a) => {
+      set실패말("");
+      return 미리고치기((items) => items.filter((x) => x.id !== a.id));
+    },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set실패말(바꾸기실패말(e, "지우지 못했어요. 잠시 뒤 다시 해 주세요")); },
   });
 
   return (
@@ -161,13 +173,18 @@ export default function MyPriceAlerts({ open, onToggle }: {
               아직 건 알림이 없어요. 종목 화면의 종 단추로 "80,000원 넘으면 알려 줘" 를 걸 수 있어요.
             </p>
           ) : (
+            <>
+            {/* 켜기·지우기가 안 됐으면 왜인지 — 스위치가 혼자 도로 돌아간 것처럼 보이지 않게 */}
+            {실패말 && (
+              <p role="alert" className="px-4 py-2 text-2xs text-accent-red break-keep border-b border-border/50">{실패말}</p>
+            )}
             <ul>
               {묶음.map((g) => (
                 <li key={`${g.market}:${g.symbol}`} className="border-b border-border/50 last:border-b-0">
                   {/* 종목 이름을 누르면 그 종목으로 간다 — 목표가를
                       고치는 자리가 거기다(지금 시세가 옆에 있다) */}
                   <Link
-                    to={`/stocks/${g.market}/${encodeURIComponent(g.symbol)}`}
+                    to={종목주소(g.market, g.symbol) ?? `/stocks/${g.market}/${encodeURIComponent(g.symbol)}`}
                     className="flex items-center gap-2 px-4 pt-2.5 pb-1 hover:bg-bg-elevated transition-colors group"
                   >
                     <span className="text-xs font-medium text-text-primary truncate group-hover:text-accent-blue transition-colors">
@@ -220,6 +237,7 @@ export default function MyPriceAlerts({ open, onToggle }: {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </div>
       )}

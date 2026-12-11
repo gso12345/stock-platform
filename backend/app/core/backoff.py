@@ -27,6 +27,13 @@
 """
 import threading
 
+from app.core.상한사전 import 상한사전
+
+#: 이름(종목·피드·코드)마다 한 칸이다. 배당 쉼표는 종목마다 한 칸이라, 형식만 맞는 가짜 종목을 줄줄이 물으면
+#: 칸이 끝없이 늘었다(점검) — 넉넉한 상한을 두고 넘치면 가장 오래전에 쓴 칸부터 버린다(버린 칸은 처음 보는
+#: 것처럼 다시 센다 — 한 번 더 물어볼 뿐이다)
+이름_상한 = 4096
+
 
 class 쉼표:
     """이름별 연속 실패를 세고, 쉴 때가 됐는지 알려준다.
@@ -46,7 +53,7 @@ class 쉼표:
         self.되살림_칸 = max(0, 되살림_칸)
         #: 몇 회차마다 전부 찔러볼지 (찔러볼때인가)
         self.되살림_주기 = max(1, 되살림_주기)
-        self._연속실패: dict[str, int] = {}
+        self._연속실패: 상한사전 = 상한사전(이름_상한)
         self._회차 = 0
         self._깨울자리 = 0
         self._자물쇠 = threading.Lock()
@@ -67,7 +74,7 @@ class 쉼표:
 
     def 쉬는것들(self) -> list:
         """관리자 화면용 — 지금 쉬고 있는 이름들."""
-        return sorted(n for n, c in self._연속실패.items() if c >= self.쉼_기준)
+        return sorted(n for n, c in list(self._연속실패.items()) if c >= self.쉼_기준)
 
     def 잊기(self, 이름=None) -> None:
         with self._자물쇠:

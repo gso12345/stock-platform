@@ -28,7 +28,47 @@ export interface StockFundamentals {
   industry?: string;
 }
 
-export interface StockDetail extends StockPrice, StockFundamentals {}
+/** 종목 상세(/stocks/{시장}/{종목}/detail). 시세 + 지표 + 회사 정보. 서버가 종목에 따라 안 주는 칸이 많아 모두 선택이다.
+ *  예전엔 빈 껍데기라 화면이 통째로 `as any` 로 읽었다 — 이름이 하나 바뀌어도 빌드가 아무 말을 안 했다 */
+export interface StockDetail extends StockPrice, StockFundamentals {
+  /** 국내는 KOSPI·KOSDAQ 같은 시장 이름 */
+  market?: string;
+  prev_close?: number | null;
+  /** 누적 거래대금(네이버) — 해외 종목에는 없다 */
+  amount?: number | null;
+  psr?: number | null; bps?: number | null; roa?: number | null;
+  op_margin?: number | null; net_margin?: number | null; gross_margin?: number | null;
+  current_ratio?: number | null; quick_ratio?: number | null;
+  peg?: number | null; ev_ebitda?: number | null; ev_revenue?: number | null; enterprise_value?: number | null;
+  forward_eps?: number | null; beta?: number | null; payout_ratio?: number | null;
+  shares_outstanding?: number | null; float_shares?: number | null;
+  ma50?: number | null; ma200?: number | null;
+  description?: string | null;
+  /** 미국 정규장 밖 시세 — market_state 가 PRE/POST 일 때 */
+  market_state?: string | null;
+  pre_market_price?: number | null; pre_market_change_rate?: number | null;
+  post_market_price?: number | null; post_market_change_rate?: number | null;
+}
+
+/** 대체거래소(넥스트레이드) 시세 — 국내 종목만. 취급하지 않는 종목은 available=false */
+export interface NXT시세 {
+  available: boolean;
+  price?: number | null;
+  change?: number | null;
+  change_rate?: number | null;
+}
+
+/** 투자의견(/analyst) — 목표가·의견 분포·리포트. 서버가 못 받은 칸은 비어 온다 */
+export interface 투자의견응답 {
+  price_targets?: { current?: number | null; mean?: number | null; high?: number | null; low?: number | null; median?: number | null } | null;
+  consensus?: { strong_buy?: number; buy?: number; hold?: number; sell?: number; strong_sell?: number } | null;
+  consensus_history?: { period: string; strong_buy?: number; buy?: number; hold?: number; sell?: number; strong_sell?: number }[];
+  reports?: {
+    date?: string; firm?: string; from_grade?: string; to_grade?: string;
+    action?: string; price_action?: string; target?: number | null; prior_target?: number | null;
+  }[];
+  [k: string]: unknown;
+}
 
 export interface OHLCV {
   date: string;

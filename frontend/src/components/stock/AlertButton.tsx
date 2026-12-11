@@ -36,7 +36,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellRing, Check, Pencil, Trash2, X } from "lucide-react";
 import { alertsApi, type 가격알림 } from "@/api/stocks";
-import { 사람말로 } from "@/api/queryError";
+/* 목록 조회 실패는 사람말로, 걸기·켜기·고치기·지우기 실패는 바꾸기실패말 — 서버가 준 까닭('30개까지')을 살린다 */
+import { 사람말로, 바꾸기실패말 } from "@/api/queryError";
 import { use휴대폰알림켜짐 } from "@/hooks/useWebPush";
 
 /** 알림 목록은 종목마다 따로 안 받는다 — 이 열쇠 하나를 온 화면이 같이 쓴다 */
@@ -157,7 +158,7 @@ export default function AlertButton({
         (a) => !(a.symbol === symbol && a.direction === 조건.direction && a.target === 조건.target))]);
     },
     onSuccess: 갈아끼우기,
-    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(사람말로(e)); },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(바꾸기실패말(e)); },
   });
 
   const 켜고끄기 = useMutation({
@@ -165,7 +166,7 @@ export default function AlertButton({
     onMutate: (id) => 미리고치기((items) => items.map(
       (a) => a.id === id ? { ...a, is_active: !a.is_active } : a)),
     onSuccess: 갈아끼우기,
-    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(사람말로(e)); },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(바꾸기실패말(e)); },
   });
 
   /* 목표가 고치기 —
@@ -183,13 +184,13 @@ export default function AlertButton({
         : a));
     },
     onSuccess: 갈아끼우기,
-    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(사람말로(e)); },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(바꾸기실패말(e)); },
   });
 
   const 지우기 = useMutation({
     mutationFn: (id: number) => alertsApi.deleteAlert(id),
     onMutate: (id) => { set말("지웠어요"); return 미리고치기((items) => items.filter((a) => a.id !== id)); },
-    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(사람말로(e)); },
+    onError: (e, _v, ctx) => { 되돌리기(ctx); set말(바꾸기실패말(e)); },
   });
 
   const 숫자목표 = Number(목표);

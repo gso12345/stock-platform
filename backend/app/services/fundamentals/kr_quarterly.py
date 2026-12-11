@@ -15,6 +15,7 @@ from typing import Optional
 
 from app.core.cache import cache
 from app.core.config import settings
+from app.core.상한사전 import 상한사전
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +37,10 @@ def _맞는꼴(d) -> bool:
 
 
 #: 종목마다 마지막으로 못 쓴 까닭 — 'http 404' · 'v2'(모르는 판) · 'ReadTimeout' 따위. 가치 위치 응답의 출처 칸에 싣는다
-#: (서버 기록을 볼 수 없는 곳에서도 왜 DART 분기를 못 썼는지 보이게)
-못쓴까닭: dict[str, str] = {}
+#: (서버 기록을 볼 수 없는 곳에서도 왜 DART 분기를 못 썼는지 보이게).
+#: 묻는 종목마다 한 칸이라 상한을 둔다 — 형식만 맞는 가짜 종목을 줄줄이 물으면 끝없이 늘었다(점검). 국내 상장사가
+#: 2,800곳 남짓이니 그만큼은 담고, 넘치면 가장 오래전에 쓴 것부터 버린다(그 종목은 까닭 없이 '못 받음' 으로 보일 뿐)
+못쓴까닭: 상한사전 = 상한사전(3000)
 
 
 async def 받기(symbol: str) -> Optional[dict]:
