@@ -20,7 +20,8 @@
  * 읽는 사람을 속인다.
  */
 import { describe, it, expect } from "vitest";
-import { 봉읽기 } from "@/components/chart/StockChart";
+import { 봉읽기, 분봉시각글, 눈금글 } from "@/components/chart/StockChart";
+import 차트원문 from "@/components/chart/StockChart.tsx?raw";
 
 const 봉 = (date: string, o: number, h: number, l: number, c: number, v = 1000) =>
   ({ date, time: date, open: o, high: h, low: l, close: c, volume: v });
@@ -62,6 +63,23 @@ describe("봉읽기", () => {
     /* 분봉은 '2026-08-21T09:30:00' 처럼 온다. 그대로 적으면 줄이 넘친다 */
     const 분봉 = [{ ...봉("x", 1, 1, 1, 1), time: "2026-08-21T09:30:00" }];
     expect(봉읽기(분봉, 0)!.날짜).toBe("2026-08-21");
+  });
+
+  it("분봉은 숫자 대신 날짜와 시각을 적는다", () => {
+    /* 차트에 넣는 분봉의 time 은 유닉스 초다(preprocessData). 예전엔 그 숫자가 그대로 찍혔다 */
+    const 초 = Math.floor(new Date("2026-08-21T09:30:00").getTime() / 1000);
+    const 분봉 = [{ ...봉("x", 1, 1, 1, 1), time: 초 }];
+    expect(봉읽기(분봉, 0)!.날짜).toBe("08-21 09:30");
+    expect(분봉시각글(초 + 15 * 60)).toBe("08-21 09:45");
+  });
+
+  it("시간축 눈금 — 일봉은 날짜, 분봉의 시각 눈금은 HH:mm", () => {
+    const 초 = Math.floor(new Date("2026-08-21T14:05:00").getTime() / 1000);
+    expect(눈금글("2026-08-21", 2)).toBe("2026.08.21");
+    expect(눈금글(초, 3)).toBe("14:05");
+    expect(눈금글(초, 4)).toBe("14:05");
+    expect(눈금글(초, 2)).toBe("2026.08.21");
+    expect(눈금글("엉터리", 2)).toBe("");
   });
 
   it("켜 둔 지표 값을 같이 준다", () => {
@@ -224,5 +242,14 @@ describe("읽는 줄이 화면에 붙어 있는가", () => {
     /* 축은 ₩1,234,000 인데 읽는 줄만 1234000 이면 같은 값이 두 모양이 된다 */
     const s = 소스();
     expect(s).toContain('isKR ? `₩${Math.round(v).toLocaleString("ko-KR")}` : `$${v.toFixed(2)}`');
+  });
+});
+
+describe("SAR 설정", () => {
+  it("가속계수·최대값을 바꾸면 다시 그린다", () => {
+    /* 다시 그릴지 가르는 묶음(indicatorToggles)에 SAR 켜짐만 있고 두 값이 빠져 있어, 설정을 바꿔도 선이 그대로였다 */
+    const 묶음 = 차트원문.slice(차트원문.indexOf("const indicatorToggles = useMemo"), 차트원문.indexOf("const overlayPeriods = useMemo"));
+    expect(묶음).toMatch(/sarStep: settings\.sarStep/);
+    expect(묶음).toMatch(/sarMax: settings\.sarMax/);
   });
 });

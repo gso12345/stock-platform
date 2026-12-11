@@ -444,6 +444,26 @@ export interface 읽은봉 {
   지표: Record<string, number>;
 }
 
+const 두자리 = (n: number) => String(n).padStart(2, "0");
+
+/** 분봉 시각(유닉스 초) → 'MM-DD HH:mm'. 봉을 만들 때(preprocessData) 브라우저 시각으로 읽었으니 되돌릴 때도
+ *  브라우저 시각으로 — 그래야 받은 그대로의 시각이 나온다. 예전엔 숫자(1755738000)가 그대로 찍혔다 */
+export function 분봉시각글(초: number): string {
+  const d = new Date(초 * 1000);
+  return `${두자리(d.getMonth() + 1)}-${두자리(d.getDate())} ${두자리(d.getHours())}:${두자리(d.getMinutes())}`;
+}
+
+/** 시간축 눈금 — 일봉은 날짜, 분봉의 '시각' 눈금(lightweight-charts TickMarkType.Time=3·TimeWithSeconds=4)은
+ *  'HH:mm'. 예전엔 분봉도 모든 눈금이 같은 날짜라 몇 시인지 알 수 없었다 */
+export function 눈금글(time: unknown, 종류?: number): string {
+  try {
+    const d = typeof time === "number" ? new Date(time * 1000) : new Date(String(time));
+    if (Number.isNaN(d.getTime())) return "";
+    if (typeof time === "number" && (종류 === 3 || 종류 === 4)) return `${두자리(d.getHours())}:${두자리(d.getMinutes())}`;
+    return `${d.getFullYear()}.${두자리(d.getMonth() + 1)}.${두자리(d.getDate())}`;
+  } catch { return ""; }
+}
+
 /** 봉 하나를 읽는 줄에 쓸 모양으로. 화면과 떼어 놔야 검사할 수 있다 */
 export function 봉읽기(
   봉들: { time?: unknown; date?: unknown; open: number; high: number; low: number; close: number; volume?: number }[],
@@ -455,7 +475,7 @@ export function 봉읽기(
   const 앞 = 칸 > 0 ? 봉들[칸 - 1] : null;
   const 날 = String(b.time ?? b.date ?? "");
   return {
-    날짜: 날.length >= 10 ? 날.slice(0, 10) : 날,
+    날짜: typeof b.time === "number" ? 분봉시각글(b.time) : 날.length >= 10 ? 날.slice(0, 10) : 날,
     시가: b.open, 고가: b.high, 저가: b.low, 종가: b.close,
     거래량: b.volume ?? 0,
     /* 등락률과 같은 규칙 — 앞 종가가 0 이면(망가진 자료) 견줄 것이 없다 */
@@ -626,7 +646,8 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
   const indicatorToggles = useMemo(() => JSON.stringify({
     volume: settings.volume,
     bb: settings.bb, bbPeriod: settings.bbPeriod, bbMult: settings.bbMult,
-    vwap: settings.vwap, sar: settings.sar,
+    /* SAR 의 가속계수·최대값도 넣는다 — 빠져 있어 설정을 바꿔도 선이 그대로였다 */
+    vwap: settings.vwap, sar: settings.sar, sarStep: settings.sarStep, sarMax: settings.sarMax,
     rsi: settings.rsi, rsiPeriod: settings.rsiPeriod,
     macd: settings.macd, macdFast: settings.macdFast, macdSlow: settings.macdSlow, macdSignal: settings.macdSignal,
     stoch: settings.stoch, stochK: settings.stochK, stochD: settings.stochD,
@@ -717,12 +738,7 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
         borderColor: C.border,
         timeVisible: true,
         secondsVisible: false,
-        tickMarkFormatter: (time: any) => {
-          try {
-            const d = typeof time === "number" ? new Date(time * 1000) : new Date(time as string);
-            return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")}`;
-          } catch { return ""; }
-        },
+        tickMarkFormatter: (time: unknown, 종류: number) => 눈금글(time, 종류),
       },
       // 스크롤 중 의도치 않은 확대 방지
       handleScale: {
