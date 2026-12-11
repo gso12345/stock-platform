@@ -245,12 +245,15 @@ describe("종목상세에 실제로 붙어 있는가", () => {
   it("퀀트 탭이 이 화면을 쓴다", async () => {
     const fs = await import("fs");
     const path = await import("path");
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
-    expect(소스).toContain('mainTab==="quant" && (');
-    expect(소스).toContain("<QuantScoreView");
+    const 상세 = fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
+    /* 받기·다시 묻기·기준 수정은 QuantTab, 그리기는 QuantScoreView */
+    const 탭 = fs.readFileSync(path.resolve(__dirname, "../QuantTab.tsx"), "utf-8");
+    expect(상세).toContain('mainTab === "quant" && <QuantTab ');
+    expect(탭).toContain("<QuantScoreView");
     // 옛 그리기가 남아 있으면 두 벌이 된다
-    expect(소스).not.toContain("text-4xl font-mono font-bold text-text-primary");
-    expect(소스).not.toContain("bg-accent-blue rounded-full");
+    for (const 소스 of [상세, 탭]) {
+      expect(소스).not.toContain("text-4xl font-mono font-bold text-text-primary");
+      expect(소스).not.toContain("bg-accent-blue rounded-full");
+    }
   });
 });

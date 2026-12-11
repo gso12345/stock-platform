@@ -4,13 +4,16 @@
  * 직접 받아 오는 독립 부품인데, 화면 본체와 한 파일에 있어서 종목
  * 상세를 열 때마다 같이 딸려 왔다.
  */
+import type { KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart2, FileText } from "lucide-react";
 import api from "@/api/client";
 import { stocksApi, type ETF구성종목 } from "@/api/stocks";
+import { RowSkeleton, 못불러옴 } from "@/components/ui";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtDate } from "@/utils/formatters";
+import { 종목주소 } from "@/utils/종목주소";
 import type { Market } from "@/types";
 
 /** 국내 종목 코드 — 6자리이고 숫자로 시작한다. 새로 상장하는 종목은 영문이 섞인다(0193W0·00680K).
@@ -43,27 +46,33 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
   const navigate = useNavigate();
   /* 구성종목이 어느 시장인지는 서버가 알려 준다(market). 예전에는 ETF 의 시장으로 짐작했는데, 국내 ETF 도
      미국 주식을 담아서(TIGER 미국S&P500) /stocks/KR/NVDA 같은 없는 화면이 열렸다. market 이 없는 예전
-     응답(캐시)만 예전처럼 짐작한다 */
-  const 종목으로 = (h: ETF구성종목) =>
-    navigate(`/stocks/${h.market ?? (market === "KR" ? "KR" : "US")}/${encodeURIComponent(h.symbol)}`);
+     응답(캐시)만 예전처럼 짐작한다. 주소는 종목주소 한 규칙으로 — 기호가 종목 꼴이 아니면(현금·기타) 갈 곳이 없다 */
+  const 갈곳 = (h: ETF구성종목): string | null =>
+    h.symbol ? 종목주소(h.market ?? (market === "KR" ? "KR" : "US"), h.symbol) : null;
+  /* 줄을 키보드로도 연다 — 예전엔 마우스로만 눌렀다(탭 키로는 닿지도 않았다) */
+  const 키로열기 = (e: KeyboardEvent, 주소: string) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(주소); }
+  };
 
-  const { data, isLoading, isError } = useQuery({
+  /* 이 탭이 제 조회를 가진다 — 한 번 더 묻고(retry: 1) 그래도 안 되면 다시 시도 단추 */
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["etf_holdings", symbol],
     queryFn: () => stocksApi.getEtfHoldings(symbol),
     staleTime: 3_600_000,
     retry: 1,
   });
 
+  /* 받는 동안엔 줄 자리 — 예전엔 '불러오는 중' 글 한 줄이라 다 오면 아래가 한꺼번에 밀렸다 */
   if (isLoading) return (
-    <div className="rounded-xl border border-border bg-bg-card p-8 text-center text-text-muted text-base">
-      보유비중 불러오는 중
+    <div role="status" aria-label="보유비중 불러오는 중">
+      <RowSkeleton rows={6} />
     </div>
   );
 
+  /* 못 받았으면 '불러올 수 없다' 로 끝내지 않는다 — 서버가 자다 깨는 중이면 한 번 더 누르면 된다 */
   if (isError) return (
-    <div className="rounded-xl border border-border bg-bg-card flex flex-col items-center justify-center py-20 gap-4">
-      <BarChart2 size={40} className="text-text-muted/30" />
-      <p className="text-text-muted text-base">보유비중 데이터를 불러올 수 없습니다</p>
+    <div className="rounded-xl border border-border bg-bg-card">
+      <못불러옴 사유={error} 다시={() => refetch()} />
     </div>
   );
 
@@ -75,11 +84,11 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
     <div className="rounded-xl border border-border bg-bg-card flex flex-col items-center justify-center py-20 gap-4">
       <BarChart2 size={40} className="text-text-muted/30" />
       <div className="text-center px-6">
-        <p className="text-text-muted text-base">보유비중 데이터가 없습니다</p>
+        <p className="text-text-muted text-base">보유비중 자료가 아직 없어요</p>
         <p className="text-2xs text-text-dim mt-2">
           {isKrEtf
-            ? "국내 ETF 구성종목은 네이버 증권에서 가져옵니다"
-            : "구성종목을 공개하지 않는 ETF 이거나 아직 받지 못했습니다"}
+            ? "국내 ETF 구성종목은 네이버 증권에서 가져와요"
+            : "구성종목을 공개하지 않는 ETF 이거나 아직 받지 못했어요"}
         </p>
         {/* 왜 비었는지 서버가 알려 주면 보여 준다.
             단 서버가 주는 것은 사람이 읽는 한 문장이다 — 예외 이름이나
@@ -100,7 +109,7 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
       {holdings.length > 0 && (
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <span className="text-base font-semibold text-text-primary">상위 보유종목</span>
+            <h2 className="text-base font-semibold text-text-primary">상위 보유종목</h2>
             {/* 출처·기준일도 같이. 전체가 더 많으면(S&P500 은 504개) 비중 큰 것만 보인다고 알린다 —
                 '25종목' 만 적으면 ETF 가 25종목만 담은 줄 안다 */}
             <span className="text-xs text-text-muted text-right">
@@ -121,15 +130,21 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
                 </tr>
               </thead>
               <tbody>
-                {holdings.map((h, i) => (
+                {holdings.map((h, i) => {
+                  const 주소 = 갈곳(h);
+                  return (
                   /* 심볼을 갖고 있으면서 글자로만 찍고 있었다. 앱의 다른
                      목록(관심종목·퀀트·대시보드 랭킹)은 전부 행을 눌러
                      그 종목으로 넘어간다 — 여기만 막다른 길이었다.
-                     심볼이 없는 항목(현금·기타)은 그대로 둔다 */
+                     갈 곳이 없는 항목(현금·기타)은 그대로 둔다. 갈 곳이 있으면
+                     키보드로도(탭으로 닿고 Enter·Space 로 연다) */
                   <tr key={i}
-                      onClick={h.symbol ? () => 종목으로(h) : undefined}
+                      onClick={주소 ? () => navigate(주소) : undefined}
+                      onKeyDown={주소 ? (e) => 키로열기(e, 주소) : undefined}
+                      tabIndex={주소 ? 0 : undefined}
+                      role={주소 ? "link" : undefined}
                       className={`border-b border-border/30 transition-colors ${
-                        h.symbol ? "cursor-pointer hover:bg-bg-hover" : ""}`}>
+                        주소 ? "cursor-pointer hover:bg-bg-hover" : ""}`}>
                     <td className="px-4 py-2.5 text-text-muted font-mono text-xs">{i + 1}</td>
                     <td className="px-2 py-2.5">
                       <div className="flex flex-col gap-0.5">
@@ -145,11 +160,13 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-accent-blue whitespace-nowrap">
+                    {/* 숫자는 글자색 — 막대가 이미 파랗다. 파란 숫자는 다른 화면에서 '내림' 이나 '고른 것' 으로 읽힌다 */}
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-text-primary whitespace-nowrap">
                       {(h.pct ?? 0).toFixed(2)}%
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -160,7 +177,7 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
       {sectors.length > 0 && (
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
           <div className="px-4 py-3 border-b border-border">
-            <span className="text-base font-semibold text-text-primary">섹터 비중</span>
+            <h2 className="text-base font-semibold text-text-primary">섹터 비중</h2>
           </div>
           <div className="p-4 flex flex-col gap-2.5">
             {sectors.map((s, i) => (
@@ -174,7 +191,7 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
                     style={{ width: `${Math.min(s.pct, 100)}%` }}
                   />
                 </div>
-                <span className="text-sm font-mono font-semibold text-accent-purple w-14 text-right flex-shrink-0">
+                <span className="text-sm font-mono font-semibold text-text-primary w-14 text-right flex-shrink-0">
                   {s.pct.toFixed(1)}%
                 </span>
               </div>
@@ -187,7 +204,7 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
 }
 
 export function DisclosurePanel({ symbol }: { symbol: string }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["disclosures", symbol],
     queryFn: () => api.get(`/stocks/KR/${encodeURIComponent(symbol)}/disclosures`).then(r=>r.data),
     staleTime: 1_800_000,
@@ -197,11 +214,15 @@ export function DisclosurePanel({ symbol }: { symbol: string }) {
   return (
     <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
       <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-        <span className="text-base font-semibold text-text-primary">최근 공시</span>
+        <h2 className="text-base font-semibold text-text-primary">최근 공시</h2>
         <FileText size={14} className="text-text-muted"/>
       </div>
-      {!items.length ? (
-        <p className="py-8 text-center text-text-muted text-base">공시 데이터가 없습니다 (OpenDART API 키 필요)</p>
+      {/* 못 받은 것과 없는 것을 가른다. 예전엔 둘 다 '공시 데이터가 없습니다 (OpenDART API 키 필요)' 였다 — 쓰는
+          사람은 키를 넣을 수 없고, 실제로는 대개 그냥 최근 공시가 없거나 한 번 더 누르면 되는 일이었다 */}
+      {isError && !items.length ? (
+        <못불러옴 사유={error} 다시={() => refetch()} compact />
+      ) : !items.length ? (
+        <p className="py-8 text-center text-text-muted text-base">최근 공시가 없어요</p>
       ) : (
         <ul>{items.map((item: any, i: number) => (
           <li key={i} className="border-b border-border/30 last:border-0">

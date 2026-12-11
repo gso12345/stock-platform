@@ -392,15 +392,13 @@ describe("좋다·나쁘다는 good·warn — 오름·내림 색이 아니다", 
   });
 
   it("건전성 — 부채비율 높으면 warn, 유동비율 높으면 good · 베타·배당수익률은 칠하지 않는다", () => {
-    지표로그리기({ debt_ratio: 250, current_ratio: 2.5, beta: 2, quick_ratio: 1 }, "health", { market_cap: 1, dividend_yield: 5 });
-    expect(값칸("250%").className).toMatch(/\btext-warn\b/);
+    지표로그리기({ debt_ratio: 250, current_ratio: 2.4, beta: 2, quick_ratio: 1 }, "health", { market_cap: 1, dividend_yield: 5 });
+    expect(값칸("250%").className).toMatch(/\btext-warn\b/);             // 부채비율
     expect(값칸("250%").className).not.toMatch(/accent-red/);
-    expect(값칸("250%").className).toMatch(/\btext-warn\b/);
+    expect(값칸("240%").className).toMatch(/\btext-good\b/);             // 유동비율
+    expect(값칸("240%").className).not.toMatch(/accent-green/);
     expect(값칸("2.00").className).toMatch(/\btext-text-primary\b/);     // 베타
     expect(값칸("5.00%").className).toMatch(/\btext-text-primary\b/);    // 배당수익률
-    const 유동 = screen.getAllByText("250%");
-    expect(유동.length).toBe(2);                                          // 부채비율 250% · 유동비율 250%
-    expect(유동.map((e) => e.className.match(/text-(good|warn)/)?.[0]).sort()).toEqual(["text-good", "text-warn"]);
   });
 
   it("건전성 — 낮은 부채비율 good, 모자란 유동비율 warn", () => {

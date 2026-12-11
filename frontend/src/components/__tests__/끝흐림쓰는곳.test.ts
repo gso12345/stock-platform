@@ -10,7 +10,9 @@ import { resolve } from "path";
 const 읽기 = (f: string) => readFileSync(resolve(__dirname, "..", "..", f), "utf-8");
 
 const 쓰는곳: Array<[string, Array<[string, string]>]> = [
-  ["pages/StockDetail.tsx", [["탭줄", "탭줄흐림"], ["재무탭줄", "재무탭줄흐림"], ["배지줄", "배지줄흐림"]]],
+  ["pages/StockDetail.tsx", [["탭줄", "탭줄흐림"], ["배지줄", "배지줄흐림"]]],
+  /* 재무제표 항목 줄은 재무 탭 묶음으로 나왔다 */
+  ["components/stock/재무탭묶음.tsx", [["재무탭줄", "재무탭줄흐림"]]],
   ["pages/Screening.tsx", [["도구줄", "도구줄흐림"]]],
   ["pages/Watchlist.tsx", [["폴더줄", "폴더줄흐림"]]],
   ["pages/Portfolio.tsx", [["포트폴리오줄", "포트폴리오줄흐림"], ["유형줄", "유형줄흐림"], ["비중탭줄", "비중탭줄흐림"]]],
@@ -30,6 +32,6 @@ describe("종목 상세 — 메인 탭과 재무제표 항목 탭에 붙어 있�
   it("탭 목록 이름 바로 앞에 ref", () => {
     const 글 = 읽기("pages/StockDetail.tsx");
     expect(글).toContain('<div ref={탭줄} role="tablist" aria-label="종목 정보"');
-    expect(글).toContain('<div ref={재무탭줄} role="tablist" aria-label="재무제표 항목"');
+    expect(읽기("components/stock/재무탭묶음.tsx")).toContain('<div ref={재무탭줄} role="tablist" aria-label="재무제표 항목"');
   });
 });

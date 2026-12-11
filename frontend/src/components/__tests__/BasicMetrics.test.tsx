@@ -47,11 +47,11 @@ describe("기본정보 지표가 언제 채워지는가", () => {
 
     const i = StockDetail원문.indexOf("const 기본지표가_비었나");
     const 판정 = StockDetail원문.slice(i, StockDetail원문.indexOf("\n", i));
-    /* eps 와 per 을 둘 다 보고, '없음' 으로 판정한다는 것이 요점이다.
-       0 도 없음으로 치도록 유효() 를 거치게 바뀌었으므로(백엔드가 eps=0.0 을
-       주는 경로가 있다) 철자를 그대로 박아 두지 않는다 */
-    expect(판정).toMatch(/eps\)? == null/);
-    expect(판정).toMatch(/per\)? == null/);
+    /* eps 와 per 을 둘 다 보고 판정한다는 것이 요점이다. 판정 자체(ETF·적자 기업은 더 안 찾는다)는
+       utils/기본지표 의 더찾을까 가 하고 거기 시험(기본지표.test.ts)이 본다 */
+    expect(판정).toMatch(/더찾을까\(/);
+    expect(판정).toMatch(/eps: 유효\(detail\.eps\)/);
+    expect(판정).toMatch(/per: 유효\(detail\.per\)/);
   });
 
   it("0 을 '값 있음' 으로 착각하지 않는다", () => {
@@ -70,10 +70,14 @@ describe("기본정보 지표가 언제 채워지는가", () => {
     expect(판정).toMatch(/!!detail/);
   });
 
-  it("재무제표 탭에서는 예전처럼 계속 부른다", () => {
+  it("재무제표 탭에서는 예전처럼 계속 부른다", async () => {
     /* 재무탭은 PER·EPS 말고도 많은 것을 쓴다. detail 이 그 둘을 줬다고
        재무탭까지 안 부르면 그 탭이 빈다 */
-    expect(질의("stock-fundamentals")).toMatch(/mainTab === "financial"/);
+    /* 재무 탭은 묶음(재무탭묶음.tsx)으로 나왔고 그 안에서 늘 부른다 — 같은 열쇠라 받은 것을 같이 쓴다 */
+    const 묶음 = (await import("../stock/재무탭묶음.tsx?raw")).default;
+    const i = 묶음.indexOf('queryKey: ["stock-fundamentals", market, symbol]');
+    expect(i).toBeGreaterThan(-1);
+    expect(묶음.slice(i, 묶음.indexOf("});", i))).toMatch(/enabled: !!symbol,/);
   });
 });
 
@@ -83,16 +87,21 @@ describe("기본정보에 그 칸이 있다", () => {
        재무제표 탭에도 같은 글자가 있어서, 기본정보 목록 안에서만 본다 */
     const i = StockDetail원문.indexOf("const priceItems");
     expect(i).toBeGreaterThan(-1);
-    const 목록 = StockDetail원문.slice(i, StockDetail원문.indexOf("}, [d?.open", i));
-    expect(목록).toMatch(/label:"PER"/);
-    expect(목록).toMatch(/label:"EPS"/);
+    /* 앞머리의 빈 배열 조기 반환에도 같은 닫는 표시가 있다 — 첫 항목('시가') 뒤부터 찾아야 진짜 끝이 잡힌다 */
+    const 시가 = StockDetail원문.indexOf('label: "시가"', i);
+    const 목록 = StockDetail원문.slice(i, StockDetail원문.indexOf("] as 지표칸[];", 시가));
+    expect(목록).toMatch(/label: ?"PER"/);
+    expect(목록).toMatch(/label: ?"EPS"/);
   });
 
-  it("EPS 는 재무제표 탭과 같은 값을 본다", () => {
+  it("EPS 는 재무제표 탭과 같은 값을 본다", async () => {
     /* 두 곳이 서로 다른 출처를 보면, 같은 화면에서 한쪽만 비는 일이
        또 생긴다 — 이번 문의의 뿌리가 그거였다 */
+    /* 같은 함수(utils/기본지표 기본지표채우기)로 셈한다 — 통계와 재무 탭 묶음 둘 다 */
     const i = StockDetail원문.indexOf("const 기본EPS");
-    const 줄 = StockDetail원문.slice(i, StockDetail원문.indexOf("\n", i));
-    expect(줄).toMatch(/finTabData\.dEnhanced/);
+    expect(StockDetail원문.slice(i, StockDetail원문.indexOf("\n", i))).toMatch(/기본\.eps/);
+    expect(StockDetail원문).toMatch(/const 기본 = useMemo\(\(\) => 기본지표채우기\(/);
+    const 묶음 = (await import("../stock/재무탭묶음.tsx?raw")).default;
+    expect(묶음).toMatch(/const dEnhanced = 기본지표채우기\(/);
   });
 });

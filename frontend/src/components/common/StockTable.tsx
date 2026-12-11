@@ -6,6 +6,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { 종목주소 } from "@/utils/종목주소";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 import { useSettingsStore } from "@/store/settingsStore";
 import { cn, InlineSpinner } from "@/components/ui";
@@ -86,7 +87,9 @@ export function 종목칸({ 순위, symbol, name, market, domain, 덧붙임 }: {
         <span className="w-5 flex-shrink-0 text-right text-2xs text-text-dim font-mono">{순위}</span>
       )}
       <회사로고 도메인={domain} 이름={name} />
-      <Link to={`/stocks/${market}/${symbol}`} className="min-w-0 flex flex-col group">
+      {/* 주소는 종목주소 한 규칙으로(기호를 손으로 이으면 '/'·'?' 가 섞인 기호가 엉뚱한 주소가 된다). 표의 이름 칸은
+          늘 눌러 갈 수 있어야 하므로, 꼴이 어긋난 기호도 인코딩해 잇는다 */}
+      <Link to={종목주소(market, symbol) ?? `/stocks/${market}/${encodeURIComponent(symbol)}`} className="min-w-0 flex flex-col group">
         <span className="font-semibold text-text-primary truncate max-w-[7.5rem] sm:max-w-[12rem] group-hover:text-accent-blue transition-colors">
           {name}
         </span>

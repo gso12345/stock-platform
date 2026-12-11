@@ -11,7 +11,7 @@
  *   · 되돌아갈 길이 있다
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -92,10 +92,18 @@ describe("기간표", () => {
     expect(찾기("1일").기간).toBe("1d");
   });
 
-  it("나머지는 일봉이다", () => {
-    for (const g of 기간표.filter((x) => x.id !== "1일")) {
+  it("1개월~3년은 일봉이다", () => {
+    for (const g of 기간표.filter((x) => ["1개월", "3개월", "1년", "3년"].includes(x.id))) {
       expect(g.간격).toBe("1d");
     }
+  });
+
+  it("10년은 주봉, 전체는 월봉이다 — 지수 칩과 같은 규칙", () => {
+    /* 일봉 전체는 미국 대형주면 1만 줄(약 1MB)인데, 모양만 보는 그래프라 어차피 줄여 그렸다(점검) */
+    expect(찾기("10년").간격).toBe("1wk");
+    expect(찾기("전체").간격).toBe("1mo");
+    expect(지수기간표.find((g) => g.id === "10년")?.간격).toBe("1wk");
+    expect(지수기간표.find((g) => g.id === "전체")?.간격).toBe("1mo");
   });
 
   it("서버가 아는 기간만 쓴다", () => {
@@ -192,53 +200,12 @@ describe("짧은날", () => {
   });
 });
 
+
 /* ── 화면 ── */
 
 vi.mock("@/api/stocks", () => ({
   stocksApi: { getOHLCV: vi.fn() },
 }));
-/* 자산 흐름 검사와 같은 목을 쓴다. 그리지 않고 트리만 훑어서 어떤
-   props 를 넘겼는지 본다 — 렌더 순서에 안 기댄다 */
-vi.mock("@/components/chart/ChartFrame", () => {
-  type 마디 = { type?: unknown; props?: Record<string, unknown> } | 마디[] | null | undefined;
-  const 모으기 = (node: 마디, out: Record<string, Record<string, unknown>[]>) => {
-    if (!node) return;
-    if (Array.isArray(node)) { node.forEach((n) => 모으기(n, out)); return; }
-    if (typeof node !== "object") return;
-    const t = node.type as { displayName?: string; name?: string } | string | undefined;
-    const 이름 = typeof t === "string" ? t : (t?.displayName || t?.name);
-    if (이름) (out[이름] ??= []).push(node.props ?? {});
-    모으기(node.props?.children as 마디, out);
-  };
-
-  return {
-    그래프미리받기: vi.fn(),
-    default: ({ children }: { children: (R: never) => unknown }) => {
-      const 만들기 = (이름: string) => {
-        const C = () => null;
-        C.displayName = 이름;
-        return C;
-      };
-      const R = new Proxy({}, { get: (_t, k: string) => 만들기(k) }) as never;
-      const 담김: Record<string, Record<string, unknown>[]> = {};
-      모으기(children(R) as 마디, 담김);
-      const 차트 = (담김.AreaChart?.[0] ?? {}) as { data?: { 수익: number }[] };
-      const 면들 = (담김.Area ?? []) as { dataKey?: string; stroke?: string }[];
-      const 기준선 = (담김.ReferenceLine ?? []) as { y?: number }[];
-      return (
-        <div data-testid="차트">
-          <span data-testid="점수">{차트.data?.length ?? 0}</span>
-          <span data-testid="선들">{면들.map((a) => a.dataKey).join(",")}</span>
-          <span data-testid="선색들">{면들.map((a) => `${a.dataKey}=${a.stroke}`).join(" ")}</span>
-          <span data-testid="수익들">
-            {(차트.data ?? []).map((p) => p.수익.toFixed(2)).join(" ")}
-          </span>
-          <span data-testid="기준선">{기준선.map((l) => `${l.y}`).join(" ")}</span>
-        </div>
-      );
-    },
-  };
-});
 
 import { stocksApi } from "@/api/stocks";
 import PriceTrend from "@/components/stock/PriceTrend";
@@ -254,24 +221,27 @@ function 그리기(props: Partial<Parameters<typeof PriceTrend>[0]> = {}) {
   );
 }
 
+/** 그림 위 x 자리를 가리킨다 — jsdom 은 넓이를 0 으로 재므로 그림은 기본 넓이(320)로 그려진다 */
+const 가리키기 = (x: number) => fireEvent.pointerMove(screen.getByTestId("흐름그림"), { clientX: x, clientY: 10 });
+
 describe("종목 흐름 화면", () => {
   beforeEach(() => {
+    /* 고른 기간은 이 기기(localStorage)에 남는다 — 앞 시험이 누른 칩이 다음 시험의 처음이 되지 않게 비운다 */
+    localStorage.clear();
+    vi.mocked(stocksApi.getOHLCV).mockReset();
     vi.mocked(stocksApi.getOHLCV).mockResolvedValue(
       [봉(날(60), 100_000), 봉(날(30), 110_000), 봉(날(1), 120_000)] as never,
     );
   });
 
   it("이 화면에 온 이유를 제일 크게 적는다", async () => {
-    /* 캔들에서 '얼마나 올랐나' 를 알려면 첫 봉과 마지막 봉을 눈으로
-       찾아 암산해야 한다 */
     그리기();
     expect(await screen.findByTestId("기간수익")).toHaveTextContent("+20.00%");
   });
 
   it("처음에는 3개월을 본다", async () => {
     그리기();
-    await waitFor(() => expect(stocksApi.getOHLCV)
-      .toHaveBeenCalledWith("KR", "005930", "3mo", "1d"));
+    await waitFor(() => expect(stocksApi.getOHLCV).toHaveBeenCalledWith("KR", "005930", "3mo", "1d"));
   });
 
   it("캐시 열쇠는 종목상세와 같은 (시장, 심볼, 간격, 기간) — 같은 봉을 두 번 받지 않는다", async () => {
@@ -281,76 +251,123 @@ describe("종목 흐름 화면", () => {
         <MemoryRouter><PriceTrend market="KR" symbol="005930" /></MemoryRouter>
       </QueryClientProvider>,
     );
-    await screen.findByTestId("차트");
+    await screen.findByTestId("흐름그림");
     expect(qc.getQueryData(["stock-ohlcv", "KR", "005930", "1d", "3mo"])).toHaveLength(3);
     expect(qc.getQueryData(["stock-ohlcv", "KR", "005930", "3mo", "1d"])).toBeUndefined();
   });
 
   it("기간을 바꾸면 그 기간으로 다시 물어본다", async () => {
     그리기();
-    await screen.findByTestId("차트");
+    await screen.findByTestId("흐름그림");
     await userEvent.click(screen.getByRole("button", { name: "1년" }));
-    await waitFor(() => expect(stocksApi.getOHLCV)
-      .toHaveBeenCalledWith("KR", "005930", "1y", "1d"));
+    await waitFor(() => expect(stocksApi.getOHLCV).toHaveBeenCalledWith("KR", "005930", "1y", "1d"));
   });
 
-  it("%로 그린다 — 자산 흐름과 같은 자다", async () => {
+  it("10년은 주봉, 전체는 월봉으로 받는다", async () => {
     그리기();
-    await waitFor(() => expect(screen.getByTestId("수익들"))
-      .toHaveTextContent("0.00 10.00 20.00"));
+    await screen.findByTestId("흐름그림");
+    await userEvent.click(screen.getByRole("button", { name: "10년" }));
+    await waitFor(() => expect(stocksApi.getOHLCV).toHaveBeenCalledWith("KR", "005930", "10y", "1wk"));
+    await userEvent.click(screen.getByRole("button", { name: "전체" }));
+    await waitFor(() => expect(stocksApi.getOHLCV).toHaveBeenCalledWith("KR", "005930", "max", "1mo"));
+  });
+
+  it("고른 칩을 눌린 것으로 알린다", async () => {
+    그리기();
+    await screen.findByTestId("흐름그림");
+    expect(screen.getByRole("button", { name: "3개월" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "1년" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("점마다 그린다 — SVG 로 직접(그래프 묶음 없이)", async () => {
+    그리기();
+    const 그림 = await screen.findByTestId("흐름그림");
+    expect(그림.tagName.toLowerCase()).toBe("svg");
+    expect(그림).toHaveAttribute("data-points", "3");
+  });
+
+  it("%로 그린다 — 가리키면 그날의 %와 값이 같이 나온다", async () => {
+    그리기();
+    await screen.findByTestId("흐름그림");
+    /* 점 셋이 좌우 여백 4 를 빼고 고르게 놓인다: 4 · 160 · 316 */
+    가리키기(160);
+    const 툴팁 = await screen.findByTestId("흐름툴팁");
+    expect(툴팁).toHaveTextContent("+10.00%");
+    expect(툴팁).toHaveTextContent("₩110,000");
+    가리키기(316);
+    expect(screen.getByTestId("흐름툴팁")).toHaveTextContent("+20.00%");
+  });
+
+  it("손을 떼면 툴팁이 사라진다", async () => {
+    그리기();
+    await screen.findByTestId("흐름그림");
+    가리키기(160);
+    expect(await screen.findByTestId("흐름툴팁")).toBeInTheDocument();
+    fireEvent.pointerLeave(screen.getByTestId("흐름그림"));
+    expect(screen.queryByTestId("흐름툴팁")).toBeNull();
   });
 
   it("최고·최저에 줄을 긋고 아래에 적는다", async () => {
-    /* 세로 눈금이 없어서, 선이 오르내리는 모양은 보여도 얼마나
-       오르내렸는지는 안 보인다 */
     그리기();
     expect(await screen.findByText(/최고 \+20\.00% · 최저 \+0\.00%/)).toBeInTheDocument();
+    expect(screen.getAllByTestId("기준선").map((l) => l.getAttribute("data-y"))).toEqual(["20.00", "0.00"]);
   });
 
-  it("국내는 원, 해외는 달러로 적는다", async () => {
+  it("오르면 오름색, 내리면 내림색으로 긋는다", async () => {
+    const { unmount } = 그리기();
+    const 오른선 = (await screen.findByTestId("흐름선")).getAttribute("data-stroke");
+    unmount();
+    vi.mocked(stocksApi.getOHLCV).mockResolvedValue([봉(날(60), 120_000), 봉(날(1), 100_000)] as never);
     그리기();
-    expect(await screen.findByText(/120,000원/)).toBeInTheDocument();
+    const 내린선 = (await screen.findByTestId("흐름선")).getAttribute("data-stroke");
+    expect(오른선).toBeTruthy();
+    expect(내린선).toBeTruthy();
+    expect(오른선).not.toBe(내린선);
   });
 
-  it("해외 종목은 달러", async () => {
-    vi.mocked(stocksApi.getOHLCV).mockResolvedValue(
-      [봉(날(60), 100), 봉(날(1), 120)] as never);
-    그리기({ market: "US", symbol: "AAPL", 통화: "USD" });
-    expect(await screen.findByText(/\$120/)).toBeInTheDocument();
+  it("화면 읽기에는 그림 대신 설명을 준다", async () => {
+    그리기({ 이름: "삼성전자" });
+    await screen.findByTestId("흐름그림");
+    expect(screen.getByRole("img", { name: /삼성전자 3개월 흐름 — \+20\.00%, 최고 \+20\.00%, 최저 \+0\.00%/ })).toBeInTheDocument();
   });
 
-  it("'자세히' 를 누르면 알려 준다", async () => {
+  it("국내는 원 — 종목 상세 어디서나 같은 '₩' 모양", async () => {
+    그리기();
+    expect(await screen.findByText("₩120,000")).toBeInTheDocument();
+    expect(screen.queryByText(/120,000원/)).toBeNull();
+  });
+
+  it("해외 종목은 달러, 원화로 보면 환율을 곱한 원(%는 그대로)", async () => {
+    vi.mocked(stocksApi.getOHLCV).mockResolvedValue([봉(날(60), 100), 봉(날(1), 120)] as never);
+    const { unmount } = 그리기({ market: "US", symbol: "AAPL", 통화: "USD" });
+    expect(await screen.findByText("$120.00")).toBeInTheDocument();
+    unmount();
+    그리기({ market: "US", symbol: "AAPL", 통화: "USD", 환율: 1400 });
+    expect(await screen.findByText("₩168,000")).toBeInTheDocument();
+    expect(screen.getByTestId("기간수익")).toHaveTextContent("+20.00%");
+  });
+
+  it("'자세히' 를 누르면 알려 준다 — 갈 곳이 없으면 그 버튼을 안 그린다", async () => {
     const 눌림 = vi.fn();
-    그리기({ 자세히: 눌림 });
-    await screen.findByTestId("차트");
+    const { unmount } = 그리기({ 자세히: 눌림 });
+    await screen.findByTestId("흐름그림");
     await userEvent.click(screen.getByRole("button", { name: "자세히" }));
     expect(눌림).toHaveBeenCalled();
-  });
-
-  it("갈 곳이 없으면 그 버튼을 안 그린다", async () => {
+    unmount();
     그리기();
-    await screen.findByTestId("차트");
+    await screen.findByTestId("흐름그림");
     expect(screen.queryByRole("button", { name: "자세히" })).toBeNull();
   });
 
-  it("'자세히' 는 기간 칩과 같은 줄에 있다", async () => {
-    /* 캔들 쪽 '간단히' 는 머리줄 오른쪽 끝에 있다. 이 버튼이 카드
-       맨 아래에 있으면 오갈 때마다 버튼이 화면 반대편으로 뛴다 —
-       되돌아오려고 눈으로 다시 찾아야 한다. 같은 일을 하는 버튼은
-       같은 자리에 있어야 한다. */
+  it("'자세히' 는 기간 칩과 같은 머리줄의 맨 오른쪽에 있다", async () => {
+    /* 캔들 쪽 '간단히' 와 같은 자리 — 오갈 때마다 버튼이 화면 반대편으로 뛰면 다시 찾아야 한다 */
     그리기({ 자세히: vi.fn() });
-    await screen.findByTestId("차트");
+    await screen.findByTestId("흐름그림");
     const 버튼 = screen.getByRole("button", { name: "자세히" });
-    const 칩 = screen.getByRole("button", { name: "3개월" });
-    // 칩 묶음과 버튼이 같은 부모(머리줄) 안에 있다
-    expect(버튼.parentElement).toBe(칩.parentElement?.parentElement);
-  });
-
-  it("머리줄 안에서 맨 오른쪽이다", async () => {
-    그리기({ 자세히: vi.fn() });
-    await screen.findByTestId("차트");
-    const 버튼 = screen.getByRole("button", { name: "자세히" });
-    expect(버튼.parentElement?.lastElementChild).toBe(버튼);
+    const 머리줄 = 버튼.parentElement!;
+    expect(머리줄.contains(screen.getByRole("button", { name: "3개월" }))).toBe(true);
+    expect(within(머리줄).getByRole("heading", { name: "흐름" })).toBeInTheDocument();
+    expect(머리줄.lastElementChild).toBe(버튼);
   });
 
   it("그릴 값이 없으면 무엇을 기다리는지 말한다", async () => {
@@ -359,92 +376,117 @@ describe("종목 흐름 화면", () => {
     expect(await screen.findByText("이 기간에 그릴 값이 없어요")).toBeInTheDocument();
   });
 
-  it("못 불러오면 화면 안에서 알린다", async () => {
+  it("못 불러오면 화면 안에서 알리고, 다시 물을 길을 준다", async () => {
     vi.mocked(stocksApi.getOHLCV).mockRejectedValue(new Error("끊김"));
     그리기();
-    await waitFor(() => expect(screen.queryByTestId("차트")).toBeNull());
+    const 다시 = await screen.findByRole("button", { name: "다시 시도" });
+    expect(screen.queryByTestId("흐름그림")).toBeNull();
+    vi.mocked(stocksApi.getOHLCV).mockResolvedValue([봉(날(60), 100_000), 봉(날(1), 120_000)] as never);
+    await userEvent.click(다시);
+    expect(await screen.findByTestId("흐름그림")).toBeInTheDocument();
+  });
+});
+
+describe("'1일' 은 전일 종가와 견준다", () => {
+  /* 첫 5분봉에 견주면 오늘 시가의 갭이 빠져, 머리의 등락률(전일 종가 대비)과 다른 숫자가 됐다(점검) */
+  const 오늘 = 날(0);
+  const 분 = (시각: string, close: number) =>
+    ({ date: `${오늘}T${시각}:00`, open: close, high: close, low: close, close, volume: 1 });
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(stocksApi.getOHLCV).mockReset();
+    vi.mocked(stocksApi.getOHLCV).mockResolvedValue([분("09:00", 105), 분("10:00", 104), 분("11:00", 110)] as never);
+  });
+
+  const 하루로 = async () => {
+    await screen.findByTestId("흐름그림");
+    await userEvent.click(screen.getByRole("button", { name: "1일" }));
+    await waitFor(() => expect(stocksApi.getOHLCV).toHaveBeenCalledWith("KR", "005930", "1d", "5m"));
+  };
+
+  it("전일 종가를 주면 그것이 0% 다 — 갭이 수익에 들어간다", async () => {
+    그리기({ 기준값: 100, 기억열쇠: "흐름기간:시험1" });
+    await 하루로();
+    await waitFor(() => expect(screen.getByTestId("기간수익")).toHaveTextContent("+10.00%"));
+    expect(screen.getByText(/전일 종가 대비/)).toBeInTheDocument();
+    expect(screen.getByTestId("전일선")).toBeInTheDocument();
+  });
+
+  it("전일 종가가 없으면 첫 봉이 기준이다", async () => {
+    그리기({ 기억열쇠: "흐름기간:시험2" });
+    await 하루로();
+    await waitFor(() => expect(screen.getByTestId("기간수익")).toHaveTextContent("+4.76%"));
+    expect(screen.queryByTestId("전일선")).toBeNull();
+  });
+
+  it("몇 달짜리는 전일 종가를 안 쓴다 — 그 기간의 첫 값이 기준이다", async () => {
+    vi.mocked(stocksApi.getOHLCV).mockResolvedValue([봉(날(60), 100_000), 봉(날(1), 120_000)] as never);
+    그리기({ 기준값: 50_000, 기억열쇠: "흐름기간:시험3" });
+    expect(await screen.findByTestId("기간수익")).toHaveTextContent("+20.00%");
+    expect(screen.queryByTestId("전일선")).toBeNull();
   });
 });
 
 describe("종목 상세에 실제로 붙어 있는가", () => {
-  /* 컴포넌트만 맞고 화면이 안 쓰면 아무 소용이 없다 */
+  /* 컴포넌트만 맞고 화면이 안 쓰면 아무 소용이 없다. 차트 탭은 ChartTab 으로 나왔다 */
   it("차트 탭 기본이 흐름이고, 자세히로 넘어갈 수 있다", async () => {
     const fs = await import("fs");
     const path = await import("path");
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
-    expect(소스).toContain('mainTab==="chart" && !자세한차트');
-    expect(소스).toContain('mainTab==="chart" && 자세한차트');
+    const 소스 = fs.readFileSync(path.resolve(__dirname, "../ChartTab.tsx"), "utf-8");
+    const 상세 = fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
+    expect(상세).toContain("<ChartTab");
+    expect(소스).toContain("if (!자세한차트)");
+    expect(소스).toContain("<PriceTrend");
     expect(소스).toContain("자세히={() => set자세한차트(true)}");
-    // 되돌아갈 길이 없으면 한 번 누른 사람은 흐름을 다시 못 본다
     expect(소스).toContain("set자세한차트(false)");
-    // 고른 것은 이 기기에 남는다
     expect(소스).toContain('use저장된값<boolean>("자세한차트", false)');
+    expect(소스).toContain("기준값={전일종가 ?? undefined}");
   });
 });
 
-
 /**
- * 아직 오는 중인가, 원래 없는가.
- *
- * 기본정보(통계)의 PER·EPS 는 detail → fundamentals → metrics-history 로
- * 이어 받는다. 앞 칸이 비면 다음 칸을 부르는 구조라 값이 늦게 채워지는
- * 것이 정상이다. 그런데 그동안 화면에는 '—' 만 있었다 — 사용자에게는
- * '이 종목은 PER 이 없다' 와 구분이 안 된다.
- *
+ * 아직 오는 중인가, 원래 없는가 — 기본정보(통계)의 PER·EPS 는 detail → fundamentals → metrics-history 로 이어 받는다.
  * 기다리면 나오는 것과 기다려도 안 나오는 것은 완전히 다른 이야기다.
  */
 describe("기본정보도 불러오는 중인 걸 알린다", () => {
   const 소스 = () => {
     const fs = require("fs") as typeof import("fs");
     const path = require("path") as typeof import("path");
-    return fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
+    return fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
   };
-
   it("PER·EPS 가 오는 중인지 표시한다", () => {
     const s = 소스();
-    // 두 보완 질의의 진행 상태를 실제로 본다
     expect(s).toContain("isFetching: 보완받는중");
     expect(s).toContain("isFetching: 지표받는중");
     expect(s).toContain("const 지표오는중 = (보완받는중 || 지표받는중)");
   });
-
   it("값이 이미 있으면 오는 중이라고 안 한다", () => {
-    /* 값이 있는데도 띠를 그리면 숫자가 깜빡이며 사라진다 */
     const s = 소스();
     expect(s).toContain("받는중: 기본PER == null && 지표오는중");
     expect(s).toContain("받는중: 기본EPS == null && 지표오는중");
   });
-
   it("통계 칸에서 오는 중 띠를 그린다", () => {
-    /* 예전에는 'app' 과 'classic' 두 벌이 있어 둘 다 봐야 했다. 'classic'(기본)
-       화면 모양을 없앤 뒤로는 차트 아래 '통계' 한 벌뿐이다 */
-    const s = 소스();
-    expect(s.match(/item\.받는중 \? <오는중띠 \/> :/g) ?? []).toHaveLength(1);
+    expect(소스().match(/item\.받는중 \? <오는중띠 \/> :/g) ?? []).toHaveLength(1);
   });
-
   it("상세를 받는 동안 통계 자리를 잡아 둔다", () => {
-    /* 예전에는 d 가 올 때까지 통계 묶음이 통째로 없었다. 위 시세만
-       동그라미를 돌리고 있어서, 아래에 숫자가 더 온다는 것을 알
-       방법이 없었다 */
     const s = 소스();
     expect(s).toContain('mainTab === "chart" && !d && loadingDetail');
     expect(s).toContain("불러오는 중");
   });
-
   it("띠에 이름을 붙인다 — 화면 읽어주는 기능도 알아야 한다", () => {
-    const s = 소스();
-    expect(s).toContain('role="status" aria-label="불러오는 중"');
+    expect(소스()).toContain('role="status" aria-label="불러오는 중"');
   });
 });
 
-describe("그래프 코드는 데이터와 같이 받는다", () => {
-  it("가격을 묻는 동안 그래프 코드도 미리 받기 시작한다", async () => {
-    const { 그래프미리받기 } = await import("@/components/chart/ChartFrame");
-    vi.mocked(그래프미리받기).mockClear();
-    vi.mocked(stocksApi.getOHLCV).mockReturnValue(new Promise(() => {}) as never);   // 데이터는 아직
-    그리기();
-    expect(그래프미리받기).toHaveBeenCalledTimes(1);
+describe("흐름은 그래프 묶음 없이 그린다", () => {
+  /* 선 하나·옅은 면·점선 둘을 그리려고 recharts(압축 134KB)를 받아야 했다(점검) — SVG 로 직접 그린다 */
+  it("recharts 도 ChartFrame 도 들이지 않는다", async () => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const 소스 = fs.readFileSync(path.resolve(__dirname, "../PriceTrend.tsx"), "utf-8");
+    expect(소스).not.toMatch(/from\s+["']recharts["']/);
+    expect(소스).not.toMatch(/from\s+["']@\/components\/chart\/ChartFrame["']/);
+    expect(소스).not.toContain("그래프미리받기");
   });
 });

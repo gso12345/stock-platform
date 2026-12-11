@@ -11,10 +11,14 @@ import React from "react";
  * 색 — 매수·매도는 사용자가 고른 오름·내림 색(초록/빨강 또는 빨강/파랑)을 따른다. 보유는 회색(가운데). 예전엔 늘
  * 초록=매수·빨강=매도·노랑=보유라, 빨강/파랑을 쓰는 사람에게 빨강 막대가 '매도' 인지 '오름' 인지 헷갈렸고, 가운데
  * 노랑은 경고처럼 읽혔다. 그래프는 재무 탭과 같은 모양(utils/chartTheme)이다.
+ *
+ * 값을 적는 규칙은 종목 상세 한 자리(utils/종목표기)를 따른다 — 가격은 '₩71,500'·'$245.50'(예전 목표가는 소수를
+ * 버려 '$245' 였다), 등급은 한국어('Overweight' → '비중확대'), 합의는 글자와 색이 같은 경계.
  */
 import type { 전망응답 } from "@/types";
-import { Tabs } from "@/components/ui";
-import { fmtKRW, fmtUSD, fmtNum } from "@/utils/formatters";
+import { Tabs, 못불러옴 } from "@/components/ui";
+import { fmtKRW, fmtUSD } from "@/utils/formatters";
+import { 가격글, 배수글, 등급한글, 등급쪽, 의견변화, 합의점수, 합의이름, 합의쪽 } from "@/utils/종목표기";
 import { 격자, 축, 툴팁, 계열표, 막대, 막대묶음, 막대커서, 돈눈금, 기타색 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { 오름색, 내림색, usePnlColors } from "@/hooks/usePnlColors";
@@ -26,6 +30,7 @@ import { StatCell } from "@/components/stock/DetailBits";
 
 export default function 투자의견탭({
   analystData, analystSubTab, consensusPeriod, exchangeRate, forecasts, loadingForecasts = false, isKR, isMobile, loadingAnalyst, setAnalystSubTab, setConsensusPeriod, setShowKRW, showKRW,
+  의견오류, 의견다시, 전망오류, 전망다시,
 }: {
   analystData: unknown;
   analystSubTab: "opinion" | "consensus";
@@ -42,6 +47,12 @@ export default function 투자의견탭({
   /* 갱신 함수 형태로도 부른다 — setShowKRW(v => !v) */
   setShowKRW: React.Dispatch<React.SetStateAction<boolean>>;
   showKRW: boolean;
+  /** 투자의견을 못 받았을 때의 error — 자료가 없으면 '없다' 대신 '못 불러왔다' 와 다시 시도 */
+  의견오류?: unknown;
+  의견다시?: () => void;
+  /** 컨센서스(전망)를 못 받았을 때의 error */
+  전망오류?: unknown;
+  전망다시?: () => void;
 }) {
     const 배색 = useSettingsStore((s) => s.colorScheme);
     /* 컨센서스 그래프의 매출·영업이익·순이익 — 아래 이름표로 빼고 넣는다(훅은 맨 위에서 — 그래프는 조건부로 그린다) */
@@ -54,59 +65,46 @@ export default function 투자의견탭({
     const reports: any[] = ad?.reports ?? [];
     const history: any[] = ad?.consensus_history ?? [];
 
-    // 합의 등급 계산
-    const totalVotes = cs ? cs.strong_buy + cs.buy + cs.hold + cs.sell + cs.strong_sell : 0;
-    const avgScore = cs && totalVotes > 0
-      ? (cs.strong_buy*5 + cs.buy*4 + cs.hold*3 + cs.sell*2 + cs.strong_sell*1) / totalVotes
-      : null;
-    const ratingLabel = avgScore == null ? "—"
-      : avgScore >= 4.5 ? "강력매수"
-      : avgScore >= 3.5 ? "매수"
-      : avgScore >= 2.5 ? "보유"
-      : avgScore >= 1.5 ? "매도"
-      : "강력매도";
-    /* 등급 글자 — 매수 쪽은 오름 색, 매도 쪽은 내림 색, 보유는 그냥 글자색(노랑은 경고처럼 읽혔다) */
-    const ratingColor = avgScore == null ? "text-text-muted"
-      : avgScore >= 3.5 ? 오름글
-      : avgScore >= 2.5 ? "text-text-primary"
-      : 내림글;
+    /* 합의 등급 — 글자와 색이 **같은 경계**(종목표기의 합의이름·합의쪽). 매수 쪽은 오름 색, 매도 쪽은 내림 색,
+       보유는 그냥 글자색(노랑은 경고처럼 읽혔다) */
+    const { 점수: avgScore, 표수: totalVotes } = 합의점수(cs);
+    const ratingLabel = 합의이름(avgScore) ?? "—";
+    const 쪽색 = (쪽: 1 | 0 | -1 | null, 가운데: string, 모름: string) =>
+      쪽 === 1 ? 오름글 : 쪽 === -1 ? 내림글 : 쪽 === 0 ? 가운데 : 모름;
+    const ratingColor = 쪽색(합의쪽(avgScore), "text-text-primary", "text-text-muted");
 
     const upside = pt?.current && pt?.mean
       ? ((pt.mean - pt.current) / pt.current * 100)
       : null;
 
-    const analystGradeColor = (g: string) => {
-      const l = (g ?? "").toLowerCase();
-      if (l.includes("strong buy") || l.includes("outperform") || l.includes("overweight")) return 오름글;
-      if (l.includes("buy") || l.includes("positive") || l.includes("add")) return 오름글;
-      if (l.includes("hold") || l.includes("neutral") || l.includes("equal")) return "text-text-secondary";
-      if (l.includes("sell") || l.includes("underperform") || l.includes("reduce") || l.includes("underweight")) return 내림글;
-      return "text-text-primary";
+    /* 증권사 등급 색 — 매수 쪽 오름 색, 가운데 회색, 매도 쪽 내림 색(등급쪽). 예전엔 'add' 가 'Equal-weight' 안의
+       글자로도 걸리는 식으로 낱말 조각을 찾아, 같은 등급이 화면마다 다른 색이었다 */
+    const analystGradeColor = (g: string) => 쪽색(등급쪽(g), "text-text-secondary", "text-text-primary");
+
+    /* 등급 글 — 한국어로, 바뀌었으면 '보유 → 매수' */
+    const 등급글 = (from: string | null | undefined, to: string | null | undefined): string => {
+      const 전 = 등급한글(from), 후 = 등급한글(to);
+      if (!후) return 전 || "—";
+      return 전 && 전 !== 후 ? `${전} → ${후}` : 후;
     };
 
+    /* 액션 칸 — 등급 변화와 목표가 변화를 함께 읽는다(의견변화). 오르는 쪽은 오름 색, 내리는 쪽은 내림 색.
+       '신규'는 오르지도 내리지도 않았다 — 예전 파랑 칩은 빨강=오름 설정에서 '내림' 으로 읽혔다. 그래서 테두리만 */
     const actionLabel = (a: string, pa: string) => {
-      const al = (a ?? "").toLowerCase();
-      const pal = (pa || "").toLowerCase();
-      if (al === "init") return { text: "신규", color: "text-accent-blue bg-accent-blue/10" };
-      if (pal === "raises") return { text: "↑상향", color: `${오름글} bg-bg-elevated` };
-      if (pal === "lowers") return { text: "↓하향", color: `${내림글} bg-bg-elevated` };
-      if (pal === "maintains") return { text: "유지", color: "text-text-muted bg-bg-elevated" };
-      return { text: a, color: "text-text-muted bg-bg-elevated" };
+      const { 글, 쪽 } = 의견변화(a, pa);
+      const 신규 = (a ?? "").toLowerCase().trim() === "init";
+      const color = 신규 ? "text-text-primary bg-bg-elevated ring-1 ring-inset ring-border"
+        : 쪽 === 1 ? `${오름글} bg-bg-elevated`
+        : 쪽 === -1 ? `${내림글} bg-bg-elevated`
+        : "text-text-muted bg-bg-elevated";
+      return { text: 글, color };
     };
 
-    // 투자의견/컨센서스 통화 포맷 (showKRW 토글 반영)
-    const fmtPrice = (v: number | null | undefined): string => {
-      if (v == null) return "—";
-      if (isKR) return `₩${Math.round(v).toLocaleString("ko-KR")}`;
-      if (showKRW) return `₩${Math.round(v * exchangeRate).toLocaleString("ko-KR")}`;
-      return `$${v.toFixed(2)}`;
-    };
-    const fmtPrice0 = (v: number | null | undefined): string => {
-      if (v == null) return "—";
-      if (isKR) return `₩${Math.round(v).toLocaleString("ko-KR")}`;
-      if (showKRW) return `₩${Math.round(v * exchangeRate).toLocaleString("ko-KR")}`;
-      return `$${v.toFixed(0)}`;
-    };
+    /* 가격 — 종목표기의 가격글 한 규칙(원화로 보기를 켜면 환율을 곱한 원). 목표가도 현재가와 같은 자릿수로 적는다 —
+       예전 fmtPrice0 은 소수를 버려 '$245.50' 목표가가 '$245' 였다 */
+    const 돈 = { isKR, 원화로: showKRW, 환율: exchangeRate };
+    const fmtPrice = (v: number | null | undefined): string => 가격글(v, 돈) ?? "—";
+    const fmtPrice0 = fmtPrice;
     const fmtAmtKRW = (v: number): string => {
       if (isKR) return fmtKRW(v);
       if (showKRW) return fmtKRW(v * exchangeRate);
@@ -154,6 +152,11 @@ export default function 투자의견탭({
             <div className="h-48 rounded-xl bg-bg-elevated animate-pulse" />
             <div className="h-48 rounded-xl bg-bg-elevated animate-pulse" />
           </div>
+        ) : !!의견오류 && !ad ? (
+          /* 못 받았는데 '자료가 아직 없어요' 라고 하면 이 종목엔 의견이 없는 줄 안다 — 다시 누르면 되는 일이 대부분이다 */
+          <div className="rounded-xl border border-border bg-bg-card">
+            <못불러옴 사유={의견오류} 다시={의견다시} compact />
+          </div>
         ) : !ad || (!pt && !cs && !nc && reports.length === 0) ? (
           <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
             <p className="text-text-secondary text-sm">투자의견 자료가 아직 없어요</p>
@@ -167,7 +170,7 @@ export default function 투자의견탭({
                   <span className="text-sm font-bold text-text-muted uppercase tracking-widest">{isKR ? "Naver 컨센서스" : "컨센서스 정보"}</span>
                 </div>
                 {nc.cons_per != null && (
-                  <StatCell label="컨센서스 PER" value={`${fmtNum(nc.cons_per)}배`} />
+                  <StatCell label="컨센서스 PER" value={배수글(nc.cons_per)} />
                 )}
                 {nc.cons_eps != null && (
                   <StatCell label="컨센서스 EPS" value={fmtPrice(nc.cons_eps)} />
@@ -317,7 +320,7 @@ export default function 투자의견탭({
                           <tr key={i} className="border-b border-border/30 hover:bg-bg-hover transition-colors">
                             <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">{r.date}</td>
                             <td className="px-4 py-2.5 font-semibold text-text-primary whitespace-nowrap">{r.firm || "—"}</td>
-                            <td className={`px-4 py-2.5 font-semibold whitespace-nowrap ${analystGradeColor(r.to_grade)}`}>{r.to_grade || "—"}</td>
+                            <td className={`px-4 py-2.5 font-semibold whitespace-nowrap ${analystGradeColor(r.to_grade)}`}>{등급글(r.from_grade, r.to_grade)}</td>
                             <td className="px-4 py-2.5 text-right font-mono text-text-primary whitespace-nowrap">
                               {fmtPrice0(r.target)}
                               {r.prior_target != null && r.target != null && r.prior_target !== r.target && (
@@ -354,14 +357,16 @@ export default function 투자의견탭({
               ))}
             </div>
           );
-          /* 컨센서스는 따로 받는다(forecasts). 아직 안 왔으면 자리를, 왔는데 비었으면 '없다' 를 — 예전엔 받는 동안에도
-             '컨센서스 데이터가 없습니다' 가 먼저 떴다 */
+          /* 컨센서스는 따로 받는다(forecasts). 아직 안 왔으면 자리를, 못 받았으면 '못 불러왔다' 와 다시 시도를, 왔는데
+             비었으면 '없다' 를 — 예전엔 받는 동안에도, 못 받았을 때도 '컨센서스 데이터가 없습니다' 였다 */
           if (!fcstData.length) return (
             <div className="flex flex-col gap-3">
               {기간고르기}
               {loadingForecasts
                 ? <차트자리 높이={chartHSm} />
-                : <div className="rounded-xl border border-border bg-bg-card"><차트빈자리 높이={chartHSm} 글={`${consensusPeriod === "annual" ? "연간" : "분기"} 컨센서스 자료가 아직 없어요`} /></div>}
+                : !!전망오류 && !forecasts
+                  ? <div className="rounded-xl border border-border bg-bg-card"><못불러옴 사유={전망오류} 다시={전망다시} compact /></div>
+                  : <div className="rounded-xl border border-border bg-bg-card"><차트빈자리 높이={chartHSm} 글={`${consensusPeriod === "annual" ? "연간" : "분기"} 컨센서스 자료가 아직 없어요`} /></div>}
             </div>
           );
 
@@ -413,7 +418,8 @@ export default function 투자의견탭({
           const cYAxis   = { ...축, width: isMobile ? 46 : 58 } as any;
           const cTooltip = { ...툴팁, cursor: 막대커서 } as any;
           const fmtAmt = (v:number) => inKRW ? fmtKRW(v) : fmtUSD(v);
-          const fmtEpsV = (v:number) => inKRW ? `₩${Math.round(v).toLocaleString("ko-KR")}` : `$${v.toFixed(2)}`;
+          /* 그래프 값은 위에서 이미 원화로 바꿔 두었다(convFactor) — 여기서는 어느 돈으로 적을지만 */
+          const fmtEpsV = (v:number) => 가격글(v, { isKR: inKRW }) ?? "—";
           const 계열들 = hasRevenueChart
             ? [
                 { 칸: "revenue_est", 이름: "매출", 색: 계열표.추정.revenue_est },

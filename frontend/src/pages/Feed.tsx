@@ -30,7 +30,7 @@ import Avatar from "@/components/community/Avatar";
 import { UnderlineTabs, ChipTabs, 칩탭모양, cn, 빈화면, ConfirmDialog, Button, type TabItem } from "@/components/ui";
 import PostDetailModal from "@/components/community/PostDetailModal";
 import 글메뉴, { type 메뉴항목 } from "@/components/community/글메뉴";
-import 종목칩, { 종목이름 } from "@/components/community/종목칩";
+import 종목칩, { 종목이름, 갈수있는태그 } from "@/components/community/종목칩";
 import 포트폴리오띠 from "@/components/community/포트폴리오띠";
 import 사진보기 from "@/components/community/사진보기";
 import 신고창, { 신고보내기 } from "@/components/community/신고창";
@@ -161,6 +161,7 @@ const FeedRow = memo(function FeedRow({
   const 포트폴리오글 = !!(post.portfolio && post.portfolio.length > 0);
   const 사진주소 = post.image || (post.has_image ? `${API_BASE}/community/posts/${post.id}/image` : "");
   const 조회수 = post.view_count ?? 0;
+  const 태그들 = 갈수있는태그(post.tags);
 
   const 메뉴: 메뉴항목[] = [
     { 이름: "링크 복사", 아이콘: Link2, 누르면: () => onCopy(post) },
@@ -264,10 +265,12 @@ const FeedRow = memo(function FeedRow({
 
           {포트폴리오글 && <포트폴리오띠 items={post.portfolio!} />}
 
-          {post.tags && post.tags.length > 0 && (
+          {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자라, 손으로 주소를 이으면 '/'·'?'
+              가 섞인 태그가 엉뚱한 화면을 열었다 */}
+          {태그들.length > 0 && (
             <div className="flex flex-wrap gap-1">
-              {post.tags.map((t) => (
-                <Link key={`${t.symbol}-${t.market}`} to={`/stocks/${t.market}/${t.symbol}`}
+              {태그들.map((t) => (
+                <Link key={`${t.symbol}-${t.market}`} to={t.주소}
                   className="text-xs font-semibold text-accent-blue hover:underline">
                   {/* 해외 태그의 이름은 영어 회사명이라 길다 — 심볼이 낫다 */}
                   #{t.market === "KR" && t.name ? t.name : t.symbol}

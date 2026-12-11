@@ -55,7 +55,7 @@ describe("안내판이 아니라 실제 데이터를 부른다", () => {
 
   it("국내 종목에서만 그린다", () => {
     /* 백엔드 경로가 /stocks/KR/... 로 박혀 있어 해외 종목에는 의미가 없다 */
-    expect(원문).toMatch(/mainTab==="supply" && isKR/);
+    expect(원문).toMatch(/mainTab ?=== ?"supply" && isKR/);
   });
 
   it("백엔드가 받는 인자로 부른다", async () => {

@@ -128,6 +128,9 @@ describe("같은 봉을 두 번 받지 않는다", () => {
     const 곳들 = [
       "src/components/stock/PriceTrend.tsx",
       "src/pages/StockDetail.tsx",
+      /* 캔들·일별은 탭으로 나왔다 — 같은 열쇠 규칙을 지켜야 같은 봉을 두 번 안 받는다 */
+      "src/components/stock/ChartTab.tsx",
+      "src/components/stock/DailyTab.tsx",
     ];
     const 열쇠들: string[] = [];
     for (const f of 곳들) {

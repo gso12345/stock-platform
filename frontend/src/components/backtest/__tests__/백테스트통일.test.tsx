@@ -87,7 +87,7 @@ describe("선 그래프는 공통 모양을 쓴다", () => {
 
   it.each([
     "components/backtest/단일결과화면.tsx", "components/backtest/AllocationResult.tsx",
-    "components/portfolio/AssetHistory.tsx", "components/stock/PriceTrend.tsx",
+    "components/portfolio/AssetHistory.tsx",
   ])("%s — 가로축·툴팁을 공통 값으로(chartTheme)", (f) => {
     const 글 = 읽기(f);
     const 가로축들 = 글.match(/<R\.XAxis[^>]*>/g) ?? [];
@@ -327,5 +327,17 @@ describe("배치와 표도 같은 틀", () => {
     const 표 = (await screen.findByText("진입일")).closest("table")!;
     expect(표.className).toContain(표글자);
     expect(표.querySelector("thead")!.className).toBe(표머리);
+  });
+});
+
+describe("흐름 차트(PriceTrend)는 SVG 로 직접 그려도 공통 값을 쓴다", () => {
+  /* 그래프 묶음(recharts) 없이 그리게 바뀌었다(종목 상세 점검: 첫 그림이 134KB 묶음을 기다렸다). 글자 크기·최고최저
+     점선·면 투명도는 다른 그래프와 같은 값(chartTheme)을 쓴다 */
+  it("글자 크기·점선·면 투명도를 chartTheme 에서", async () => {
+    const 글 = (await import("../../stock/PriceTrend.tsx?raw")).default;
+    expect(글).toMatch(/import \{ 그래프글자, 기준점선, 면투명 \} from "@\/utils\/chartTheme";/);
+    expect(글).toContain("strokeDasharray={기준점선.strokeDasharray}");
+    expect(글).toContain("stopOpacity={면투명.위}");
+    expect(글).toContain("fontSize: 그래프글자.눈금");
   });
 });
