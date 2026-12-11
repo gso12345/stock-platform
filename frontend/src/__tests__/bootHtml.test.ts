@@ -82,7 +82,11 @@ describe("폰트가 첫 픽셀을 안 막는다", () => {
 
   it("preload 로 받아 두었다가 stylesheet 로 바꾼다", () => {
     expect(html).toMatch(/rel="preload"\s+as="style"/);
-    expect(html).toContain("this.rel='stylesheet'");
+    /* 예전엔 링크의 onload 속성(this.rel='stylesheet')이었다 — 속성 안 스크립트는 CSP 해시로 허용할 수
+       없어 작은 인라인 스크립트로 옮겼다(해시는 보안머리.test.ts 가 맞대 본다) */
+    expect(html).not.toMatch(/onload=/);
+    expect(html).toMatch(/l\.rel = "stylesheet";\s*l\.href = "https:\/\/fonts\.googleapis\.com\/css2\?family=JetBrains\+Mono/);
+    expect(html).toContain("document.head.appendChild(l)");
   });
 
   it("글꼴 파일이 오는 곳(gstatic)에도 미리 연결한다", () => {

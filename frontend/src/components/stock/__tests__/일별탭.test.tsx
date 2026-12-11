@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/api/stocks", () => ({ stocksApi: { getOHLCV: vi.fn() } }));
 import { stocksApi } from "@/api/stocks";
+import { useSettingsStore } from "@/store/settingsStore";
 import DailyTab, { 받을기간, 일별보기, 몇달전, 일별최대개월 } from "@/components/stock/DailyTab";
 
 /** 마지막 날부터 거꾸로 n 개의 평일 */
@@ -137,6 +138,21 @@ describe("일별 탭 화면", () => {
     const 칸 = 줄들[1].querySelectorAll("td");
     expect(칸[6].className).toMatch(/text-text-secondary/);
     expect(칸[7].className).toMatch(/text-accent-(red|blue)/);
+  });
+
+  it("등락률 색은 설정의 오름·내림 색을 따른다", async () => {
+    // 맨 위(최신) 줄은 종가 100, 전일 종가 101 — 내린 날
+    useSettingsStore.setState({ colorScheme: "red-blue" });
+    const { unmount } = 그리기();
+    let 칸 = (await screen.findAllByRole("row"))[1].querySelectorAll("td");
+    expect(칸[2].textContent).toMatch(/^-/);
+    expect(칸[2].className).toMatch(/text-accent-blue/);
+    unmount();
+    useSettingsStore.setState({ colorScheme: "green-red" });
+    그리기();
+    칸 = (await screen.findAllByRole("row"))[1].querySelectorAll("td");
+    expect(칸[2].className).toMatch(/text-accent-red/);
+    useSettingsStore.setState({ colorScheme: "red-blue" });
   });
 
   it("못 받으면 실패로 적고 다시 시도할 수 있다(예전엔 '데이터 없음')", async () => {
