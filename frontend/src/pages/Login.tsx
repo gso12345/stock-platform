@@ -1,16 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import { BackButton } from "@/components/ui/BackButton";
 import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
-import Logo from "@/components/Logo";
-import SocialLoginButtons from "@/components/SocialLoginButtons";
+import Logo from "@/components/layout/Logo";
+import SocialLoginButtons from "@/components/account/SocialLoginButtons";
+import { 탈퇴완료표시 } from "@/components/account/AccountWithdraw";
 import type { AxiosError } from "axios";
 
 interface LoginResponse {
   access_token: string;
   user_id: number;
   username: string;
+  is_admin: boolean;
 }
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -21,6 +24,7 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   email_exists: "이미 가입된 이메일입니다. 아이디/비밀번호로 로그인해 주세요.",
   signup_failed: "회원가입 처리 중 오류가 발생했습니다.",
   inactive: "비활성화된 계정입니다.",
+  withdrawn: "탈퇴한 계정입니다.",
   unsupported: "지원하지 않는 로그인 방식입니다.",
   invalid_response: "로그인 처리 중 오류가 발생했습니다.",
 };
@@ -34,10 +38,24 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const oauthError = searchParams.get("oauth_error");
+  /* 토큰이 만료돼 자동으로 밀려온 경우. 이유를 안 적으면 '왜 갑자기
+     로그인 화면이지?' 가 되고, 관심종목이 비어 보이는 것과 겹치면
+     '데이터가 사라졌다'로 읽힌다 — 실제로 그렇게 오해한 적이 있다. */
+  const expired = searchParams.get("reason") === "expired";
   const [error, setError] = useState<string | null>(
-    oauthError ? OAUTH_ERROR_MESSAGES[oauthError] ?? "소셜 로그인에 실패했습니다." : null
+    oauthError ? OAUTH_ERROR_MESSAGES[oauthError] ?? "소셜 로그인에 실패했습니다."
+      : expired ? "로그인이 만료되었습니다. 다시 로그인하면 기존 데이터가 그대로 보입니다."
+      : null
   );
   const [loading, setLoading] = useState(false);
+  /* 방금 탈퇴하고 넘어온 경우 — 한 번만 보여 준다 */
+  const [탈퇴함] = useState(() => {
+    try {
+      const 있음 = sessionStorage.getItem(탈퇴완료표시) === "1";
+      sessionStorage.removeItem(탈퇴완료표시);
+      return 있음;
+    } catch { return false; }
+  });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,14 +80,11 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-bg-base px-4">
+      {/* 뒤로 — 글자 없이 화살표만, 화면 왼쪽 위 구석에(앱들처럼). 예전에는 가운데 묶음 위에 "← 뒤로가기"
+          글자가 떠 있었다. 아이폰 홈 화면 앱은 시계 밑까지 그려지므로 그만큼 내린다 */}
+      <BackButton className="fixed z-10 ml-0"
+        style={{ top: "calc(0.5rem + env(safe-area-inset-top))", left: "calc(0.5rem + env(safe-area-inset-left))" }} />
       <div className="w-full max-w-sm">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 text-xs text-text-muted hover:text-text-primary transition-colors mb-4"
-        >
-          <ArrowLeft size={14} />뒤로가기
-        </button>
         {/* 로고 */}
         <div className="flex items-center justify-center gap-2.5 mb-8">
           <Logo size={36} />
@@ -82,7 +97,7 @@ export default function Login() {
         </div>
 
         {/* 카드 */}
-        <div className="bg-bg-card border border-border rounded-2xl p-7 shadow-lg">
+        <div className="bg-bg-card border border-border rounded-2xl p-7 shadow-float">
           <h1 className="text-lg font-semibold text-text-primary mb-1">로그인</h1>
           <p className="text-xs text-text-muted mb-6">계정에 로그인하여 이용하세요</p>
 
@@ -130,6 +145,12 @@ export default function Login() {
                 </button>
               </div>
             </div>
+
+            {탈퇴함 && !error && (
+              <div role="status" className="px-3 py-2 rounded-lg bg-accent-green/10 border border-accent-green/20 text-xs text-accent-green">
+                탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.
+              </div>
+            )}
 
             {/* 에러 메시지 */}
             {error && (

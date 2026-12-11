@@ -2,6 +2,37 @@
 <html lang="ko" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <!-- 브라우저에 알리는 색 모드·휴대폰 상태 표시줄 색. 기본은 다크이고, 아래 스크립트가 앱 설정대로 바꾼다.
+         'dark light'(둘 다 된다)로 두면 브라우저가 기기 설정을 보고 골라서, 앱 설정과 따로 놀았다 —
+         브라우저 부품(달력·고르기 목록)의 색, 크롬 '웹사이트 어둡게' 의 덧칠이 기기 설정을 따랐다(utils/테마.ts). -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f1117" />
+    <!-- 기본 테마가 '시스템' 이다. 화면을 그리기 전에 라이트로 바꿔 두지 않으면
+         라이트 모드 기기에서 앱이 뜨는 순간 다크로 번쩍한다(Layout 이 붙기 전).
+         Layout.tsx 와 같은 규칙: 저장값 → 옛 'theme' 키 → 기기 설정.
+         칠하는 것도 utils/테마.ts 의 테마적용 과 같다 — 클래스·색 모드·상태 표시줄 색을 한꺼번에(여기서는 그 파일을
+         못 불러 같은 일을 다시 적었다. 둘이 같은지는 utils/__tests__/테마.test.ts 가 돌려 본다) -->
+    <script>
+      (function () {
+        try {
+          var s = JSON.parse(localStorage.getItem("portfolio_settings") || "null");
+          var t = s && s.theme;
+          if (t !== "light" && t !== "dark" && t !== "system") {
+            var old = localStorage.getItem("theme");
+            t = old === "light" || old === "dark" ? old : "system";
+          }
+          var light = t === "light" || (t === "system" && window.matchMedia &&
+                      window.matchMedia("(prefers-color-scheme: light)").matches);
+          var html = document.documentElement;
+          html.classList.toggle("light", !!light);
+          html.classList.toggle("dark", !light);
+          var cs = document.querySelector('meta[name="color-scheme"]');
+          if (cs) cs.setAttribute("content", light ? "only light" : "dark");
+          var tc = document.querySelector('meta[name="theme-color"]');
+          if (tc) tc.setAttribute("content", light ? "#f8fafc" : "#0f1117");
+        } catch (e) {}
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
     <!-- ── 기본 SEO ──────────────────────────────────────── -->
@@ -41,20 +72,74 @@
 
     <!-- ── PWA(앱 설치) ───────────────────────────────────── -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0b0e17" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="StockPlatform" />
 
-    <!-- ── 폰트 ──────────────────────────────────────────── -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- ── 아이폰 시작 화면 ──────────────────────────────────
+         홈 화면 앱을 누르면 앱이 뜨기 전까지 이 그림을 띄운다(없으면 빈 화면이었다). 기기마다 화면 크기가
+         정확히 맞는 그림만 쓰므로 기종별로 둔다. 그림과 아래 묶음은 scripts/make-app-images.mjs 가 만든다 —
+         손으로 고치지 말고 그 파일의 기기 목록을 고친 뒤 다시 돌린다. -->
+    <!-- 시작화면:시작 -->
+    <!-- 16 Pro Max · 17 Pro Max -->
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1320x2868.png" />
+    <!-- Air -->
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1260x2736.png" />
+    <!-- 16 Pro · 17 · 17 Pro -->
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1206x2622.png" />
+    <!-- 14 Pro Max · 15 Plus · 15 Pro Max · 16 Plus -->
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1290x2796.png" />
+    <!-- 14 Pro · 15 · 15 Pro · 16 -->
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1179x2556.png" />
+    <!-- 12 Pro Max · 13 Pro Max · 14 Plus -->
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1284x2778.png" />
+    <!-- 12 · 12 Pro · 13 · 13 Pro · 14 · 16e -->
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1170x2532.png" />
+    <!-- X · XS · 11 Pro · 12 mini · 13 mini -->
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1125x2436.png" />
+    <!-- XS Max · 11 Pro Max -->
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1242x2688.png" />
+    <!-- XR · 11 -->
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/iphone-828x1792.png" />
+    <!-- 6s Plus · 7 Plus · 8 Plus -->
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/iphone-1242x2208.png" />
+    <!-- 6s · 7 · 8 · SE(2·3세대) -->
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/iphone-750x1334.png" />
+    <!-- 시작화면:끝 -->
 
-    <!-- ── API 서버 사전 연결 (초기 로딩 속도 개선) ──────── -->
-    <link rel="preconnect" href="https://stock-platform-ksmu.onrender.com" crossorigin />
-    <link rel="dns-prefetch" href="https://stock-platform-ksmu.onrender.com" />
+    <!-- ── 폰트 ──────────────────────────────────────────────
+         숫자에만 쓰는 고정폭 글꼴이다. 그런데 <link rel="stylesheet">
+         는 **첫 픽셀을 막는다** — 브라우저는 이 CSS 를 다 받기 전까지
+         아무것도 안 그린다. 남의 서버(fonts.googleapis.com)에 새로
+         연결해서 받아야 하므로 DNS+TCP+TLS 로 왕복 세 번이 먼저 든다.
+         실측으로 첫 픽셀이 그만큼 밀렸다.
+
+         preload 로 받아 놓고 다 받은 뒤에 stylesheet 로 바꾼다. 그동안
+         숫자는 기본 고정폭 글꼴로 보이고, 글꼴이 오면 바뀐다 — 화면이
+         비어 있는 것보다 낫다.
+
+         gstatic 도 미리 연결한다. 글꼴 파일(woff2)은 googleapis 가
+         아니라 거기서 온다 — 한 곳만 미리 연결해 두면 나머지 왕복은
+         그대로 남는다. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+          onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript>
+      <link rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" />
+    </noscript>
+
+    <!-- ── API 서버 사전 연결 ────────────────────────────────
+         여기에 주소를 직접 적어 두었었는데, 그 주소가 지금 쓰는 API
+         서버가 아니었다. 그러면 두 배로 손해다 — 정작 필요한 곳은
+         미리 연결이 안 되고(첫 요청이 DNS+TCP+TLS 세 왕복을 다 문다),
+         쓰지도 않을 곳에 연결을 하나 여느라 그 순간을 더 붐비게 한다.
+
+         빌드할 때 VITE_API_URL 에서 만들어 넣는다(vite.config.ts).
+         배포 설정을 바꾸면 이 태그도 따라간다. -->
 
     <!-- ── 구조화 데이터 (JSON-LD) ──────────────────────── -->
     <script type="application/ld+json">

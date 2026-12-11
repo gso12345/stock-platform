@@ -1,4 +1,19 @@
+/* 사용자를 구분하는 여덟 색.
+ *
+ * 디자인 토큰(accent-*, 일곱 개)을 쓰지 않는 유일한 자리다. 토큰으로
+ * 접으면 서로 다른 사람이 같은 색이 되고, 그러면 이 색이 하는 일
+ * 자체가 사라진다. 상태를 나타내는 색(성공·오류·경고)과 달리
+ * 이건 분류용 팔레트라 의도적으로 따로 둔다. */
 import { Link } from "react-router-dom";
+import { API_BASE } from "@/api/client";
+
+/** 목록(피드·댓글·알림)은 사진을 통째로 싣지 않고 주소만 보낸다 — API 주소
+ *  기준의 상대 경로라 앞에 API 주소를 붙인다. 내 프로필처럼 사진을 그대로
+ *  주는 곳(data:)은 그대로 쓴다 */
+export function 사진주소(url?: string | null): string | null {
+  if (!url) return null;
+  return url.startsWith("/") ? `${API_BASE}${url}` : url;
+}
 
 const AVATAR_COLORS = [
   "bg-blue-500/20 text-blue-400 border-blue-500/30",
@@ -17,7 +32,8 @@ interface AvatarProps {
   avatarUrl?: string | null;
   userId?: number;
   isMine?: boolean;
-  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  /** Tailwind 글자 크기와 같은 눈금 — base(28px)는 피드 카드가 쓰던 크기다 */
+  size?: "xs" | "sm" | "base" | "md" | "lg" | "xl";
   onClick?: () => void;
 }
 
@@ -27,14 +43,19 @@ export default function Avatar({ username, colorIndex, avatarUrl, userId, isMine
     size === "xl" ? "w-20 h-20 text-3xl border-2" :
     size === "lg" ? "w-10 h-10 text-sm border-2" :
     size === "md" ? "w-8 h-8 text-xs border-2" :
+    size === "base" ? "w-7 h-7 text-xs border" :
     size === "sm" ? "w-6 h-6 text-xs border" :
                     "w-5 h-5 text-2xs border";
 
   const inner = avatarUrl ? (
     <img
-      src={avatarUrl}
+      src={사진주소(avatarUrl) ?? undefined}
       alt={username}
-      className={`${sz} rounded-full object-cover shrink-0`}
+      loading="lazy"
+      decoding="async"
+      // 사진 아바타에는 테두리 색이 지정돼 있지 않아 기본색으로 그려졌다.
+      // 글자 아바타(cls에 테두리 색 포함)와 맞춘다
+      className={`${sz} border-border rounded-full object-cover shrink-0`}
     />
   ) : (
     <div className={`rounded-full flex items-center justify-center font-bold shrink-0 ${sz} ${cls}`}>

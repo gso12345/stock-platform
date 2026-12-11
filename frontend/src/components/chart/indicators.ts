@@ -86,6 +86,26 @@ export function calcMACD(data: OHLCV[], fast = 12, slow = 26, signal = 9) {
     const fi = emaFast.length - minLen + i;
     macdLine.push({ time: emaSlow[i].time, value: emaFast[fi].value - emaSlow[i].value });
   }
+  /** 시그널을 낼 만큼 안 모였으면 빈 것을 준다.
+   *
+   *  아래 `macdLine[signal - 1]` 이 가드 없이 쓰이고 있었다. macdLine 의
+   *  길이는 봉 수에서 25를 뺀 값이라(EMA26 을 거치며 깎인다), 봉이 34개
+   *  미만이면 그 자리가 undefined 이고 `.time` 을 읽다 예외가 난다.
+   *
+   *  이 예외는 차트를 그리는 useEffect 안에서 나므로 **차트가 통째로
+   *  안 그려진다.** 오류 표시도 안 뜬다 — 그냥 빈 자리가 된다.
+   *
+   *  실제로 닿는 자리다 — 갓 상장한 종목, 거래정지가 길었던 종목,
+   *  그리고 짧은 기간(1개월 = 일봉 20개 남짓)을 고른 채 설정에서 MACD 를
+   *  켜는 경우.
+   *
+   *  0으로 채우거나 짧은 평균으로 어림하지 않는다. MACD 는 26봉 추세와
+   *  12봉 추세의 차이를 보는 지표라, 그만큼이 안 모였으면 낼 값이 없는
+   *  것이지 '0에 가까운 값' 인 것이 아니다. */
+  if (signal < 1 || macdLine.length < signal) {
+    return { macdLine: [], signalLine: [], histogram: [] };
+  }
+
   const k = 2 / (signal + 1);
   let sig = macdLine.slice(0, signal).reduce((a, b) => a + b.value, 0) / signal;
   const signalLine: TimedValue[] = [{ time: macdLine[signal - 1].time, value: sig }];
@@ -138,7 +158,17 @@ export function calcCCI(data: OHLCV[], period = 20): TimedValue[] {
 
 /* ── ATR (Average True Range) ───────────────────────── */
 export function calcATR(data: OHLCV[], period = 14): TimedValue[] {
-  if (data.length < 2) return [];
+  /** 가드가 **틀린 곳**을 막고 있었다.
+   *
+   *  `data.length < 2` 만 봤는데, 아래에서 실제로 읽는 것은 `data[period]`
+   *  다. 그래서 봉이 2~14개면 가드를 통과한 뒤 undefined 를 읽다 예외가
+   *  났다 — 0·1봉은 살고 2~14봉이 죽는, 거꾸로 된 모양이었다.
+   *
+   *  예외가 차트 그리는 useEffect 안에서 나므로 차트가 통째로 안 그려진다.
+   *
+   *  period 자체도 막는다. 0이면 아래에서 0으로 나눠 NaN 이 되고,
+   *  NaN 은 그래프에서 조용히 사라진다 — 안 그려진 것과 구분이 안 된다. */
+  if (period < 1 || data.length <= period) return [];
   const trs = data.slice(1).map((d, i) => Math.max(
     d.high - d.low,
     Math.abs(d.high - data[i].close),
@@ -289,4 +319,91 @@ export function calcMFI(data: OHLCV[], period = 14): TimedValue[] {
     result.push({ time: t(data[i]), value: negMF === 0 ? 100 : 100 - 100 / (1 + posMF / negMF) });
   }
   return result;
+}
+
+/* ── 일목균형표 (Ichimoku) ─────────────────────────────
+ *
+ * 국내에서 제일 많이 쓰이는 추세 도구인데 없었다. 다섯 선이 한꺼번에
+ * '지지·저항·추세·시점' 을 말해 준다 — 이동평균 여러 개를 겹쳐 놓는
+ * 것과 보는 방식이 다르다.
+ *
+ *   전환선  (9)   최근 9봉의 (고+저)/2      단기 균형
+ *   기준선  (26)  최근 26봉의 (고+저)/2     중기 균형
+ *   선행스팬A     (전환+기준)/2 를 26봉 **앞으로**
+ *   선행스팬B     최근 52봉의 (고+저)/2 를 26봉 앞으로
+ *   후행스팬      종가를 26봉 **뒤로**
+ *
+ * 앞뒤로 옮기는 것이 이 지표의 핵심이다. 그냥 그날 자리에 두면
+ * 구름(A와 B 사이)이 미래를 안 가리키게 되어 뜻이 없어진다.
+ *
+ * 옮긴 선은 데이터의 끝을 넘어간다. 그 자리에는 아직 봉이 없으므로
+ * 날짜를 만들어야 하는데, 여기서는 **있는 봉의 날짜까지만** 그린다 —
+ * 없는 날짜를 지어내면 시간축이 어긋나고, 그건 지지선 위치를 통째로
+ * 틀리게 만든다. 앞으로 나가는 부분은 화면 밖이라고 보면 된다.
+ */
+function 중앙값(data: OHLCV[], 끝: number, 기간: number): number | null {
+  const 시작 = 끝 - 기간 + 1;
+  if (시작 < 0) return null;
+  let hi = -Infinity, lo = Infinity;
+  for (let i = 시작; i <= 끝; i++) {
+    if (data[i].high > hi) hi = data[i].high;
+    if (data[i].low  < lo) lo = data[i].low;
+  }
+  return (hi + lo) / 2;
+}
+
+export function calcIchimoku(
+  data: OHLCV[], 전환기간 = 9, 기준기간 = 26, 선행B기간 = 52, 밀기 = 26,
+): {
+  전환선: TimedValue[]; 기준선: TimedValue[];
+  선행A: TimedValue[]; 선행B: TimedValue[]; 후행: TimedValue[];
+} {
+  const 전환선: TimedValue[] = [], 기준선: TimedValue[] = [];
+  const 선행A: TimedValue[] = [], 선행B: TimedValue[] = [], 후행: TimedValue[] = [];
+
+  for (let i = 0; i < data.length; i++) {
+    const 전 = 중앙값(data, i, 전환기간);
+    const 기 = 중앙값(data, i, 기준기간);
+    if (전 != null) 전환선.push({ time: t(data[i]), value: 전 });
+    if (기 != null) 기준선.push({ time: t(data[i]), value: 기 });
+
+    /* 선행스팬은 **앞으로** 민다. 지금 계산한 값이 26봉 뒤 자리에
+       놓여야 구름이 미래를 가리킨다 */
+    const 앞자리 = i + 밀기;
+    if (앞자리 < data.length) {
+      if (전 != null && 기 != null) 선행A.push({ time: t(data[앞자리]), value: (전 + 기) / 2 });
+      const B = 중앙값(data, i, 선행B기간);
+      if (B != null) 선행B.push({ time: t(data[앞자리]), value: B });
+    }
+
+    /* 후행스팬은 종가를 **뒤로** 민다. 지금 값이 26봉 전 자리에 놓여야
+       '그때 가격을 지금 넘었나' 를 볼 수 있다 */
+    const 뒷자리 = i - 밀기;
+    if (뒷자리 >= 0) 후행.push({ time: t(data[뒷자리]), value: data[i].close });
+  }
+  return { 전환선, 기준선, 선행A, 선행B, 후행 };
+}
+
+/* ── 피보나치 되돌림 ───────────────────────────────────
+ *
+ * 오른 구간이 어디까지 밀릴지, 밀린 구간이 어디서 막힐지를 보는
+ * 가장 흔한 자다. 고점과 저점만 있으면 나머지는 비율이다.
+ *
+ * 구간을 **보고 있는 화면**에서 잡는다. 전체 기간의 고·저로 잡으면
+ * 3년 전 고점이 이번 달 그래프를 지배해서, 화면에 그은 선이 지금
+ * 움직임과 아무 상관이 없어진다.
+ */
+export const 피보_비율 = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
+
+export function calcFibonacci(data: OHLCV[]): { 비율: number; value: number }[] {
+  if (data.length < 2) return [];
+  let hi = -Infinity, lo = Infinity;
+  for (const d of data) {
+    if (d.high > hi) hi = d.high;
+    if (d.low  < lo) lo = d.low;
+  }
+  if (!(hi > lo)) return [];       // 한 줄로 붙어 있으면 그을 자가 없다
+  /* 0% 를 고점에 둔다 — 오름 구간에서 '얼마나 되돌렸나' 로 읽는 것이
+     이 도구의 본디 쓰임이다 */
+  return 피보_비율.map((비율) => ({ 비율, value: hi - (hi - lo) * 비율 }));
 }

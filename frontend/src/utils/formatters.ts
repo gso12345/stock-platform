@@ -91,14 +91,6 @@ export function parseNewsKstDate(published: string): Date | null {
   return null;
 }
 
-/** 뉴스 발행시각(문자열 또는 unix seconds) → 정렬용 ms 타임스탬프. 파싱 불가 시 0(최하위로 정렬) */
-export function newsTimestampMs(published: string | number | null | undefined): number {
-  if (published == null) return 0;
-  if (typeof published === "number") return published * 1000;
-  const date = parseNewsKstDate(published);
-  return date ? date.getTime() : 0;
-}
-
 /** 뉴스 발행시각 → "N분 전"/"N시간 전"/"N일 전" + "YYYY/MM/DD" 결합 표시 */
 export function fmtNewsDateTime(published: string | null | undefined): string {
   if (!published) return "";
@@ -120,4 +112,58 @@ export function fmtNewsDateTime(published: string | null | undefined): string {
   const abs = `${y}/${mo}/${d}`;
 
   return rel ? `${rel} · ${abs}` : abs;
+}
+
+/** "3분 전", "2시간 전" — 지금으로부터 얼마나 지났는지.
+ *
+ *  같은 함수가 일곱 파일에 각각 있었다. 그중 다섯은 앞의 가드가 빠져
+ *  있어서, 날짜가 없는 글에 "NaN분 전" 이 떴다. 커뮤니티·피드·
+ *  내 프로필·마이페이지·알림 목록이 그 다섯이다 — 같은 시각을
+ *  화면마다 다르게 보여 주고 있었던 셈이다.
+ *
+ *  한 벌로 모은다. 고칠 일이 생기면 여기만 고치면 된다. */
+export function timeAgo(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";        // "2026-13-45" 같은 값도 막는다
+  const diff = Date.now() - t;
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return "방금 전";
+  if (m < 60) return `${m}분 전`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}시간 전`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}일 전`;
+  return new Date(iso).toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
+}
+
+
+/**
+ * 막대 위 라벨 — 자리가 열두 칸뿐이다.
+ *
+ * 휴대폰 폭(390px)에서 한 칸이 28px 남짓인데, '8,140' 은 다섯 글자라
+ * 그대로 두면 '8,1…' 로 잘린다. 잘린 숫자는 안 쓰느니만 못하다 —
+ * 8,140 인지 81,400 인지 알 수가 없다.
+ *
+ * 그래서 만 아래도 천 단위로 줄인다. 이 라벨의 쓸모는 '어느 달이 큰가'
+ * 를 눈으로 재는 것이지 원 단위까지 읽는 것이 아니다(정확한 금액은
+ * 막대를 누르면 아래 줄에 그대로 나온다).
+ */
+export function 짧은돈(v: number): string {
+  if (!v) return "";
+  /* 경계값이 어중간한 이유 —
+     단위를 바꾸는 지점을 딱 1억·1만으로 잡으면, 그 **바로 아래** 값이
+     반올림되면서 자릿수가 하나 늘어난다. 99,999,999원은 1억이 안 되니
+     만 단위인데 반올림하면 '10000만'(여섯 글자)이다. 그래서 '반올림해도
+     자릿수가 안 넘치는 마지막 값' 을 경계로 쓴다. */
+  if (v >= 999_950_000_000) return `${(v / 1_000_000_000_000).toFixed(1)}조`;
+  /* 100억을 넘으면 소수 첫째 자리를 뗀다 — '123.5억' 은 여섯 글자다.
+     이 자리에서 1억 미만의 차이는 어차피 눈으로 못 잰다 */
+  if (v >= 9_995_000_000) return `${Math.round(v / 100_000_000)}억`;
+  if (v >= 99_950_000) return `${(v / 100_000_000).toFixed(1)}억`;
+  /* 만 단위에는 쉼표를 안 넣는다. '1,235만' 은 여섯 글자라 다시 잘린다 —
+     쉼표 하나에 칸 하나를 쓰는 셈인데, 여기서 얻는 것이 없다 */
+  if (v >= 9_995) return `${Math.round(v / 10_000)}만`;
+  if (v >= 995) return `${Math.round(v / 1_000)}천`;
+  return `${Math.round(v)}`;
 }

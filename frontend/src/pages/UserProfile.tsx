@@ -1,34 +1,31 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, MessageCircle, Ban, UserX } from "lucide-react";
 import { communityApi, portfolioApi, dashboardApi, watchlistApi } from "@/api/stocks";
+import { dmApi, dm열쇠 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
+import 글메뉴 from "@/components/community/글메뉴";
+import { use확인, use알림 } from "@/hooks/useDialogs";
 import { usePricesStream } from "@/hooks/useWebSocket";
+import { mergeEffectivePrices, indexPricesBySymbol, lookupPrice } from "@/utils/prices";
 import PortfolioChart from "@/components/portfolio/PortfolioChart";
+import { Modal } from "@/components/ui";
+import { timeAgo } from "@/utils/formatters";
+import { 시세갱신주기 } from "@/hooks/useLivePrices";
+import { 공개시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
 
 const AVATAR_COLORS = [
-  "bg-blue-500/20 text-blue-400 border-blue-500/30",
-  "bg-purple-500/20 text-purple-400 border-purple-500/30",
-  "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
-  "bg-amber-500/20 text-amber-400 border-amber-500/30",
-  "bg-rose-500/20 text-rose-400 border-rose-500/30",
-  "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
-  "bg-indigo-500/20 text-indigo-400 border-indigo-500/30",
-  "bg-orange-500/20 text-orange-400 border-orange-500/30",
+  "bg-accent-blue/20 text-accent-blue border-accent-blue/30",
+  "bg-accent-purple/20 text-accent-purple border-accent-purple/30",
+  "bg-accent-green/20 text-accent-green border-accent-green/30",
+  "bg-accent-yellow/20 text-accent-yellow border-accent-yellow/30",
+  "bg-accent-red/20 text-accent-red border-accent-red/30",
+  "bg-accent-cyan/20 text-accent-cyan border-accent-cyan/30",
+  "bg-accent-purple/20 text-accent-purple border-accent-purple/30",
+  "bg-accent-orange/20 text-accent-orange border-accent-orange/30",
 ];
 
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return "방금 전";
-  if (m < 60) return `${m}분 전`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}시간 전`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}일 전`;
-  return new Date(iso).toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
-}
 
 type FollowModalType = "followers" | "following" | null;
 
@@ -46,6 +43,9 @@ export default function UserProfile() {
   const qc = useQueryClient();
   const { isLoggedIn } = useAuthStore();
   const [followModal, setFollowModal] = useState<FollowModalType>(null);
+  const [대화여는중, set대화여는중] = useState(false);
+  const { 묻기: 확인묻기, 화면: 확인화면 } = use확인();
+  const { 보이기, 화면: 알림화면 } = use알림();
 
   const { data: profile, isLoading, isError, isFetching } = useQuery({
     queryKey: ["userPublicProfile", userId],
@@ -61,17 +61,21 @@ export default function UserProfile() {
     staleTime: 120_000,
   });
 
-  useEffect(() => {
-    if (!activity?.items) return;
-    activity.items.forEach((item: any) => {
-      const postId = item.type === "post" ? item.id : item.post_id;
-      qc.prefetchQuery({
-        queryKey: ["post", postId],
-        queryFn: () => communityApi.getPost(postId),
-        staleTime: 120_000,
-      });
+  /* 활동 글은 **누를 낌새가 보일 때만** 미리 받는다(마우스를 올리거나
+     손가락이 닿거나 초점이 오면).
+
+     예전에는 화면을 열자마자 활동 글을 전부(최대 15개) 미리 받았다. 글
+     하나를 받을 때마다 서버는 조회수를 1 올리고 DB 를 열 번 넘게 오가므로,
+     프로필을 한 번 열 때마다 0.15 CPU 서버에 무거운 요청이 열다섯 번
+     몰리고 — 열어 보지도 않은 글들의 조회수가 올라갔다. */
+  const 글미리받기 = (postId: number) => {
+    if (qc.getQueryData(["post", postId])) return;
+    qc.prefetchQuery({
+      queryKey: ["post", postId],
+      queryFn: () => communityApi.getPost(postId),
+      staleTime: 120_000,
     });
-  }, [activity, qc]);
+  };
 
   const openActivityPost = (postId: number) => {
     navigate(`/post/${postId}`);
@@ -91,7 +95,23 @@ export default function UserProfile() {
 
   const { data: publicPortfolios } = useQuery({
     queryKey: ["publicPortfolios", userId],
-    queryFn: () => portfolioApi.getPublicPortfolios(userId),
+    /* 목록을 받으면서 **이미 받아 둔 시세**를 같이 가져와, 아래 시세
+       조회의 서랍에 미리 꽂아 둔다. 안 그러면 목록이 온 **뒤에야**
+       무엇의 시세를 물어볼지 알아서 왕복이 두 번이고, 그 사이 평가금액과
+       비중이 통째로 빈칸이다 — 내 자산에서 없앤 것과 같은 대기다. */
+    queryFn: () => portfolioApi.getPublicPortfoliosWithPrices(userId).then((받은것) => {
+      const 목록 = Array.isArray(받은것) ? 받은것 : (받은것?.portfolios ?? []);
+      const 시세 = Array.isArray(받은것) ? [] : (받은것?.prices ?? []);
+      if (Array.isArray(시세) && 시세.length > 0) {
+        const 종목들 = (목록 as any[]).flatMap((pf: any) => pf.items ?? []);
+        const 열쇠 = 공개시세열쇠(userId, 종목들);
+        /* 낡은 것으로 표시해 꽂는다 — 지금 시각으로 넣으면 신선하다고
+           보고 새로 안 받아, 서버 캐시의 옛 시세가 눌러앉는다.
+           비어 있을 때만 꽂는다 — 화면에 있는 실시간 값을 밀어내지 않는다. */
+        if (qc.getQueryData(열쇠) == null) qc.setQueryData(열쇠, 시세, { updatedAt: 1 });
+      }
+      return 목록;
+    }),
     enabled: !!userId,
     staleTime: 120_000,
   });
@@ -99,29 +119,35 @@ export default function UserProfile() {
   const { data: fxData } = useQuery({
     queryKey: ["exchange-rate"],
     queryFn: () => dashboardApi.getExchangeRate(),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 300_000,
+    /* 서버가 이 값을 300초 담아 둔다. 60초마다 물으면 다섯 번 중
+       네 번은 같은 답을 받으려고 왕복하는 셈이다 — CPU 0.15개에서는
+       그 왕복 자체가 비용이다 */
+    refetchInterval: 300_000,
   });
   const exchangeRate: number = (fxData as any)?.value ?? 0;
 
   // 현금 제외한 가격 조회 가능 종목 추출
   const priceableItems = useMemo(() => {
     if (!publicPortfolios) return [];
-    return (publicPortfolios as any[])
-      .flatMap((pf: any) => pf.items ?? [])
-      .filter((i: any) => i.assetClass !== "현금");
+    return 시세대상((publicPortfolios as any[]).flatMap((pf: any) => pf.items ?? []));
   }, [publicPortfolios]);
 
   // HTTP 배치 가격 (1분 주기 갱신)
   const { data: batchPrices } = useQuery({
-    queryKey: ["public-portfolio-prices", userId, priceableItems.map((i: any) => `${i.market}:${i.symbol}`).join(",")],
+    /* 이름표는 공개시세열쇠() 한 군데서만 만든다 — 위에서 꽂는 쪽과
+       한 글자라도 다르면 서랍이 갈려서, 미리 꽂은 것이 그냥 버려진다 */
+    queryKey: 공개시세열쇠(userId, (publicPortfolios as any[] | undefined)?.flatMap((pf: any) => pf.items ?? []) ?? []),
     queryFn: () => watchlistApi.getPrices(
       priceableItems.map((i: any) => i.symbol),
       priceableItems.map((i: any) => i.market),
     ),
     enabled: priceableItems.length > 0,
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    /* 장이 닫혀 있으면 종가라 값이 안 변한다. 예전에는 장 상태를 안 보고
+       늘 60초마다 물었다 — 주말 내내, 밤새도록 같은 값을 받으려고
+       1분에 한 번씩 왕복했다 */
+    refetchInterval: 시세갱신주기(priceableItems.map((i: any) => i.market)),
   });
 
   // WebSocket 실시간 가격
@@ -131,19 +157,21 @@ export default function UserProfile() {
   usePricesStream(priceSymbols, priceMarkets, useCallback((prices: any[]) => {
     setWsPrices(prices);
   }, []));
-  const effectivePrices = wsPrices ?? batchPrices;
+  const effectivePrices = useMemo(
+    () => mergeEffectivePrices(wsPrices, batchPrices),
+    [wsPrices, batchPrices],
+  );
 
-  // item.id → 현재가 맵
+  // item.id → 현재가 맵 (배열 순서가 아닌 심볼로 매칭)
+  const priceBySymbol = useMemo(() => indexPricesBySymbol(effectivePrices), [effectivePrices]);
   const priceMap = useMemo(() => {
     const map: Record<number, number> = {};
-    if (Array.isArray(effectivePrices)) {
-      priceableItems.forEach((item: any, i: number) => {
-        const d = (effectivePrices as any[])[i];
-        if (d?.price != null) map[item.id] = d.price;
-      });
-    }
+    priceableItems.forEach((item: any) => {
+      const d = lookupPrice(priceBySymbol, item.symbol);
+      if (d?.price != null) map[item.id] = d.price;
+    });
     return map;
-  }, [priceableItems, effectivePrices]);
+  }, [priceableItems, priceBySymbol]);
 
   // 실시간 평가금액 적용된 포트폴리오
   const enrichedPortfolios = useMemo(() => {
@@ -215,6 +243,57 @@ export default function UserProfile() {
     followMutation.mutate();
   };
 
+  /* 메시지 — 이 사람과의 대화방으로(없으면 서버가 만든다). 사용자: "상대방이랑 채팅도 할 수 있도록 해줘" */
+  const 메시지열기 = async () => {
+    if (!isLoggedIn) {
+      navigate("/login");
+      return;
+    }
+    set대화여는중(true);
+    try {
+      const { id } = await dmApi.openThread(userId);
+      navigate(`/messages/${id}`);
+    } catch (e: any) {
+      const 코드 = e?.response?.status;
+      보이기(코드 === 403 ? "커뮤니티 이용이 제한된 계정은 메시지를 보낼 수 없어요"
+        : 코드 === 429 ? "대화를 너무 자주 열고 있어요. 잠시 뒤 다시 해 주세요"
+        : "대화를 열지 못했어요", "error");
+    } finally {
+      set대화여는중(false);
+    }
+  };
+
+  /* 차단 — 서로 메시지를 못 보낸다. 상대에게는 알리지 않는다 */
+  const 차단바뀜 = () => {
+    qc.invalidateQueries({ queryKey: ["userPublicProfile", userId] });
+    qc.invalidateQueries({ queryKey: dm열쇠.차단 });
+    qc.invalidateQueries({ queryKey: ["dmThread"] });
+  };
+  const 차단하기 = () => 확인묻기({
+    title: `${displayName}님을 차단할까요?`,
+    message: "차단하면 서로 메시지를 보낼 수 없어요. 상대에게는 알리지 않아요. "
+      + "메시지 목록의 '차단한 사람' 에서 풀 수 있어요.",
+    확인글: "차단",
+    onConfirm: async () => {
+      try {
+        await dmApi.block(userId);
+        차단바뀜();
+        보이기("차단했어요", "success");
+      } catch {
+        보이기("차단하지 못했어요", "error");
+      }
+    },
+  });
+  const 차단풀기 = async () => {
+    try {
+      await dmApi.unblock(userId);
+      차단바뀜();
+      보이기("차단을 풀었어요", "success");
+    } catch {
+      보이기("차단을 풀지 못했어요", "error");
+    }
+  };
+
   const modalUsers: FollowUser[] =
     followModal === "followers" ? (followersData ?? []) : (followingData ?? []);
 
@@ -248,17 +327,33 @@ export default function UserProfile() {
                   프로필 편집
                 </Link>
               ) : (
-                <button
-                  onClick={handleFollowClick}
-                  disabled={followMutation.isPending}
-                  className={`px-4 py-1.5 text-sm font-semibold rounded-xl transition-all disabled:opacity-50 ${
-                    isFollowing
-                      ? "border border-border text-text-secondary hover:border-accent-red/50 hover:text-accent-red"
-                      : "bg-accent-blue text-white hover:bg-accent-blue/90"
-                  }`}
-                >
-                  {isFollowing ? "팔로잉" : "팔로우"}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handleFollowClick}
+                    disabled={followMutation.isPending}
+                    className={`px-4 py-1.5 text-sm font-semibold rounded-xl transition-all disabled:opacity-50 ${
+                      isFollowing
+                        ? "border border-border text-text-secondary hover:border-accent-red/50 hover:text-accent-red"
+                        : "bg-accent-blue text-white hover:bg-accent-blue/90"
+                    }`}
+                  >
+                    {isFollowing ? "팔로잉" : "팔로우"}
+                  </button>
+                  <button
+                    onClick={() => void 메시지열기()}
+                    disabled={대화여는중}
+                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold rounded-xl border border-border text-text-secondary hover:border-accent-blue/50 hover:text-accent-blue transition-all disabled:opacity-50"
+                  >
+                    <MessageCircle size={14} />
+                    메시지
+                  </button>
+                  {isLoggedIn && (
+                    <글메뉴 이름="사용자 메뉴" 크기={20} className="ml-0.5"
+                      항목들={[profile.i_blocked
+                        ? { 이름: "차단 풀기", 아이콘: UserX, 누르면: () => void 차단풀기() }
+                        : { 이름: "차단하기", 아이콘: Ban, 위험: true, 누르면: 차단하기 }]} />
+                  )}
+                </div>
               )}
             </div>
 
@@ -315,7 +410,7 @@ export default function UserProfile() {
                     className={`text-2xs font-bold px-1.5 py-0.5 rounded shrink-0 h-fit mt-0.5 ${
                       item.type === "post"
                         ? "bg-accent-blue/15 text-accent-blue"
-                        : "bg-purple-500/15 text-purple-400"
+                        : "bg-accent-purple/15 text-accent-purple"
                     }`}
                   >
                     {item.type === "post" ? "게시글" : "댓글"}
@@ -323,6 +418,9 @@ export default function UserProfile() {
                   <div className="flex-1 min-w-0">
                     <button
                       onClick={() => openActivityPost(postId)}
+                        onPointerEnter={() => 글미리받기(postId)}
+                        onPointerDown={() => 글미리받기(postId)}
+                        onFocus={() => 글미리받기(postId)}
                       className="text-sm text-text-secondary hover:text-accent-blue transition-colors line-clamp-2 break-words text-left w-full"
                     >
                       {item.type === "post" ? (item.title || item.body) : item.content}
@@ -343,22 +441,21 @@ export default function UserProfile() {
 
       {/* 팔로워/팔로잉 모달 */}
       {followModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setFollowModal(null);
-          }}
-        >
-          <div className="w-full max-w-sm bg-bg-card border border-border rounded-2xl shadow-2xl overflow-hidden">
+        // 공용 창 — 휴대폰에서는 아래에서 올라오는 시트, PC 는 가운데 창
+        <Modal 시트 maxWidth="max-w-sm" backdropOpacity={70} onClose={() => setFollowModal(null)}>
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <h3 className="text-sm font-bold text-text-primary">
                 {followModal === "followers" ? "팔로워" : "팔로잉"}
               </h3>
+              {/* 글자 '×' 를 쓰고 있었다. 눈으로는 닫기 표시로 보이지만
+                  화면 읽어주는 기능은 이것을 "곱하기" 로 읽는다.
+                  보이는 것은 그대로 두고 읽히는 이름만 붙인다. */}
               <button
                 onClick={() => setFollowModal(null)}
+                aria-label="닫기"
                 className="text-text-muted hover:text-text-primary transition-colors w-6 h-6 flex items-center justify-center text-lg"
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             </div>
             <div className="px-4 py-3 max-h-80 overflow-y-auto flex flex-col gap-1">
@@ -393,9 +490,10 @@ export default function UserProfile() {
                 })
               )}
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
+      {확인화면}
+      {알림화면}
     </div>
   );
 }

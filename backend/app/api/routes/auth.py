@@ -5,19 +5,20 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 import httpx
+from app.core.http import SSL
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from typing import Optional
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.제한열쇠 import 제한열쇠
 
 log = logging.getLogger(__name__)
 
 from app.core.cache import cache
 from app.core.config import settings
-from app.core.deps import get_current_user, require_user
+from app.core.deps import require_user
 from app.core.oauth import PROVIDERS, make_username, parse_userinfo
 from app.core.security import create_access_token, decode_token, hash_password, verify_password
 from app.db.database import get_db
@@ -29,7 +30,7 @@ OAUTH_EXCHANGE_TTL = 60  # 교환 코드 유효 시간(초)
 _DUMMY_HASH = "pbkdf2:sha256:260000:dummy:0000000000000000000000000000000000000000000000000000000000000000"
 
 router = APIRouter(prefix="/auth", tags=["인증"])
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=제한열쇠)
 
 
 # ── Pydantic 스키마 ──────────────────────────────────────────────
@@ -70,6 +71,9 @@ class UserResponse(BaseModel):
     email: Optional[str] = None
     is_active: bool
     is_admin: bool = False
+    #: 소셜 로그인 계정이면 공급자 이름. 탈퇴 화면이 비밀번호를 물을지
+    #  정한다 — 소셜 계정은 비밀번호를 정한 적이 없다.
+    oauth_provider: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -147,7 +151,7 @@ def login(request: Request, req: LoginRequest, db: Session = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="비활성화된 계정입니다",
+            detail="탈퇴한 계정입니다" if user.withdrawn_at else "비활성화된 계정입니다",
         )
     return _make_token_response(user, db)
 
@@ -156,6 +160,65 @@ def login(request: Request, req: LoginRequest, db: Session = Depends(get_db)):
 def me(current_user: User = Depends(require_user)):
     """Bearer 토큰으로 현재 로그인된 유저 정보 반환"""
     return current_user
+
+
+# ── 회원 탈퇴 ─────────────────────────────────────────────────────
+#: 탈퇴 확인 문구. 화면이 '이 글자를 그대로 쳐 주세요' 라고 보여 준다.
+탈퇴확인문구 = "탈퇴합니다"
+
+
+class WithdrawRequest(BaseModel):
+    #: 일반 가입 계정만 필요하다. 소셜 계정은 비밀번호가 없다(무작위 값).
+    password: Optional[str] = Field(None, max_length=100)
+    confirm: str = Field(..., max_length=20)
+
+
+@router.delete("/me")
+@limiter.limit("5/minute")
+def withdraw(request: Request, req: WithdrawRequest,
+             current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """본인 탈퇴 — **계정만 닫는다. 데이터는 지우지 않는다.**
+
+    탈퇴하면 로그인과 이미 받은 토큰이 모두 막힌다(is_active=False).
+    글·댓글·포트폴리오 같은 기록은 그대로 남는다. 완전히 지우는 것은
+    관리자 화면의 '삭제' 로만 한다(services/account_delete).
+
+    공개해 둔 포트폴리오는 **비공개로** 돌린다 — 지우지는 않되, 떠난
+    사람의 자산 내역이 계속 남에게 보이면 안 된다.
+
+    두 번 막는다.
+      · 확인 문구를 그대로 쳐야 한다 — 실수로 누른 단추 하나로 끝나지 않게
+      · 일반 계정은 비밀번호를 다시 받는다. 소셜 계정은 비밀번호가 없으므로
+        로그인 상태만 본다.
+
+    관리자는 여기서 못 나간다. 마지막 관리자가 나가면 아무도 관리 화면에
+    못 들어간다 — 먼저 권한을 내려야 한다.
+    """
+    if req.confirm.strip() != 탈퇴확인문구:
+        raise HTTPException(status_code=400, detail=f"확인 문구 '{탈퇴확인문구}' 를 그대로 입력해 주세요")
+    user = db.query(User).filter(User.id == current_user.id).first()
+    if not user or user.withdrawn_at:
+        raise HTTPException(status_code=404, detail="이미 탈퇴한 계정입니다")
+    if user.is_admin:
+        raise HTTPException(status_code=400, detail="관리자 계정은 탈퇴할 수 없습니다. 먼저 관리자 권한을 내려 주세요")
+    if not user.oauth_provider:
+        if not req.password or not verify_password(req.password, user.hashed_password):
+            raise HTTPException(status_code=400, detail="비밀번호가 맞지 않습니다")
+
+    from datetime import datetime, timezone
+    from app.models.stock import Portfolio
+    try:
+        user.is_active = False
+        user.withdrawn_at = datetime.now(timezone.utc)
+        db.query(Portfolio).filter(Portfolio.user_id == user.id).update(
+            {Portfolio.is_public: False}, synchronize_session=False)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        log.error("탈퇴 실패 user_id=%s: %s", current_user.id, type(e).__name__)
+        raise HTTPException(status_code=500, detail="탈퇴를 처리하지 못했습니다. 잠시 후 다시 시도하거나 문의해 주세요")
+    log.info("탈퇴 user_id=%s (계정 닫음, 데이터 보존)", current_user.id)
+    return {"message": "탈퇴가 완료되었습니다"}
 
 
 # ── 소셜 로그인 (OAuth 2.0) ────────────────────────────────────────
@@ -167,12 +230,42 @@ def _redirect_uri(provider: str) -> str:
     return f"{settings.OAUTH_REDIRECT_BASE}/api/v1/auth/oauth/{provider}/callback"
 
 
+_내컴퓨터 = ("localhost", "127.0.0.1")
+
+
+def _쓸수있나(provider: str, request: Request) -> bool:
+    """이 공급자로 **끝까지** 로그인할 수 있게 설정됐는가.
+
+    열쇠(client_id)만 보면 모자란다:
+      · 비밀키가 없으면 공급자 화면까지는 가는데 돌아와서 토큰 교환이 실패한다
+        (카카오는 비밀키가 선택이라 없어도 된다)
+      · 돌아올 주소(OAUTH_REDIRECT_BASE)가 기본값 localhost 로 남아 있으면
+        배포된 서버에서 로그인한 사람이 **자기 컴퓨터의 localhost** 로 튕긴다
+    셋 중 하나라도 빠지면 버튼을 켜지 않는다 — 눌러서 오류 화면을 보는 것보다
+    '준비중' 이 낫다."""
+    cfg = PROVIDERS.get(provider)
+    if not cfg or not cfg["client_id"]:
+        return False
+    if not cfg["client_secret"] and provider != "kakao":
+        return False
+    돌아올곳 = settings.OAUTH_REDIRECT_BASE
+    if any(h in 돌아올곳 for h in _내컴퓨터) and (request.url.hostname or "") not in _내컴퓨터:
+        return False
+    return True
+
+
+@router.get("/oauth/providers")
+def oauth_providers(request: Request):
+    """지금 켜진 소셜 로그인 — 화면은 여기 있는 것만 누를 수 있게 한다"""
+    return {"providers": [p for p in PROVIDERS if _쓸수있나(p, request)]}
+
+
 @router.get("/oauth/{provider}/login")
 @limiter.limit("20/minute")
 def oauth_login(request: Request, provider: str):
     """소셜 로그인 시작 — 공급자 인증 페이지로 리다이렉트"""
     cfg = PROVIDERS.get(provider)
-    if not cfg or not cfg["client_id"]:
+    if not _쓸수있나(provider, request):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="지원하지 않는 로그인 방식입니다")
 
     state = create_access_token(data={"oauth_provider": provider}, expires_delta=timedelta(minutes=10))
@@ -220,7 +313,7 @@ def oauth_callback(
         token_data["state"] = state
 
     try:
-        with httpx.Client(timeout=10) as client:
+        with httpx.Client(timeout=10, verify=SSL) as client:
             token_resp = client.post(cfg["token_url"], data=token_data, headers={"Accept": "application/json"})
             token_resp.raise_for_status()
             access_token = token_resp.json().get("access_token")
@@ -259,7 +352,8 @@ def oauth_callback(
             return RedirectResponse(f"{frontend}/login?oauth_error=signup_failed")
 
     if not user.is_active:
-        return RedirectResponse(f"{frontend}/login?oauth_error=inactive")
+        return RedirectResponse(
+            f"{frontend}/login?oauth_error={'withdrawn' if user.withdrawn_at else 'inactive'}")
 
     token_resp = _make_token_response(user)
     exchange_code = secrets.token_urlsafe(32)

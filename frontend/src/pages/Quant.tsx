@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { quantScoreApi, watchlistApi, watchlistFolderApi, portfolioApi, type QuantFactorKey } from "@/api/stocks";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { quantScoreApi, watchlistApi, watchlistFolderApi, portfolioApi, type QuantFactorKey, type QuantCompareResult } from "@/api/stocks";
 import { useQuantSettings, QUANT_DEFAULT_WEIGHTS } from "@/hooks/useQuantSettings";
 import { getRecentlyViewed, type RecentStock } from "@/utils/recentlyViewed";
 import QuantSettingsPanel from "@/components/quant/QuantSettingsPanel";
 import { useAuthStore } from "@/store/authStore";
-import { Card, Badge, RowSkeleton, Button } from "@/components/ui";
-import { Award, AlertCircle, Settings2, LogIn, ArrowDown, ArrowUp, Clock, Wallet } from "lucide-react";
-import { GRADE_BANDS, gradeColor, scoreColor } from "@/utils/quant";
+import { Card, Badge, RowSkeleton, Button, Tabs, ChipTabs, ChangeBadge, 용어힌트, 빈화면 } from "@/components/ui";
+import { Award, AlertCircle, Settings2, LogIn, ArrowDown, ArrowUp, Clock, Wallet, Download } from "lucide-react";
+import { GRADE_BANDS, gradeColor, scoreColor, 상위글 } from "@/utils/quant";
+import { lookupPrice, indexPricesBySymbol } from "@/utils/prices";
+import { fmtKRWFull, fmtUSDFull } from "@/utils/formatters";
+import { 시세갱신주기 } from "@/hooks/useLivePrices";
+import { use보유목록 } from "@/hooks/usePortfolioItems";
+import { use관심목록 } from "@/hooks/useWatchlistItems";
 
 const FACTOR_LABEL_KO: Record<QuantFactorKey, string> = {
   value: "가치", quality: "품질", momentum: "모멘텀", growth: "성장", risk: "안정성",
@@ -31,8 +36,17 @@ export default function Quant() {
   const [portfolioTab, setPortfolioTab] = useState<number | null>(null);
   const [showGradeHelp, setShowGradeHelp] = useState(false);
   const gradeHelpRef = useRef<HTMLDivElement>(null);
-  const [sortKey, setSortKey] = useState<SortKey>("total");
-  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  /* 정렬 상태를 주소에 남긴다. 새로고침하면 초기화되던 것을 고치고,
+     "이 순서로 봐" 하고 링크를 넘길 수 있게 한다 */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sortKey = (searchParams.get("sort") ?? "total") as SortKey;
+  const sortDir = searchParams.get("dir") === "asc" ? "asc" : "desc";
+  const setSort = (key: SortKey, dir: "desc" | "asc") => {
+    const next = new URLSearchParams(searchParams);
+    if (key === "total" && dir === "desc") { next.delete("sort"); next.delete("dir"); }
+    else { next.set("sort", key); next.set("dir", dir); }
+    setSearchParams(next, { replace: true });
+  };
   const [recentlyViewed, setRecentlyViewed] = useState<RecentStock[]>(() => getRecentlyViewed());
 
   // 최근조회 탭 선택 시 localStorage에서 새로 불러오기
@@ -49,21 +63,26 @@ export default function Quant() {
         setShowGradeHelp(false);
       }
     };
+    // 바깥 클릭만 막아뒀더니 키보드로는 닫을 방법이 없었다
+    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") setShowGradeHelp(false); };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("keydown", onEsc);
+    };
   }, []);
 
+  /* 관심종목 화면과 같은 키·같은 staleTime 을 쓴다.
+     예전에는 staleTime 이 없어(=0) 퀀트 탭에 올 때마다 폴더·종목을 다시 받았다. */
   const { data: folders } = useQuery({
     queryKey: ["watchlist-folders"],
     queryFn: watchlistFolderApi.getFolders,
     enabled: isLoggedIn,
+    staleTime: 300_000,
   });
 
-  const { data: items, isLoading: itemsLoading } = useQuery({
-    queryKey: ["watchlist-items"],
-    queryFn: () => watchlistApi.getItems(),
-    enabled: isLoggedIn,
-  });
+  const { data: items, isLoading: itemsLoading } = use관심목록(isLoggedIn);
 
   const { data: pfList = [] } = useQuery<any[]>({
     queryKey: ["portfolios"],
@@ -72,12 +91,15 @@ export default function Quant() {
     staleTime: 300_000,
   });
 
-  const { data: pfItems = [] } = useQuery({
-    queryKey: ["portfolio-tab-items", portfolioTab],
-    queryFn: () => portfolioApi.getItems(portfolioTab ?? undefined),
-    enabled: isLoggedIn && portfolioTab !== null,
-    staleTime: 60_000,
-  });
+  /* 보유종목은 내 자산·관심종목과 같은 쿼리를 쓴다.
+     예전에는 ["portfolio-tab-items", id] 라는 이 화면 전용 키를 썼다. 내 자산에서
+     종목을 추가·삭제해도 그쪽은 ["portfolio-items-all"] 만 무효화하므로, 퀀트는
+     사라진 종목의 점수를 계속 보여줬다. 요청도 탭마다 따로 나갔다. */
+  const { data: pfAllItems = [] } = use보유목록(isLoggedIn);
+  const pfItems = useMemo(
+    () => (pfAllItems as any[]).filter((i) => (i.portfolioId ?? null) === portfolioTab),
+    [pfAllItems, portfolioTab],
+  );
 
   const filteredItems = useMemo(() => {
     let list = (items ?? []) as any[];
@@ -134,11 +156,53 @@ export default function Quant() {
     isError,
     isFetching,
   } = useQuery({
-    queryKey: ["quant-compare", compareItems.map((i: { symbol: string; market: string }) => `${i.market}:${i.symbol}`).join(","), quantWeights, quantMetrics],
+    /* 이름표를 **정렬해서** 만든다.
+     *
+     * 예전에는 compareItems 의 순서를 그대로 이어 붙였다. 그래서 같은
+     * 종목 묶음인데 순서만 다르면(탭을 옮겨 다니면 실제로 그렇게 된다)
+     * 서랍이 갈려서 **똑같은 점수를 처음부터 다시** 계산했다.
+     *
+     * 이 조회는 서버에서 분당 10회로 묶여 있고(quant.py 의 limiter),
+     * 한 번에 최대 서른 종목을 채점한다 — 이 화면에서 제일 비싼 요청이다.
+     * 탭을 몇 번 오가는 것만으로 그 한도를 태우면, 그다음부터는 화면이
+     * 아예 안 나온다. 표는 아래에서 화면이 직접 정렬하므로(sortKey),
+     * 받아 오는 순서는 어차피 상관없다.
+     *
+     * 관심종목 화면은 이미 이렇게 하고 있었다(Watchlist 의 priceKey). */
+    queryKey: ["quant-compare",
+               [...compareItems].map((i: { symbol: string; market: string }) => `${i.market}:${i.symbol}`).sort().join(","),
+               quantWeights, quantMetrics],
     queryFn: () => quantScoreApi.compare(compareItems, quantWeights ?? undefined, quantMetrics ?? undefined),
     enabled: isLoggedIn && compareItems.length > 0,
     staleTime: 60_000,
+    /* 탭을 옮길 때 앞서 본 표를 그대로 두고 새 값이 오면 바꾼다.
+       비우면 비싼 요청이 끝날 때까지 화면이 빈칸이라, 실제로는 아무것도
+       안 느려졌는데 훨씬 느리게 느껴진다. */
+    placeholderData: (prev?: QuantCompareResult) => prev,
   });
+
+  /* 표에 시세를 같이 띄운다. 점수만 보고는 "그래서 지금 얼마인데?" 를
+     알 수 없어 매번 종목 상세로 들어가야 했다.
+
+     관심종목 화면과 **같은 이름표 모양**을 쓰지만 캐시가 늘 겹치지는
+     않는다 — 저쪽은 관심+보유 전부, 여기는 최근 본 것까지 섞어 서른
+     개로 자른 것이라 종목 묶음이 대개 다르다. (예전 주석은 '추가 요청이
+     사실상 없다' 고 적어 두었는데, 그건 두 묶음이 같을 때만 맞는 말이다.)
+     묶음이 같으면 공유되고, 다르면 이 화면 몫으로 한 번 더 받는다. */
+  const priceSymbols = useMemo(() => compareItems.map((i) => i.symbol), [compareItems]);
+  const priceMarkets = useMemo(
+    () => compareItems.map((i) => (i.market === "KR" ? "KR" : "US")), [compareItems]);
+  const { data: priceRows } = useQuery({
+    queryKey: ["watchlist-prices", [...priceSymbols].sort().join(",")],
+    queryFn: ({ signal }) => watchlistApi.getPrices(priceSymbols, priceMarkets, signal),
+    enabled: isLoggedIn && priceSymbols.length > 0,
+    staleTime: 55_000,
+    /* 장이 닫혀 있으면 종가라 값이 안 변한다. 예전에는 장 상태를 안 보고
+       늘 60초마다 물었다 — 주말 내내, 밤새도록 같은 값을 받으려고
+       1분에 한 번씩 왕복했다 */
+    refetchInterval: 시세갱신주기(priceMarkets),
+  });
+  const priceMap = useMemo(() => indexPricesBySymbol(priceRows as any[] | undefined), [priceRows]);
 
   const nameMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -152,12 +216,61 @@ export default function Quant() {
   const rows = useMemo(() => {
     const list = compareData?.items ?? [];
     const dir = sortDir === "desc" ? -1 : 1;
-    return [...list].sort((a, b) => dir * ((scoreOf(a, sortKey) ?? -1) - (scoreOf(b, sortKey) ?? -1)));
+    /* 점수가 없는 종목은 방향과 무관하게 항상 뒤로 보낸다.
+       예전에는 null 을 -1 로 바꿔 정렬해서, 오름차순일 때 '점수 없음'이
+       맨 위로 올라왔다 — 가장 안 궁금한 줄이 첫 화면을 차지했다 */
+    return [...list].sort((a, b) => {
+      const av = scoreOf(a, sortKey), bv = scoreOf(b, sortKey);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return dir * (av - bv);
+    });
   }, [compareData, sortKey, sortDir]);
 
+  /** 지금 보고 있는 표를 CSV 로 내려받는다.
+      비교 결과는 스프레드시트로 옮겨 보는 수요가 크다. 엑셀이 UTF-8 을
+      알아보도록 BOM 을 붙인다 — 없으면 한글이 깨진다 */
+  const downloadCsv = () => {
+    const head = ["종목명", "심볼", "시장", "현재가", "종합점수", "등급", "시장 안 순위(상위 %)",
+                  ...(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map((k) => FACTOR_LABEL_KO[k])];
+    const esc = (v: unknown) => {
+      const t = String(v ?? "");
+      return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const body = rows.map((r) => [
+      nameMap.get(`${r.market}:${r.symbol}`) ?? r.symbol, r.symbol, r.market,
+      lookupPrice(priceMap, r.symbol)?.price ?? "",
+      r.total_score?.toFixed(1) ?? "", r.grade ?? "", r.rank_pct ?? "",
+      ...(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map(
+        (k) => r.factors.find((f) => f.key === k)?.score?.toFixed(1) ?? ""),
+    ]);
+    const csv = "\uFEFF" + [head, ...body].map((row) => row.map(esc).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    // 파일명은 영문으로 둔다. 크로미움은 download 속성에 한글이 섞이면
+    // 이름을 통째로 버리고 'download' 로 저장한다 — 실제로 그렇게 나왔다.
+    // 파일 내용의 한글은 BOM 덕에 문제없다
+    a.download = `quant-score_${new Date().toISOString().slice(0, 10)}.csv`;
+    // 문서에 붙였다 떼야 파일명이 지켜진다 — 떠 있는 앵커는 브라우저가
+    // download 속성을 무시하고 'download' 라는 이름으로 저장한다
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  /** 시장 탭까지 반영한 폴더별 종목 수. folderId 가 null 이면 전체 */
+  const countIn = (folderId: number | null) =>
+    ((items ?? []) as any[]).filter(
+      (i) => (marketTab === "전체" || i.market === marketTab) &&
+             (folderId === null || i.folder_id === folderId),
+    ).length;
+
   const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
-    else { setSortKey(key); setSortDir("desc"); }
+    if (sortKey === key) setSort(key, sortDir === "desc" ? "asc" : "desc");
+    else setSort(key, "desc");
   };
 
   useEffect(() => {
@@ -168,17 +281,24 @@ export default function Quant() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-text-primary flex items-center gap-2">
             <Award size={22} className="text-accent-blue" />
             퀀트점수 비교
           </h1>
-          <p className="text-text-muted text-xs mt-0.5">
-            관심종목들을 같은 기준(가중치·사용 지표)으로 퀀트 점수 비교
-          </p>
+          <p className="text-text-muted text-xs mt-0.5">관심종목을 같은 기준으로 비교해요</p>
         </div>
         {isLoggedIn && (
+          <div className="flex items-center gap-2 flex-shrink-0">
+          {rows.length > 0 && (
+            <button
+              onClick={downloadCsv}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold border border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40 transition-colors whitespace-nowrap"
+            >
+              <Download size={14} className="flex-shrink-0" />CSV
+            </button>
+          )}
           <button
             onClick={() => setShowSettings((s) => !s)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap flex-shrink-0 ${
@@ -187,6 +307,7 @@ export default function Quant() {
           >
             <Settings2 size={14} className="flex-shrink-0" />기준 수정
           </button>
+          </div>
         )}
       </div>
 
@@ -206,73 +327,48 @@ export default function Quant() {
               onToggleMetric={quantSettings.toggleMetric}
               onReset={quantSettings.resetToDefault}
               onSave={() => quantSettings.save.mutate({ weights: quantSettings.weightsDraft ?? QUANT_DEFAULT_WEIGHTS, metrics: quantSettings.metricsDraft ?? {} })}
+              onClose={() => setShowSettings(false)}
               isSaving={quantSettings.save.isPending}
               isLoggedIn={isLoggedIn}
               saveMsg={quantSettings.saveMsg}
             />
           )}
 
-          <div className="flex gap-1 bg-bg-secondary border border-border rounded-xl p-1 w-fit">
-            {MARKET_TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => { setMarketTab(t.id); setFolderTab("all"); }}
-                className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  marketTab === t.id ? "bg-accent-blue text-white shadow" : "text-text-muted hover:text-text-primary"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            fill={false}
+            ariaLabel="시장 선택"
+            className="w-fit"
+            tabs={MARKET_TABS}
+            active={marketTab}
+            onChange={(id) => { setMarketTab(id); setFolderTab("all"); }}
+          />
 
-          <div className="flex border-b border-border bg-bg-card rounded-t-xl overflow-x-auto scrollbar-hide">
-            {(() => {
-              const tabCls = (active: boolean) =>
-                `flex-shrink-0 whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition-all ${
-                  active ? "border-accent-blue text-accent-blue bg-accent-blue/5" : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-elevated"
-                }`;
-              return (
-                <>
-                  <button
-                    onClick={() => { setFolderTab("all"); setPortfolioTab(null); }}
-                    className={tabCls(folderTab === "all" && portfolioTab === null)}
-                  >
-                    전체 <span className="text-[10px] opacity-70">{portfolioTab === null && folderTab === "all" ? allCompareItems.length : ((items ?? []) as any[]).filter((i) => marketTab === "전체" || i.market === marketTab).length}</span>
-                  </button>
-                  <button
-                    onClick={() => { setFolderTab("recent"); setPortfolioTab(null); }}
-                    className={tabCls(folderTab === "recent" && portfolioTab === null)}
-                  >
-                    <span className="flex items-center gap-1"><Clock size={13} /> 최근조회 <span className="text-[10px] opacity-70">{recentlyViewed.filter((s) => marketTab === "전체" || s.market === marketTab).length}</span></span>
-                  </button>
-                  {(folders ?? []).map((f: any) => {
-                    const cnt = ((items ?? []) as any[]).filter(
-                      (i) => i.folder_id === f.id && (marketTab === "전체" || i.market === marketTab),
-                    ).length;
-                    return (
-                      <button
-                        key={f.id}
-                        onClick={() => { setFolderTab(f.id); setPortfolioTab(null); }}
-                        className={tabCls(folderTab === f.id && portfolioTab === null)}
-                      >
-                        {f.name} <span className="text-[10px] opacity-70">{cnt}</span>
-                      </button>
-                    );
-                  })}
-                  {pfList.map((pf: any) => (
-                    <button
-                      key={`pf-${pf.id}`}
-                      onClick={() => { setPortfolioTab(pf.id); setFolderTab("all"); }}
-                      className={`${tabCls(portfolioTab === pf.id)} flex items-center gap-1`}
-                    >
-                      <Wallet size={11} />{pf.name}
-                    </button>
-                  ))}
-                </>
-              );
-            })()}
-          </div>
+          {/* 폴더·포트폴리오는 칩 — 바로 위 시장 탭과 같은 모양이 겹쳐 쌓이지 않게(공모주 증권사 칩과 같은 모양) */}
+          <ChipTabs
+            ariaLabel="목록 선택"
+            active={portfolioTab !== null ? `pf-${portfolioTab}` : String(folderTab)}
+            onChange={(id) => {
+              if (id.startsWith("pf-")) { setPortfolioTab(Number(id.slice(3))); setFolderTab("all"); }
+              else { setFolderTab(id === "all" || id === "recent" ? id : Number(id)); setPortfolioTab(null); }
+            }}
+            tabs={[
+              { id: "all", label: "전체", count: countIn(null) },
+              { id: "recent", label: "최근조회", icon: Clock,
+                count: recentlyViewed.filter((r) => marketTab === "전체" || r.market === marketTab).length },
+              ...(folders ?? []).map((f: any) => ({ id: String(f.id), label: f.name, count: countIn(f.id) })),
+              ...pfList.map((pf: any) => ({ id: `pf-${pf.id}`, label: pf.name, icon: Wallet })),
+            ]}
+          />
+
+          {truncated && (
+            <div className="flex items-start gap-2 rounded-xl border border-accent-amber/30 bg-accent-amber/10 px-3 py-2.5">
+              <AlertCircle size={14} className="text-accent-amber flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-accent-amber break-keep leading-relaxed">
+                이 목록은 {allCompareItems.length}개인데 <b>한 번에 30개까지</b> 비교할 수 있어
+                앞쪽 30개만 계산했습니다. 폴더나 시장 탭으로 나눠 보면 전부 확인할 수 있어요.
+              </p>
+            </div>
+          )}
 
           <Card className="p-0 overflow-hidden">
             {itemsLoading || scoreLoading ? (
@@ -280,25 +376,30 @@ export default function Quant() {
                 <RowSkeleton rows={5} />
               </div>
             ) : compareItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
-                <Award size={32} className="text-text-muted/40" />
-                {portfolioTab !== null ? (
-                  <>
-                    <p className="text-text-secondary text-sm">이 포트폴리오에 종목이 없어요</p>
-                    <p className="text-text-muted text-xs">내 자산 메뉴에서 종목을 추가해보세요</p>
-                  </>
-                ) : folderTab === "recent" ? (
-                  <>
-                    <p className="text-text-secondary text-sm">최근 조회한 종목이 없어요</p>
-                    <p className="text-text-muted text-xs">종목 상세 페이지를 방문하면 여기서 바로 비교할 수 있어요</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-text-secondary text-sm">비교할 관심종목이 없어요</p>
-                    <p className="text-text-muted text-xs">관심종목 메뉴에서 종목을 추가하면 여기서 비교할 수 있어요</p>
-                  </>
-                )}
-              </div>
+              /* 안내만 하고 끝내면 "그래서 어디로 가라고?" 가 된다.
+                 각 경우마다 채우러 갈 곳으로 바로 보낸다 */
+              portfolioTab !== null ? (
+                <빈화면
+                  icon={Wallet}
+                  title="이 포트폴리오에 종목이 없어요"
+                  hint="보유한 종목을 넣으면 여기서 점수를 나란히 비교할 수 있어요"
+                  action={{ label: "내 자산에 종목 넣기", onClick: () => navigate("/portfolio") }}
+                />
+              ) : folderTab === "recent" ? (
+                <빈화면
+                  icon={Clock}
+                  title="최근 조회한 종목이 없어요"
+                  hint="종목을 한 번 들여다보면 여기 쌓여서, 바로 비교해 볼 수 있어요"
+                  action={{ label: "종목 둘러보기", onClick: () => navigate("/") }}
+                />
+              ) : (
+                <빈화면
+                  icon={Award}
+                  title="비교할 관심종목이 없어요"
+                  hint="관심 있는 종목을 담아두면 가치·품질·모멘텀 점수를 한눈에 견줄 수 있어요"
+                  action={{ label: "관심종목 담으러 가기", onClick: () => navigate("/watchlist") }}
+                />
+              )
             ) : isError ? (
               <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
                 <AlertCircle size={32} className="text-accent-red/60" />
@@ -308,9 +409,11 @@ export default function Quant() {
               <div key={`${marketTab}-${folderTab}`} className="overflow-x-auto tab-fade">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-bg-secondary border-b border-border z-10">
-                    <tr className="text-text-muted text-[11px]">
+                    <tr className="text-text-muted text-xs">
                       <th className="text-left px-3 py-3 sticky left-0 bg-bg-secondary z-20">종목</th>
-                      <th className="text-right px-3 py-3">
+                      <th className="text-right px-3 py-3 whitespace-nowrap">현재가</th>
+                      <th className="text-right px-3 py-3"
+                          aria-sort={sortKey === "total" ? (sortDir === "desc" ? "descending" : "ascending") : "none"}>
                         <button
                           onClick={() => toggleSort("total")}
                           className={`flex items-center justify-end gap-1 ml-auto whitespace-nowrap ${sortKey === "total" ? "text-accent-blue" : "hover:text-text-primary"}`}
@@ -324,13 +427,15 @@ export default function Quant() {
                           등급
                           <button
                             onClick={() => setShowGradeHelp((s) => !s)}
+                            aria-label="등급 기준 보기"
+                            aria-expanded={showGradeHelp}
                             className="flex items-center justify-center w-4 h-4 rounded-full border border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
                           >
                             ?
                           </button>
                           {showGradeHelp && (
-                            <div className="absolute left-0 top-6 z-50 w-48 rounded-xl border border-border bg-bg-elevated shadow-lg p-3 flex flex-col gap-1.5 text-left">
-                              <span className="text-[11px] font-semibold text-text-secondary pb-1">등급 기준</span>
+                            <div className="absolute left-0 top-6 z-50 w-48 rounded-xl border border-border bg-bg-elevated shadow-float p-3 flex flex-col gap-1.5 text-left">
+                              <span className="text-xs font-semibold text-text-secondary pb-1">등급 기준</span>
                               {GRADE_BANDS.map((b) => (
                                 <div key={b.grade} className="flex items-center justify-between text-xs">
                                   <span className={`font-bold ${gradeColor(b.grade)}`}>{b.grade}</span>
@@ -342,14 +447,20 @@ export default function Quant() {
                         </div>
                       </th>
                       {(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map((k) => (
-                        <th key={k} className="text-right px-3 py-3 whitespace-nowrap">
-                          <button
-                            onClick={() => toggleSort(k)}
-                            className={`flex items-center justify-end gap-1 ml-auto whitespace-nowrap ${sortKey === k ? "text-accent-blue" : "hover:text-text-primary"}`}
-                          >
-                            {FACTOR_LABEL_KO[k]}
-                            {sortKey === k && (sortDir === "desc" ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
-                          </button>
+                        <th key={k} className="text-right px-3 py-3 whitespace-nowrap"
+                            aria-sort={sortKey === k ? (sortDir === "desc" ? "descending" : "ascending") : "none"}>
+                          {/* 물음표는 정렬 버튼 밖에 둔다. 안에 넣으면 버튼이 겹쳐
+                              설명을 보려다 정렬이 바뀐다 */}
+                          <span className="flex items-center justify-end gap-1 ml-auto whitespace-nowrap">
+                            <button
+                              onClick={() => toggleSort(k)}
+                              className={`flex items-center gap-1 whitespace-nowrap ${sortKey === k ? "text-accent-blue" : "hover:text-text-primary"}`}
+                            >
+                              {FACTOR_LABEL_KO[k]}
+                              {sortKey === k && (sortDir === "desc" ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+                            </button>
+                            <용어힌트 이름={FACTOR_LABEL_KO[k]} 글자숨김 />
+                          </span>
                         </th>
                       ))}
                     </tr>
@@ -376,14 +487,37 @@ export default function Quant() {
                                   {row.market}
                                 </Badge>
                               </div>
-                              <span className="text-text-muted text-[11px] font-mono">{row.symbol}</span>
+                              <span className="text-text-muted text-xs font-mono">{row.symbol}</span>
                             </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            {(() => {
+                              const pr = lookupPrice(priceMap, row.symbol);
+                              if (pr?.price == null) return <span className="text-text-dim text-xs">—</span>;
+                              return (
+                                <div className="flex flex-col items-end">
+                                  <span className="font-mono text-xs text-text-primary">
+                                    {row.market === "KR" ? fmtKRWFull(Number(pr.price)) : fmtUSDFull(Number(pr.price))}
+                                  </span>
+                                  {pr.change_rate != null && (
+                                    <ChangeBadge value={Number(pr.change_rate)} className="text-2xs"
+                                      금액={pr.change != null ? Number(pr.change) : null}
+                                      통화={row.market === "KR" ? "KRW" : "USD"} />
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${scoreColor(row.total_score)}`}>
                             {row.total_score != null ? row.total_score.toFixed(1) : "—"}
                           </td>
-                          <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${gradeColor(row.grade)}`}>
+                          <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${gradeColor(row.grade)}`}
+                              title={row.grade_note ?? undefined}>
                             {row.grade ?? "—"}
+                            {/* 등급은 시장 안 순위다 — 그 순위를 같이 적는다 */}
+                            {상위글(row.rank_pct) && (
+                              <span className="block text-2xs font-normal text-text-dim">{상위글(row.rank_pct)}</span>
+                            )}
                           </td>
                           {(Object.keys(FACTOR_LABEL_KO) as QuantFactorKey[]).map((k) => {
                             const s = factorScore(k);
@@ -401,14 +535,14 @@ export default function Quant() {
               </div>
             )}
             {isFetching && !scoreLoading && (
-              <div className="px-3 py-2 text-[11px] text-text-muted border-t border-border/30">갱신 중...</div>
+              <div className="px-3 py-2 text-xs text-text-muted border-t border-border/30">갱신 중...</div>
             )}
           </Card>
-          <p className="text-xs text-text-muted leading-relaxed">
-            {truncated
-              ? `한 번에 최대 30개까지 비교할 수 있어 앞쪽 30개만 표시했어요. 관심종목 폴더로 나눠서 확인해보세요.`
-              : "관심종목 폴더로 나눠서 보면 더 빠르게 비교할 수 있어요."}
-          </p>
+          {!truncated && (
+            <p className="text-xs text-text-muted leading-relaxed">
+              관심종목 폴더로 나눠서 보면 더 빠르게 비교할 수 있어요.
+            </p>
+          )}
         </>
       )}
     </div>

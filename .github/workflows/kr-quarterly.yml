@@ -1,0 +1,86 @@
+## 국내 분기 순이익·자본(2016년~) — DART 재무정보 일괄다운로드를 받아 종목별 파일로 만들어 data-kr-quarterly 가지에
+## 올린다(사용자: "분기자료를 더 길게 받아와줘").
+##
+## 야후·네이버는 국내 분기 재무를 최근 5분기만 줘서, 가치 위치(지난 5년의 PER 자리)가 그 앞을 연간 실적으로 셈했다.
+## 일괄 파일은 분기마다 손익 3MB · 재무상태 5MB(풀면 80MB 남짓)라 0.15 CPU 서버에서는 받지 않는다 — 여기서 받아
+## 종목마다 작은 JSON(분기·연간 순이익과 자본)으로 줄이고, 서버는 묻는 종목의 파일 하나만 받는다
+## (backend/app/services/fundamentals/dart_bulk.py · kr_quarterly.py, 설정 KR_QUARTERLY_URL).
+##
+## DART 는 파일 하나에 몇 분씩 걸릴 때가 있다(매번 새 연결을 맺으면 특히 — 연결을 이어 쓴다). 그래서 받은 zip 을 Actions 캐시에
+## 보관해 두고 이름(만든 시각이 붙는다)이 같으면 다시 받지 않는다 — 처음 한 번만 오래 걸리고, 그 뒤로는 새로 만들어진
+## 몇 개만 받는다. 시한을 넘겨도 받은 만큼은 보관해, 다음 실행이 이어서 받는다.
+##
+## 가지는 커밋 하나만 남긴다(매번 새로 만들어 덮는다) — 쌓이지 않는다. main 에는 아무것도 올리지 않는다.
+## 너무 적게 만들어지면(원천이 막혔거나 모양이 바뀜) 올리지 않고 실패로 띄운다 — 있던 파일을 그대로 둔다.
+name: 국내 분기 재무(DART)
+
+on:
+  schedule:
+    # 한국 시각 월·목 새벽 5:17 — 일괄 파일은 공시 몇 주 뒤에 새로 만들어진다. 캐시는 7일 안 쓰면 지워져 주 두 번
+    - cron: '17 20 * * 0,3'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kr-quarterly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 만들어 올리기
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 받는 데 쓸 것(requests — 연결을 이어 써야 DART 가 빨리 준다)
+        run: pip install -q requests==2.32.4
+
+      - name: 보관해 둔 zip 꺼내기
+        uses: actions/cache/restore@v4
+        with:
+          path: dart_cache
+          key: dart-bulk-${{ github.run_id }}
+          restore-keys: dart-bulk-
+
+      - name: DART 일괄 파일 받아 종목별로
+        timeout-minutes: 170
+        run: python backend/app/services/fundamentals/dart_bulk.py out --cache dart_cache --jobs 2
+
+      - name: 받은 zip 보관(실패해도 — 다음 실행이 이어서 받는다)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: dart_cache
+          key: dart-bulk-${{ github.run_id }}
+
+      - name: 너무 적으면 올리지 않는다
+        run: |
+          n=$(find out/kr_quarterly -name '*.json' ! -name '_meta.json' | wc -l)
+          echo "종목 파일 ${n}개"
+          test -f out/kr_quarterly/005930.json
+          [ "$n" -ge 1500 ]
+          python -c "import json; d=json.load(open('out/kr_quarterly/005930.json')); print('삼성전자 분기', len(d['q']), d['q'][-4:])"
+
+      - name: data-kr-quarterly 가지에 올리기(커밋 하나만)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          # 이 가지는 자료만 — 버셀이 미리보기로 짓지 않게 한다
+          printf '{\n  "git": { "deploymentEnabled": false }\n}\n' > vercel.json
+          printf '국내 분기 순이익·자본 — .github/workflows/kr-quarterly.yml 이 주마다 다시 만든다. 손으로 고치지 마세요.\n' > README.md
+          git init -q -b data-kr-quarterly
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "국내 분기 재무 $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data-kr-quarterly

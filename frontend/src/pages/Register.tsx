@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
-import Logo from "@/components/Logo";
+import Logo from "@/components/layout/Logo";
 import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
-import SocialLoginButtons from "@/components/SocialLoginButtons";
+import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import type { AxiosError } from "axios";
 
 interface RegisterResponse {
   access_token: string;
   user_id: number;
   username: string;
+  is_admin: boolean;
 }
 
 export default function Register() {
@@ -88,7 +89,7 @@ export default function Register() {
         </div>
 
         {/* 카드 */}
-        <div className="bg-bg-card border border-border rounded-2xl p-7 shadow-lg">
+        <div className="bg-bg-card border border-border rounded-2xl p-7 shadow-float">
           <h1 className="text-lg font-semibold text-text-primary mb-1">회원가입</h1>
           <p className="text-xs text-text-muted mb-6">새 계정을 만들어 시작하세요</p>
 

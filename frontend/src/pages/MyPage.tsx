@@ -1,43 +1,35 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
 import { communityApi, portfolioApi, dashboardApi, watchlistApi } from "@/api/stocks";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePricesStream } from "@/hooks/useWebSocket";
-import { Save, Palette, Globe, Lock, FileText, Camera, X } from "lucide-react";
+import { mergeEffectivePrices, indexPricesBySymbol, lookupPrice } from "@/utils/prices";
+import { Save, Palette, Globe, Lock, FileText, Camera, X, User } from "lucide-react";
+import 로그인필요 from "@/components/account/LoginRequired";
 import PortfolioChart from "@/components/portfolio/PortfolioChart";
+import { timeAgo } from "@/utils/formatters";
+import { 못불러옴 } from "@/components/ui";
+import 회원탈퇴 from "@/components/account/AccountWithdraw";
+import { use보유목록 } from "@/hooks/usePortfolioItems";
+import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
 
 const AVATAR_COLORS_DISPLAY = [
-  { label: "파랑", dot: "bg-blue-500",    ring: "bg-blue-500/20 text-blue-400 border-blue-500/30"    },
-  { label: "보라", dot: "bg-purple-500",  ring: "bg-purple-500/20 text-purple-400 border-purple-500/30"  },
-  { label: "초록", dot: "bg-emerald-500", ring: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" },
-  { label: "황금", dot: "bg-amber-500",   ring: "bg-amber-500/20 text-amber-400 border-amber-500/30"   },
-  { label: "빨강", dot: "bg-rose-500",    ring: "bg-rose-500/20 text-rose-400 border-rose-500/30"    },
-  { label: "하늘", dot: "bg-cyan-500",    ring: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"    },
+  { label: "파랑", dot: "bg-accent-blue",    ring: "bg-accent-blue/20 text-accent-blue border-accent-blue/30"    },
+  { label: "보라", dot: "bg-accent-purple",  ring: "bg-accent-purple/20 text-accent-purple border-accent-purple/30"  },
+  { label: "초록", dot: "bg-accent-green", ring: "bg-accent-green/20 text-accent-green border-accent-green/30" },
+  { label: "황금", dot: "bg-accent-yellow",   ring: "bg-accent-yellow/20 text-accent-yellow border-accent-yellow/30"   },
+  { label: "빨강", dot: "bg-accent-red",    ring: "bg-accent-red/20 text-accent-red border-accent-red/30"    },
+  { label: "하늘", dot: "bg-accent-cyan",    ring: "bg-accent-cyan/20 text-accent-cyan border-accent-cyan/30"    },
 ];
 
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return "방금 전";
-  if (m < 60) return `${m}분 전`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}시간 전`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}일 전`;
-  return new Date(iso).toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
-}
 
 export default function MyPage() {
   const { isLoggedIn, username, userId } = useAuthStore();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  useEffect(() => {
-    if (!isLoggedIn) navigate("/login");
-  }, [isLoggedIn, navigate]);
-
-  const { data: profile, isLoading } = useQuery({
+  const { data: profile, isLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = useQuery({
     queryKey: ["myProfile"],
     queryFn: communityApi.getMyProfile,
     enabled: isLoggedIn,
@@ -58,18 +50,16 @@ export default function MyPage() {
   });
 
   // Portfolio.tsx와 동일한 queryKey → 내자산 캐시 공유
-  const { data: allItems = [] } = useQuery({
-    queryKey: ["portfolio-items-all"],
-    queryFn: () => portfolioApi.getItems(undefined, true),
-    enabled: isLoggedIn,
-    staleTime: 300_000,
-  });
+  const { data: allItems = [] } = use보유목록(isLoggedIn);
 
   const { data: fxData } = useQuery({
     queryKey: ["exchange-rate"],
     queryFn: () => dashboardApi.getExchangeRate(),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 300_000,
+    /* 서버가 이 값을 300초 담아 둔다. 60초마다 물으면 다섯 번 중
+       네 번은 같은 답을 받으려고 왕복하는 셈이다 — CPU 0.15개에서는
+       그 왕복 자체가 비용이다 */
+    refetchInterval: 300_000,
   });
   const exchangeRate: number = (fxData as any)?.value ?? 0;
 
@@ -80,7 +70,10 @@ export default function MyPage() {
     staleTime: 120_000,
   });
 
-  const [editMode, setEditMode] = useState(false);
+  /* 더보기 화면의 "프로필 수정"이 ?edit=1 로 들어온다. 그냥 /mypage 로
+     보내면 편집 패널이 접힌 채라 한 번 더 눌러야 한다 */
+  const [검색값] = useSearchParams();
+  const [editMode, setEditMode] = useState(() => 검색값.get("edit") === "1");
   const [nickname, setNickname] = useState("");
   const [avatarColor, setAvatarColor] = useState(0);
   const [bio, setBio] = useState("");
@@ -91,14 +84,15 @@ export default function MyPage() {
   const [visibilityMap, setVisibilityMap] = useState<Record<number, boolean>>({});
 
   // Portfolio.tsx와 동일: 현금 제외
-  const priceableItems = useMemo(() =>
-    (allItems as any[]).filter((i: any) => i.assetClass !== "현금"),
-    [allItems]
-  );
+  /* 시세 대상을 고르는 규칙과 조회 이름표는 한 군데서만 만든다
+     (constants/portfolioQuery). 손으로 적으면 반드시 어긋나고, 어긋나면
+     보유 목록에 딸려 온 시세가 **다른 서랍에 들어가** 그냥 버려진다 —
+     화면에는 아무 표시가 안 나고 그냥 왕복이 한 번 더 늘 뿐이다. */
+  const priceableItems = useMemo(() => 시세대상(allItems as any[]), [allItems]);
 
   // Portfolio.tsx와 동일한 queryKey → 내자산 가격 캐시 공유
   const { data: batchPrices } = useQuery({
-    queryKey: ["portfolio-prices", priceableItems.map((i: any) => `${i.market}:${i.symbol}`).join(",")],
+    queryKey: 시세열쇠(allItems as any[]),
     queryFn: () => watchlistApi.getPrices(
       priceableItems.map((i: any) => i.symbol),
       priceableItems.map((i: any) => i.market)
@@ -114,19 +108,21 @@ export default function MyPage() {
   usePricesStream(priceSymbols, priceMarkets, useCallback((prices: any[]) => {
     setWsPrices(prices);
   }, []));
-  const effectivePrices = wsPrices ?? batchPrices;
+  const effectivePrices = useMemo(
+    () => mergeEffectivePrices(wsPrices, batchPrices),
+    [wsPrices, batchPrices],
+  );
 
-  // Portfolio.tsx와 동일: item.id 기준 priceMap
+  // Portfolio.tsx와 동일: item.id 기준 priceMap (배열 순서가 아닌 심볼로 매칭)
+  const priceBySymbol = useMemo(() => indexPricesBySymbol(effectivePrices), [effectivePrices]);
   const priceMap = useMemo(() => {
     const map: Record<number, number> = {};
-    if (Array.isArray(effectivePrices)) {
-      priceableItems.forEach((item: any, i: number) => {
-        const d = (effectivePrices as any[])[i];
-        if (d?.price != null) map[item.id] = d.price;
-      });
-    }
+    priceableItems.forEach((item: any) => {
+      const d = lookupPrice(priceBySymbol, item.symbol);
+      if (d?.price != null) map[item.id] = d.price;
+    });
     return map;
-  }, [priceableItems, effectivePrices]);
+  }, [priceableItems, priceBySymbol]);
 
   const pfForChart = useMemo(() => {
     if (!portfolios || !allItems.length) return [];
@@ -151,17 +147,21 @@ export default function MyPage() {
       }));
   }, [portfolios, allItems, priceMap, exchangeRate]);
 
-  useEffect(() => {
-    if (!activity?.items) return;
-    activity.items.forEach((item: any) => {
-      const postId = item.type === "post" ? item.id : item.post_id;
-      qc.prefetchQuery({
-        queryKey: ["post", postId],
-        queryFn: () => communityApi.getPost(postId),
-        staleTime: 120_000,
-      });
+  /* 활동 글은 **누를 낌새가 보일 때만** 미리 받는다(마우스를 올리거나
+     손가락이 닿거나 초점이 오면).
+
+     예전에는 화면을 열자마자 활동 글을 전부(최대 15개) 미리 받았다. 글
+     하나를 받을 때마다 서버는 조회수를 1 올리고 DB 를 열 번 넘게 오가므로,
+     프로필을 한 번 열 때마다 0.15 CPU 서버에 무거운 요청이 열다섯 번
+     몰리고 — 열어 보지도 않은 글들의 조회수가 올라갔다. */
+  const 글미리받기 = (postId: number) => {
+    if (qc.getQueryData(["post", postId])) return;
+    qc.prefetchQuery({
+      queryKey: ["post", postId],
+      queryFn: () => communityApi.getPost(postId),
+      staleTime: 120_000,
     });
-  }, [activity, qc]);
+  };
 
   const openActivityPost = (postId: number) => {
     navigate(`/post/${postId}`);
@@ -234,7 +234,8 @@ export default function MyPage() {
     },
   });
 
-  if (!isLoggedIn) return null;
+  /* 로그인 전에도 '내 프로필' 메뉴가 보인다 — 예전처럼 곧바로 로그인 화면으로 튕기지 않고 여기서 말한다 */
+  if (!isLoggedIn) return <로그인필요 icon={User} 글="내 프로필을 보려면 로그인이 필요합니다" />;
 
   const displayName = nickname.trim() || username || "?";
   const colorCls = AVATAR_COLORS_DISPLAY[avatarColor % AVATAR_COLORS_DISPLAY.length];
@@ -242,7 +243,9 @@ export default function MyPage() {
   return (
     <div className="max-w-2xl mx-auto py-6 flex flex-col gap-5">
       {/* 프로필 카드 — 다른 사람에게 보이는 모습 */}
-      {isLoading ? (
+      {못받음 ? (
+        <못불러옴 사유={실패사유} 다시={() => 다시받기()} />
+      ) : isLoading ? (
         <div className="bg-bg-card border border-border rounded-2xl p-6 animate-pulse flex flex-col gap-4">
           <div className="flex gap-4">
             <div className="w-20 h-20 rounded-full bg-bg-elevated" />
@@ -266,7 +269,7 @@ export default function MyPage() {
                 </div>
               )}
               {editMode && (
-                <button onClick={() => photoInputRef.current?.click()}
+                <button aria-label="사진 바꾸기" onClick={() => photoInputRef.current?.click()}
                   className="absolute bottom-0 right-0 w-7 h-7 bg-accent-blue rounded-full flex items-center justify-center border-2 border-bg-card hover:bg-accent-blue/90 transition-colors">
                   <Camera size={13} className="text-white" />
                 </button>
@@ -351,7 +354,7 @@ export default function MyPage() {
               {avatarUrl && (
                 <button onClick={() => setAvatarUrl(null)}
                   className="flex items-center gap-1.5 px-3 py-2 bg-bg-elevated border border-border rounded-xl text-xs text-accent-red hover:border-accent-red/50 transition-all">
-                  <X size={12} /> 사진 삭제
+                  <X size={13} /> 사진 삭제
                 </button>
               )}
               {avatarUrl && (
@@ -419,7 +422,7 @@ export default function MyPage() {
       {portfolios && portfolios.length > 0 && (
         <div className="bg-bg-card border border-border rounded-2xl p-5 flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <Globe size={15} className="text-accent-blue" />
+            <Globe size={14} className="text-accent-blue" />
             <h2 className="text-sm font-bold text-text-primary">포트폴리오 공개 설정</h2>
           </div>
           <p className="text-xs text-text-dim">공개된 포트폴리오는 다른 사용자가 내 프로필에서 볼 수 있습니다</p>
@@ -465,7 +468,7 @@ export default function MyPage() {
       {activity && (
         <div className="bg-bg-card border border-border rounded-2xl p-5 flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <FileText size={15} className="text-accent-blue" />
+            <FileText size={14} className="text-accent-blue" />
             <h2 className="text-sm font-bold text-text-primary">최근 활동</h2>
           </div>
           {!activity.items || activity.items.length === 0 ? (
@@ -480,7 +483,7 @@ export default function MyPage() {
                       className={`text-2xs font-bold px-1.5 py-0.5 rounded shrink-0 h-fit mt-0.5 ${
                         item.type === "post"
                           ? "bg-accent-blue/15 text-accent-blue"
-                          : "bg-purple-500/15 text-purple-400"
+                          : "bg-accent-purple/15 text-accent-purple"
                       }`}
                     >
                       {item.type === "post" ? "게시글" : "댓글"}
@@ -488,6 +491,9 @@ export default function MyPage() {
                     <div className="flex-1 min-w-0">
                       <button
                         onClick={() => openActivityPost(postId)}
+                        onPointerEnter={() => 글미리받기(postId)}
+                        onPointerDown={() => 글미리받기(postId)}
+                        onFocus={() => 글미리받기(postId)}
                         className="text-sm text-text-secondary hover:text-accent-blue transition-colors line-clamp-2 break-words text-left w-full"
                       >
                         {item.type === "post" ? (item.title || item.body) : item.content}
@@ -502,6 +508,8 @@ export default function MyPage() {
         </div>
       )}
 
+      {/* 되돌릴 수 없는 일이라 맨 아래에 둔다 */}
+      <회원탈퇴 />
     </div>
   );
 }

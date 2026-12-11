@@ -1,642 +1,499 @@
-import { useState, useRef, useEffect, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+/**
+ * 종목 스크리닝 — 참고한 스크리너처럼(사용자: "스크리닝 사이트 참고해줘" → "일단 할수있는건 다해줘").
+ *
+ *   · 열자마자 시가총액 큰 순으로 보인다. 예전엔 조건을 고르고 '스크리닝 실행' 을 눌러야 표가 채워졌다
+ *   · 칸 제목을 누르면 그 칸으로 세운다 — 한 번 더 누르면 반대로
+ *   · 티커·이름 찾기, 조건 묶음, 조건, 칸 고르기, 보기 저장, CSV
+ *   · 이름 칸에 회사 로고, 매출·EPS 는 연도별 막대
+ *
+ * 세우기는 서버가 한다. 받은 위 100개를 화면에서 다시 세우면 'PER 낮은 순' 이 전체가 아니라
+ * '시총 위 100곳 중 PER 낮은 순' 이 된다. 상장된 모든 종목(국내 2천여·미국 6천여 곳)이라
+ * 한 쪽에 쪽크기 만큼씩 서버에서 받아 넘긴다.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { screeningApi, watchlistApi, stocksApi } from "@/api/stocks";
-import { useAuthStore } from "@/store/authStore";
+import { use끝흐림 } from "@/hooks/useEdgeFade";
 import {
-  Card, ChangeBadge, LoadingSpinner, formatNumber, RangeFilter, Tabs, Button, Badge,
-} from "@/components/ui";
-import ComingSoon from "@/components/ComingSoon";
-import type { Market } from "@/types";
-import {
-  Filter, Save, Trash2, ChevronUp, ChevronDown, ExternalLink,
-  Star, Download, Settings2, Check,
+  AlertTriangle, Columns3, Download, Filter, Layers, Save, Search, SlidersHorizontal, X,
 } from "lucide-react";
+import { screeningApi, stocksApi, type 스크리닝요청, type 스크리닝줄 } from "@/api/stocks";
+import { useAuthStore } from "@/store/authStore";
+import { Button, Card, ChipTabs, InlineSpinner, INPUT_CLASS, Tabs, Toast, cn, 빈화면, 못불러옴 } from "@/components/ui";
+import Pagination from "@/components/ui/Pagination";
+import { 읽을수있는오류 } from "@/utils/errors";
+import { csv내려받기 } from "@/utils/csv";
+import { 용어사전 } from "@/constants/terms";
+import type { Market, ScreeningPreset } from "@/types";
+import {
+  칸들, 처음칸, 보낼조건, 스크리닝CSV, 조건글, ETF칸, 칸이름, 원화로,
+} from "@/components/screening/screeningDefs";
+import { useExchangeRateLive } from "@/hooks/useExchangeRate";
+import { 칸값 } from "@/components/screening/ScreeningCells";
+import {
+  조건판, 칸판, 묶음판, 저장판, type 기본묶음하나, type 조건모음,
+} from "@/components/screening/ScreeningPanels";
+import {
+  StockTableSkeleton, 받는중띠, 도구단추, 정렬제목, 종목칸,
+  표상자, 표글자, 표머리, 표머리줄, 표머리칸, 붙박이머리, 표줄, 붙박이칸, 표칸,
+} from "@/components/common/StockTable";
+import { 관심별 } from "@/components/watchlist/WatchlistStar";
+import { timeAgo } from "@/utils/formatters";
 
-const MARKET_TABS = [
-  { id: "US", label: "미국" },
-  { id: "KR", label: "한국" },
+// 시험·다른 화면이 이 파일에서 가져다 쓴다
+export { SECTORS, 보낼조건, 스크리닝CSV } from "@/components/screening/screeningDefs";
+
+/* 앱의 다른 화면(대시보드·관심종목·퀀트)과 같은 이름·차례 — 국내·해외 */
+const 시장들 = [
+  { id: "KR", label: "국내" },
+  { id: "US", label: "해외" },
   { id: "ETF", label: "ETF" },
 ];
 
-const FILTER_TABS = [
-  { id: "basic", label: "기본" },
-  { id: "valuation", label: "밸류에이션" },
-  { id: "technical", label: "기술적" },
-  { id: "growth", label: "성장성" },
+/* ETF 는 해외·국내를 나눠 본다 — 상장된 ETF 전부(미국 5천여·국내 1천2백여)라 섞으면 원화(국내)와 달러(해외)의
+   순자산·가격이 한 줄로 세워져 국내 ETF 가 늘 위로 간다. 서버의 국가 칸으로 거른다 */
+const ETF나라들 = [
+  { id: "미국", label: "해외 ETF" },
+  { id: "대한민국", label: "국내 ETF" },
 ];
 
-const SORT_OPTIONS = [
-  { value: "market_cap", label: "시가총액" },
-  { value: "change_rate", label: "등락률" },
-  { value: "per", label: "PER" },
-  { value: "pbr", label: "PBR" },
-  { value: "roe", label: "ROE" },
-  { value: "eps", label: "EPS" },
-  { value: "debt_ratio", label: "부채비율" },
-  { value: "price", label: "주가" },
-  { value: "volume", label: "거래량" },
-];
+type 판 = "묶음" | "조건" | "칸" | "저장";
 
-const SECTORS = [
-  "전체", "Technology", "Healthcare", "Financials", "Consumer Cyclical",
-  "Industrials", "Communication Services", "Consumer Defensive", "Energy",
-  "Basic Materials", "Real Estate", "Utilities",
-];
+/** 한 쪽에 몇 곳 — 서버 limit 상한(100) 안에서, 휴대폰에서도 표가 무겁지 않게 */
+const 쪽크기 = 50;
 
-type ColumnKey = "price" | "change_rate" | "per" | "pbr" | "roe" | "eps" | "debt_ratio" | "market_cap";
+/** 고른 칸은 이 브라우저에 남긴다 — 열 때마다 칸을 다시 고르게 하면 칸 고르기를 안 쓰게 된다 */
+const 칸_열쇠 = "screening_cols_v2";
 
-const ALL_COLUMNS: { key: ColumnKey; label: string }[] = [
-  { key: "price",       label: "현재가" },
-  { key: "change_rate", label: "등락률" },
-  { key: "per",         label: "PER" },
-  { key: "pbr",         label: "PBR" },
-  { key: "roe",         label: "ROE" },
-  { key: "eps",         label: "EPS" },
-  { key: "debt_ratio",  label: "부채비율" },
-  { key: "market_cap",  label: "시가총액" },
-];
+/** 해외 종목의 돈을 원화로 볼지 — 이 브라우저에 남긴다 */
+const 원화_열쇠 = "screening_krw_v1";
 
-/* ── CSV export helper ─────────────────────────────────────── */
-function downloadCSV(rows: any[], visibleCols: Set<ColumnKey>) {
-  const headers = ["순위", "종목코드", "종목명", "시장", ...ALL_COLUMNS.filter((c) => visibleCols.has(c.key)).map((c) => c.label)];
-  const lines = rows.map((s, i) => {
-    const base = [i + 1, s.symbol, s.name ?? "", s.market ?? ""];
-    const extra = ALL_COLUMNS.filter((c) => visibleCols.has(c.key)).map((c) => {
-      const v = s[c.key];
-      return v == null ? "" : v;
-    });
-    return [...base, ...extra].join(",");
-  });
-  const csv = [headers.join(","), ...lines].join("\n");
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `screening_${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+function 원화읽기(): boolean {
+  try { return localStorage.getItem(원화_열쇠) === "1"; } catch { return false; }
 }
 
-/* ── Toast component ───────────────────────────────────────── */
-function Toast({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 2200);
-    return () => clearTimeout(t);
-  }, [onDone]);
+function 칸읽기(): string[] {
+  try {
+    const 값 = JSON.parse(localStorage.getItem(칸_열쇠) ?? "null");
+    if (Array.isArray(값)) {
+      const 아는칸 = 칸들.filter((c) => 값.includes(c.key)).map((c) => c.key);
+      if (아는칸.length) return 아는칸;
+    }
+  } catch { /* 사생활 보호 창 등 — 처음 칸으로 */ }
+  return 처음칸;
+}
+
+/** 함께 상장된 주식 종류 — 한 회사의 종류를 한 줄로 묶었을 때 티커 옆에 '· GOOG'(사용자: "알파벳 A와 C같은 거는
+ *  합쳐야되는 거 아닌가?"). 가격·등락·거래량은 거래가 가장 많은 종류(이 줄의 티커)의 것이다 */
+export function 함께상장({ 종류들 }: { 종류들?: unknown }) {
+  if (!Array.isArray(종류들)) return null;
+  const 나머지 = 종류들.slice(1).filter((x): x is string => typeof x === "string");
+  if (!나머지.length) return null;
   return (
-    <div className="fixed bottom-[calc(4.5rem_+_env(safe-area-inset-bottom))] right-4 lg:bottom-6 lg:right-6 z-50 flex items-center gap-2 px-4 py-2.5 bg-accent-green/20 border border-accent-green/40 text-accent-green text-sm font-medium rounded-xl shadow-lg animate-fade-in">
-      <Check size={14} />
-      {message}
-    </div>
+    <span className="text-text-dim" title={`같은 회사의 다른 종류 주식 ${나머지.join(", ")} 도 상장돼 있어요 — 가격·거래량은 ${String(종류들[0])} 의 것이에요`}>
+      <span aria-hidden> · </span>
+      <span className="sr-only">, 함께 상장된 종류 </span>
+      {나머지.join(" · ")}
+    </span>
+  );
+}
+
+/** 올해 상장한 종목 표시 — 첫 연간 공시(10-K·20-F) 전이라 매출·이익·PER 칸이 비는 까닭(사용자: "스크리닝 지표가
+ *  아예 안나오는 종목이 있어(… 스페이스x …)"). 지난해 상장한 종목은 연간 공시가 나와 있어 붙이지 않는다 */
+export function 새상장표({ 상장해, 올해 = new Date().getFullYear() }: { 상장해?: unknown; 올해?: number }) {
+  if (상장해 !== 올해) return null;
+  return (
+    <span className="ml-1 px-1 rounded bg-accent-blue/10 text-accent-blue font-sans text-2xs"
+      title={`${올해}년 상장 — 첫 연간 공시(10-K·20-F) 전이라 매출·이익·PER 같은 재무 지표가 아직 비어 있을 수 있어요`}>
+      올해 상장
+    </span>
   );
 }
 
 export default function Screening() {
   const qc = useQueryClient();
+  const [도구줄, 도구줄흐림] = use끝흐림<HTMLDivElement>();   // 도구 단추 줄 — 넘치면 더 있는 쪽 끝을 흐린다
   const navigate = useNavigate();
-  return <ComingSoon title="스크리닝" />;
-
-  // 행에 마우스를 올리면 상세 페이지 데이터 선제 prefetch (클릭 시 즉시 표시)
-  const prefetchStock = (stock: any) => {
-    const mkt = stock.market as Market;
-    const sym = stock.symbol;
-    if (qc.getQueryData(["stock-detail", mkt, sym])) return;
-    qc.prefetchQuery({ queryKey: ["stock-detail", mkt, sym], queryFn: () => stocksApi.getDetail(mkt, sym), staleTime: 60_000 });
-  };
   const { isLoggedIn } = useAuthStore();
-  const [market, setMarket] = useState<string>("US");
-  const [filterTab, setFilterTab] = useState("basic");
-  const [filters, setFilters] = useState<Record<string, any>>({});
-  const [sortBy, setSortBy] = useState("market_cap");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-  const [sector, setSector] = useState("전체");
-  const [results, setResults] = useState<any[]>([]);
-  const [visibleCount, setVisibleCount] = useState(30);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [presetName, setPresetName] = useState("");
-  const [showPresets, setShowPresets] = useState(false);
 
-  // column visibility
-  const [visibleCols, setVisibleCols] = useState<Set<ColumnKey>>(
-    new Set(ALL_COLUMNS.map((c) => c.key))
-  );
-  const [showColMenu, setShowColMenu] = useState(false);
-  const colMenuRef = useRef<HTMLDivElement>(null);
+  const [시장, set시장] = useState<Market>("US");
+  const [ETF나라, setETF나라] = useState<string>("미국");
+  const [조건, set조건] = useState<조건모음>({});
+  const [정렬, set정렬] = useState("market_cap");
+  const [순서, set순서] = useState<"asc" | "desc">("desc");
+  const [찾기, set찾기] = useState("");
+  const [찾는말, set찾는말] = useState("");
+  const [열린판, set열린판] = useState<판 | null>(null);
+  const [보이는칸, set보이는칸] = useState<string[]>(칸읽기);
+  const [원화, set원화] = useState<boolean>(원화읽기);
+  const { 환율, 진짜인가: 환율진짜 } = useExchangeRateLive();
+  const [알림, set알림] = useState<{ 글: string; 종류: "success" | "error" } | null>(null);
+  // Toast 는 onClose 가 바뀌면 머무는 시간을 처음부터 다시 잰다 — 표를 받는 동안 안 닫히지 않게 고정한다
+  const 알림닫기 = useCallback(() => set알림(null), []);
 
-  // watchlist star states
-  const [starredSymbols, setStarredSymbols] = useState<Set<string>>(new Set());
-  const [toast, setToast] = useState<string | null>(null);
-
-  // close column menu on outside click
+  // 한 글자 칠 때마다 묻지 않는다 — 한글은 조합이 끝나야 뜻이 된다
   useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (colMenuRef.current && !colMenuRef.current.contains(e.target as Node)) {
-        setShowColMenu(false);
-      }
+    const t = setTimeout(() => set찾는말(찾기.trim()), 300);
+    return () => clearTimeout(t);
+  }, [찾기]);
+
+  useEffect(() => {
+    if (!열린판) return;
+    const 키 = (e: KeyboardEvent) => { if (e.key === "Escape") set열린판(null); };
+    window.addEventListener("keydown", 키);
+    return () => window.removeEventListener("keydown", 키);
+  }, [열린판]);
+
+  /* 시장·조건·정렬·찾기가 바뀌면 첫 쪽부터 — 다른 목록의 3쪽은 뜻이 없다. 쪽을 그 목록의 열쇠와
+     함께 들어, 바뀐 목록으로 앞 목록의 3쪽을 한 번 묻는 일도 없게 한다 */
+  const 목록열쇠 = JSON.stringify([시장, 조건, 정렬, 순서, 찾는말, 시장 === "ETF" ? ETF나라 : null]);
+  const [쪽기억, set쪽기억] = useState({ 열쇠: 목록열쇠, 쪽: 1 });
+  const 쪽 = 쪽기억.열쇠 === 목록열쇠 ? 쪽기억.쪽 : 1;
+  const 표자리 = useRef<HTMLDivElement>(null);
+  const 머리자리 = useRef<HTMLDivElement>(null);
+
+  const 요청: 스크리닝요청 = useMemo(() => ({
+    market: 시장,
+    filters: 시장 === "ETF" ? { ...보낼조건(조건), country: { eq: ETF나라 } } : 보낼조건(조건),
+    sort_by: 정렬, sort_order: 순서,
+    limit: 쪽크기, offset: (쪽 - 1) * 쪽크기, q: 찾는말,
+  }), [시장, 조건, 정렬, 순서, 찾는말, 쪽, ETF나라]);
+
+  const 결과 = useQuery({
+    queryKey: ["screening", 요청],
+    queryFn: () => screeningApi.run(요청),
+    staleTime: 60_000,
+    /* 같은 시장에서 정렬·조건만 바꿀 땐 받는 동안 앞 결과를 흐리게 둔다(표가 사라졌다 나타나면 어지럽다).
+       시장을 바꿨을 땐 두지 않는다 — '한국' 을 눌렀는데 미국 종목이 보이면 안 된다 */
+    placeholderData: (앞, 앞질의) =>
+      (앞질의?.queryKey[1] as 스크리닝요청 | undefined)?.market === 시장 ? 앞 : undefined,
+    /* 서버가 그 시장을 처음 받는 중이면(배포 직후·처음 여는 시장 — 1~3분) 받은 것부터 오고,
+       다 받을 때까지 곧잘 다시 묻는다 */
+    refetchInterval: (q) => (q.state.data?.building ? 3000 : false),
+  });
+
+  const 줄들 = 결과.data?.results ?? [];
+  // 원화 환산은 보이는 돈만 바꾼다(세우기·거르기는 서버가 원래 돈으로). 국내는 이미 원화
+  const 원화로봄 = 원화 && 시장 !== "KR";
+  const 보일줄들 = useMemo(() => (원화로봄 ? 줄들.map((s) => 원화로(s, 환율) as 스크리닝줄) : 줄들),
+    [줄들, 원화로봄, 환율]);
+  const 전체수 = 결과.data?.total ?? 0;
+  const 짓는중 = 결과.data?.building ?? null;
+  const 쪽수 = Math.max(1, Math.ceil(전체수 / 쪽크기));
+  // 순위·범위는 보이는 줄의 것으로 — 다음 쪽을 받는 동안엔 앞 쪽이 흐리게 남아 있다
+  const 보인앞 = 결과.data?.offset ?? (쪽 - 1) * 쪽크기;
+
+  const 쪽넘기기 = (p: number) => {
+    set쪽기억({ 열쇠: 목록열쇠, 쪽: p });
+    표자리.current?.scrollTo?.({ top: 0 });
+    // 휴대폰은 화면 전체가 밀린다 — 표 아래의 쪽 단추를 눌렀으면 새 쪽의 첫 줄부터 보이게
+    if ((머리자리.current?.getBoundingClientRect().top ?? 0) < 0) 머리자리.current?.scrollIntoView?.({ block: "start" });
+  };
+
+  /* 서버가 표를 새로 만들며 종목이 줄어 이 쪽이 사라졌으면 마지막 쪽으로 — '맞는 종목이 없어요' 가
+     뜨면 조건만 헛되이 풀게 된다 */
+  useEffect(() => {
+    const d = 결과.data;
+    if (d && !결과.isPlaceholderData && !d.results.length && d.total > 0 && 쪽 > 1) {
+      set쪽기억({ 열쇠: 목록열쇠, 쪽: Math.ceil(d.total / 쪽크기) });
     }
-    if (showColMenu) document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [showColMenu]);
+  }, [결과.data, 결과.isPlaceholderData, 쪽, 목록열쇠]);
 
-  const { data: presets } = useQuery({ queryKey: ["screening-presets"], queryFn: screeningApi.getPresets });
+  const 보일칸 = useMemo(() => {
+    const 켜짐 = new Set(보이는칸);
+    return 칸들.filter((c) => 켜짐.has(c.key) && (시장 !== "ETF" || ETF칸.has(c.key)));
+  }, [보이는칸, 시장]);
 
-  const runMutation = useMutation({
-    mutationFn: () => screeningApi.run({ market, filters, sort_by: sortBy, sort_order: sortOrder, limit: 100 }),
-    onSuccess: (data) => { setResults(data.results ?? []); setVisibleCount(30); },
-    onError: (err: any) => setToast(err?.response?.data?.detail ?? "스크리닝 실행에 실패했어요. 잠시 후 다시 시도해주세요"),
+  const { data: 저장들 } = useQuery<ScreeningPreset[]>({
+    queryKey: ["screening-presets"], queryFn: screeningApi.getPresets, enabled: isLoggedIn,
   });
 
-  const savePresetMutation = useMutation({
-    mutationFn: () => screeningApi.savePreset({ name: presetName, market, filters, sort_by: sortBy, sort_order: sortOrder }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["screening-presets"] }); setPresetName(""); },
+  const 저장 = useMutation({
+    mutationFn: (이름: string) => screeningApi.savePreset({
+      name: 이름, market: 시장, filters: 조건, sort_by: 정렬, sort_order: 순서, columns: 보이는칸,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["screening-presets"] });
+      set열린판(null);
+      set알림({ 글: "지금 보기를 저장했어요 — ‘조건 묶음’ 에서 다시 열 수 있어요", 종류: "success" });
+    },
+    onError: (e: any) => set알림({ 글: 읽을수있는오류(e?.response?.data?.detail, "저장하지 못했어요"), 종류: "error" }),
   });
 
-  const deletePresetMutation = useMutation({
+  const 지우기 = useMutation({
     mutationFn: (id: number) => screeningApi.deletePreset(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["screening-presets"] }),
+    onError: (e: any) => set알림({ 글: 읽을수있는오류(e?.response?.data?.detail, "지우지 못했어요"), 종류: "error" }),
   });
 
-  const addToWatchlistMutation = useMutation({
-    mutationFn: (stock: any) =>
-      watchlistApi.addItem({ symbol: stock.symbol, market: stock.market, name: stock.name ?? stock.symbol, watchlist_id: 1 }),
-    onSuccess: (_data, stock: any) => {
-      setStarredSymbols((prev) => new Set([...prev, stock.symbol]));
-      setToast(`${stock.symbol} 관심종목에 추가됨`);
-    },
-    onError: (err: any) => {
-      if (err?.response?.status === 401) {
-        setToast("로그인이 필요해요");
-        navigate("/login");
-        return;
-      }
-      setToast(err?.response?.data?.detail ?? "추가 실패");
-    },
+  // 줄에 마우스를 올리면 상세 화면 자료를 미리 받는다 — 누르면 곧바로 뜬다
+  const 미리받기 = (s: 스크리닝줄) => {
+    const 키 = ["stock-detail", s.market as Market, s.symbol];
+    if (qc.getQueryData(키)) return;
+    qc.prefetchQuery({ queryKey: 키, queryFn: () => stocksApi.getDetail(s.market as Market, s.symbol), staleTime: 60_000 });
+  };
+
+  const 원화바꾸기 = () => {
+    const 다음 = !원화;
+    set원화(다음);
+    try { localStorage.setItem(원화_열쇠, 다음 ? "1" : "0"); } catch { /* 못 남겨도 이번엔 바뀐다 */ }
+  };
+
+  const 칸바꾸기 = (다음: string[]) => {
+    set보이는칸(다음);
+    try { localStorage.setItem(칸_열쇠, JSON.stringify(다음)); } catch { /* 못 남겨도 이번엔 바뀐다 */ }
+  };
+
+  const 세우기 = (k: string) => {
+    if (k === 정렬) set순서((o) => (o === "desc" ? "asc" : "desc"));
+    else { set정렬(k); set순서("desc"); }
+  };
+
+  const 판열기 = (p: 판) => set열린판((앞) => (앞 === p ? null : p));
+
+  const 묶음고르기 = (p: 기본묶음하나) => {
+    set조건(p.조건);
+    set정렬(p.정렬[0]);
+    set순서(p.정렬[1]);
+    set열린판(null);
+  };
+
+  const 보기열기 = (p: ScreeningPreset) => {
+    set시장(p.market);
+    set조건((p.filters ?? {}) as 조건모음);
+    set정렬(p.sort_by);
+    set순서(p.sort_order === "asc" ? "asc" : "desc");
+    if (p.columns?.length) 칸바꾸기(칸들.filter((c) => p.columns!.includes(c.key)).map((c) => c.key));
+    set열린판(null);
+  };
+
+  const 조건빼기 = (k: string) => set조건((앞) => {
+    const 다음 = { ...앞 };
+    delete 다음[k];
+    return 다음;
   });
 
-  const setFilter = (key: string, val: { min?: number; max?: number }) => {
-    if (val.min == null && val.max == null) {
-      const next = { ...filters };
-      delete next[key];
-      setFilters(next);
-    } else {
-      setFilters((p) => ({ ...p, [key]: val }));
-    }
-  };
+  const 모두지우기 = () => { set조건({}); set찾기(""); set찾는말(""); };
 
-  const resetFilters = () => { setFilters({}); setSector("전체"); };
+  const 걸린수 = Object.keys(조건).length;
+  const 정렬칸 = 칸들.find((c) => c.key === 정렬);
+  const 정렬글 = `${정렬칸 ? 칸이름(정렬칸, 시장) : 정렬} ${순서 === "desc" ? "높은" : "낮은"} 순`;
+  const 흐름칸있음 = 시장 !== "ETF" && 보일칸.some((c) => c.모양 === "흐름" || c.key.endsWith("_cagr_3y"));
 
-  const loadPreset = (p: any) => {
-    setMarket(p.market);
-    setFilters(p.filters);
-    setSortBy(p.sort_by);
-    setSortOrder(p.sort_order);
-  };
-
-  const toggleSelect = (sym: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.has(sym) ? next.delete(sym) : next.add(sym);
-      return next;
-    });
-  };
-
-  const toggleColumn = (key: ColumnKey) => {
-    setVisibleCols((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  };
-
-  const sortedResults = useMemo(
-    () => results.filter((s) => sector === "전체" || s.sector === sector),
-    [results, sector]
+  const 판단추 = (p: 판, Icon: typeof Layers, 글: string) => (
+    <도구단추 아이콘={Icon} 열림={열린판 === p} controls="스크리닝-판" onClick={() => 판열기(p)}>{글}</도구단추>
   );
-  const activeFilterCount = Object.keys(filters).length;
+  const 시세때 = 결과.data?.as_of ? timeAgo(new Date(결과.data.as_of * 1000).toISOString()) : "";
 
   return (
-    <div className="flex flex-col gap-5 h-full">
-      {/* ── 페이지 헤더 ──────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-4">
+      {/* ── 머리 ─────────────────────────────────────────── */}
+      <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">종목 스크리닝</h1>
-          <p className="text-text-muted text-xs mt-0.5">다중 조건으로 유망 종목을 발굴합니다</p>
         </div>
-        <div className="flex items-center gap-2">
-          {activeFilterCount > 0 && (
-            <span className="text-xs px-2 py-1 bg-accent-blue/20 text-accent-blue rounded-full border border-accent-blue/30">
-              {activeFilterCount}개 필터 적용
+        <Tabs tabs={시장들} active={시장} onChange={(id) => set시장(id as Market)} fill={false} ariaLabel="시장" />
+      </div>
+      {시장 === "ETF" && (
+        <ChipTabs ariaLabel="ETF 시장" tabs={ETF나라들} active={ETF나라} onChange={setETF나라} />
+      )}
+
+      {/* ── 도구 줄 ─────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+          <input type="search" value={찾기} onChange={(e) => set찾기(e.target.value)} maxLength={100}
+            aria-label="티커나 이름으로 찾기" placeholder="티커나 이름 — 쉼표로 여럿 (AAPL, MSFT)"
+            className={cn(INPUT_CLASS, "pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden")} />
+          {찾기 && (
+            <button type="button" onClick={() => { set찾기(""); set찾는말(""); }} aria-label="찾는 말 지우기"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div ref={도구줄} className={`flex gap-1.5 overflow-x-auto scrollbar-hide -mx-3 px-3 sm:mx-0 sm:px-0 ${도구줄흐림}`}>
+          {판단추("묶음", Layers, "조건 묶음")}
+          {판단추("조건", SlidersHorizontal, 걸린수 ? `조건 ${걸린수}` : "조건")}
+          {판단추("칸", Columns3, `칸 ${보일칸.length}`)}
+          {판단추("저장", Save, "보기 저장")}
+          {시장 !== "KR" && (
+            <도구단추 눌림={원화} onClick={원화바꾸기} title="해외 종목의 돈(가격·시가총액·매출 …)을 원화로 바꿔 보기">
+              ₩ 원화
+            </도구단추>
+          )}
+          <도구단추 아이콘={Download} title="CSV 다운로드" disabled={!줄들.length}
+            onClick={() => csv내려받기(
+              `screening_${시장}_${new Date().toISOString().slice(0, 10)}.csv`,
+              스크리닝CSV(줄들, new Set(보일칸.map((c) => c.key))))}>
+            CSV
+          </도구단추>
+        </div>
+      </div>
+
+      {열린판 && (
+        <Card className="p-4">
+          <div id="스크리닝-판">
+            {열린판 === "묶음" && (
+              <묶음판 시장={시장} 지금={{ 조건, 정렬, 순서 }} 고르기={묶음고르기} 로그인함={isLoggedIn}
+                저장들={저장들} 보기열기={보기열기} 보기지우기={(p) => 지우기.mutate(p.id)} />
+            )}
+            {열린판 === "조건" && (
+              <조건판 key={`${시장}:${JSON.stringify(조건)}`} 시장={시장} 조건={조건} 고를값={결과.data?.facets}
+                적용={(다음) => { set조건(다음); set열린판(null); }} />
+            )}
+            {열린판 === "칸" && <칸판 시장={시장} 보이는={보이는칸} 바꾸기={칸바꾸기} />}
+            {열린판 === "저장" && (
+              <저장판 로그인함={isLoggedIn} 저장={(이름) => 저장.mutate(이름)} 저장중={저장.isPending}
+                로그인하기={() => navigate("/login")} />
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* ── 걸린 조건 ─────────────────────────────────────── */}
+      {(걸린수 > 0 || 찾는말) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {찾는말 && (
+            <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-accent-blue/10 border border-accent-blue/30 text-2xs text-accent-blue">
+              찾기: {찾는말}
+              <button type="button" onClick={() => { set찾기(""); set찾는말(""); }} aria-label="찾기 빼기"
+                className="p-0.5 rounded-full hover:bg-accent-blue/20"><X size={11} /></button>
             </span>
           )}
-          <Button variant="ghost" size="sm" onClick={resetFilters}>초기화</Button>
-          <Button variant="secondary" size="sm" onClick={() => setShowPresets(!showPresets)}>
-            <Save size={13} className="mr-1.5 inline" />프리셋
-          </Button>
-          <Button onClick={() => runMutation.mutate()} disabled={runMutation.isPending} size="md">
-            {runMutation.isPending ? "분석 중..." : "스크리닝 실행"}
-          </Button>
+          {Object.entries(조건).map(([k, v]) => {
+            const 글 = 조건글(k, v, 시장);
+            return (
+              <span key={k} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-accent-blue/10 border border-accent-blue/30 text-2xs text-accent-blue">
+                {글}
+                <button type="button" onClick={() => 조건빼기(k)} aria-label={`${글} 조건 빼기`}
+                  className="p-0.5 rounded-full hover:bg-accent-blue/20"><X size={11} /></button>
+              </span>
+            );
+          })}
+          <Button variant="link" className="text-2xs ml-1" onClick={모두지우기}>모두 지우기</Button>
         </div>
+      )}
+
+      {/* ── 결과 ──────────────────────────────────────────── */}
+      <div ref={머리자리} className="flex items-center justify-between gap-2 px-1 text-xs text-text-muted min-h-[1.25rem] scroll-mt-3">
+        <span>
+          <span className="text-text-secondary font-medium">{정렬글}</span>
+          {결과.data && !결과.data.failed && (
+            <>
+              {" · "}
+              {짓는중 ? "시장 전체를 받는 중"
+                : 전체수 > 줄들.length
+                ? <>조건에 맞는 <b className="text-text-primary">{전체수.toLocaleString("ko-KR")}</b>곳 중{" "}
+                    {(보인앞 + 1).toLocaleString("ko-KR")}~{(보인앞 + 줄들.length).toLocaleString("ko-KR")}위</>
+                : <><b className="text-text-primary">{전체수.toLocaleString("ko-KR")}</b>곳</>}
+              {/* 가격은 서버가 5분마다 묶음 시세로 새로 받는다 — 언제 것인지 밝힌다 */}
+              {시세때 && !짓는중 && <span className="text-text-dim"> · 시세 {시세때}</span>}
+              {원화로봄 && (
+                <span className="text-text-dim">
+                  {" · "}원화 환산 1달러 ≈ {Math.round(환율).toLocaleString("ko-KR")}원{환율진짜 ? "" : "(어림)"}
+                </span>
+              )}
+            </>
+          )}
+        </span>
+        {결과.isFetching && 결과.data && !짓는중 && (
+          <span className="flex items-center gap-1.5" role="status"><InlineSpinner className="w-3 h-3" />불러오는 중</span>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 flex-1 min-h-0">
-        {/* ── 필터 패널 ─────────────────────────────────────── */}
-        <div className="xl:col-span-1 flex flex-col gap-3 overflow-y-auto pr-1">
-          {/* 시장 선택 */}
-          <Card className="p-3">
-            <p className="text-[11px] font-semibold text-text-secondary mb-2 uppercase tracking-wider">시장</p>
-            <div className="flex gap-1">
-              {MARKET_TABS.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => setMarket(m.id)}
-                  className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                    market === m.id
-                      ? "bg-accent-blue text-white"
-                      : "bg-bg-primary text-text-muted border border-border hover:text-text-primary"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </Card>
+      {/* 서버가 이 시장을 처음 받는 중 — 예전엔 다 받을 때까지(1~3분) 표가 빈 채였다
+          (사용자: "처음에는 아무것도 안나오던데"). 받은 것부터 보이고, 얼마나 받았는지 알린다 */}
+      {짓는중 && (
+        <받는중띠 이름="시장 전체를 받는 중" done={짓는중.done} total={짓는중.total || undefined}>
+          처음 한 번은 시장 전체를 받아요(1~3분)
+          {짓는중.total > 0 && <> — <b className="text-text-primary">{짓는중.done}/{짓는중.total}곳</b> 받음</>}
+          . 받은 것부터 보여 드려요
+        </받는중띠>
+      )}
 
-          {/* 필터 탭 */}
-          <Card className="p-3">
-            <div className="flex gap-0.5 mb-3 bg-bg-primary border border-border rounded-lg p-0.5">
-              {FILTER_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setFilterTab(t.id)}
-                  className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-all ${
-                    filterTab === t.id ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-3">
-              {filterTab === "basic" && (
-                <>
-                  <RangeFilter label="시가총액 (억)" filterKey="market_cap" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="주가" filterKey="price" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="거래량" filterKey="volume" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="등락률 (%)" filterKey="change_rate" filters={filters} onChange={setFilter} />
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-semibold text-text-secondary">섹터</label>
-                    <select
-                      value={sector}
-                      onChange={(e) => setSector(e.target.value)}
-                      className="bg-bg-primary border border-border rounded-lg px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
-                    >
-                      {SECTORS.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </div>
-                </>
-              )}
-              {filterTab === "valuation" && (
-                <>
-                  <RangeFilter label="PER" filterKey="per" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="Forward PER" filterKey="forward_per" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="PBR" filterKey="pbr" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="PEG 비율" filterKey="peg_ratio" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="EV/EBITDA" filterKey="ev_ebitda" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="P/S (주가매출비)" filterKey="ps_ratio" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="배당수익률 (%)" filterKey="dividend_yield" filters={filters} onChange={setFilter} />
-                </>
-              )}
-              {filterTab === "technical" && (
-                <>
-                  <RangeFilter label="RSI (14)" filterKey="rsi" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="52주 고점 대비 (%)" filterKey="pct_from_52w_high" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="52주 저점 대비 (%)" filterKey="pct_from_52w_low" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="베타" filterKey="beta" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="1개월 수익률 (%)" filterKey="return_1m" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="3개월 수익률 (%)" filterKey="return_3m" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="1년 수익률 (%)" filterKey="return_1y" filters={filters} onChange={setFilter} />
-                </>
-              )}
-              {filterTab === "growth" && (
-                <>
-                  <RangeFilter label="ROE (%)" filterKey="roe" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="ROA (%)" filterKey="roa" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="영업이익률 (%)" filterKey="operating_margin" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="순이익률 (%)" filterKey="profit_margin" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="EPS" filterKey="eps" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="부채비율 (%)" filterKey="debt_ratio" filters={filters} onChange={setFilter} />
-                  <RangeFilter label="유동비율" filterKey="current_ratio" filters={filters} onChange={setFilter} />
-                </>
-              )}
-            </div>
-          </Card>
-
-          {/* 정렬 */}
-          <Card className="p-3">
-            <p className="text-[11px] font-semibold text-text-secondary mb-2 uppercase tracking-wider">정렬</p>
-            <div className="flex flex-col gap-2">
-              <select
-                className="bg-bg-primary border border-border rounded-lg px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-              >
-                {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <div className="flex gap-1">
-                {(["desc", "asc"] as const).map((o) => (
-                  <button
-                    key={o}
-                    onClick={() => setSortOrder(o)}
-                    className={`flex-1 py-1 text-xs rounded-lg flex items-center justify-center gap-1 transition-all ${
-                      sortOrder === o
-                        ? "bg-accent-blue text-white"
-                        : "bg-bg-primary border border-border text-text-muted"
-                    }`}
-                  >
-                    {o === "desc" ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-                    {o === "desc" ? "내림차순" : "오름차순"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </Card>
-
-          {/* 프리셋 */}
-          {showPresets && (
-            <Card className="p-3">
-              <p className="text-[11px] font-semibold text-text-secondary mb-2 uppercase tracking-wider">프리셋 저장/불러오기</p>
-              <div className="flex gap-1 mb-2">
-                <input
-                  className="flex-1 bg-bg-primary border border-border rounded-lg px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
-                  placeholder="프리셋 이름"
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                />
-                <button
-                  onClick={() => presetName && savePresetMutation.mutate()}
-                  className="px-2 py-1 bg-accent-blue text-white text-xs rounded-lg font-medium"
-                >저장</button>
-              </div>
-              <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
-                {presets?.map((p: any) => (
-                  <div key={p.id} className="flex items-center gap-1 group">
-                    <button
-                      onClick={() => loadPreset(p)}
-                      className="flex-1 text-left text-xs px-2 py-1.5 bg-bg-primary rounded-lg border border-border hover:border-accent-blue text-text-secondary hover:text-text-primary transition-colors"
-                    >
-                      {p.name}
-                      <span className="text-text-muted ml-1">· {p.market}</span>
-                    </button>
-                    <button
-                      onClick={() => deletePresetMutation.mutate(p.id)}
-                      className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-accent-red p-1"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
-
-        {/* ── 결과 패널 ─────────────────────────────────────── */}
-        <div className="xl:col-span-3 flex flex-col gap-3">
-          {/* 결과 헤더 */}
-          {results.length > 0 && (
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-text-secondary">
-                  <span className="text-text-primary font-semibold">{sortedResults.length}</span>개 발굴
-                  {results.length !== sortedResults.length && (
-                    <span className="text-text-muted ml-1">/ 전체 {results.length}개</span>
-                  )}
-                </span>
-                {selected.size > 0 && (
-                  <span className="text-xs px-2 py-0.5 bg-accent-blue/20 text-accent-blue rounded-full border border-accent-blue/30">
-                    {selected.size}개 선택됨
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {selected.size > 0 && (
-                  <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>선택 해제</Button>
-                )}
-                {/* Export CSV */}
-                <button
-                  onClick={() => downloadCSV(sortedResults, visibleCols)}
-                  title="CSV 다운로드"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-elevated border border-border rounded-lg hover:border-accent-blue/50 transition-colors"
-                >
-                  <Download size={12} />
-                  CSV
-                </button>
-                {/* Column visibility toggle */}
-                <div className="relative" ref={colMenuRef}>
-                  <button
-                    onClick={() => setShowColMenu((v) => !v)}
-                    title="컬럼 표시 설정"
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs border rounded-lg transition-colors ${
-                      showColMenu
-                        ? "bg-accent-blue/10 border-accent-blue/50 text-accent-blue"
-                        : "text-text-secondary hover:text-text-primary bg-bg-elevated border-border hover:border-accent-blue/50"
-                    }`}
-                  >
-                    <Settings2 size={12} />
-                    컬럼
-                  </button>
-                  {showColMenu && (
-                    <div className="absolute right-0 top-full mt-1.5 z-30 bg-bg-card border border-border rounded-xl shadow-xl p-2 min-w-[140px]">
-                      <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider px-2 pb-1.5">표시 컬럼</p>
-                      {ALL_COLUMNS.map((col) => (
-                        <button
-                          key={col.key}
-                          onClick={() => toggleColumn(col.key)}
-                          className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-bg-hover text-xs text-text-secondary hover:text-text-primary transition-colors"
-                        >
-                          {col.label}
-                          <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${
-                            visibleCols.has(col.key)
-                              ? "bg-accent-blue border-accent-blue text-white"
-                              : "border-border"
-                          }`}>
-                            {visibleCols.has(col.key) && <Check size={10} />}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <Card className="p-0 overflow-hidden flex-1">
-            {runMutation.isPending ? (
-              <div className="flex flex-col items-center justify-center h-64 gap-3">
-                <div className="w-10 h-10 border-2 border-accent-blue border-t-transparent rounded-full animate-spin" />
-                <p className="text-text-muted text-sm">종목 분석 중...</p>
-              </div>
-            ) : sortedResults.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
-                <Filter size={32} className="text-text-muted/40" />
-                <div>
-                  <p className="text-text-secondary font-medium">조건을 설정하고 스크리닝을 실행하세요</p>
-                  <p className="text-text-muted text-xs mt-1">좌측 필터로 다양한 조건을 추가할 수 있습니다</p>
-                </div>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-bg-secondary border-b border-border z-10">
-                    <tr className="text-text-muted text-[11px]">
-                      <th className="w-8 px-3 py-3"></th>
-                      <th className="text-left px-3 py-3">종목</th>
-                      {visibleCols.has("price")       && <th className="text-right px-3 py-3">현재가</th>}
-                      {visibleCols.has("change_rate") && <th className="text-right px-3 py-3">등락률</th>}
-                      {visibleCols.has("per")         && <th className="text-right px-3 py-3">PER</th>}
-                      {visibleCols.has("pbr")         && <th className="text-right px-3 py-3">PBR</th>}
-                      {visibleCols.has("roe")         && <th className="text-right px-3 py-3">ROE</th>}
-                      {visibleCols.has("eps")         && <th className="text-right px-3 py-3">EPS</th>}
-                      {visibleCols.has("debt_ratio")  && <th className="text-right px-3 py-3">부채비율</th>}
-                      {visibleCols.has("market_cap")  && <th className="text-right px-3 py-3">시가총액</th>}
-                      <th className="px-3 py-3 w-16"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedResults.slice(0, visibleCount).map((stock: any, i: number) => {
-                      const isSelected = selected.has(stock.symbol);
-                      const isStarred = starredSymbols.has(stock.symbol);
+      <Card className="p-0 overflow-hidden">
+        {결과.isError ? (
+          /* 실패와 '결과 0곳' 을 갈라야 한다 — 모르면 조건만 헛되이 풀게 된다 */
+          <못불러옴 사유={결과.error} 다시={() => 결과.refetch()} />
+        ) : 결과.data?.failed ? (
+          /* 받아 둔 시장 자료도 없는데 야후가 한 줄도 안 줬다 — '맞는 종목이 없어요' 라고 하면
+             조건만 헛되이 풀게 된다 */
+          <빈화면 icon={AlertTriangle} title="야후에서 시세를 받지 못했어요"
+            hint="야후가 잠깐 막혔을 수 있어요. 1~2분 뒤 다시 시도해 보세요."
+            action={{ label: "다시 시도", onClick: () => 결과.refetch() }} />
+        ) : !결과.data || (짓는중 && 줄들.length === 0) ? (
+          <div role="status" aria-label="불러오는 중">
+            {!결과.data && (
+              <p className="px-4 pt-4 text-2xs text-text-muted">처음 한 번은 시장 전체를 훑느라 수십 초 걸릴 수 있어요</p>
+            )}
+            <StockTableSkeleton />
+          </div>
+        ) : 줄들.length === 0 ? (
+          <빈화면 icon={Filter} title="조건에 맞는 종목이 없어요"
+            hint={걸린수 || 찾는말 ? "조건의 범위를 넓히거나 하나 빼 보세요." : "잠시 뒤 다시 열어 보세요."}
+            action={걸린수 || 찾는말 ? { label: "조건 모두 지우기", onClick: 모두지우기 } : undefined} />
+        ) : (
+          <>
+            <div ref={표자리} className={cn(표상자, "transition-opacity", 결과.isPlaceholderData && "opacity-60")}>
+              <table className={cn("w-full", 표글자)}>
+                <thead className={표머리}>
+                  <tr className={표머리줄}>
+                    <th scope="col" className={붙박이머리}>종목</th>
+                    {보일칸.map((c) => {
+                      const 이름 = 칸이름(c, 시장);
+                      const 지금 = 정렬 === c.key;
                       return (
-                        <tr
-                          key={stock.symbol}
-                          onMouseEnter={() => prefetchStock(stock)}
-                          className={`border-b border-border/30 hover:bg-bg-hover/50 transition-colors ${isSelected ? "bg-accent-blue/5" : ""}`}
-                        >
-                          <td className="px-3 py-2.5">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleSelect(stock.symbol)}
-                              className="accent-accent-blue"
-                            />
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-text-muted text-xs w-5 text-right">{i + 1}</span>
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono font-bold text-text-primary">{stock.symbol}</span>
-                                  <Badge variant={stock.market === "KR" ? "blue" : stock.market === "ETF" ? "purple" : "green"}>
-                                    {stock.market}
-                                  </Badge>
-                                </div>
-                                <div className="text-text-muted text-[11px] truncate max-w-[140px]">{stock.name}</div>
-                              </div>
-                            </div>
-                          </td>
-                          {visibleCols.has("price") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-text-primary">
-                              {stock.market === "KR"
-                                ? `₩${stock.price?.toLocaleString("ko-KR")}`
-                                : `$${stock.price?.toFixed(2)}`}
-                            </td>
+                        <th key={c.key} scope="col" className={표머리칸}
+                          aria-sort={지금 ? (순서 === "desc" ? "descending" : "ascending") : undefined}>
+                          {c.세움 === false ? 이름 : (
+                            <정렬제목 이름={이름} 지금={지금} 순서={순서} onClick={() => 세우기(c.key)}
+                              title={용어사전[c.이름]?.뜻} />
                           )}
-                          {visibleCols.has("change_rate") && (
-                            <td className="px-3 py-2.5 text-right">
-                              <ChangeBadge value={stock.change_rate ?? 0} />
-                            </td>
-                          )}
-                          {visibleCols.has("per") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-text-secondary text-xs">
-                              {stock.per?.toFixed(1) ?? "-"}
-                            </td>
-                          )}
-                          {visibleCols.has("pbr") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-text-secondary text-xs">
-                              {stock.pbr?.toFixed(2) ?? "-"}
-                            </td>
-                          )}
-                          {visibleCols.has("roe") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-xs">
-                              {stock.roe != null ? (
-                                <span className={stock.roe >= 15 ? "text-accent-green" : stock.roe >= 0 ? "text-text-secondary" : "text-accent-red"}>
-                                  {stock.roe.toFixed(1)}%
-                                </span>
-                              ) : "-"}
-                            </td>
-                          )}
-                          {visibleCols.has("eps") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-text-secondary text-xs">
-                              {stock.eps?.toFixed(2) ?? "-"}
-                            </td>
-                          )}
-                          {visibleCols.has("debt_ratio") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-xs">
-                              {stock.debt_ratio != null ? (
-                                <span className={stock.debt_ratio > 200 ? "text-accent-red" : stock.debt_ratio > 100 ? "text-accent-yellow" : "text-accent-green"}>
-                                  {stock.debt_ratio.toFixed(0)}%
-                                </span>
-                              ) : "-"}
-                            </td>
-                          )}
-                          {visibleCols.has("market_cap") && (
-                            <td className="px-3 py-2.5 text-right font-mono text-text-secondary text-xs">
-                              {formatNumber(stock.market_cap)}
-                            </td>
-                          )}
-                          {/* Actions */}
-                          <td className="px-3 py-2.5">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => {
-                                  if (!isLoggedIn) { navigate("/login"); return; }
-                                  if (!isStarred) addToWatchlistMutation.mutate(stock);
-                                }}
-                                disabled={isStarred || addToWatchlistMutation.isPending}
-                                title="관심종목 추가"
-                                className={`transition-colors ${
-                                  isStarred
-                                    ? "text-accent-yellow cursor-default"
-                                    : "text-text-muted hover:text-accent-yellow"
-                                }`}
-                              >
-                                <Star size={13} fill={isStarred ? "currentColor" : "none"} />
-                              </button>
-                              <button
-                                onClick={() => navigate(`/stocks/${stock.market}/${stock.symbol}`)}
-                                className="text-text-muted hover:text-accent-blue transition-colors"
-                                title="상세 보기"
-                              >
-                                <ExternalLink size={13} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                        </th>
                       );
                     })}
-                  </tbody>
-                </table>
-                {sortedResults.length > visibleCount && (
-                  <div className="flex justify-center py-3 border-t border-border/30">
-                    <button
-                      onClick={() => setVisibleCount((c) => c + 30)}
-                      className="text-xs text-accent-blue hover:underline"
-                    >
-                      더 보기 ({sortedResults.length - visibleCount}개 더 있음)
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
+                    <th scope="col" className="px-2 py-2.5 w-8"><span className="sr-only">관심종목</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {보일줄들.map((s, i) => {
+                    const 이름 = s.name ?? s.symbol;
+                    return (
+                      <tr key={`${s.market}:${s.symbol}`} onMouseEnter={() => 미리받기(s)} className={표줄}>
+                        <td className={붙박이칸}>
+                          <종목칸 순위={보인앞 + i + 1} symbol={s.symbol} name={이름} market={s.market} domain={s.domain}
+                            덧붙임={<><함께상장 종류들={s.share_classes} /><새상장표 상장해={s.ipo_year} /></>} />
+                        </td>
+                        {보일칸.map((c) => (
+                          <td key={c.key} className={표칸}>
+                            <칸값 칸={c} 줄={s} 이름={`${이름} ${칸이름(c, 시장)}`} />
+                          </td>
+                        ))}
+                        <td className="px-2 py-2">
+                          <관심별 symbol={s.symbol} market={s.market} name={이름} 로그인함={isLoggedIn}
+                            알리기={(글, 종류) => set알림({ 글, 종류 })} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={Math.min(쪽, 쪽수)} totalPages={쪽수} onChange={쪽넘기기} numbered
+              className="py-3 border-t border-border/30" />
+          </>
+        )}
+      </Card>
 
-      {/* Toast notification */}
-      {toast && <Toast message={toast ?? ""} onDone={() => setToast(null)} />}
+      {흐름칸있음 && (
+        <p className="px-1 text-2xs text-text-muted break-keep">
+          매출·EPS 흐름은 최근 4년 연간 실적, 성장률은 그 3년 연평균이에요. 서버가 조금씩 받아 채워서 아직 빈 종목도 있어요.
+          {시장 === "US" && " 해외 회사(TSMC 등)의 흐름은 장부의 돈(대만 달러 등)을 지금 환율로 달러로 바꾼 값이에요. EPS 가 ADR 1주가 아닌 원주 1주 기준이면 막대 설명에 적어요."}
+        </p>
+      )}
+
+      {알림 && <Toast message={알림.글} kind={알림.종류} onClose={알림닫기} />}
     </div>
   );
 }
