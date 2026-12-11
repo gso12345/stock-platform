@@ -125,10 +125,11 @@ describe("차트에 실제로 붙어 있는가", () => {
   });
 
   it("켜면 이름표에 뜬다", () => {
-    /* 켰는지 아닌지 화면에서 알 수 없으면 설정을 다시 열어 봐야 한다 */
+    /* 켰는지 아닌지 화면에서 알 수 없으면 설정을 다시 열어 봐야 한다.
+       이름표는 범례 단추다 — 색 견본이 붙고, 누르면 그 겹침만 숨긴다 */
     const s = 소스();
-    expect(s).toContain('s.ichimoku && "일목균형표"');
-    expect(s).toContain('s.fib && "피보나치"');
+    expect(s).toContain('s.ichimoku && { 열쇠: "ichimoku", 이름: "일목균형표"');
+    expect(s).toContain('s.fib && { 열쇠: "fib", 이름: "피보나치"');
   });
 
   it("켜고 끄면 다시 그린다", () => {

@@ -45,9 +45,8 @@ describe("탭 목록은 한 곳에서만 만든다", () => {
   });
 
   it("단축키는 탭목록에서 꺼내 쓴다", () => {
-    expect(코드).toMatch(/탭목록\[idx\]/);
+    expect(코드).toMatch(/탭목록\[parseInt\(e\.key, 10\) - 1\]/);
   });
-
   it("없어진 탭에 서 있으면 되돌린다", () => {
     /* 종목을 바꿔도 이 화면은 리마운트되지 않는다. KR 종목의 '수급' 탭에서
        미국 종목으로 넘어가면 그 탭이 사라지는데, 예전에는 mainTab 이 그대로
@@ -90,18 +89,15 @@ describe("차트 여백이 실제로 적용된다", () => {
 
 describe("미리 받아 둔 것을 버리지 않는다", () => {
   it("뉴스 prefetch 키가 실제 질의와 같다", () => {
-    /* 예전엔 prefetch 가 ["stock-news", m, sym] 3칸, 실제 질의는
-       newsSort 까지 4칸이라 미리 받은 것을 아무도 안 읽었다.
-       뉴스는 RSS 를 여러 개 도는 비싼 요청이라 그대로 낭비였다 */
+    /* 뉴스 탭이 스스로 받는다(NewsTab). 처음 정렬이 '최신순' 이라 미리받기도 그 열쇠로 받는다 */
     const pre = 코드.match(/prefetchQuery\(\{ queryKey: \["stock-news"[^}]*/)?.[0] ?? "";
-    const 질의 = 코드.match(/queryKey: \["stock-news", m, sym, newsSort\]/)?.[0] ?? "";
-    expect(pre, "prefetch 에 newsSort 가 없다").toContain("newsSort");
-    expect(질의, "실제 질의 키를 못 찾음").toBeTruthy();
+    expect(pre).toContain('["stock-news", m, sym, "latest"]');
+    expect(코드).toMatch(/queryKey: \["stock-news", market, symbol, newsSort\]/);
+    expect(코드).toMatch(/const \[newsSort, setNewsSort\] = useState<"latest" \| "popular">\("latest"\)/);
   });
-
-  it("prefetch 가 newsSort 를 의존성에 넣는다", () => {
-    // 안 넣으면 정렬을 바꿔도 옛 정렬로 미리 받는다
-    expect(코드).toMatch(/\}, \[m, sym, qc, newsSort\]\);/);
+  it("미리받기는 종목이 올바를 때만", () => {
+    /* 주소의 기호가 꼴에 안 맞으면 아무것도 묻지 않는다 */
+    expect(코드).toMatch(/const prefetchSecondaryData = useCallback\(\(tab: string\) => \{\s*if \(!올바른종목\) return;/);
   });
 });
 
@@ -117,11 +113,10 @@ describe("폴링이 장 세션을 본다", () => {
   });
 
   it("휴장 중에도 장 열림을 알아챌 방법이 있다", () => {
-    /* 폴링이 멈추면 다시 그릴 일이 없어 장이 열려도 모른다 */
-    expect(코드).toMatch(/set세션틱/);
-    expect(코드).toMatch(/장세션 !== "closed"\) return;/);
+    /* 시계는 늘 1분에 한 번 본다 — 예전엔 휴장일 때만 봐서, 장이 닫히는 순간을 못 알아채고 밤새 15초마다 물었다 */
+    expect(코드).toMatch(/setInterval\(\(\) => set세션틱\(\(v\) => v \+ 1\), 60_000\)/);
+    expect(코드).not.toMatch(/장세션 !== "closed"\) return;/);
   });
-
   it("NXT 는 취급하지 않는 종목이면 그만 묻는다", () => {
     /* available 이 false 면 화면에 안 그리는데도 15초마다 계속 물었다 */
     const nxt = 코드.slice(코드.indexOf('"stock-nxt"'), 코드.indexOf('"stock-nxt"') + 600);
@@ -132,68 +127,51 @@ describe("폴링이 장 세션을 본다", () => {
 
 describe("빈 차트를 영원히 두드리지 않는다", () => {
   it("재조회 횟수에 상한이 있다", () => {
-    /* 상장폐지·심볼 오타 종목에서 4초마다 끝없이 나갔다.
-       바로 아래 퀀트 폴링은 4회 상한을 두고 있었다 */
-    expect(코드).toMatch(/ohlcvPollCount/);
-    expect(코드).toMatch(/ohlcvPollCount\.current >= 5/);
+    /* 빈 차트 재촉은 빌때재촉(utils/refetch)이 질의가 센 '받은 횟수' 로 셈한다 — 바깥 카운터를 refetchInterval 안에서
+       올리면 그릴 때마다 줄었다(점검) */
+    expect(코드).toMatch(/빌때재촉<OHLCV\[\]>\(false\)\(q\)/);
+    expect(코드).not.toMatch(/ohlcvPollCount/);
   });
-
   it("종목·봉 종류가 바뀌면 상한을 다시 센다", () => {
-    expect(코드).toMatch(/ohlcvPollCount\.current = 0; \}, \[m, sym, candleType\]/);
+    /* 열쇠에 종목·봉이 들어 있어 바뀌면 새 질의다 — 받은 횟수도 새로 센다 */
+    expect(코드).toMatch(/queryKey: \["stock-ohlcv", market, symbol, candleType, chartPeriod\]/);
   });
-
   it("에러로 끝난 것은 폴링하지 않는다", () => {
-    /* data 가 undefined 라 '비었다' 와 구분이 안 돼 실패하는 곳을 계속 때렸다 */
-    expect(코드).toMatch(/query\.state\.status === "error"\) return false/);
+    expect(코드).toMatch(/q\.state\.status === "error" \? false/);
   });
 });
 
 describe("0 을 값으로 착각하지 않는다", () => {
   it("유효() 를 두고 밸류에이션 폴백에 쓴다", () => {
-    /* 백엔드가 eps=0.0 을 주면 `??` 가 0 을 넘기지 않아 폴백이 첫 칸에서
-       멈췄다. 기본정보엔 'EPS 0원', 아래 표엔 '5,240원' 이 동시에 떴다 */
-    expect(코드).toMatch(/const 유효 = /);
+    /* 기본 지표는 utils/기본지표 의 기본지표채우기 한 곳에서 셈한다(통계·재무 탭이 같이 쓴다) */
+    expect(코드).toMatch(/export const 유효 = /);
     for (const k of ["per", "pbr", "eps", "bps", "roe"]) {
-      expect(코드, `${k} 가 유효() 를 안 거친다`).toMatch(
-        new RegExp(`${k}:\\s*유효\\(d\\?\\.${k}\\)`),
-      );
+      expect(코드, `${k} 가 유효() 를 안 거친다`).toMatch(new RegExp(`${k}:\\s*유효\\(원\\.${k}\\)`));
     }
   });
-
   it("폴백을 여는 판정도 같은 기준이다", () => {
-    /* 판정이 0을 '있음'으로 보면 폴백 질의가 열리지도 않는다.
-       예전에는 `유효((detail as any).eps)` 라는 글자를 그대로 기대했다.
-       as any 를 걷어내자 깨졌는데, 지키려던 것은 '유효() 를 거치는가'
-       이지 캐스트가 붙어 있는가가 아니다 — 형태가 아니라 뜻을 본다. */
-    for (const 값 of ["detail", "fundamentalsData"]) {
-      expect(코드, `${값} 의 eps 판정이 유효() 를 안 거친다`).toMatch(
-        new RegExp(`유효\\(${값}[.?]*\\.?eps\\)\\s*==\\s*null`),
-      );
-      expect(코드, `${값} 의 per 판정이 유효() 를 안 거친다`).toMatch(
-        new RegExp(`유효\\(${값}[.?]*\\.?per\\)\\s*==\\s*null`),
-      );
-    }
+    /* 판정은 더찾을까(utils/기본지표)가 하고, 넘기는 값은 유효() 를 거친다 */
+    expect(코드).toMatch(/더찾을까\(\{ eps: 유효\(detail\.eps\), per: 유효\(detail\.per\) \}, isETF\)/);
+    expect(코드).toMatch(/유효\(fundamentalsData\.eps\)/);
+    expect(코드).toMatch(/유효\(fundamentalsData\.per\)/);
+    expect(코드).toMatch(/const eps = 유효\(값\.eps\);/);
   });
-
   it("0 이 정당한 항목은 건드리지 않는다", () => {
-    /* 마진·부채비율은 0 일 수 있다. 거기까지 유효() 를 씌우면
-       진짜 0 을 '없음' 으로 지워 버린다 */
-    expect(코드).toMatch(/op_margin:\s*d\?\.op_margin\s*\?\?/);
-    expect(코드).toMatch(/debt_ratio:\s*d\?\.debt_ratio\s*\?\?/);
+    expect(코드).toMatch(/op_margin:\s*원\.op_margin\s*\?\?/);
+    expect(코드).toMatch(/debt_ratio:\s*원\.debt_ratio\s*\?\?/);
   });
 });
 
 describe("드롭다운이 두 곳에 있어도 각자 닫힌다", () => {
   it("ref 를 두 DOM 에 같이 달지 않는다", () => {
-    /* 하나를 둘에 달면, 전체보기를 열었다 닫는 순간 React 가 ref 를 null 로
-       되돌린다. 일반 차트 쪽 div 는 언마운트된 적이 없어 다시 안 채워지므로
-       그 뒤로 바깥을 눌러도 드롭다운이 안 닫혔다 */
-    expect((코드.match(/ref=\{candleDropdownRef\}/g) ?? []).length).toBe(1);
-    expect((코드.match(/ref=\{candleDropdownFsRef\}/g) ?? []).length).toBe(1);
+    /* 봉 고르는 줄은 한 부품(봉고르기)이고, 바깥 누르기 감지 ref 를 그 부품이 각자 갖는다 — 일반·전체화면 두 곳에
+       같은 ref 를 달던 예전 고장이 구조로 막힌다 */
+    expect(코드).toMatch(/export function 봉고르기/);
+    expect((코드.match(/<봉고르기 봉=\{candleType\} 고르기=\{setCandleType\} \/>/g) ?? []).length).toBe(2);
+    expect(코드).not.toMatch(/candleDropdownFsRef/);
   });
-
   it("바깥 클릭 판정이 둘 다 본다", () => {
-    expect(코드).toMatch(/\[candleDropdownRef\.current, candleDropdownFsRef\.current\]/);
+    expect(코드).toMatch(/if \(!칸\.current\?\.contains\(e\.target as Node\)\) set열린묶음\(null\)/);
   });
 });
 
@@ -248,12 +226,12 @@ describe("그리다 터져도 흰 화면이 되지 않는다", () => {
 
 describe("잘못된 입력 하나로 앱이 죽지 않는다", () => {
   it("주소의 종목 코드를 풀다 터져도 넘어간다", () => {
-    /* /stocks/KR/% 는 decodeURIComponent 에서 URIError 를 던진다.
-       그리는 중이라 앱 전체가 흰 화면이 됐다 */
-    expect(코드).toMatch(/try \{ return decodeURIComponent/);
-    expect(코드).toMatch(/catch \{ return \(rawSymbol \?\? ""\)\.toUpperCase\(\); \}/);
+    /* 라우터가 이미 풀어 준 것을 또 풀지 않는다(두 번 풀면 '%25' 가 다른 종목이 되고, 깨진 % 에서 던졌다).
+       꼴에 안 맞으면 API 를 부르지 않고 안내 화면으로 */
+    expect(코드).not.toMatch(/decodeURIComponent\(rawSymbol/);
+    expect(코드).toMatch(/const 올바른종목 = 종목꼴\.test\(sym\)/);
+    expect(코드).toMatch(/종목 주소가 올바르지 않아요/);
   });
-
   it("저장된 사용자설정이 배열인지 확인하고 받는다", () => {
     /* JSON.parse 는 숫자도 객체도 돌려준다. 그대로 쓰면 .map 이 터진다 */
     expect(코드).toMatch(/Array\.isArray\(읽은것\)/);

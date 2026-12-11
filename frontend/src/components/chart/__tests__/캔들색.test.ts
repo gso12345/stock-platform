@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { 계열풀기, 계열값, getThemeColors } from "@/components/chart/StockChart";
+import { 오름색, 내림색 } from "@/hooks/usePnlColors";
 import 원문 from "../StockChart.tsx?raw";
 
 const 코드 = 원문.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -46,7 +47,20 @@ describe("캔들 차트 코드에 박힌 색이 남지 않는다", () => {
   it("과매수·과매도 기준선에 빨강·초록을 박지 않는다", () => {
     expect(코드).not.toMatch(/#ef4444[0-9a-f]{2}"/i);
     expect(코드).not.toMatch(/#10b981[0-9a-f]{2}"/i);
-    expect((코드.match(/color: C\.기준선/g) ?? []).length).toBeGreaterThanOrEqual(10);
+    /* 기준선 모양은 한 자리에 — RSI 70/30 · CCI ±100 · W%R −20/−80 · ADX 25 · ROC 0 · MFI 80/20 이 다 그것을 쓴다 */
+    expect(코드).toMatch(/const 기준옵 = \{ color: C\.기준선,/);
+    expect((코드.match(/addLineSeries\(기준옵\)/g) ?? []).length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("캔들의 오름·내림 색은 손익 색과 한 자리에서 — 따로 적어 두면 한쪽만 고쳐진다", () => {
+    for (const 설정 of ["green-red", "red-blue"] as const) {
+      expect(getThemeColors(설정, false).up).toBe(오름색(설정));
+      expect(getThemeColors(설정, false).down).toBe(내림색(설정));
+    }
+  });
+
+  it("ADX 의 +DI·−DI 이름표도 설정의 오름·내림 색 — 선 색과 어긋나지 않게", () => {
+    expect(코드).toContain('<span className={오름클래스}>+DI</span> <span className={내림클래스}>−DI</span>');
   });
 
   it("MACD 막대는 설정의 오름·내림 색", () => {

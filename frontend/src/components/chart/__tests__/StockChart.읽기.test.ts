@@ -85,6 +85,17 @@ describe("봉읽기", () => {
     const 량없음 = [{ date: "2026-08-20", time: "2026-08-20", open: 1, high: 2, low: 1, close: 2 }];
     expect(봉읽기(량없음, 0)!.거래량).toBe(0);
   });
+
+  it("전날 종가를 같이 준다 — 시·고·저를 이것과 견줘 색을 고른다", () => {
+    expect(봉읽기(봉들, 1)!.전일종가).toBe(1000);
+    expect(봉읽기(봉들, 2)!.전일종가).toBe(1100);
+  });
+
+  it("첫 봉과 전날 종가가 0 인 봉은 견줄 것이 없다", () => {
+    /* 등락률과 같은 규칙. 0 과 견주면 시·고·저가 다 '올랐다' 로 칠해진다 */
+    expect(봉읽기(봉들, 0)!.전일종가).toBeNull();
+    expect(봉읽기([봉("2026-08-20", 0, 0, 0, 0), 봉("2026-08-21", 10, 12, 9, 11)], 1)!.전일종가).toBeNull();
+  });
 });
 
 describe("칸끼리 줄이 맞는가", () => {
@@ -187,21 +198,26 @@ describe("읽는 줄이 화면에 붙어 있는가", () => {
 
   it("지표 값을 미리 담아 둔다 — 움직일 때 계산하지 않는다", () => {
     /* 봉 수천 개짜리 차트에서 마우스가 움직일 때마다 RSI 를 다시
-       계산하면 손이 미끄러진다 */
+       계산하면 손이 미끄러진다. 값은 자료를 채울 때 표에 담는다 */
     const s = 소스();
-    expect(s).toContain("지표값Ref.current = new Map()");
+    expect(s).toContain("const 표 = new Map<unknown, Record<string, number>>()");
+    expect(s).toContain("지표값Ref.current = 표;");
     const 시작 = s.indexOf("main.subscribeCrosshairMove");
     expect(시작).toBeGreaterThan(-1);
-    /* 콜백 안쪽만 본다. 뒤에 오는 지표 칸 만들기에는 calc 가 당연히 있다 */
-    const 끝 = s.indexOf('읽은때Ref.current = "끝";\n    set읽은값', 시작);
+    /* 콜백만 본다 — 바로 뒤가 채우기(자료만 바뀌었을 때)다 */
+    const 끝 = s.indexOf("/** 자료만 바뀌었을 때", 시작);
     expect(끝).toBeGreaterThan(시작);
-    expect(s.slice(시작, 끝)).not.toMatch(/calc[A-Z]/);
+    const 콜백 = s.slice(시작, 끝);
+    expect(콜백).not.toMatch(/calc[A-Z]/);
+    expect(콜백).toContain("if (읽은때Ref.current === param.time) return;");
   });
 
   it("오름·내림 색은 설정을 따른다", () => {
-    /* 이 줄만 못 박아 두면 같은 화면 안에서 빨강이 두 뜻을 갖는다 */
+    /* 이 줄만 못 박아 두면 같은 화면 안에서 빨강이 두 뜻을 갖는다. 손익 색과 한 자리(usePnlColors)에서 읽는다 */
     const s = 소스();
-    expect(s).toContain('colorScheme === "red-blue" ? "text-accent-red" : "text-accent-green"');
+    expect(s).toContain("const { gain: 오름클래스, loss: 내림클래스 } = usePnlColors(colorScheme);");
+    expect(s).toContain("읽은값.등락률 >= 0 ? 오름클래스 : 내림클래스");
+    expect(s).not.toContain('"text-accent-red" : "text-accent-green"');
   });
 
   it("읽는 줄과 축이 같은 표기를 쓴다", () => {
