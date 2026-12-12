@@ -101,6 +101,26 @@ describe("화면", () => {
     expect(screen.queryByRole("button", { name: /더 보기/ })).toBeNull();
   });
 
+  it("게시판처럼 제목만 보이고, 누르면 그 배포의 바뀐 것들이 펼쳐진다", async () => {
+    render(<UpdateLogTab 내역={가짜내역(3)} />);
+    // 처음엔 내용이 하나도 없다 — 제목·날짜·개수만
+    expect(screen.queryByText("기능 1")).toBeNull();
+    expect(screen.getAllByText("2가지")).toHaveLength(1);   // 1번째 배포만 보안이 하나 더
+    const 단추 = screen.getByRole("button", { name: "배포 1" });
+    expect(단추).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(단추);
+    expect(단추).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("기능 1")).toBeInTheDocument();
+    expect(screen.getByText("보안 1")).toBeInTheDocument();
+    expect(document.getElementById(단추.getAttribute("aria-controls")!)).toContainElement(screen.getByText("기능 1"));
+    expect(screen.queryByText("기능 2")).toBeNull();          // 다른 배포는 닫힌 그대로
+
+    await userEvent.click(단추);
+    expect(단추).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("기능 1")).toBeNull();
+  });
+
   it("적으면 더 보기 단추가 없다", () => {
     render(<UpdateLogTab 내역={가짜내역(3)} />);
     expect(screen.queryByRole("button", { name: /더 보기/ })).toBeNull();
@@ -120,8 +140,10 @@ describe("화면", () => {
     await userEvent.click(screen.getByRole("tab", { name: /보안/ }));
     const 제목들 = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(제목들).toEqual(["배포 1", "배포 4", "배포 7"]);
-    expect(screen.queryByText("기능 1")).toBeNull();
+    // 펼쳐 보면 고른 종류만 있다
+    await userEvent.click(screen.getByRole("button", { name: "배포 4" }));
     expect(screen.getByText("보안 4")).toBeInTheDocument();
+    expect(screen.queryByText("기능 4")).toBeNull();
 
     await userEvent.click(screen.getByRole("tab", { name: /전체/ }));
     expect(screen.getAllByRole("heading")).toHaveLength(7);
