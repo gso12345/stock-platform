@@ -25,6 +25,8 @@ const 캐시 = 코드만(캐시원본);
 /* 백엔드는 vite 의 루트 밖이라 ?raw 로 못 읽는다 — 파일로 직접 읽는다 */
 const 설정원본 = readFileSync(join(process.cwd(), "../backend/app/core/config.py"), "utf8");
 const 설정 = 설정원본.replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
+const 본체 = readFileSync(join(process.cwd(), "../backend/app/main.py"), "utf8")
+  .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
 
 describe("잘못된 정보를 보여 주지 않는다", () => {
   it("백엔드가 안 만드는 지표는 고를 수 없다", () => {
@@ -249,19 +251,20 @@ describe("보안", () => {
   });
 
   it("프로덕션에서 서명 키가 없으면 크게 알린다", () => {
-    /* DATABASE_URL 에서 파생하면, 그 주소를 아는 사람이 아무 계정의
-       토큰이든 위조할 수 있다.
+    /* DATABASE_URL 에서 파생하면, 그 주소를 아는 사람이 아무 계정의 토큰이든 위조할 수 있다.
 
-       원래는 기동을 막으려 했는데, 지금 배포에 환경변수가 실제로 들어
-       있는지 확인되지 않아 막으면 서비스가 통째로 안 뜬다. 우선 크게
-       알리기만 하고, 키를 넣은 것을 확인한 뒤 막는 쪽으로 바꾼다.
-       (같은 조건이 파일에 두 번 나온다 — 키 생성부와 기동 로그) */
+       운영은 뜰 때(main.lifespan) DB(system_settings.jwt_secret)의 키로 바꿔 끼운다. 그래서 키 생성부는
+       '환경변수가 없다 — DB 키를 읽을 것' 을 warning 으로 남기고, DB 를 못 읽어 **정말** 파생 키로 돌 때
+       main.lifespan 이 위험과 조치를 적은 안내(_SECRET_KEY_안내)를 error 로 남긴다. 예전엔 DB 키로 멀쩡히
+       돌 때도 '파생 키로 서명 중' 이라는 error 가 찍혀 실제 상태를 가렸다 */
     const i = 설정.indexOf("def stable_secret_key");
     const 끝 = 설정.indexOf("FRONTEND_URL");
     const 함수 = 설정.slice(i, 끝 > i ? 끝 : i + 2000);
     expect(함수, "키 생성부에 프로덕션 분기가 없다")
       .toMatch(/APP_ENV in \("production", "staging"\)/);
-    expect(함수, "조용히 넘어간다 — 최소한 오류로 남겨야 한다").toMatch(/log\.error/);
+    expect(함수, "조용히 넘어간다 — 최소한 로그로 남겨야 한다").toMatch(/log\.(warning|error)\(/);
+    expect(본체, "DB 키를 못 읽어 파생 키로 돌 때 오류로 남기지 않는다")
+      .toMatch(/\.error\(f?"\[보안\][^\n]*_SECRET_KEY_안내/);
     // 개발 환경의 편의는 그대로 둔다
     expect(설정).toMatch(/hashlib\.sha256\(seed\.encode\(\)\)/);
   });
