@@ -18,7 +18,8 @@ from app.models.stock import PriceAlert
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/alerts", tags=["가격 알림"])
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 한 사람이 걸 수 있는 알림 수.
 #

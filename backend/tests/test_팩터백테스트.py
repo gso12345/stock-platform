@@ -611,11 +611,13 @@ def test_15년은_시작_날짜로_받는다(monkeypatch):
     (심볼, k), = 받은
     assert 심볼 == 이름 and "period" not in k and k["interval"] == "1d" and k["auto_adjust"] is False
     assert k["start"] == (date.today() - timedelta(days=5479)).isoformat()
-    # 다른 기간은 예전처럼 기간 이름으로
-    Y.yf_service.get_ohlcv(이름, "10y", "1d", "US")
-    assert 받은[-1][1]["period"] == "10y" and "start" not in 받은[-1][1]
-    # 같은 것은 캐시에서(다시 안 받는다)
+    # 다른 기간은 예전처럼 기간 이름으로 — 더 긴 일봉을 받아 둔 적이 없는 종목으로 본다(받아 둔 종목은 아래처럼 잘라 쓴다)
+    이름2 = 이름 + "B"
+    Y.yf_service.get_ohlcv(이름2, "10y", "1d", "US")
+    assert 받은[-1][0] == 이름2 and 받은[-1][1]["period"] == "10y" and "start" not in 받은[-1][1]
+    # 같은 것은 캐시에서(다시 안 받는다). 15년을 받아 둔 종목의 10년은 그것을 잘라 쓴다 — 다시 안 받는다
     Y.yf_service.get_ohlcv(이름, "15y", "1d", "US")
+    assert Y.yf_service.get_ohlcv(이름, "10y", "1d", "US")[-1]["close"] == 3
     assert len(받은) == 2
     # 분봉은 시작 날짜로 받지 않는다(야후가 60일까지만 준다)
     Y.yf_service.get_ohlcv(이름, "15y", "5m", "US")

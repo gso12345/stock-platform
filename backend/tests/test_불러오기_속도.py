@@ -52,7 +52,12 @@ class Test차트_응답:
         from app.main import app
         from app.core.cache import cache
 
-        cache.set(키, self.줄들, 3600)
+        if 키.startswith("ohlcv_gz:"):
+            # 종목 차트는 눌린(gzip) JSON 바이트를 담아 두고 그대로 내보낸다(한 겹 캐시)
+            from app.api.routes.stocks.price import _누르기
+            cache.set(키, _누르기(self.줄들), 3600)
+        else:
+            cache.set(키, self.줄들, 3600)
         세기 = {"n": 0}
         원래 = 라우팅.jsonable_encoder
 
@@ -65,7 +70,7 @@ class Test차트_응답:
         return r, 세기["n"]
 
     @pytest.mark.parametrize("키, 주소", [
-        ("ohlcv:KR:005930.KS:max:1d", "/api/v1/stocks/KR/005930.KS/ohlcv?period=max&interval=1d"),
+        ("ohlcv_gz:KR:005930.KS:max:1d", "/api/v1/stocks/KR/005930.KS/ohlcv?period=max&interval=1d"),
         ("idx_ohlcv:SP500:max:1d", "/api/v1/dashboard/index/SP500/ohlcv?period=max&interval=1d"),
     ], ids=["종목", "지수"])
     def test_캐시에_있으면_그대로_내보낸다(self, monkeypatch, 키, 주소):

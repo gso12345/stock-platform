@@ -239,8 +239,11 @@ class Test지수_차트:
         부름, 상태 = 차트
         상태["야후"] = lambda n, p, i: _봉(2)
         c = TestClient(app)
-        코드 = [c.get("/api/v1/dashboard/index/RUSSELL/ohlcv", params={"period": "1y"}).status_code for _ in range(31)]
-        assert 코드[:30] == [200] * 30 and 코드[30] == 429
+        # 60/분 — 길 전체를 한 칸으로 센다(지수·기간을 바꿔도 같은 칸). 예전 30/분은 주소마다 따로였다
+        이름들 = ["RUSSELL", "DOW"]
+        코드 = [c.get(f"/api/v1/dashboard/index/{이름들[i % 2]}/ohlcv", params={"period": "1y"}).status_code
+              for i in range(61)]
+        assert 코드[:60] == [200] * 60 and 코드[60] == 429
 
 
 # ── 안 쓰는 공개 길 · 새는 칸 ──────────────────────────────────

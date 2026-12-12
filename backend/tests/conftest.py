@@ -87,6 +87,65 @@ def _빈손표시_치우기():
 
 
 @pytest.fixture(autouse=True)
+def _요청제한_비우기():
+    """요청 제한(slowapi)·종목 바깥 조회 예산·알림 시세 쉼을 검사마다 새로 시작한다.
+
+    제한을 '길' 단위로 세고(key_style=endpoint) 한 사람 전체 상한(분당 600번)을 두면서, 검사들이 같은 손님
+    주소(testclient)로 1분 안에 수천 번 부르는 것이 그대로 한 사람 몫으로 쌓인다 — 앞 검사가 쓴 몫 때문에 뒤
+    검사가 429 를 받는다(단독으로는 통과하고 전체로 돌리면 깨진다). 바깥 조회 예산(core/외부예산)도 같다.
+
+    종목이 상장됐나 확인(ticker_service.상장_확인)은 끈다 — 검사용 가짜 종목(QZA·FCST1 …)은 목록에 없어, 켜 두면
+    바깥 조회를 건너뛰어 검사가 보려는 길이 안 돈다. 상장 확인을 보는 검사는 직접 켠다."""
+    _제한_비우기()
+    T = None
+    try:
+        from app.services.listings import ticker_service as T
+        원래 = T.상장_확인
+        T.상장_확인 = False
+    except Exception:
+        T = None
+    yield
+    _제한_비우기()
+    if T is not None:
+        T.상장_확인 = 원래
+
+
+def _제한_비우기() -> None:
+    import sys
+    try:
+        from slowapi import Limiter
+    except Exception:
+        return
+    for 이름, 모듈 in list(sys.modules.items()):
+        if not (이름 == "app" or 이름.startswith("app.")):
+            continue
+        제한 = getattr(모듈, "limiter", None)
+        if isinstance(제한, Limiter):
+            try:
+                제한.reset()
+            except Exception:
+                pass
+    for 비우기 in (_예산_비우기, _알림쉼_비우기):
+        try:
+            비우기()
+        except Exception:
+            pass
+
+
+def _예산_비우기() -> None:
+    from app.core import 외부예산
+    외부예산.비우기()
+
+
+def _알림쉼_비우기() -> None:
+    import sys
+    S = sys.modules.get("app.services.scheduler")
+    쉼 = getattr(S, "_알림시세_쉼", None) if S else None
+    if 쉼 is not None:
+        쉼.clear()
+
+
+@pytest.fixture(autouse=True)
 def _국내분기_받기_끄기():
     """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
     바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는

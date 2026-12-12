@@ -44,6 +44,13 @@ STALE_AFTER_SEC = 180
 # '갱신 대상'이 되므로 무한정 열어두지는 않는다.
 MAX_STREAM_SYMBOLS = 200
 
+#: 한 접속 주소가 모든 연결을 합쳐 구독할 수 있는 종목 수. 연결 하나에 200개 상한만 있어서, 연결을 100개 열면
+#  한 주소가 2만 종목을 '보는 중' 으로 올려 실시간 갱신 대상(watched)을 채울 수 있었다(점검). 화면 하나(관심종목·
+#  보유종목)는 200개를 넘지 않으니 탭 두 개까지는 넉넉하다. 꽉 차면 새 연결을 1008 로 닫는다
+MAX_SUBS_PER_IP = 400
+#: 접속 주소 → 모든 연결에서 구독 중인 종목 수
+_ip_구독수: dict[str, int] = {}
+
 #: 캐시를 들여다보는 간격(초). 값이 바뀌었을 때만 보낸다.
 #
 # 예전에는 '몇 초마다 보낸다' 였고 그 간격의 바닥이 시세 10초·지수 15초로
@@ -153,6 +160,24 @@ async def _자리놓기(주소: str) -> None:
         _ws_total[0] = max(0, _ws_total[0] - 1)
 
 
+async def _구독자리_잡기(주소: str, 개수: int) -> bool:
+    """그 주소의 구독 종목 수를 개수만큼 올린다 — 합쳐 MAX_SUBS_PER_IP 를 넘으면 거짓(안 올린다)"""
+    async with _ws_lock:
+        if _ip_구독수.get(주소, 0) + 개수 > MAX_SUBS_PER_IP:
+            return False
+        _ip_구독수[주소] = _ip_구독수.get(주소, 0) + 개수
+        return True
+
+
+async def _구독자리_놓기(주소: str, 개수: int) -> None:
+    async with _ws_lock:
+        남 = _ip_구독수.get(주소, 0) - 개수
+        if 남 > 0:
+            _ip_구독수[주소] = 남
+        else:
+            _ip_구독수.pop(주소, None)
+
+
 async def _받으면_닫기(ws: WebSocket) -> None:
     """화면은 이 연결로 아무것도 안 보낸다 — 무엇이 오든 닫는다. 예전엔 받은 것을 아예 안 읽어, 서버(uvicorn)가 받은
     메시지를 쌓아 두었다(한 개 16MiB 까지, 32개 — 압축해 보내면 적은 바이트로 512MB 서버를 넘길 수 있었다, 점검).
@@ -210,7 +235,13 @@ async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], i
         await ws.close(code=1008)
         return
 
-    pairs = list(zip(symbols, markets))
+    # 같은 (종목, 시장) 은 한 번만 — 같은 것을 여러 번 적어 구독 수·갱신 순위를 부풀리지 못하게
+    pairs = list(dict.fromkeys(zip(symbols, markets)))[:MAX_STREAM_SYMBOLS]
+    if not await _구독자리_잡기(client_ip, len(pairs)):
+        # 이 주소가 이미 다른 연결들로 구독 상한을 채웠다
+        await _자리놓기(client_ip)
+        await ws.close(code=1008)
+        return
     subscribed = False
     try:
         # accept()가 try 밖에 있으면 핸드셰이크 도중 끊겼을 때 위에서 올린
@@ -219,11 +250,11 @@ async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], i
         await ws.accept()
         # 이 연결이 살아 있는 동안 이 종목들을 '보고 있는 중'으로 등록한다.
         # 스케줄러는 이 목록만 짧은 주기로 갱신한다.
-        await watched.subscribe(pairs)
+        await watched.subscribe(pairs, client_ip)
         subscribed = True
 
         await _보내며_지키기(ws, _바뀔때_보내기(
-            ws, lambda: [_cached_price(s, m) for s, m in zip(symbols, markets)], "prices",
+            ws, lambda: [_cached_price(s, m) for s, m in pairs], "prices",
             # 화면이 '언제 값인지'를 표시할 수 있도록 서버 시각을 함께 보낸다
             lambda: {"sent_at": int(time.time() * 1000)}))
     except WebSocketDisconnect:
@@ -232,5 +263,6 @@ async def stream_prices(ws: WebSocket, symbols: list[str], markets: list[str], i
         log.debug(f"시세 스트림 종료: {type(e).__name__}")
     finally:
         if subscribed:
-            await watched.unsubscribe(pairs)
+            await watched.unsubscribe(pairs, client_ip)
+        await _구독자리_놓기(client_ip, len(pairs))
         await _자리놓기(client_ip)

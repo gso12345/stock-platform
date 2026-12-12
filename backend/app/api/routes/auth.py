@@ -30,7 +30,8 @@ OAUTH_EXCHANGE_TTL = 60  # 교환 코드 유효 시간(초)
 _DUMMY_HASH = "pbkdf2:sha256:260000:dummy:0000000000000000000000000000000000000000000000000000000000000000"
 
 router = APIRouter(prefix="/auth", tags=["인증"])
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 # ── Pydantic 스키마 ──────────────────────────────────────────────

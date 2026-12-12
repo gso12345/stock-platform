@@ -15,7 +15,8 @@ from ._공용 import _run, _SYMBOL_PATTERN, limiter, log, router_새로
 router = router_새로()
 
 @router.get("/KR/{symbol}/supply-demand")
-@limiter.limit("10/minute")
+# 10/분이던 것을 30/분으로 — 국내 종목을 넘겨 보며 수급 탭을 여는 사람(1분에 20종목)이 막혔다
+@limiter.limit("30/minute")
 async def get_supply_demand(request: Request, symbol: str = Path(..., pattern=_SYMBOL_PATTERN), days: int = Query(default=30, ge=1, le=365)):
     """수급 데이터 (외국인/기관/개인) — pykrx"""
     from datetime import datetime, timedelta
@@ -51,7 +52,8 @@ async def get_supply_demand(request: Request, symbol: str = Path(..., pattern=_S
 
 
 @router.get("/ETF/{symbol}/holdings")
-@limiter.limit("10/minute")
+# 10/분이던 것을 30/분으로 — ETF 를 넘겨 보며 구성 종목 탭을 여는 사람이 막혔다
+@limiter.limit("30/minute")
 async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """ETF 보유비중 — 국내는 네이버(못 받으면 KRX), 미국은 야후·네이버 해외를 함께 묻는다.
     왜 이렇게 바뀌었는지는 services/market/etf_holdings.py 머리말에 있다(KRX 로그인·영문 섞인 국내 코드·

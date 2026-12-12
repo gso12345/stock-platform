@@ -785,15 +785,26 @@ class Test배포_직후_반쪽:
     def _가치(self, 응답):
         return next(f for f in 응답["factors"] if f["key"] == "value")
 
-    def test_한_종목_반쪽은_DB_의_지난_값으로_빈칸을_채우고_남기지_않는다(self, monkeypatch):
+    def test_한_종목_DB_의_묵은_값으로_곧바로_답하고_뒤에서_새로(self, monkeypatch):
+        """종목 상세도 비교 화면처럼 캐시부터 본다 — 예전엔 부를 때마다 처음부터 모았다. DB 에 묵은 값이 있으면
+        그것으로 곧바로 답하고(가치가 빈 반쪽으로 매기지 않는다), 새 값은 뒤에서 받는다. 메모리에도 지난 값으로
+        두어, 뒤에서 받은 것이 반쪽이면 그것으로 빈칸을 채운다(비교 시험과 같다)"""
         from fastapi.testclient import TestClient
+        from app.core.cache import cache
         from app.main import app
+        from app.api.routes.stocks import quant as R
+        from app.api.routes.stocks._공용 import 퀀트지표_담기
         남김 = self._준비(monkeypatch, self.반쪽, self.다_모은것)
+        미룸 = []
+        monkeypatch.setattr(R, "_퀀트지표_뒤로미루기", lambda s, m, ck: 미룸.append(ck))
         d = TestClient(app).get("/api/v1/stocks/US/QZB/quant-score").json()
-        assert self._가치(d)["used"] == 3, "가치 지표를 지난 값으로 못 채웠다"
-        mom6 = next(m for f in d["factors"] for m in f["metrics"] if m["key"] == "mom_6_1")
-        assert mom6["value"] == 9.0, "새로 받은 값이 이겨야 한다"
-        assert 남김 == [], "지난 값으로 채운 반쪽을 새것처럼 남겼다"
+        assert self._가치(d)["used"] == 3, "DB 의 지난 값으로 답하지 않았다"
+        assert d["pending"] is False
+        assert 미룸 == ["qmetrics:US:QZB"], "묵은 값인데 뒤에서 새로 받지 않는다"
+        assert 남김 == [], "새로 모은 것이 없는데 DB 에 썼다"
+        assert cache.get_stale("qmetrics:US:QZB")["per"] == 30.0, "묵은 값을 메모리에 안 뒀다"
+        담은 = 퀀트지표_담기("qmetrics:US:QZB", dict(self.반쪽), "US")
+        assert 담은["per"] == 30.0 and 담은["mom_6_1"] == 9.0, "뒤에서 받은 반쪽이 지난 값으로 빈칸을 못 채운다"
 
     def test_한_종목_다_모은_것은_남기고_메모리에_둔다(self, monkeypatch):
         from fastapi.testclient import TestClient

@@ -32,7 +32,8 @@ router = APIRouter(prefix="/admin", tags=["관리자"])
 인가로 이미 막혀 있지만, 잘못 짠 스크립트가 관리자 토큰으로 돌면
 0.15 CPU 서버가 그대로 멈춘다. 사람이 손으로 누르는 속도보다는 넉넉하게,
 자동 반복은 걸리도록 잡는다."""
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 def require_admin(current_user: User = Depends(require_user)):

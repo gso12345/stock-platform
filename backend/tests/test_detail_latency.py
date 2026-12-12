@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from app.services.fundamentals.fundamentals_service import 지표열쇠 as _지표열쇠   # fund:{시장}:{종목}
+
 # 종목 라우트는 파일 일곱 개로 쪼개져 있다. get_stock_detail 은 price 조각에 있다
 _SRC = Path(__file__).resolve().parents[1] / "app" / "api" / "routes" / "stocks" / "price.py"
 
@@ -154,12 +156,13 @@ class Test실제로_불러본다:
         monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
         S.cache.delete(f"price:005930")
         S.cache.delete(f"fund:005930")
+        S.cache.delete(_지표열쇠("005930", "KR"))
         return S
 
     def test_fund_캐시가_있으면_EPS_가_응답에_담긴다(self, 국내가짜):
         """이게 비면 화면의 기본정보 EPS 가 끝까지 빈다."""
         S = 국내가짜
-        S.cache.set("fund:005930", {"eps": 5521, "per": 13.1, "pbr": 1.2, "bps": 60000}, 600)
+        S.cache.set(_지표열쇠("005930", "KR"), {"eps": 5521, "per": 13.1, "pbr": 1.2, "bps": 60000}, 600)
 
         r = _응답까지(S.get_stock_detail(request=_가짜요청(), market="KR", symbol="005930"))
         assert r.get("eps") == 5521, f"eps 가 안 담겼다: {r.get('eps')}"
@@ -196,7 +199,7 @@ class Test실제로_불러본다:
 
         monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
         S.cache.delete("price:005930")
-        S.cache.set("fund:005930", {"eps": 1111}, 600)
+        S.cache.set(_지표열쇠("005930", "KR"), {"eps": 1111}, 600)
 
         r = _응답까지(S.get_stock_detail(request=_가짜요청(), market="KR", symbol="005930"))
         assert r.get("eps") == 9999, "묵은 캐시가 실시간 값을 덮었다"

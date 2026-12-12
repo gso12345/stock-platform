@@ -32,10 +32,12 @@ from app.services.market.yf_service import yf_service
 
 @pytest.fixture(autouse=True)
 def _캐시비우기():
-    for k in ("fund:005930", "fund:005930.KS", "fund_yf:005930", "fund_yf:005930.KS"):
+    for k in ("fund:005930", "fund:005930.KS", "fund_yf:005930", "fund_yf:005930.KS",
+              FS.지표열쇠("005930", "KR")):
         cache.delete(k)
     yield
-    for k in ("fund:005930", "fund:005930.KS", "fund_yf:005930", "fund_yf:005930.KS"):
+    for k in ("fund:005930", "fund:005930.KS", "fund_yf:005930", "fund_yf:005930.KS",
+              FS.지표열쇠("005930", "KR")):
         cache.delete(k)
 
 
@@ -51,7 +53,9 @@ class Test두_캐시가_따로_산다:
         """화면이 보는 값이다. 여기까지 바꾸면 아무도 못 읽는다.
         get_fundamentals 는 캐시 계층(_투자지표)에서 받은 것의 빈 칸만 스크리닝 표로 채운다 — 키는 _투자지표 에 있다"""
         import inspect
-        assert 'ck = f"fund:{symbol}"' in inspect.getsource(FS._투자지표)
+        # 열쇠에는 시장이 들어간다(같은 기호를 다른 시장으로 부른 결과가 섞이지 않게) — fund:{시장}:{종목}
+        assert 'ck = 지표열쇠(symbol, market)' in inspect.getsource(FS._투자지표)
+        assert FS.지표열쇠("005930", "KR") == "fund:KR:005930"
         assert "_투자지표(symbol, market" in inspect.getsource(FS.get_fundamentals)
 
 
@@ -74,6 +78,7 @@ class Test오염이_사라졌다:
         monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **kw: 야후단독)
         # DB 캐시는 이 테스트의 관심사가 아니다
         monkeypatch.setattr(FS, "_db_get", lambda *a, **kw: None)
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **kw: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **kw: None)
 
         r = asyncio.run(FS.get_fundamentals("005930", "KR"))
@@ -88,10 +93,11 @@ class Test오염이_사라졌다:
         monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
         monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **kw: {"roe": 8.0})
         monkeypatch.setattr(FS, "_db_get", lambda *a, **kw: None)
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **kw: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **kw: None)
 
         asyncio.run(FS.get_fundamentals("005930", "KR"))
-        남은것 = cache.get("fund:005930")
+        남은것 = cache.get(FS.지표열쇠("005930", "KR"))
         assert 남은것 and 남은것.get("eps") == 5521
 
     def test_야후가_준_것도_같이_남는다(self, monkeypatch):
@@ -104,6 +110,7 @@ class Test오염이_사라졌다:
         monkeypatch.setattr(yf_service, "get_fundamentals",
                             lambda *a, **kw: {"roe": 8.0, "op_margin": 15.2})
         monkeypatch.setattr(FS, "_db_get", lambda *a, **kw: None)
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **kw: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **kw: None)
 
         r = asyncio.run(FS.get_fundamentals("005930", "KR"))
@@ -119,6 +126,7 @@ class Test오염이_사라졌다:
         monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
         monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **kw: {"per": 99.9})
         monkeypatch.setattr(FS, "_db_get", lambda *a, **kw: None)
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **kw: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **kw: None)
 
         r = asyncio.run(FS.get_fundamentals("005930", "KR"))

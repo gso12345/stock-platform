@@ -18,6 +18,7 @@ import pytest
 
 from app.core import fetchcache as F
 from app.core.cache import cache
+from app.services.fundamentals import fundamentals_service as FS_열쇠
 
 비교 = "/api/v1/stocks/quant-score/compare"
 
@@ -30,9 +31,15 @@ async def _없음(*_a):
     return None
 
 
+async def _DB없음(fn, *a):
+    """DB 는 건너뛴다 — 읽기(_db_읽기)는 (없음, 나이 없음), 쓰기는 아무 일 없음"""
+    return (None, None) if getattr(fn, "__name__", "") == "_db_읽기" else None
+
+
 def _치우기(*심볼들):
     for s in 심볼들:
-        for ck in (f"fund:{s}", f"financials:{s}", f"qmetrics:US:{s}", f"qmetrics:KR:{s}"):
+        for ck in (FS_열쇠.지표열쇠(s, "US"), FS_열쇠.재무열쇠(s, "US"), FS_열쇠.지표열쇠(s, "KR"),
+                   FS_열쇠.재무열쇠(s, "KR"), f"qmetrics:US:{s}", f"qmetrics:KR:{s}"):
             cache.delete(ck)
             F.잊기(ck)
 
@@ -70,6 +77,7 @@ def 원천(monkeypatch):
     monkeypatch.setattr(FS, "_fetch_fund", 펀더받기)
     monkeypatch.setattr(FS, "_fetch_fin", 재무받기)
     monkeypatch.setattr(FS, "_run", lambda fn, *a: _없음())
+    monkeypatch.setattr(FS, "_DB", _DB없음)                    # DB 캐시는 건너뛴다(DB 전용 풀 길)
     monkeypatch.setattr(yf_service, "get_ohlcv", lambda *a, **kw: 상태["시세"])
     return 상태
 
@@ -151,7 +159,7 @@ class Test펀더멘털을_기다린다:
 
         r, 걸림 = _돌리기(재기())
         assert r == {} and 걸림 < 0.5, f"화면이 {걸림:.2f}초를 기다렸다"
-        assert cache.get("fund:QZB") == _펀더, "뒤에서 받던 것을 안 담았다"
+        assert cache.get(FS.지표열쇠("QZB", "US")) == _펀더, "뒤에서 받던 것을 안 담았다"
 
     @pytest.mark.parametrize("원천이름, 받기, 지표", [
         ("펀더", "get_fundamentals", "per"),
@@ -180,11 +188,12 @@ class Test펀더멘털을_기다린다:
         """화면이 실제로 부르는 길 — 펀더멘털 탭이 받는 중(0.4초 뒤 끝남)에 퀀트 점수를 묻는다."""
         c, H = 손님
         _치우기("QZD")
-        F._받는중["fund:QZD"] = time.time()
+        열쇠 = FS_열쇠.지표열쇠("QZD", "US")            # 펀더멘털 열쇠에는 시장이 들어간다
+        F._받는중[열쇠] = time.time()
 
         def 탭이_다_받음():
-            cache.set("fund:QZD", dict(_펀더), 60)
-            F._받는중.pop("fund:QZD", None)
+            cache.set(열쇠, dict(_펀더), 60)
+            F._받는중.pop(열쇠, None)
 
         threading.Timer(0.4, 탭이_다_받음).start()
         r = c.get("/api/v1/stocks/US/QZD/quant-score", headers=H)
