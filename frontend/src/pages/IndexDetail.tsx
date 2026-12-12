@@ -198,7 +198,7 @@ export default function IndexDetail() {
       {mainTab==="chart" && 자세한차트 && (
         <캔들카드 이름={info?.display_name ?? indexName} 봉={candleType} set봉={setCandleType} 묶음={지수봉묶음}
                   ohlcv={ohlcv} fetchingChart={차트받는중} error={차트실패사유} refetchChart={refetchChart}
-                  isKR={meta.isKR} 차트높이={차트높이} 보기열쇠={`${indexName}:${candleType}`}
+                  isKR={meta.isKR} 포인트 차트높이={차트높이} 보기열쇠={`${indexName}:${candleType}`}
                   간단히={() => set자세한차트(false)} />
       )}
 

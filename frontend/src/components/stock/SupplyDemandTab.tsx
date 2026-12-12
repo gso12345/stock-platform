@@ -26,7 +26,7 @@ import { 못불러옴 } from "@/components/ui";
 import { Users } from "lucide-react";
 import { stocksApi } from "@/api/stocks";
 import { use저장된값 } from "@/hooks/useSaved";
-import { 격자, 축, 툴팁, 영점, 계열표, 막대묶음, 막대커서, 선커서 } from "@/utils/chartTheme";
+import { 격자, 축, 툴팁, 영점, 계열표, 막대, 막대묶음, 막대커서, 선커서 } from "@/utils/chartTheme";
 
 /* 재무제표 탭과 같은 색 규칙을 쓴다 — 화면마다 외국인 색이 달라지면 안 된다 */
 const 색 = 계열표.수급;
@@ -214,7 +214,7 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
           <차트틀 height={높이} 설명={설명} 흐림={isPlaceholderData}>
             {(R) => 보는것 === "일별" ? (
               <R.BarChart data={차트데이터} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
-                stackOffset="sign" {...막대묶음} barCategoryGap={굵음 ? "22%" : "8%"}>
+                stackOffset="sign" {...막대묶음} barCategoryGap={굵음 ? 막대묶음.barCategoryGap : "8%"}>
                 <R.CartesianGrid {...격자} />
                 <R.XAxis dataKey="날짜" {...축} interval={눈금간격} />
                 <R.YAxis {...축} width={isMobile ? 46 : 58} tickFormatter={금액} />
@@ -226,7 +226,7 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
                   formatter={(v: number, n: string) => [금액(v), 이름[n as keyof typeof 이름] ?? n]}
                 />
                 {투자자.filter(보임).map((k) => (
-                  <R.Bar key={k} dataKey={k} stackId="수급" fill={색[k]} maxBarSize={24} isAnimationActive={false}
+                  <R.Bar key={k} dataKey={k} stackId="수급" fill={색[k]} maxBarSize={막대.maxBarSize} isAnimationActive={false}
                     stroke={굵음 ? "var(--bg-card)" : undefined} strokeWidth={굵음 ? 1 : 0} />
                 ))}
               </R.BarChart>

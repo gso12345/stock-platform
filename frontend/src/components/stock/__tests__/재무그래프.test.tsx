@@ -82,11 +82,13 @@ describe("같은 것은 같은 색 — 계열 색 토큰", () => {
     }
   });
 
-  it("막대는 끝만 둥글고(4px) 굵기 24px 이하 · 움직이지 않는다", async () => {
+  it("막대는 끝만 둥글고(4px) 굵기 40px 이하 · 움직이지 않는다 — 24px 보다는 굵다", async () => {
+    /* 24px 는 PC 에서 실처럼 가늘었다(사용자: "재무제표 그래프가 얇은 거 같아 좀 더 두껍게") */
     그리기({ 연간: [{ period: "2025", revenue: 4e12 }] });
     const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
     const 막대 = 그림.querySelector(".recharts-bar-rectangle path")!;
-    expect(Number(막대.getAttribute("width"))).toBeLessThanOrEqual(24);
+    expect(Number(막대.getAttribute("width"))).toBeLessThanOrEqual(40);
+    expect(Number(막대.getAttribute("width"))).toBeGreaterThan(24);
   });
 
   it("매출은 표와 같은 값으로 — 재무제표 응답에 매출이 비어도 지표 이력에 있으면 그래프에 나온다", async () => {

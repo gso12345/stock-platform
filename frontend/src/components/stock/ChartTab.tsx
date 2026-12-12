@@ -191,8 +191,8 @@ function 전체화면({ 이름, 닫기, 머리, children, 칸 }: {
    머리줄(봉·모양·새로고침·전체보기·간단히)·모양 펼침·차트·받는 중/못 받음/빈 자리·전체화면 창이 한 벌이다. 예전엔 지수
    상세가 제 머리줄과 제 전체화면을 따로 가져 모양(캔들·라인·영역)·LOG 가 없고 높이도 400 으로 못 박혀 있었다(사용자:
    "지수차트랑 종목차트 통일해줘"). 무엇을 어디서 받을지는 쓰는 쪽(ChartTab·IndexDetail)이 정한다 */
-export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart, error, refetchChart, isKR, 차트높이, 더받기,
-  보기열쇠, 간단히 }: {
+export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart, error, refetchChart, isKR, 포인트, 차트높이,
+  더받기, 보기열쇠, 간단히 }: {
   이름: string;
   봉: string;
   set봉: (v: string) => void;
@@ -203,6 +203,8 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
   error: unknown;
   refetchChart: () => unknown;
   isKR: boolean;
+  /** 지수 — 값이 포인트라 ₩·$ 를 안 붙인다 */
+  포인트?: boolean;
   차트높이: number;
   /** 왼쪽 끝까지 밀면 옛 봉을 더 받는다 — 없으면 안 받는다 */
   더받기?: () => void;
@@ -289,7 +291,7 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
               <span role="status" aria-label="차트 다시 받는 중" className="absolute top-2 right-2 z-10 w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
             )}
             <Suspense fallback={<차트자리 높이={차트높이} />}>
-              <StockChart key={보기열쇠} data={ohlcv} height={차트높이} isKR={isKR}
+              <StockChart key={보기열쇠} data={ohlcv} height={차트높이} isKR={isKR} 포인트={포인트}
                           chartType={chartType} logScale={logScale} 더받기={더받기}/>
             </Suspense>
           </div>
@@ -313,7 +315,7 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
           {전체차트높이 > 0 && (
             <Suspense fallback={<div style={{ height: Math.max(260, 전체차트높이) }} />}>
               <StockChart key={보기열쇠} data={ohlcv} height={Math.max(260, 전체차트높이)}
-                          isKR={isKR} chartType={chartType} logScale={logScale} 더받기={더받기}/>
+                          isKR={isKR} 포인트={포인트} chartType={chartType} logScale={logScale} 더받기={더받기}/>
             </Suspense>
           )}
         </전체화면>

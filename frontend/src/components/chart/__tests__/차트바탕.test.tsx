@@ -262,9 +262,10 @@ describe("금액 눈금", () => {
 });
 
 describe("막대·격자 모양", () => {
-  it("막대 굵기 24px 이하 · 끝만 4px 둥글게 · 움직임 없음 · 이웃 막대 사이 2px", () => {
-    expect(막대).toEqual({ radius: [4, 4, 0, 0], maxBarSize: 24, isAnimationActive: false });
-    expect(막대묶음.barGap).toBe(2);
+  it("막대 굵기 40px 이하 · 끝만 4px 둥글게 · 움직임 없음 · 이웃 막대 사이 2px · 묶음 여백 14%", () => {
+    /* 24px 는 PC 에서 실처럼 가늘었다(사용자: "재무제표 그래프가 얇은 거 같아 좀 더 두껍게") */
+    expect(막대).toEqual({ radius: [4, 4, 0, 0], maxBarSize: 40, isAnimationActive: false });
+    expect(막대묶음).toEqual({ barGap: 2, barCategoryGap: "14%" });
   });
 
   it("격자는 가로 실선만(점선은 기준선처럼 읽혔다)", () => {

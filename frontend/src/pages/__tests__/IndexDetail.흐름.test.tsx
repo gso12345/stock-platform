@@ -11,7 +11,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
-vi.mock("@/components/chart/StockChart", () => ({ default: () => <div data-testid="캔들" /> }));
+vi.mock("@/components/chart/StockChart", () => ({
+  default: (p: { 포인트?: boolean }) => <div data-testid="캔들" data-point={String(!!p.포인트)} />,
+}));
 vi.mock("@/api/stocks", () => ({
   dashboardApi: {
     getIndexDetail: vi.fn(() => Promise.resolve({ index: "KOSPI", name: "코스피", value: 6296.72, change: 10, change_rate: 0.16 })),
@@ -150,6 +152,8 @@ describe("지수 캔들 — 종목 차트와 같은 카드(사용자: \"지수�
     for (const 이름 of ["차트 모양·LOG", "차트 새로고침", "차트 전체보기", "간단히"]) {
       expect(screen.getByRole("button", { name: 이름 })).toBeInTheDocument();
     }
+    /* 지수 값은 포인트 — 캔들 차트도 ₩·$ 를 안 붙인다(흐름 그래프의 'PT' 와 같게) */
+    expect(screen.getByTestId("캔들")).toHaveAttribute("data-point", "true");
     const 봉줄 = screen.getByRole("group", { name: "봉" });
     expect(within(봉줄).getAllByRole("button").map((b) => b.textContent)).toEqual(["1일봉", "주", "월", "년"]);
     await userEvent.click(within(봉줄).getByRole("button", { name: "주" }));
