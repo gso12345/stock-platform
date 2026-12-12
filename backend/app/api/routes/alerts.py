@@ -7,6 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session
 from slowapi import Limiter
 from app.core.제한열쇠 import 제한열쇠
@@ -28,7 +29,16 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 # 밀린다. 나중에 유료로 풀어 줄 자리이기도 하다(무료 30 / 유료 무제한).
 최대_알림수 = 30
 
-_기호패턴 = r"^[A-Za-z0-9._-]{1,20}$"
+#: 종목 꼴 — 종목 길과 같은 꼴(_SYMBOL_PATTERN: 글자·숫자로 시작). 예전 꼴은 '..'·'-' 처럼 점·붙임표만으로 된
+#  값도 받아, 그 값이 시세 받기(바깥 조회) 대상에 그대로 올라갔다(점검)
+from app.api.routes.stocks._공용 import _SYMBOL_PATTERN as _기호패턴  # noqa: E402
+
+_상한_문구 = f"알림은 {최대_알림수}개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요."
+
+
+def _켜진수(db: Session, uid: int) -> int:
+    """켜져 있는 알림 수 — DB 가 센다(COUNT)"""
+    return _내알림(db, uid).filter(PriceAlert.is_active.is_(True)).count()
 
 
 class 고치기요청(BaseModel):
@@ -96,10 +106,19 @@ def 만들기(request: Request, 본문: 알림요청,
     commit 뒤의 refresh 도 뺐다. 그건 방금 쓴 줄을 다시 읽어 오는
     일인데(왕복 하나 더), flush 로 id 만 받아 두면 그럴 이유가 없다.
     """
-    내것 = _내알림(db, me.id).limit(최대_알림수 * 4).all()
+    # 한 번에 꺼낸다 — 같은 조건인 줄(있으면 맨 앞)과 켜진 것들. 예전엔 순서 없이 120줄(최대_알림수 × 4)만 꺼내
+    # 그 안에서 셌다. 꺼진 알림이 120개를 넘게 쌓인 사람은 켜진 것이 창 밖으로 밀려 상한을 넘겨 걸 수 있었고,
+    # 같은 조건인 줄이 창 밖이면 새로 만들다 한 벌 제약에 걸려 500 이 났다(점검). 상한 + 1 줄이면 '상한에
+    # 닿았나' 와 '같은 조건이 있나' 를 둘 다 정확히 안다.
+    같은조건 = and_(PriceAlert.symbol == 본문.symbol, PriceAlert.direction == 본문.direction,
+                  PriceAlert.target == 본문.target)
+    내것 = (_내알림(db, me.id)
+            .filter(or_(PriceAlert.is_active.is_(True), 같은조건))
+            .order_by(case((같은조건, 0), else_=1), PriceAlert.id)
+            .limit(최대_알림수 + 1).all())
 
     if sum(1 for a in 내것 if a.is_active) >= 최대_알림수:
-        raise HTTPException(400, f"알림은 {최대_알림수}개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.")
+        raise HTTPException(400, _상한_문구)
 
     있던것 = next((a for a in 내것
                    if a.symbol == 본문.symbol
@@ -153,6 +172,10 @@ def 켜고끄기(request: Request, alert_id: int = Path(..., ge=1),
     a = _내알림(db, me.id).filter(PriceAlert.id == alert_id).first()
     if not a:
         raise HTTPException(404, "없는 알림입니다")
+    if not a.is_active and _켜진수(db, me.id) >= 최대_알림수:
+        # 다시 켜는 것도 상한을 본다 — 예전엔 거는 길(POST)만 셌다. 30개를 걸고 하나씩 끈 뒤 새로 걸고 다시 켜면
+        # 끝없이 켜 둘 수 있었다(점검). 켤 때만 한 번 더 묻는다(끄는 것은 그대로 한 번)
+        raise HTTPException(400, _상한_문구)
     a.is_active = not a.is_active
     if a.is_active:
         # 다시 켜는 것은 '한 번 더 받겠다' 는 뜻이다. 지난 기록은 지운다
@@ -180,7 +203,12 @@ def 고치기(request: Request, 본문: 고치기요청, alert_id: int = Path(..
     # 만들기() 와 같은 방식으로 한 번에 꺼내 화면에서 고른다.
     # DB 가 Supabase 라 물어볼 때마다 네트워크를 건넌다 — '고칠 줄 찾기'
     # 와 '겹치는 것 찾기' 를 따로 물으면 왕복이 둘이다.
-    내것 = _내알림(db, me.id).limit(최대_알림수 * 4).all()
+    # 고칠 줄과, 새 조건(방향·목표가)이 같은 줄들만 꺼낸다 — 예전처럼 순서 없는 120줄 창이면 고칠 줄이나 겹치는
+    # 줄이 창 밖일 때 404·500 이 났다(만들기 참고). 같은 방향·목표가인 줄은 종목마다 하나뿐이라 적다
+    내것 = (_내알림(db, me.id)
+            .filter(or_(PriceAlert.id == alert_id,
+                        and_(PriceAlert.direction == 본문.direction, PriceAlert.target == 본문.target)))
+            .all())
     a = next((x for x in 내것 if x.id == alert_id), None)
     if not a:
         raise HTTPException(404, "없는 알림입니다")
@@ -192,6 +220,9 @@ def 고치기(request: Request, 본문: 고치기요청, alert_id: int = Path(..
                  and x.target == 본문.target), None)
     if 겹침:
         raise HTTPException(400, "같은 조건의 알림이 이미 있어요")
+    if not a.is_active and _켜진수(db, me.id) >= 최대_알림수:
+        # 고치면 다시 켜진다 — 꺼진 것을 고쳐 켜는 것도 상한을 본다(켜고끄기 와 같은 까닭). 켜진 것을 고칠 때는 안 묻는다
+        raise HTTPException(400, _상한_문구)
 
     a.direction = 본문.direction
     a.target = 본문.target

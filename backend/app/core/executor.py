@@ -51,3 +51,15 @@ db_executor = ThreadPoolExecutor(
 api_executor = ThreadPoolExecutor(
     max_workers=io_worker_count(default=12), thread_name_prefix="api",
 )
+
+
+def api로_한꺼번에(일들: list) -> list:
+    """[(함수, 인자, …), …] 를 api_executor 에서 같이 돌려 결과를 순서대로 돌려준다(터진 것은 그 예외를 다시 낸다).
+
+    이미 api 풀 스레드 안에서 불렸으면 그 자리에서 차례로 한다 — 풀 안에서 같은 풀의 일을 기다리면, 풀이 꽉 찼을
+    때 서로를 기다리며 멈춘다(위 주석). 각 일은 바깥 요청 하나라 저마다 시한(httpx timeout)이 있다."""
+    import threading
+    if threading.current_thread().name.startswith("api"):
+        return [일[0](*일[1:]) for 일 in 일들]
+    futs = [api_executor.submit(일[0], *일[1:]) for 일 in 일들]
+    return [f.result() for f in futs]

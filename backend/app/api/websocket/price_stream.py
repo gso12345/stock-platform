@@ -160,6 +160,28 @@ async def _자리놓기(주소: str) -> None:
         _ws_total[0] = max(0, _ws_total[0] - 1)
 
 
+def 구독할_짝들(심볼들: list, 시장들: list) -> list[tuple[str, str]]:
+    """실시간 시세로 구독할 (종목, 시장) — 거를 것은 거르고 나머지로 연결한다(하나 틀렸다고 연결을 닫지 않는다).
+
+    거르는 것(점검): 종목 꼴은 다른 종목 길과 같은 꼴(_SYMBOL_PATTERN — 예전 꼴은 '..'·'-' 도 받았다), 시장은
+    KR·US·ETF 만(예전엔 아무 글자나 받아 갱신 대상의 시장 칸에 그대로 들어갔다), 같은 (종목, 시장) 은 한 번만,
+    다 받은 상장 목록에 없는 종목은 뺀다(상장됐나 가 False — 목록이 덜 찼거나 ETF 면 모르니 둔다). 이 목록이 곧
+    스케줄러가 바깥(네이버·야후)에 묻는 '갱신 대상'(watched)이 된다. 시장이 모자라면 US 로 본다(예전 그대로)."""
+    import re
+    from app.api.routes.stocks._공용 import _SYMBOL_PATTERN
+    from app.services.listings.ticker_service import 상장됐나
+    꼴 = re.compile(_SYMBOL_PATTERN)
+    짝들: list[tuple[str, str]] = []
+    for s, m in zip(심볼들, list(시장들) + ["US"] * len(심볼들)):
+        s, m = str(s).strip(), str(m).strip().upper()
+        if not 꼴.match(s) or m not in ("KR", "US", "ETF"):
+            continue
+        if 상장됐나(s, m) is False:
+            continue
+        짝들.append((s, m))
+    return list(dict.fromkeys(짝들))[:MAX_STREAM_SYMBOLS]
+
+
 async def _구독자리_잡기(주소: str, 개수: int) -> bool:
     """그 주소의 구독 종목 수를 개수만큼 올린다 — 합쳐 MAX_SUBS_PER_IP 를 넘으면 거짓(안 올린다)"""
     async with _ws_lock:

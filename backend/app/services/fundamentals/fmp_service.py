@@ -2,13 +2,16 @@
 FMP (Financial Modeling Prep) — 해외 재무제표
 https://financialmodelingprep.com — 무료 250 req/day
 """
-import httpx
-from app.core.http import SSL
-from concurrent.futures import ThreadPoolExecutor
+from app.core.http import 공용_동기
 from app.core.config import settings
 from app.core.cache import cache
 
 BASE = "https://financialmodelingprep.com/api/v3"
+
+#: 빈손(빈 목록 — 다루지 않는 종목)이나 오류 본문(한도 초과 등)이면 그 표는 30분 다시 안 묻는다. 무료는 하루 250번인데,
+#  예전엔 빈 목록을 담아도 '빈 것' 이라 캐시를 안 쓴 셈이 되고(if c := …) 오류는 아예 안 담아, 그런 종목을 열 때마다 4번씩
+#  다시 물었다
+빈손_보관초 = 1800
 
 
 class FMPService:
@@ -19,7 +22,7 @@ class FMPService:
     def _get(self, endpoint: str, params: dict = {}) -> list | dict:
         params = {**params, "apikey": settings.FMP_API_KEY}
         try:
-            r = httpx.get(f"{BASE}{endpoint}", params=params, timeout=12, verify=SSL)
+            r = 공용_동기("fmp", timeout=12).get(f"{BASE}{endpoint}", params=params)
             return r.json()
         except Exception:
             return []
@@ -91,8 +94,11 @@ class FMPService:
         ck = f"fmp:income:{symbol}:{period}:{limit}"
         if c := cache.get(ck):
             return c
+        if cache.get(f"{ck}:miss"):
+            return cache.get_stale(ck) or []
         data = self._get(f"/income-statement/{symbol}", {"period": period, "limit": limit})
-        if not isinstance(data, list):
+        if not isinstance(data, list) or not data:
+            cache.set(f"{ck}:miss", True, 빈손_보관초)
             return cache.get_stale(ck) or []
         result = []
         for item in data:
@@ -116,8 +122,11 @@ class FMPService:
         ck = f"fmp:bs:{symbol}:{period}:{limit}"
         if c := cache.get(ck):
             return c
+        if cache.get(f"{ck}:miss"):
+            return cache.get_stale(ck) or []
         data = self._get(f"/balance-sheet-statement/{symbol}", {"period": period, "limit": limit})
-        if not isinstance(data, list):
+        if not isinstance(data, list) or not data:
+            cache.set(f"{ck}:miss", True, 빈손_보관초)
             return cache.get_stale(ck) or []
         result = [
             {
@@ -136,16 +145,11 @@ class FMPService:
 
     # ── 통합 재무 (프론트에서 바로 사용) ──────────────
     def get_financials(self, symbol: str) -> dict:
-        # 4개 독립 요청 동시 실행 (순차 4회 → 병렬)
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            f_annual_inc = ex.submit(self.get_income_statement, symbol, "annual", 5)
-            f_qtr_inc    = ex.submit(self.get_income_statement, symbol, "quarter", 8)
-            f_annual_bs  = ex.submit(self.get_balance_sheet, symbol, "annual", 5)
-            f_qtr_bs     = ex.submit(self.get_balance_sheet, symbol, "quarter", 8)
-            annual_inc = f_annual_inc.result()
-            qtr_inc    = f_qtr_inc.result()
-            annual_bs  = f_annual_bs.result()
-            qtr_bs     = f_qtr_bs.result()
+        # 4개 독립 요청 동시 실행 (순차 4회 → 병렬) — 부를 때마다 풀을 새로 짓지 않고 같이 쓰는 풀에서
+        from app.core.executor import api로_한꺼번에
+        annual_inc, qtr_inc, annual_bs, qtr_bs = api로_한꺼번에([
+            (self.get_income_statement, symbol, "annual", 5), (self.get_income_statement, symbol, "quarter", 8),
+            (self.get_balance_sheet, symbol, "annual", 5), (self.get_balance_sheet, symbol, "quarter", 8)])
         return {
             "annual":    self._merge_bs(annual_inc, annual_bs),
             "quarterly": self._merge_bs(qtr_inc, qtr_bs),

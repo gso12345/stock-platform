@@ -468,9 +468,19 @@ async def lifespan(application: FastAPI):
                 _conn.execute(_text("INSERT INTO system_settings (key, value) VALUES ('jwt_secret', :v)"), {"v": _new_key})
                 _conn.commit()
                 _security.SECRET_KEY = _new_key
-        logging.getLogger(__name__).info("JWT 시크릿 키 DB에서 로드 완료")
+            _security.키_출처 = "db"
+        # 무엇으로 서명하는지 분명히 남긴다 — DB 키가 환경변수 SECRET_KEY 보다 이긴다(있어도 DB 키로 서명한다)
+        logging.getLogger(__name__).info(
+            "JWT 서명 키: DB(system_settings.jwt_secret)의 키를 씁니다 (환경변수 SECRET_KEY %s)",
+            "있음 — 쓰이지 않음" if settings.secret_key_from_env() else "없음")
     except Exception as _key_err:
-        logging.getLogger(__name__).warning(f"JWT 시크릿 키 DB 로드 실패, 기존 키 사용: {_key_err}")
+        if _security.키_출처 == "derived" and _is_prod:
+            # 이때만 정말 위험하다 — DATABASE_URL 을 아는 사람은 아무 계정의 토큰이든 위조할 수 있다
+            from app.core.config import _SECRET_KEY_안내
+            logging.getLogger(__name__).error(f"[보안] JWT 키를 DB 에서 못 읽었습니다({_key_err}). {_SECRET_KEY_안내}")
+        else:
+            logging.getLogger(__name__).warning(
+                f"JWT 시크릿 키 DB 로드 실패 — {_security.키_출처} 키로 서명합니다: {_key_err}")
 
     # 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다
     # (app/models/usage.py 참고). 위에서 system_settings 를 만든 뒤라야 한다
@@ -495,7 +505,19 @@ async def lifespan(application: FastAPI):
     # 일이었다(같은 배치가 두세 번 겹쳐 돌았다).
     start_background_tasks(application)
 
+    # 같이 쓰는 바깥 연결(core/http) — httpx 비동기 손님은 만든 이벤트 루프에서만 쓸 수 있다. 서버 루프를 정해 두면
+    # 그 루프의 요청들은 연결(TLS)을 하나로 나눠 쓴다(네이버 상세 등 — 예전엔 요청마다 새로 열었다)
+    from app.core.http import 서버루프_정하기
+    서버루프_정하기()
+
     yield
+
+    # 같이 쓰던 바깥 연결을 닫는다 — 열린 채 끝나면 경고가 남고 상대 서버에 연결이 매달린다
+    try:
+        from app.core.http import 같이쓰는것_닫기
+        await asyncio.wait_for(같이쓰는것_닫기(), timeout=5)
+    except Exception as _cl_err:
+        logging.getLogger(__name__).warning(f"같이 쓰는 연결 닫기 실패: {_cl_err}")
 
     # 끝날 때 — 아직 저장 안 한 사용 통계를 넣는다.
     #
@@ -739,22 +761,9 @@ async def ws_prices(
     # 실시간 시세 구독에 함께 넣자마자 관심종목 20개가 통째로 '연결 끊김'이
     # 됐다. 클라이언트는 3초마다 무한 재연결만 반복했다.
     #
-    # 거르는 것(점검): 종목 꼴은 다른 종목 길과 같은 꼴(_SYMBOL_PATTERN — 예전 꼴은 '..'·'-' 도 받았다), 시장은
-    # KR·US·ETF 만(예전엔 아무 글자나 받아 갱신 대상 시장 칸에 그대로 들어갔다), 같은 (종목, 시장) 은 한 번만,
-    # 다 받은 상장 목록에 없는 종목은 빼고(상장됐나 가 False — 목록이 덜 찼거나 ETF 면 모르니 둔다).
-    # 이 목록이 곧 스케줄러가 바깥(네이버·야후)에 묻는 '갱신 대상' 이 된다.
-    from app.api.routes.stocks._공용 import _SYMBOL_PATTERN
-    from app.services.listings.ticker_service import 상장됐나
-    _OK = _re.compile(_SYMBOL_PATTERN)
-    pairs = []
-    for s, m in zip(raw_syms, raw_mkts + ["US"] * len(raw_syms)):
-        m = m.upper()
-        if not _OK.match(s) or m not in ("KR", "US", "ETF"):
-            continue
-        if 상장됐나(s, m) is False:
-            continue
-        pairs.append((s, m))
-    pairs = list(dict.fromkeys(pairs))
+    # 꼴·시장·겹침·상장 여부로 거른다(price_stream.구독할_짝들 참고)
+    from app.api.websocket.price_stream import 구독할_짝들
+    pairs = 구독할_짝들(raw_syms, raw_mkts)
     if not pairs:
         # 구독할 게 하나도 없으면 연결을 열어둘 이유가 없다
         await websocket.close(code=1000)

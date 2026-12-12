@@ -260,11 +260,17 @@ def get_system(_: User = Depends(require_admin)):
     except Exception:
         db_ok = False
 
+    from app.core import security
+    from app.core.config import settings
     return {
         "db_ok":         db_ok,
         "db_latency_ms": db_latency_ms,
         "cache_size":    cache.size(),
         "server_time":   datetime.now(timezone.utc).isoformat(),
+        # 서명 키 상태(새 칸 — 관리자 화면이 읽는다). 환경변수로 넣었나, 지금 서명에 쓰는 키가 어디서 왔나
+        # ("env"|"db"|"derived"). derived 면 DATABASE_URL 을 아는 사람이 토큰을 위조할 수 있다
+        "secret_key_from_env": settings.secret_key_from_env(),
+        "jwt_key_source":      security.키_출처,
     }
 
 

@@ -83,7 +83,13 @@ class Test웹소켓:
         class 소켓:
             headers = {"true-client-ip": "x" * 5000}
             client = None
-        assert P._접속주소(소켓()) == "unknown"
+        # 주소 꼴이 아닌 머리는 믿지 않는다(제한열쇠) — 글자를 바꿔 가며 보내도 새 칸이 안 생긴다(한 칸으로 묶인다)
+        묶음 = P._접속주소(소켓())
+        소켓.headers = {"true-client-ip": "y" * 5000}
+        assert P._접속주소(소켓()) == 묶음 and len(묶음) < 40
+        소켓.client = type("C", (), {"host": "10.1.2.3"})()
+        assert P._접속주소(소켓()) == "10.1.2.3", "주소 꼴이 아닌 머리 대신 연결 주소를 써야 한다"
+        소켓.client = None
         소켓.headers = {"true-client-ip": " 2001:db8::1 "}
         assert P._접속주소(소켓()) == "2001:db8::1"
         assert P._접속주소(object()) == "unknown"

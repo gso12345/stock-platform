@@ -89,7 +89,7 @@ def test_안_바뀌어도_가끔은_보낸다(monkeypatch):
 
 def test_시세_스트림이_캐시_변화를_곧바로_보낸다(빠르게, monkeypatch):
     """실제 stream_prices 를 돌려 본다 — 캐시에 새 값이 들어가면 나간다"""
-    async def 구독(pairs): pass
+    async def 구독(pairs, 주소=""): pass        # 주소 — 순위를 서로 다른 주소 수로 센다(watched)
     monkeypatch.setattr(P.watched, "subscribe", 구독)
     monkeypatch.setattr(P.watched, "unsubscribe", 구독)
     cache.set("price:RTTEST", {"symbol": "RTTEST", "price": 10.0}, 60)

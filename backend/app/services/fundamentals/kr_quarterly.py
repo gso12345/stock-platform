@@ -53,9 +53,9 @@ async def 받기(symbol: str) -> Optional[dict]:
         return 있던것 or None                                # {} 는 '없음' 을 들고 있는 것
     까닭 = None
     try:
-        import httpx
-        from app.core.http import SSL
-        async with httpx.AsyncClient(timeout=8, verify=SSL, follow_redirects=True) as cl:
+        # 연결은 같이 쓴다(core/http.빌린_비동기 — 서버 루프에서는 TLS 를 종목마다 새로 맺지 않는다)
+        from app.core.http import 빌린_비동기
+        async with 빌린_비동기("kr_quarterly", timeout=8, follow_redirects=True) as cl:
             r = await cl.get(settings.KR_QUARTERLY_URL.format(code=코드))
         d = r.json() if r.status_code == 200 else None
         if r.status_code != 200:

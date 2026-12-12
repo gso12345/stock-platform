@@ -19,6 +19,18 @@ log = logging.getLogger(__name__)
 #: 한 회차에 볼 최대 알림 수. 사용자가 늘면 여기가 커지는데,
 #: 캐시만 읽어도 수만 건이면 0.15 CPU 에 얹힌다.
 한회차_최대 = 2000
+#: 한 회차에 한 사람 몫으로 보는 알림 수 — 알림 상한(routes/alerts.최대_알림수)과 같다. 예전엔 켜진 것을 순서
+#  없이 2000개만 봤다. 상한을 넘겨 켜 둔 사람(예전 길의 빈틈)이나 알림이 많은 몇 사람이 그 2000을 채우면 나머지
+#  사람들의 알림은 영영 안 울렸다(점검). 사람마다 30개까지, 사람 순서는 회차마다 돌아가며 본다.
+한사람_최대 = 30
+#: 지난 회차에 2000개를 다 채웠을 때 마지막으로 본 사람 — 다음 회차는 그 다음 사람부터 본다(0 이면 처음부터)
+_다음_사람 = [0]
+
+
+def _순번(PriceAlert):
+    """사람마다 알림에 붙인 순번(1, 2, …) — 오래 건 것부터"""
+    from sqlalchemy import func
+    return func.row_number().over(partition_by=PriceAlert.user_id, order_by=PriceAlert.id)
 
 
 def _값(symbol: str) -> "float | None":
@@ -59,9 +71,17 @@ def 확인하기() -> int:
     울린수 = 0
     새것들: list = []
     try:
+        from sqlalchemy import case, select
+        안쪽 = (select(PriceAlert.id.label("aid"), _순번(PriceAlert).label("rn"))
+                .where(PriceAlert.is_active.is_(True))).subquery()
+        시작 = _다음_사람[0]
         켜진것 = (db.query(PriceAlert)
-                  .filter(PriceAlert.is_active.is_(True))
+                  .join(안쪽, 안쪽.c.aid == PriceAlert.id)
+                  .filter(안쪽.c.rn <= 한사람_최대)
+                  .order_by(case((PriceAlert.user_id > 시작, 0), else_=1), PriceAlert.user_id, 안쪽.c.rn)
                   .limit(한회차_최대).all())
+        # 이번에 다 채웠으면(못 본 사람이 남았을 수 있다) 다음 회차는 마지막 사람 다음부터 — 늘 같은 사람들만 보지 않게
+        _다음_사람[0] = 켜진것[-1].user_id if len(켜진것) >= 한회차_최대 else 0
         if not 켜진것:
             return 0
 
@@ -134,9 +154,15 @@ def 켜진_알림종목() -> list[tuple[str, str]]:
 
     db = SessionLocal()
     try:
-        쌍 = (db.query(PriceAlert.symbol, PriceAlert.market)
-              .filter(PriceAlert.is_active.is_(True))
-              .distinct()
+        # 사람마다 30개까지만 세고(한사람_최대), 사람들의 첫 번째 알림 종목 → 두 번째 … 순으로 고르게 — 예전엔
+        # 순서 없는 겹침 없는 2000개라, 종목을 잔뜩 건 몇 사람이 그 자리를 다 채울 수 있었다(점검)
+        from sqlalchemy import func, select
+        안쪽 = (select(PriceAlert.symbol.label("sym"), PriceAlert.market.label("mkt"), _순번(PriceAlert).label("rn"))
+                .where(PriceAlert.is_active.is_(True))).subquery()
+        쌍 = (db.query(안쪽.c.sym, 안쪽.c.mkt)
+              .filter(안쪽.c.rn <= 한사람_최대)
+              .group_by(안쪽.c.sym, 안쪽.c.mkt)
+              .order_by(func.min(안쪽.c.rn), 안쪽.c.sym)
               .limit(한회차_최대).all())
         return [(s, m) for s, m in 쌍]
     except Exception as e:
