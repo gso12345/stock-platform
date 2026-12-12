@@ -116,11 +116,19 @@ describe("실패와 빈 상태를 섞지 않는다", () => {
   });
 
   it("지수 상세 — 실패했는데 '불러오는 중' 이라고 하지 않는다", () => {
-    /* 영영 안 오는데 계속 기다리라고 하는 셈이었다 */
+    /* 영영 안 오는데 계속 기다리라고 하는 셈이었다. 지수 캔들은 이제 종목과 같은 캔들카드가 그린다 — 거기서 '못 받음' 이
+       '받는 중' 보다 먼저다. 일별 표도 못 받으면 '데이터 없음' 이 아니라 까닭을 말한다 */
     const s = 코드만(소스("pages/IndexDetail.tsx"));
-    const i = s.indexOf("차트 데이터를 불러오는 중입니다");
-    expect(i).toBeGreaterThan(-1);
-    expect(s.slice(Math.max(0, i - 400), i)).toContain("<못불러옴");
+    expect(s).not.toContain("불러오는 중입니다");
+    expect(s).toContain("<캔들카드 ");
+    expect(s).toMatch(/error=\{차트실패사유\}/);
+    const 카드 = 코드만(소스("components/stock/ChartTab.tsx"));
+    const 못받음 = 카드.indexOf(") : error ? (");
+    expect(못받음).toBeGreaterThan(-1);
+    expect(카드.indexOf(") : fetchingChart ? (")).toBeGreaterThan(못받음);
+    const 일별 = s.indexOf("<못불러옴 compact 사유={일별실패사유}");
+    expect(일별).toBeGreaterThan(-1);
+    expect(일별).toBeLessThan(s.indexOf("데이터 없음"));
   });
 
   it("전략저장소 — 실패했는데 '전략이 없다' 를 같이 띄우지 않는다", () => {

@@ -16,7 +16,8 @@ vi.mock("@/components/chart/StockChart", () => ({
   ),
 }));
 import { stocksApi } from "@/api/stocks";
-import ChartTab, { 캔들기간, 봉고르기 } from "@/components/stock/ChartTab";
+import ChartTab, { 캔들기간, 봉고르기, 지수봉묶음 } from "@/components/stock/ChartTab";
+import 원문 from "@/components/stock/ChartTab.tsx?raw";
 
 const 봉 = (i: number) => ({ date: `2025-01-${String((i % 28) + 1).padStart(2, "0")}`, open: 1, high: 1, low: 1, close: 1, volume: 1 });
 
@@ -131,5 +132,32 @@ describe("봉고르기 — 일반·전체화면이 같은 부품", () => {
     expect(screen.getByRole("button", { name: "3일봉" })).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByText("바깥"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "3일봉" })).toBeNull());
+  });
+
+  it("봉이 하나뿐인 묶음은 다시 눌러도 목록을 안 연다(열어 봐야 같은 것 하나)", async () => {
+    render(<봉고르기 봉="1wk" 고르기={() => {}} />);
+    const 주 = screen.getByRole("button", { name: "1주봉" });
+    expect(주).not.toHaveAttribute("aria-expanded");
+    await userEvent.click(주);
+    expect(screen.getAllByRole("button", { name: "1주봉" })).toHaveLength(1);
+  });
+
+  it("지수는 같은 부품에 묶음만 줄여 쓴다 — 분봉이 없고 일·월도 하나씩", async () => {
+    expect(지수봉묶음.map((g) => g.label)).toEqual(["일", "주", "월", "년"]);
+    expect(지수봉묶음.flatMap((g) => g.options.map((o) => o.value))).toEqual(["1d", "1wk", "1mo", "1y"]);
+    const 고르기 = vi.fn();
+    render(<봉고르기 봉="1d" 고르기={고르기} 묶음={지수봉묶음} />);
+    expect(screen.queryByRole("button", { name: "분" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "월" }));
+    expect(고르기).toHaveBeenCalledWith("1mo");
+  });
+});
+
+describe("차트 머리줄 — 폰에서도 한 줄(사용자 사진: 두 줄로 갈려 빈 곳이 많았다)", () => {
+  it("단추는 폰 32px(위아래 누르는 자리는 tap-y 로 넓힘)·PC 36px, 머리 여백은 폰에서 줄인다", () => {
+    const 머리 = 원문.slice(원문.indexOf("폰에서도 한 줄"), 원문.indexOf("{차트설정열림 && ("));
+    expect(머리).toMatch(/px-2 sm:px-4 py-1\.5 sm:py-2/);
+    expect(머리.match(/tap-y w-8 h-8 sm:w-9 sm:h-9/g)).toHaveLength(3);
+    expect(머리).not.toMatch(/w-11 h-11/);
   });
 });

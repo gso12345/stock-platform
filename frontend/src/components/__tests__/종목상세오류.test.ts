@@ -9,7 +9,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { 차트높이계산 } from "@/pages/StockDetail";
+import { 차트높이계산 } from "@/hooks/use차트높이";
 import { 읽을수있는오류 } from "@/utils/errors";
 
 const 뿌리 = path.resolve(__dirname, "../../..");

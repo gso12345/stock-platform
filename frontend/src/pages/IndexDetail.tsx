@@ -6,18 +6,11 @@ import { 빌때재촉 } from "@/utils/refetch";
 import type { OHLCV } from "@/types";
 import { Card, ChangeBadge, 못불러옴} from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
-import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, Maximize2, X, ChevronDown } from "lucide-react";
-import StockChart from "@/components/chart/StockChart";
+import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, ChevronDown } from "lucide-react";
+import { 캔들카드, 지수봉묶음 } from "@/components/stock/ChartTab";
 import PriceTrend, { 지수기간표, type 흐름원천 } from "@/components/stock/PriceTrend";
 import { use저장된값 } from "@/hooks/useSaved";
-
-
-const CANDLE_TYPES = [
-  { label:"일봉", value:"1d"  },
-  { label:"주봉", value:"1wk" },
-  { label:"월봉", value:"1mo" },
-  { label:"연봉", value:"1y"  },
-];
+import { use차트높이 } from "@/hooks/use차트높이";
 
 const INDEX_INFO: Record<string, { region: string; desc: string; isKR: boolean }> = {
   KOSPI:     { region:"국내", desc:"한국 유가증권시장 전체 시가총액 기준 지수",     isKR:true  },
@@ -48,13 +41,17 @@ export default function IndexDetail() {
   const { name }  = useParams<{ name: string }>();
   const navigate  = useNavigate();
   const qc        = useQueryClient();
-  const [candleType, setCandleType] = useState("1d");
+  /* 봉은 종목 상세처럼 이 기기에 기억한다 — 지수는 일·주·월·연봉만 있어 칸을 따로 쓴다(지수봉묶음) */
+  const [candleType, setCandleType] = use저장된값<string>("지수차트봉", "1d",
+    (v) => 지수봉묶음.some((g) => g.options.some((o) => o.value === v)) ? (v as string) : undefined);
   const [mainTab, setMainTab] = useState<"chart" | "daily">("chart");
   const [dailyMonths, setDailyMonths] = useState(1);
-  const [fullscreen, setFullscreen] = useState(false);
   /* 기본은 간단한 흐름 차트, '자세히' 를 누르면 캔들 — 종목 상세와 같은 규칙·같은 저장 칸(사용자: "대시보드 지수도
      간단한 차트가 가능하도록 만들어줘"). 예전엔 캔들만 있어 '얼마나 올랐나' 를 첫 봉과 끝 봉으로 암산해야 했다 */
   const [자세한차트, set자세한차트] = use저장된값<boolean>("자세한차트", false);
+  /* 차트 높이 — 종목 상세와 같은 규칙(창 높이를 따르되 폰은 주소창이 숨고 나와도 그대로). 예전엔 400 으로 못 박혀
+     폰에서는 화면을 거의 다 먹었다 */
+  const 차트높이 = use차트높이();
 
   const indexName = name?.toUpperCase() ?? "";
   const meta      = INDEX_INFO[indexName] ?? { region:"—", desc:"", isKR:false };
@@ -66,12 +63,6 @@ export default function IndexDetail() {
 
   // 지수 변경 시 일별 개월 초기화
   useEffect(() => { setDailyMonths(1); }, [indexName]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFullscreen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   // 현재 dailyMonths에 필요한 yfinance period
   const dailyPeriod = useMemo(() => monthsToPeriod(dailyMonths), [dailyMonths]);
@@ -93,8 +84,7 @@ export default function IndexDetail() {
   });
 
   // 캔들 전용: max 기간, 차트 탭에서 '자세히' 를 골랐을 때만 받는다 — 흐름 차트는 기간마다 제 것을 받는다(PriceTrend)
-  const { data: ohlcv, isLoading: loadingChart, isError: 차트못받음,
-          error: 차트실패사유, refetch: refetchChart } = useQuery({
+  const { data: ohlcv, isFetching: 차트받는중, error: 차트실패사유, refetch: refetchChart } = useQuery({
     queryKey: ["index-ohlcv", indexName, "max", candleType],
     queryFn: () => dashboardApi.getIndexOHLCV(indexName, "max", candleType),
     enabled: !!indexName && mainTab === "chart" && 자세한차트,
@@ -105,7 +95,7 @@ export default function IndexDetail() {
   });
 
   // 일별 전용: 개월 수에 따라 점진적으로 fetch (탭 전환 시에만 fetch)
-  const { data: dailyRaw, isLoading: loadingDaily } = useQuery({
+  const { data: dailyRaw, isLoading: loadingDaily, error: 일별실패사유, refetch: refetchDaily } = useQuery({
     queryKey: ["index-daily", indexName, dailyPeriod],
     queryFn: () => dashboardApi.getIndexOHLCV(indexName, dailyPeriod, "1d"),
     enabled: !!indexName && mainTab === "daily",
@@ -200,60 +190,16 @@ export default function IndexDetail() {
 
       {/* 차트 탭 — 기본은 흐름(얼마나 움직였나), '자세히' 를 누르면 캔들 */}
       {mainTab==="chart" && !자세한차트 && (
-        <PriceTrend 원천={지수원천} 기간들={지수기간표} 통화="PT" height={400}
+        <PriceTrend 원천={지수원천} 기간들={지수기간표} 통화="PT" height={차트높이}
                     기억열쇠="흐름기간:지수" 이름={info?.display_name ?? indexName}
                     자세히={() => set자세한차트(true)} />
       )}
+      {/* 캔들 — 종목 상세와 같은 카드(머리줄·모양·LOG·전체화면·높이). 봉만 지수 것(일·주·월·연봉) */}
       {mainTab==="chart" && 자세한차트 && (
-      <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-        <div className="flex items-center justify-between px-4 pt-3 pb-2.5 border-b border-border flex-wrap gap-2">
-          <span className="text-sm font-semibold text-text-primary">지수 차트</span>
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* 봉 선택 */}
-            <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
-              {CANDLE_TYPES.map(ct=>(
-                <button key={ct.value} onClick={()=>setCandleType(ct.value)}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all ${candleType===ct.value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
-                >{ct.label}</button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1">
-              <button aria-label="새로고침" onClick={()=>refetchChart()} className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-                <RefreshCw size={13}/>
-              </button>
-              <button onClick={()=>setFullscreen(true)} className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors" title="전체보기">
-                <Maximize2 size={13}/>
-              </button>
-              {/* 흐름으로 돌아갈 길 — 종목 상세의 '간단히' 와 같은 자리(머리줄 오른쪽 끝) */}
-              <button onClick={()=>set자세한차트(false)}
-                className="px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
-                           text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
-                간단히
-              </button>
-            </div>
-          </div>
-        </div>
-        <div>
-          {loadingChart ? (
-            <div className="h-[400px] flex items-center justify-center">
-              <div className="w-8 h-8 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
-            </div>
-          ) : ohlcv?.length ? (
-            <StockChart data={ohlcv} height={400} isKR={meta.isKR} />
-          ) : 차트못받음 ? (
-            /* 예전에는 실패해도 "불러오는 중입니다..." 가 그대로 떠 있었다.
-               영영 안 오는데 계속 기다리라고 하는 셈이라 사람이 그 앞에서
-               한참을 기다린다 */
-            <div className="h-[400px] flex items-center justify-center">
-              <못불러옴 compact 사유={차트실패사유} 다시={() => refetchChart()} />
-            </div>
-          ) : (
-            <div className="h-[400px] flex items-center justify-center text-text-muted text-sm">
-              차트 데이터를 불러오는 중입니다...
-            </div>
-          )}
-        </div>
-      </div>
+        <캔들카드 이름={info?.display_name ?? indexName} 봉={candleType} set봉={setCandleType} 묶음={지수봉묶음}
+                  ohlcv={ohlcv} fetchingChart={차트받는중} error={차트실패사유} refetchChart={refetchChart}
+                  isKR={meta.isKR} 차트높이={차트높이} 보기열쇠={`${indexName}:${candleType}`}
+                  간단히={() => set자세한차트(false)} />
       )}
 
       {/* 일별 탭 */}
@@ -284,6 +230,9 @@ export default function IndexDetail() {
                 </div>
               ))}
             </div>
+          ) : !dailyRows.length && 일별실패사유 ? (
+            /* 못 받았는데 '데이터 없음' 이라고 하면 원래 없는 줄 안다 — 까닭과 다시 물을 길을 준다 */
+            <못불러옴 compact 사유={일별실패사유} 다시={() => refetchDaily()} />
           ) : !dailyRows.length ? (
             <div className="py-12 text-center text-text-muted text-sm">데이터 없음</div>
           ) : (
@@ -351,31 +300,6 @@ export default function IndexDetail() {
               )}
             </>
           )}
-        </div>
-      )}
-
-      {/* 전체보기 모달 */}
-      {mainTab==="chart" && 자세한차트 && fullscreen && ohlcv?.length && (
-        <div className="fixed inset-0 z-50 bg-bg-base flex flex-col modal-backdrop"
-          style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card flex-shrink-0">
-            <div className="flex items-center gap-3">
-              <span className="font-bold text-text-primary">{info?.display_name ?? indexName}</span>
-              <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
-                {CANDLE_TYPES.map(ct=>(
-                  <button key={ct.value} onClick={()=>setCandleType(ct.value)}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all ${candleType===ct.value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
-                  >{ct.label}</button>
-                ))}
-              </div>
-            </div>
-            <button aria-label="전체화면 끄기" onClick={()=>setFullscreen(false)} className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-              <X size={16}/>
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto">
-            <StockChart data={ohlcv} height={window.innerHeight - 96} isKR={meta.isKR}/>
-          </div>
         </div>
       )}
 
