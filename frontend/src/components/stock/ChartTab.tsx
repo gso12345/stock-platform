@@ -33,7 +33,24 @@ export function 캔들기간(봉: string, 다받기: boolean): string {
 }
 
 /* ── 봉 고르기 — 일반 화면과 전체화면이 같은 것을 쓴다 ───────────────── */
-export function 봉고르기({ 봉, 고르기 }: { 봉: string; 고르기: (v: string) => void }) {
+/** 봉 묶음 하나 — 분·일·주·월·년. 지수 상세는 이 중 일부만 쓴다(지수봉묶음) */
+type 봉묶음 = {
+  readonly label: string; readonly key: string;
+  readonly options: readonly { readonly label: string; readonly value: string }[];
+};
+const 봉묶음들: readonly 봉묶음[] = CANDLE_GROUPS;
+
+/** 지수 상세가 고를 수 있는 봉 — 서버(지수 봉)는 일·주·월·연봉만 준다. 같은 봉고르기를 쓰되 묶음만 줄인다 */
+const 지수봉들 = ["1d", "1wk", "1mo", "1y"];
+export const 지수봉묶음: readonly 봉묶음[] = 봉묶음들
+  .map((g) => ({ ...g, options: g.options.filter((o) => 지수봉들.includes(o.value)) }))
+  .filter((g) => g.options.length > 0);
+
+export function 봉고르기({ 봉, 고르기, 묶음 = 봉묶음들 }: {
+  봉: string; 고르기: (v: string) => void;
+  /** 고를 수 있는 묶음 — 기본은 종목의 것 전부 */
+  묶음?: readonly 봉묶음[];
+}) {
   /* 펼친 묶음과 바깥 누르기 감지는 이 부품이 각자 갖는다. 예전엔 ref 하나를 두 곳에 달아, 전체화면을 닫은 뒤로는
      바깥을 눌러도 목록이 안 닫혔다(새로고침해야 돌아왔다) */
   const [열린묶음, set열린묶음] = useState<string | null>(null);
@@ -43,11 +60,11 @@ export function 봉고르기({ 봉, 고르기 }: { 봉: string; 고르기: (v: s
     document.addEventListener("mousedown", 바깥);
     return () => document.removeEventListener("mousedown", 바깥);
   }, []);
-  const 고른묶음 = CANDLE_GROUPS.find((g) => g.options.some((o) => o.value === 봉))?.key ?? "day";
+  const 고른묶음 = 묶음.find((g) => g.options.some((o) => o.value === 봉))?.key ?? "day";
 
   return (
     <div ref={칸} role="group" aria-label="봉" className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary relative">
-      {CANDLE_GROUPS.map((group) => {
+      {묶음.map((group) => {
         const 고름 = group.key === 고른묶음;
         const 지금 = group.options.find((o) => o.value === 봉);
         return (
@@ -56,11 +73,11 @@ export function 봉고르기({ 봉, 고르기 }: { 봉: string; 고르기: (v: s
               aria-pressed={고름}
               aria-expanded={group.options.length > 1 ? 열린묶음 === group.key : undefined}
               onClick={() => {
-                /* 다른 묶음을 누르면 그 묶음의 첫 봉, 고른 묶음을 다시 누르면 그 묶음의 목록 */
-                if (고름) set열린묶음((앞) => (앞 === group.key ? null : group.key));
+                /* 다른 묶음을 누르면 그 묶음의 첫 봉, 고른 묶음을 다시 누르면 그 묶음의 목록(봉이 하나뿐이면 열 목록이 없다) */
+                if (고름) { if (group.options.length > 1) set열린묶음((앞) => (앞 === group.key ? null : group.key)); }
                 else { 고르기(group.options[0].value); set열린묶음(null); }
               }}
-              className={`tap-y px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${고름 ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+              className={`tap-y px-2 sm:px-2.5 py-1 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${고름 ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
             >
               {고름 ? (지금?.label ?? group.label) : group.label}
             </button>
@@ -170,6 +187,143 @@ function 전체화면({ 이름, 닫기, 머리, children, 칸 }: {
   );
 }
 
+/* ── 캔들 카드 — 종목 상세와 지수 상세가 같은 것을 쓴다 ───────────────────────
+   머리줄(봉·모양·새로고침·전체보기·간단히)·모양 펼침·차트·받는 중/못 받음/빈 자리·전체화면 창이 한 벌이다. 예전엔 지수
+   상세가 제 머리줄과 제 전체화면을 따로 가져 모양(캔들·라인·영역)·LOG 가 없고 높이도 400 으로 못 박혀 있었다(사용자:
+   "지수차트랑 종목차트 통일해줘"). 무엇을 어디서 받을지는 쓰는 쪽(ChartTab·IndexDetail)이 정한다 */
+export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart, error, refetchChart, isKR, 포인트, 차트높이,
+  더받기, 보기열쇠, 간단히 }: {
+  이름: string;
+  봉: string;
+  set봉: (v: string) => void;
+  /** 고를 수 있는 봉 — 지수는 일·주·월·연봉만(지수봉묶음) */
+  묶음?: readonly 봉묶음[];
+  ohlcv?: OHLCV[];
+  fetchingChart: boolean;
+  error: unknown;
+  refetchChart: () => unknown;
+  isKR: boolean;
+  /** 지수 — 값이 포인트라 ₩·$ 를 안 붙인다 */
+  포인트?: boolean;
+  차트높이: number;
+  /** 왼쪽 끝까지 밀면 옛 봉을 더 받는다 — 없으면 안 받는다 */
+  더받기?: () => void;
+  /** 바뀌면 차트를 새로 만든다(종목·봉이 바뀌었다) */
+  보기열쇠: string;
+  /** 흐름(간단한 차트)으로 돌아가기 */
+  간단히: () => void;
+}) {
+  /* 모양·LOG 는 한 번 정하면 그 사람의 습관이다 — 이 기기에 기억하고, 종목·지수가 같은 칸을 쓴다 */
+  const [chartType, setChartType] = use저장된값<ChartType>("차트모양", "candle",
+    (v) => v === "candle" || v === "line" || v === "area" ? v : undefined);
+  const [logScale, setLogScale] = use저장된값<boolean>("차트로그", false,
+    (v) => typeof v === "boolean" ? v : undefined);
+  /* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐 두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다 */
+  const [차트설정열림, set차트설정열림] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  /* 전체화면 차트가 쓸 수 있는 높이 — 창 크기·회전에 따라 달라지므로 잰다.
+     useLayoutEffect: StockChart 는 height 가 처음과 다르면 크기만 바꾸지만, 첫 그림이 최소값으로 그려진 뒤 커지면
+     화면이 흔들린다. 칠하기 전에 재서 처음부터 제 높이로 그린다 */
+  const 전체차트칸 = useRef<HTMLDivElement>(null);
+  const [전체차트높이, set전체차트높이] = useState(0);
+  useLayoutEffect(() => {
+    if (!fullscreen) { set전체차트높이(0); return; }
+    const 재기 = () => {
+      /* 소수점이 붙으면 콘텐츠가 컨테이너보다 미세하게 커져 스크롤바가 생겼다 사라지기를 반복한다. 내림해서 잰다 */
+      const h = Math.floor(전체차트칸.current?.getBoundingClientRect().height ?? 0);
+      if (h > 0) set전체차트높이(h);
+    };
+    재기();
+    // 화면을 돌리면 높이가 바뀐다. ResizeObserver 가 없는 환경도 있어 창 크기 변화도 같이 듣는다
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(재기) : null;
+    if (ro && 전체차트칸.current) ro.observe(전체차트칸.current);
+    window.addEventListener("resize", 재기);
+    window.addEventListener("orientationchange", 재기);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", 재기);
+      window.removeEventListener("orientationchange", 재기);
+    };
+  }, [fullscreen]);
+
+  return (
+    <>
+      <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
+        {/* 폰에서도 한 줄 — 예전엔 봉 줄과 단추 줄이 두 줄로 갈려 단추 줄 왼쪽이 통째로 비었다(사용자 사진) */}
+        <div className="px-2 sm:px-4 py-1.5 sm:py-2 border-b border-border flex flex-wrap items-center gap-1 sm:gap-2">
+          <봉고르기 봉={봉} 고르기={set봉} 묶음={묶음} />
+          <div className="ml-auto flex items-center sm:gap-1">
+            {/* 모양(캔들·라인·영역)·LOG — 톱니가 아니라 캔들 그림으로. 차트 안의 '지표 설정' 톱니와 같은 그림이 둘이라
+                무엇이 무엇인지 몰랐다(점검) */}
+            <button onClick={() => set차트설정열림((v) => !v)}
+              aria-expanded={차트설정열림} aria-label="차트 모양·LOG" title="차트 모양·LOG"
+              className={`tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
+                차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
+                            : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
+              <CandlestickChart size={14}/>
+            </button>
+            <button aria-label="차트 새로고침" title="새로고침" onClick={() => refetchChart()} className="tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
+              <RefreshCw size={13}/>
+            </button>
+            <button aria-label="차트 전체보기" onClick={() => setFullscreen(true)} disabled={!ohlcv?.length}
+              className="tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors disabled:opacity-40" title="전체보기">
+              <Maximize2 size={13}/>
+            </button>
+            {/* 들어온 길로 되돌아갈 수 있어야 한다 — 흐름(PriceTrend)의 '자세히' 와 같은 자리 */}
+            <button onClick={간단히}
+              className="tap-y ml-0.5 px-2 sm:px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
+                         text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
+              간단히
+            </button>
+          </div>
+        </div>
+        {차트설정열림 && (
+          <div className="px-2 sm:px-4 py-1.5 sm:py-2 border-b border-border bg-bg-secondary">
+            <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
+          </div>
+        )}
+        {ohlcv?.length ? (
+          /* touch-manipulation — 폰에서 차트를 빨리 두 번 눌러도 브라우저가 화면을 확대하지 않는다(손가락 끌기·
+             벌리기는 차트가 그대로 받는다) */
+          <div className="relative touch-manipulation">
+            {fetchingChart && (
+              <span role="status" aria-label="차트 다시 받는 중" className="absolute top-2 right-2 z-10 w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
+            )}
+            <Suspense fallback={<차트자리 높이={차트높이} />}>
+              <StockChart key={보기열쇠} data={ohlcv} height={차트높이} isKR={isKR} 포인트={포인트}
+                          chartType={chartType} logScale={logScale} 더받기={더받기}/>
+            </Suspense>
+          </div>
+        ) : error ? (
+          <못불러옴 사유={error} 다시={() => refetchChart()} compact />
+        ) : fetchingChart ? (
+          /* 자리 높이 = 그릴 차트 높이 — 예전엔 300/500/420px 고정이라 실제 차트(280~640px)가 뜰 때 화면이 튀었다 */
+          <div className="p-4"><차트자리 높이={차트높이} /></div>
+        ) : (
+          <div className="p-4"><차트빈자리 높이={차트높이} 글="차트 자료가 아직 없어요" /></div>
+        )}
+      </div>
+
+      {fullscreen && ohlcv?.length ? (
+        <전체화면 이름={이름} 닫기={() => setFullscreen(false)} 칸={전체차트칸}
+          머리={<>
+            <봉고르기 봉={봉} 고르기={set봉} 묶음={묶음} />
+            <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
+          </>}>
+          {/* 높이를 재기 전에는 안 그린다. 임시 높이로 한 번 그렸다가 다시 만들면 그 자체가 흔들림이다 */}
+          {전체차트높이 > 0 && (
+            <Suspense fallback={<div style={{ height: Math.max(260, 전체차트높이) }} />}>
+              <StockChart key={보기열쇠} data={ohlcv} height={Math.max(260, 전체차트높이)}
+                          isKR={isKR} 포인트={포인트} chartType={chartType} logScale={logScale} 더받기={더받기}/>
+            </Suspense>
+          )}
+        </전체화면>
+      ) : null}
+    </>
+  );
+}
+
 function ChartTab({ market, symbol, isKR, 이름, 차트높이, 시세주기, 전일종가, 통화, 환율, on분봉 }: {
   market: string;
   symbol: string;
@@ -189,16 +343,9 @@ function ChartTab({ market, symbol, isKR, 이름, 차트높이, 시세주기, �
   /* 봉·모양·LOG 는 한 번 정하면 그 사람의 습관이다 — 이 기기에 기억한다 */
   const [candleType, setCandleType] = use저장된값<string>("차트봉", "1d",
     (v) => CANDLE_GROUPS.some((g) => g.options.some((o) => o.value === v)) ? (v as string) : undefined);
-  const [chartType, setChartType] = use저장된값<ChartType>("차트모양", "candle",
-    (v) => v === "candle" || v === "line" || v === "area" ? v : undefined);
-  const [logScale, setLogScale] = use저장된값<boolean>("차트로그", false,
-    (v) => typeof v === "boolean" ? v : undefined);
   /* 대부분은 '얼마나 올랐나' 하나를 보러 온다 — 그 답(흐름)을 먼저, 캔들은 '자세히' 뒤에. 한 번 자세히로 한 사람은
      다음에도 그럴 것이므로 기억한다 */
   const [자세한차트, set자세한차트] = use저장된값<boolean>("자세한차트", false);
-  /* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐 두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다 */
-  const [차트설정열림, set차트설정열림] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
   const [다받기, set다받기] = useState(false);
   useEffect(() => { set다받기(false); }, [candleType]);
 
@@ -229,30 +376,6 @@ function ChartTab({ market, symbol, isKR, 이름, 차트높이, 시세주기, �
       : (q) => (q.state.status === "error" ? false : 빌때재촉<OHLCV[]>(false)(q)),
   });
 
-  /* 전체화면 차트가 쓸 수 있는 높이 — 창 크기·회전에 따라 달라지므로 잰다.
-     useLayoutEffect: StockChart 는 height 가 처음과 다르면 크기만 바꾸지만, 첫 그림이 최소값으로 그려진 뒤 커지면
-     화면이 흔들린다. 칠하기 전에 재서 처음부터 제 높이로 그린다 */
-  const 전체차트칸 = useRef<HTMLDivElement>(null);
-  const [전체차트높이, set전체차트높이] = useState(0);
-  useLayoutEffect(() => {
-    if (!fullscreen) { set전체차트높이(0); return; }
-    const 재기 = () => {
-      /* 소수점이 붙으면 콘텐츠가 컨테이너보다 미세하게 커져 스크롤바가 생겼다 사라지기를 반복한다. 내림해서 잰다 */
-      const h = Math.floor(전체차트칸.current?.getBoundingClientRect().height ?? 0);
-      if (h > 0) set전체차트높이(h);
-    };
-    재기();
-    // 화면을 돌리면 높이가 바뀐다. ResizeObserver 가 없는 환경도 있어 창 크기 변화도 같이 듣는다
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(재기) : null;
-    if (ro && 전체차트칸.current) ro.observe(전체차트칸.current);
-    window.addEventListener("resize", 재기);
-    window.addEventListener("orientationchange", 재기);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", 재기);
-      window.removeEventListener("orientationchange", 재기);
-    };
-  }, [fullscreen]);
 
   /* 왼쪽 끝까지 밀어 보면 전체를 받는다 — 일봉만(나머지는 처음부터 전체) */
   const 더받기 = candleType === "1d" && !다받기 ? () => set다받기(true) : undefined;
@@ -268,76 +391,9 @@ function ChartTab({ market, symbol, isKR, 이름, 차트높이, 시세주기, �
   }
 
   return (
-    <>
-      <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-        <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-2">
-          <봉고르기 봉={candleType} 고르기={setCandleType} />
-          <div className="ml-auto flex items-center gap-1">
-            {/* 모양(캔들·라인·영역)·LOG — 톱니가 아니라 캔들 그림으로. 차트 안의 '지표 설정' 톱니와 같은 그림이 둘이라
-                무엇이 무엇인지 몰랐다(점검) */}
-            <button onClick={() => set차트설정열림((v) => !v)}
-              aria-expanded={차트설정열림} aria-label="차트 모양·LOG" title="차트 모양·LOG"
-              className={`w-11 h-11 flex items-center justify-center rounded-lg transition-colors ${
-                차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
-                            : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
-              <CandlestickChart size={14}/>
-            </button>
-            <button aria-label="차트 새로고침" title="새로고침" onClick={() => refetchChart()} className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-              <RefreshCw size={13}/>
-            </button>
-            <button aria-label="차트 전체보기" onClick={() => setFullscreen(true)} disabled={!ohlcv?.length}
-              className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors disabled:opacity-40" title="전체보기">
-              <Maximize2 size={13}/>
-            </button>
-            {/* 들어온 길로 되돌아갈 수 있어야 한다 — 흐름(PriceTrend)의 '자세히' 와 같은 자리 */}
-            <button onClick={() => set자세한차트(false)}
-              className="tap-y px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
-                         text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
-              간단히
-            </button>
-          </div>
-        </div>
-        {차트설정열림 && (
-          <div className="px-4 py-2 border-b border-border bg-bg-secondary">
-            <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
-          </div>
-        )}
-        {ohlcv?.length ? (
-          <div className="relative">
-            {fetchingChart && (
-              <span role="status" aria-label="차트 다시 받는 중" className="absolute top-2 right-2 z-10 w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
-            )}
-            <Suspense fallback={<차트자리 높이={차트높이} />}>
-              <StockChart key={보기열쇠} data={ohlcv} height={차트높이} isKR={isKR}
-                          chartType={chartType} logScale={logScale} 더받기={더받기}/>
-            </Suspense>
-          </div>
-        ) : error ? (
-          <못불러옴 사유={error} 다시={() => refetchChart()} compact />
-        ) : fetchingChart ? (
-          /* 자리 높이 = 그릴 차트 높이 — 예전엔 300/500/420px 고정이라 실제 차트(280~640px)가 뜰 때 화면이 튀었다 */
-          <div className="p-4"><차트자리 높이={차트높이} /></div>
-        ) : (
-          <div className="p-4"><차트빈자리 높이={차트높이} 글="차트 자료가 아직 없어요" /></div>
-        )}
-      </div>
-
-      {fullscreen && ohlcv?.length ? (
-        <전체화면 이름={이름} 닫기={() => setFullscreen(false)} 칸={전체차트칸}
-          머리={<>
-            <봉고르기 봉={candleType} 고르기={setCandleType} />
-            <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
-          </>}>
-          {/* 높이를 재기 전에는 안 그린다. 임시 높이로 한 번 그렸다가 다시 만들면 그 자체가 흔들림이다 */}
-          {전체차트높이 > 0 && (
-            <Suspense fallback={<div style={{ height: Math.max(260, 전체차트높이) }} />}>
-              <StockChart key={보기열쇠} data={ohlcv} height={Math.max(260, 전체차트높이)}
-                          isKR={isKR} chartType={chartType} logScale={logScale} 더받기={더받기}/>
-            </Suspense>
-          )}
-        </전체화면>
-      ) : null}
-    </>
+    <캔들카드 이름={이름} 봉={candleType} set봉={setCandleType} ohlcv={ohlcv} fetchingChart={fetchingChart}
+              error={error} refetchChart={refetchChart} isKR={isKR} 차트높이={차트높이}
+              더받기={더받기} 보기열쇠={보기열쇠} 간단히={() => set자세한차트(false)} />
   );
 }
 

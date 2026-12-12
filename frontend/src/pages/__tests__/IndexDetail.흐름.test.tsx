@@ -11,7 +11,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
-vi.mock("@/components/chart/StockChart", () => ({ default: () => <div data-testid="캔들" /> }));
+vi.mock("@/components/chart/StockChart", () => ({
+  default: (p: { 포인트?: boolean }) => <div data-testid="캔들" data-point={String(!!p.포인트)} />,
+}));
 vi.mock("@/api/stocks", () => ({
   dashboardApi: {
     getIndexDetail: vi.fn(() => Promise.resolve({ index: "KOSPI", name: "코스피", value: 6296.72, change: 10, change_rate: 0.16 })),
@@ -138,5 +140,60 @@ describe("지수 상세 — 자세히·간단히", () => {
     await waitFor(() => expect(물음들().length).toBeGreaterThan(앞));
     expect(물음들()).not.toContain("KOSPI:max:1d");
     expect(물음들().slice(앞).every((x) => x === "KOSPI:3mo:1d")).toBe(true);
+  });
+});
+
+describe("지수 캔들 — 종목 차트와 같은 카드(사용자: \"지수차트랑 종목차트 통일해줘\")", () => {
+  beforeEach(() => { localStorage.setItem("내자산:자세한차트", "true"); });
+
+  it("머리줄이 종목과 같다 — 모양·LOG·새로고침·전체보기·간단히, 봉은 지수 것(일·주·월·년)만", async () => {
+    띄우기();
+    await screen.findByTestId("캔들");
+    for (const 이름 of ["차트 모양·LOG", "차트 새로고침", "차트 전체보기", "간단히"]) {
+      expect(screen.getByRole("button", { name: 이름 })).toBeInTheDocument();
+    }
+    /* 지수 값은 포인트 — 캔들 차트도 ₩·$ 를 안 붙인다(흐름 그래프의 'PT' 와 같게) */
+    expect(screen.getByTestId("캔들")).toHaveAttribute("data-point", "true");
+    const 봉줄 = screen.getByRole("group", { name: "봉" });
+    expect(within(봉줄).getAllByRole("button").map((b) => b.textContent)).toEqual(["1일봉", "주", "월", "년"]);
+    await userEvent.click(within(봉줄).getByRole("button", { name: "주" }));
+    await waitFor(() => expect(물음들()).toContain("KOSPI:max:1wk"));
+    expect(localStorage.getItem("내자산:지수차트봉")).toBe(JSON.stringify("1wk"));
+  });
+
+  it("모양(라인)·LOG 를 고를 수 있다 — 종목 상세와 같은 칸에 남는다", async () => {
+    띄우기();
+    await screen.findByTestId("캔들");
+    await userEvent.click(screen.getByRole("button", { name: "차트 모양·LOG" }));
+    await userEvent.click(screen.getByRole("button", { name: "라인" }));
+    expect(localStorage.getItem("내자산:차트모양")).toBe(JSON.stringify("line"));
+  });
+
+  it("전체보기는 종목과 같은 창(dialog) — Esc 로 닫는다", async () => {
+    띄우기();
+    await screen.findByTestId("캔들");
+    await userEvent.click(screen.getByRole("button", { name: "차트 전체보기" }));
+    expect(screen.getByRole("dialog", { name: /차트 전체화면/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "전체화면 끄기" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("예전에 저장된 지수에 없는 봉(분봉)은 일봉으로 연다", async () => {
+    localStorage.setItem("내자산:지수차트봉", JSON.stringify("5m"));
+    띄우기();
+    await screen.findByTestId("캔들");
+    await waitFor(() => expect(물음들()).toContain("KOSPI:max:1d"));
+    expect(물음들().some((x) => x.endsWith(":5m"))).toBe(false);
+  });
+});
+
+describe("지수 일별 — 못 받으면", () => {
+  it("'데이터 없음' 이 아니라 까닭과 다시 물을 길을 준다", async () => {
+    vi.mocked(dashboardApi.getIndexOHLCV).mockImplementation(() => Promise.reject(new Error("네트워크")) as never);
+    띄우기();
+    await userEvent.click(await screen.findByRole("button", { name: "일별" }));
+    expect(await screen.findByRole("button", { name: "다시 시도" })).toBeInTheDocument();
+    expect(screen.queryByText("데이터 없음")).toBeNull();
   });
 });

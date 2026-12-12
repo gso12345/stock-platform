@@ -62,11 +62,14 @@ export function 계열색찾기(칸: string): string {
   return 계열(0);
 }
 
-/** 막대 — 굵기 상한 24px(칸을 꽉 채우지 않는다), 끝만 4px 둥글게(밑동은 네모), 움직임 없음.
- *  예전엔 막대마다 radius 2·굵기 20~35px 가 제각각이고, 탭을 바꿀 때마다 1.5초씩 자라났다 */
-export const 막대 = { radius: [4, 4, 0, 0] as [number, number, number, number], maxBarSize: 24, isAnimationActive: false };
-/** 막대 묶음 — 나란한 막대 사이 2px 틈(테두리 대신 바탕이 가른다), 묶음 사이 여백 */
-export const 막대묶음 = { barGap: 2, barCategoryGap: "22%" } as const;
+/** 막대 — 굵기 상한 40px(칸을 꽉 채우지 않는다), 끝만 4px 둥글게(밑동은 네모), 움직임 없음.
+ *  예전엔 막대마다 radius 2·굵기 20~35px 가 제각각이고, 탭을 바꿀 때마다 1.5초씩 자라났다. 그다음 24px 로
+ *  맞췄더니 PC 에서 5년치 막대가 넓은 칸에 실처럼 가늘었다(사용자: "재무제표 그래프가 얇은 거 같아 좀 더 두껍게,
+ *  다른 부분도 통일해줘") — 재무·추정·수급 막대가 다 이 값을 쓴다 */
+export const 막대 = { radius: [4, 4, 0, 0] as [number, number, number, number], maxBarSize: 40, isAnimationActive: false };
+/** 막대 묶음 — 나란한 막대 사이 2px 틈(테두리 대신 바탕이 가른다), 묶음 사이 여백. 여백이 칸의 44%(22%씩 양쪽)
+ *  이던 것을 28% 로 — 폰·분기처럼 칸이 좁을 때 막대가 칸에 눌려 가늘어지던 것을 덜어 준다 */
+export const 막대묶음 = { barGap: 2, barCategoryGap: "14%" } as const;
 
 /** 범례 — 작은 글자·버금 글자색. 막대·면은 네모, 선은 짧은 선(그래프의 모양을 그대로) */
 const 범례바탕 = { wrapperStyle: { fontSize: 그래프글자.범례, color: "var(--text-secondary)", paddingTop: 4 }, iconSize: 10 };

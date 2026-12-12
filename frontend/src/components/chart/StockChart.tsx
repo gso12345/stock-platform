@@ -139,12 +139,22 @@ interface Props {
   data: OHLCV[];
   height?: number;
   isKR?: boolean;
+  /** 값이 돈이 아니라 지수 포인트다 — ₩·$ 없이 소수 둘째 자리까지(흐름 그래프의 'PT' 와 같은 표기) */
+  포인트?: boolean;
   chartType?: ChartType;
   logScale?: boolean;
   /** 왼쪽 끝(옛날 쪽)에 닿으면 부른다 — 부모가 더 오래된 봉을 받아 data 앞에 붙여 준다.
    *  처음부터 '최대' 를 받으면 수천 봉을 받고 셈하느라 첫 그림이 늦다. 부모는 일봉 2년치로 열고, 이것이
    *  불리면 '최대' 로 바꾼다. 봉이 450개 이상일 때만, 자료가 늘 때까지 한 번만 부른다 */
   더받기?: () => void;
+}
+
+/** 본 차트(가격 칸)의 값 표기 — 축과 읽는 줄이 같이 쓴다. 종목은 돈(₩·$), 지수는 포인트.
+ *  예전엔 지수 캔들도 ₩5,296 · $6,000 으로 적어 코스피가 '원' 인 것처럼 읽혔다 */
+export function 본값글(v: number, isKR: boolean, 포인트 = false, 반올림 = true): string {
+  if (포인트) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (isKR) return `₩${(반올림 ? Math.round(v) : v).toLocaleString("ko-KR")}`;
+  return `$${v.toFixed(2)}`;
 }
 
 function preprocessData(data: OHLCV[]) {
@@ -529,7 +539,7 @@ export function 보던구간옮김(
 interface 숨길시리즈 { applyOptions(o: { visible: boolean }): void }
 
 /* ── 메인 컴포넌트 ──────────────────────────────────────── */
-export default function StockChart({ data, height = 400, isKR = false, chartType = "candle", logScale = false, 더받기 }: Props) {
+export default function StockChart({ data, height = 400, isKR = false, 포인트 = false, chartType = "candle", logScale = false, 더받기 }: Props) {
   const { colorScheme } = useSettingsStore();
   /* 오름·내림 글자 색은 손익 색과 한 자리에서 — 설정(초록/빨강 · 빨강/파랑)을 따른다. 이 줄만 못 박아 두면
      같은 화면 안에서 빨강이 두 뜻을 갖는다 */
@@ -760,7 +770,7 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
       height: h,
       localization: {
         priceFormatter: (p: number) =>
-          돈인가 ? (isKR ? `₩${p.toLocaleString("ko-KR")}` : `$${p.toFixed(2)}`)
+          돈인가 ? 본값글(p, isKR, 포인트, false)
                  : 지표숫자(p),
       },
     });
@@ -1233,7 +1243,7 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
       subRefs.current.clear();
       overlayRef.current.clear();
     };
-  }, [자료있음, chartType, isKR, colorScheme, indicatorToggles, 밝음]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [자료있음, chartType, isKR, 포인트, colorScheme, indicatorToggles, 밝음]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 자료만 바뀌었을 때 ──
      차트를 부수지 않고 값만 갈아 끼운다(채우기). 분봉은 15초마다 새로 오고, 왼쪽 끝에 닿으면 옛 봉이 앞에
@@ -1295,8 +1305,7 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
 
   /** 읽는 줄에 쓸 값 표기 — 축과 같은 규칙이어야 한다.
    *  축은 ₩1,234,000 인데 읽는 줄만 1234000 이면 같은 값이 두 모양이 된다 */
-  const 값글 = (v: number) =>
-    isKR ? `₩${Math.round(v).toLocaleString("ko-KR")}` : `$${v.toFixed(2)}`;
+  const 값글 = (v: number) => 본값글(v, isKR, 포인트);
   /* 시·고·저는 전날 종가와 견줘 색을 고른다 — 높으면 오름 색, 낮으면 내림 색, 같으면 그냥 글자 색.
      예전엔 고가는 늘 오름 색·저가는 늘 내림 색이라, 전날보다 낮게 열고 낮게 끝난 날의 고가도 '올랐다' 로
      읽혔다 */

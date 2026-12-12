@@ -5,6 +5,7 @@
  *  묻지 않으므로 실패할 일도, 기다릴 일도 없다.
  */
 import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Tabs } from "@/components/ui";
 import {
   업데이트내역, 업데이트종류들, type 업데이트, type 업데이트종류,
@@ -23,7 +24,7 @@ const 종류점: Record<업데이트종류, string> = {
 };
 
 /** 처음에는 최근 몇 번만 — 두 달 치를 한꺼번에 펼치면 맨 위 소식이 묻힌다 */
-export const 처음보일수 = 8;
+export const 처음보일수 = 15;
 
 /** "2026-12-10" → "2026.12.10 (목)" */
 export function 날짜글(날짜: string): string {
@@ -36,6 +37,13 @@ export function 날짜글(날짜: string): string {
 export function UpdateLogTab({ 내역 = 업데이트내역 }: { 내역?: 업데이트[] }) {
   const [필터, set필터] = useState<"" | 업데이트종류>("");
   const [다보기, set다보기] = useState(false);
+  /** 펼친 배포(날짜) — 게시판처럼 제목만 보이다가 누르면 그 배포의 바뀐 것들이 나온다 */
+  const [펼친것, set펼친것] = useState<Set<string>>(() => new Set());
+  const 펼치기 = (날짜: string) => set펼친것((앞) => {
+    const 새것 = new Set(앞);
+    if (새것.has(날짜)) 새것.delete(날짜); else 새것.add(날짜);
+    return 새것;
+  });
 
   /** 종류별 개수 — "" 는 전체 */
   const 개수 = useMemo(() => {
@@ -91,33 +99,56 @@ export function UpdateLogTab({ 내역 = 업데이트내역 }: { 내역?: 업데�
         />
       </div>
 
-      <ol className="flex flex-col gap-3" aria-label="업데이트 내역">
-        {보일것.map((u) => (
-          <li key={u.날짜} className="rounded-xl border border-border bg-bg-card overflow-hidden">
-            <div className="px-4 py-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <time dateTime={u.날짜} className="text-xs font-bold text-text-muted tabular-nums">
-                  {날짜글(u.날짜)}
-                </time>
-                {u.날짜 === 최신 && (
-                  <span className="text-2xs px-1.5 py-0.5 rounded font-bold bg-accent-blue text-white">최신</span>
-                )}
+      {/* 게시판처럼 — 날짜·제목만 한 줄씩, 누르면 그 배포의 바뀐 것들이 펼쳐진다. 제목 줄 어디를 눌러도 되게
+          단추의 ::after 를 줄 전체에 편다(제목만 heading 으로 남아 화면 읽기 프로그램이 제목 목록으로 훑는다) */}
+      <ol className="flex flex-col gap-2" aria-label="업데이트 내역">
+        {보일것.map((u) => {
+          const 열림 = 펼친것.has(u.날짜);
+          const 내용id = `업데이트-${u.날짜}`;
+          return (
+            <li key={u.날짜} className="rounded-xl border border-border bg-bg-card overflow-hidden">
+              <div className={`relative px-4 py-3 flex items-center gap-3 hover:bg-bg-elevated transition-colors ${열림 ? "border-b border-border" : ""}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <time dateTime={u.날짜} className="text-xs font-bold text-text-muted tabular-nums">
+                      {날짜글(u.날짜)}
+                    </time>
+                    {u.날짜 === 최신 && (
+                      <span className="text-2xs px-1.5 py-0.5 rounded font-bold bg-accent-blue text-white">최신</span>
+                    )}
+                    <span className="text-2xs text-text-muted tabular-nums">{u.항목.length}가지</span>
+                  </div>
+                  <h3 className="text-sm font-semibold text-text-primary mt-1 break-keep">
+                    <button
+                      type="button"
+                      aria-expanded={열림}
+                      aria-controls={내용id}
+                      onClick={() => 펼치기(u.날짜)}
+                      className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent-blue/60"
+                    >
+                      {u.제목}
+                    </button>
+                  </h3>
+                </div>
+                <ChevronDown size={16} aria-hidden
+                  className={`shrink-0 text-text-muted transition-transform ${열림 ? "rotate-180" : ""}`} />
               </div>
-              <h3 className="text-sm font-semibold text-text-primary mt-1 break-keep">{u.제목}</h3>
-            </div>
-            <ul className="divide-y divide-border">
-              {u.항목.map((h, j) => (
-                <li key={j} className="px-4 py-2.5 flex items-start gap-3">
-                  <span className="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded font-bold shrink-0 whitespace-nowrap min-w-[3.75rem] bg-bg-elevated text-text-secondary">
-                    <span aria-hidden className={`w-1.5 h-1.5 rounded-full shrink-0 ${종류점[h.종류]}`} />
-                    {h.종류}
-                  </span>
-                  <p className="text-sm text-text-secondary leading-relaxed min-w-0 break-keep">{h.글}</p>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
+              {열림 && (
+                <ul id={내용id} className="divide-y divide-border">
+                  {u.항목.map((h, j) => (
+                    <li key={j} className="px-4 py-2.5 flex items-start gap-3">
+                      <span className="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded font-bold shrink-0 whitespace-nowrap min-w-[3.75rem] bg-bg-elevated text-text-secondary">
+                        <span aria-hidden className={`w-1.5 h-1.5 rounded-full shrink-0 ${종류점[h.종류]}`} />
+                        {h.종류}
+                      </span>
+                      <p className="text-sm text-text-secondary leading-relaxed min-w-0 break-keep">{h.글}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {남은수 > 0 && (

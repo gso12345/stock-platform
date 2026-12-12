@@ -22,6 +22,7 @@ import { 관심폴더메뉴 } from "@/components/watchlist/WatchlistStar";
 import { BackButton } from "@/components/ui/BackButton";
 import { 못불러옴 } from "@/components/ui";
 import ChartTab from "@/components/stock/ChartTab";
+import { use차트높이 } from "@/hooks/use차트높이";
 import 가격머리 from "@/components/stock/가격머리";
 import 탭경계 from "@/components/stock/탭경계";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
@@ -47,15 +48,6 @@ const CommunityTab = lazy(() => import("@/components/community/CommunityTab"));
 const EtfHoldingsTab = lazy(() => import("@/components/stock/EtfHoldingsTab").then((m) => ({ default: m.EtfHoldingsTab })));
 const AddToPortfolioModal = lazy(() => import("@/components/watchlist/WatchlistModals").then((m) => ({ default: m.AddToPortfolioModal })));
 
-/** 창 크기에 맞는 차트 높이.
- *
- *  화면과 떼어 놔야 검사할 수 있다. 휴대폰은 손에 쥐고 보므로 낮게,
- *  큰 화면은 창 높이의 절반쯤. 위아래에 종목명·가격·탭·통계가 붙으므로
- *  다 먹으면 스크롤 없이는 아무것도 못 본다 — 640 에서 끊는다. */
-export function 차트높이계산(가로: number, 세로: number): number {
-  if (가로 < 640) return Math.max(280, Math.min(340, Math.round(세로 * 0.42)));
-  return Math.max(360, Math.min(640, Math.round(세로 * 0.52)));
-}
 
 /** 기본정보(통계)의 한 칸.
  *
@@ -108,9 +100,9 @@ export default function StockDetail() {
   const [mainTab, setMainTab] = useState<탭id>("chart");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 640);
 
-  /** 차트를 얼마나 높게 그릴까 — 창 높이의 절반쯤을 쓰되 360~640 안에 가둔다(차트높이계산) */
-  const [차트높이, set차트높이] = useState(() =>
-    typeof window === "undefined" ? 420 : 차트높이계산(window.innerWidth, window.innerHeight));
+  /** 차트를 얼마나 높게 그릴까 — 창 높이의 절반쯤을 쓰되 360~640 안에 가둔다. 폰은 주소창이 숨고 나와도
+   *  그대로(use차트높이 — 지수 상세와 같은 규칙) */
+  const 차트높이 = use차트높이();
   const [showKRW, setShowKRW] = useState(false);
   const [inWatchlist, setInWatchlist] = useState(false);
   const [watchlistItemId, setWatchlistItemId] = useState<number | null>(null);
@@ -122,11 +114,7 @@ export default function StockDetail() {
   const [회사정보펼침, set회사정보펼침] = useState(false);
 
   useEffect(() => {
-    const h = () => {
-      setIsMobile(window.innerWidth < 640);
-      /* 창을 줄였다 늘렸을 때 차트만 옛 높이로 남으면, 큰 화면에서 띠처럼 납작한 그대로다 */
-      set차트높이(차트높이계산(window.innerWidth, window.innerHeight));
-    };
+    const h = () => setIsMobile(window.innerWidth < 640);
     window.addEventListener("resize", h);
     return () => window.removeEventListener("resize", h);
   }, []);

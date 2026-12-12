@@ -167,7 +167,8 @@ describe("드롭다운이 두 곳에 있어도 각자 닫힌다", () => {
     /* 봉 고르는 줄은 한 부품(봉고르기)이고, 바깥 누르기 감지 ref 를 그 부품이 각자 갖는다 — 일반·전체화면 두 곳에
        같은 ref 를 달던 예전 고장이 구조로 막힌다 */
     expect(코드).toMatch(/export function 봉고르기/);
-    expect((코드.match(/<봉고르기 봉=\{candleType\} 고르기=\{setCandleType\} \/>/g) ?? []).length).toBe(2);
+    /* 두 곳(일반 머리줄·전체화면)은 이제 종목·지수가 같이 쓰는 캔들카드 안에 있다 */
+    expect((코드.match(/<봉고르기 봉=\{봉\} 고르기=\{set봉\} 묶음=\{묶음\} \/>/g) ?? []).length).toBe(2);
     expect(코드).not.toMatch(/candleDropdownFsRef/);
   });
   it("바깥 클릭 판정이 둘 다 본다", () => {

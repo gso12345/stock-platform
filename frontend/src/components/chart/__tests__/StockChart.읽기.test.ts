@@ -20,7 +20,7 @@
  * 읽는 사람을 속인다.
  */
 import { describe, it, expect } from "vitest";
-import { 봉읽기, 분봉시각글, 눈금글 } from "@/components/chart/StockChart";
+import { 봉읽기, 분봉시각글, 눈금글, 본값글 } from "@/components/chart/StockChart";
 import 차트원문 from "@/components/chart/StockChart.tsx?raw";
 
 const 봉 = (date: string, o: number, h: number, l: number, c: number, v = 1000) =>
@@ -176,7 +176,7 @@ describe("지표 칸에 돈 표시를 안 붙인다", () => {
 
   it("돈이 아닐 때는 숫자만 적는다", () => {
     const s = 소스();
-    expect(s).toMatch(/돈인가 \? \(isKR \? `₩\$\{p\.toLocaleString\("ko-KR"\)\}` : `\$\$\{p\.toFixed\(2\)\}`\)\s*:\s*지표숫자\(p\)/);
+    expect(s).toMatch(/돈인가 \? 본값글\(p, isKR, 포인트, false\)\s*:\s*지표숫자\(p\)/);
   });
 
   it("지표 칸을 통화로 만드는 자리가 없다", () => {
@@ -241,7 +241,8 @@ describe("읽는 줄이 화면에 붙어 있는가", () => {
   it("읽는 줄과 축이 같은 표기를 쓴다", () => {
     /* 축은 ₩1,234,000 인데 읽는 줄만 1234000 이면 같은 값이 두 모양이 된다 */
     const s = 소스();
-    expect(s).toContain('isKR ? `₩${Math.round(v).toLocaleString("ko-KR")}` : `$${v.toFixed(2)}`');
+    expect(s).toContain("const 값글 = (v: number) => 본값글(v, isKR, 포인트);");
+    expect(s).toContain("돈인가 ? 본값글(p, isKR, 포인트, false)");
   });
 });
 
@@ -251,5 +252,21 @@ describe("SAR 설정", () => {
     const 묶음 = 차트원문.slice(차트원문.indexOf("const indicatorToggles = useMemo"), 차트원문.indexOf("const overlayPeriods = useMemo"));
     expect(묶음).toMatch(/sarStep: settings\.sarStep/);
     expect(묶음).toMatch(/sarMax: settings\.sarMax/);
+  });
+});
+
+describe("본값글 — 가격 칸의 값 표기(축·읽는 줄)", () => {
+  it("종목은 돈 — 국내 ₩(정수), 미국 $(소수 둘)", () => {
+    expect(본값글(117700, true)).toBe("₩117,700");
+    expect(본값글(117700.4, true)).toBe("₩117,700");
+    expect(본값글(189.5, false)).toBe("$189.50");
+  });
+  it("축 눈금은 반올림하지 않는다(예전 그대로)", () => {
+    expect(본값글(1234.5, true, false, false)).toBe("₩1,234.5");
+  });
+  it("지수는 포인트 — ₩·$ 없이 소수 둘째 자리까지(코스피가 '원' 으로 읽히지 않게)", () => {
+    expect(본값글(5296.07, true, true)).toBe("5,296.07");
+    expect(본값글(6000, false, true)).toBe("6,000.00");
+    expect(본값글(5296.07, true, true)).not.toMatch(/[₩$]/);
   });
 });

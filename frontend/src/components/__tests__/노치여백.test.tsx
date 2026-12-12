@@ -64,14 +64,15 @@ describe("그만큼 띄운다", () => {
   });
 
   it("종목·지수의 전체 화면 차트도 위아래를 띄운다 — 닫기 단추가 시계에 가리지 않게", () => {
-    /* 종목 상세의 전체화면은 차트 탭(ChartTab)의 창(role="dialog")으로 옮겼다 */
-    for (const [길, 표지] of [["components/stock/ChartTab.tsx", 'role="dialog" aria-modal="true"'], ["pages/IndexDetail.tsx", "{/* 전체보기 모달 */}"]] as const) {
-      const 글 = 원문(길);
-      const 자리 = 글.indexOf(표지);
-      expect(자리, 길).toBeGreaterThan(-1);
-      const 덩이 = 글.slice(자리, 자리 + 400);
-      expect(덩이, 길).toContain(위);
-      expect(덩이, 길).toContain(아래);
-    }
+    /* 전체화면은 차트 탭(ChartTab)의 창(role="dialog") 하나다 — 지수 상세도 같은 캔들카드를 써서 제 창을 따로 두지 않는다 */
+    const 글 = 원문("components/stock/ChartTab.tsx");
+    const 자리 = 글.indexOf('role="dialog" aria-modal="true"');
+    expect(자리).toBeGreaterThan(-1);
+    const 덩이 = 글.slice(자리, 자리 + 400);
+    expect(덩이).toContain(위);
+    expect(덩이).toContain(아래);
+    const 지수 = 원문("pages/IndexDetail.tsx");
+    expect(지수).toContain("<캔들카드 ");
+    expect(지수).not.toMatch(/fixed inset-0/);
   });
 });
