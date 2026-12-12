@@ -279,10 +279,24 @@ export function 저장하기(qc: QueryClient, 지금 = Date.now()): void {
  * JSON.stringify 를 하면 그 자체가 화면을 버벅이게 한다 — 마침
  * 제일 바쁜 순간이다.
  */
+/**
+ * 이 캐시 일로 디스크에 다시 쓸까 — **담는 열쇠의 값이 새로 왔을 때만**.
+ *
+ * 예전엔 캐시에 무슨 일이 생기든(관찰자 붙기·옵션 맞추기·받기 시작) 3초 뒤 전체를 문자열로 만들어 썼다. 종목 상세는
+ * 실시간 시세로 화면이 자주 다시 그려지는데 그때마다 옵션 맞추기 일이 생겨, 1MB 남짓을 몇 초마다 JSON 으로 바꿨다
+ * (점검) — 마침 제일 바쁜 순간이다.
+ */
+export function 다시쓸까(e: { type?: string; action?: { type?: string }; query?: { queryKey?: unknown } }): boolean {
+  if (e?.type !== "updated" || e.action?.type !== "success") return false;
+  const key = e.query?.queryKey;
+  return 담을만한가(key) || 사람칸에_담을만한가(key);
+}
+
 export function 붙이기(qc: QueryClient, 뜸들이기 = 3_000): () => void {
   let 예약: ReturnType<typeof setTimeout> | null = null;
   const 쓰기 = () => { 예약 = null; 저장하기(qc); };
-  const 그만 = qc.getQueryCache().subscribe(() => {
+  const 그만 = qc.getQueryCache().subscribe((e) => {
+    if (!다시쓸까(e as never)) return;
     if (예약) return;
     예약 = setTimeout(쓰기, 뜸들이기);
   });

@@ -67,6 +67,9 @@ export default {
              뜻했다. 아래 DesignTokens 검사가 없는 이름을 잡는다. */
           amber:  "#f59e0b",
         },
+        /* 좋음·주의 — 지표가 좋은지 나쁜지. 오름·내림 색과 따로(index.css 설명) */
+        good: 변수색("--good"),
+        warn: 변수색("--warn"),
       },
       fontFamily: {
         mono:  ["JetBrains Mono", "Fira Code", "monospace"],

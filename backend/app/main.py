@@ -30,6 +30,7 @@ from app.models.stock import (  # noqa: F401  — 테이블 생성 보장
     AnalystCache, ForecastsCache, DisclosuresCache, DartCorpMapCache,
     QuantScoreWeight, QuantPercentileCache, KrTicker, UsTicker,
     MetricsHistoryCache, PriceAlert, PortfolioSnapshot, PortfolioTrade,
+    EarningsCache,
 )
 from app.models.community import StockPost, StockPostLike, StockComment, StockCommentLike, UserProfile, UserFollow, StockPostPollVote, SitePopup, Report  # noqa: F401
 from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 기록 테이블 생성 보장
@@ -68,7 +69,13 @@ except Exception as _db_init_err:
 # 프록시 뒤에서 X-Forwarded-For 가 안 잡히면 모든 사용자가 한 IP 로 보여
 # 이 값이 '서비스 전체 상한'이 된다. 그때 서비스가 멈추지 않도록 넉넉히 둔다.
 # 비싼 라우트(퀀트 비교 등)는 각자 @limiter.limit 으로 따로 조인다.
-limiter = Limiter(key_func=제한열쇠, default_limits=["300/minute"])
+#
+# key_style=endpoint — 기본(url)은 주소마다 따로 세어, 종목 기호만 바꿔 가며 부르면 길마다 300번이 종목마다 300번이
+# 됐다(점검). 이제 길(함수) 단위로 센다. 대신 한 사람(IP)이 모든 길을 합쳐 1분에 600번을 넘기면 막는다
+# (application_limits — 종목 20개를 넘겨 보며 탭·차트·폴링을 다 열어도 300번 남짓이다). 이 600은 IP 단위라,
+# 제한열쇠가 진짜 손님 주소(True-Client-IP)를 잡는 것이 전제다(운영 12/6 확인 — core/제한열쇠).
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint", default_limits=["300/minute"],
+                  application_limits=["600/minute"])
 
 _is_prod = settings.APP_ENV == "production"
 
@@ -461,9 +468,19 @@ async def lifespan(application: FastAPI):
                 _conn.execute(_text("INSERT INTO system_settings (key, value) VALUES ('jwt_secret', :v)"), {"v": _new_key})
                 _conn.commit()
                 _security.SECRET_KEY = _new_key
-        logging.getLogger(__name__).info("JWT 시크릿 키 DB에서 로드 완료")
+            _security.키_출처 = "db"
+        # 무엇으로 서명하는지 분명히 남긴다 — DB 키가 환경변수 SECRET_KEY 보다 이긴다(있어도 DB 키로 서명한다)
+        logging.getLogger(__name__).info(
+            "JWT 서명 키: DB(system_settings.jwt_secret)의 키를 씁니다 (환경변수 SECRET_KEY %s)",
+            "있음 — 쓰이지 않음" if settings.secret_key_from_env() else "없음")
     except Exception as _key_err:
-        logging.getLogger(__name__).warning(f"JWT 시크릿 키 DB 로드 실패, 기존 키 사용: {_key_err}")
+        if _security.키_출처 == "derived" and _is_prod:
+            # 이때만 정말 위험하다 — DATABASE_URL 을 아는 사람은 아무 계정의 토큰이든 위조할 수 있다
+            from app.core.config import _SECRET_KEY_안내
+            logging.getLogger(__name__).error(f"[보안] JWT 키를 DB 에서 못 읽었습니다({_key_err}). {_SECRET_KEY_안내}")
+        else:
+            logging.getLogger(__name__).warning(
+                f"JWT 시크릿 키 DB 로드 실패 — {_security.키_출처} 키로 서명합니다: {_key_err}")
 
     # 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다
     # (app/models/usage.py 참고). 위에서 system_settings 를 만든 뒤라야 한다
@@ -488,7 +505,19 @@ async def lifespan(application: FastAPI):
     # 일이었다(같은 배치가 두세 번 겹쳐 돌았다).
     start_background_tasks(application)
 
+    # 같이 쓰는 바깥 연결(core/http) — httpx 비동기 손님은 만든 이벤트 루프에서만 쓸 수 있다. 서버 루프를 정해 두면
+    # 그 루프의 요청들은 연결(TLS)을 하나로 나눠 쓴다(네이버 상세 등 — 예전엔 요청마다 새로 열었다)
+    from app.core.http import 서버루프_정하기
+    서버루프_정하기()
+
     yield
+
+    # 같이 쓰던 바깥 연결을 닫는다 — 열린 채 끝나면 경고가 남고 상대 서버에 연결이 매달린다
+    try:
+        from app.core.http import 같이쓰는것_닫기
+        await asyncio.wait_for(같이쓰는것_닫기(), timeout=5)
+    except Exception as _cl_err:
+        logging.getLogger(__name__).warning(f"같이 쓰는 연결 닫기 실패: {_cl_err}")
 
     # 끝날 때 — 아직 저장 안 한 사용 통계를 넣는다.
     #
@@ -731,8 +760,10 @@ async def ws_prices(
     # 포트폴리오는 '현금'·'금'·'채권' 같은 한글 심볼을 허용하므로, 보유종목을
     # 실시간 시세 구독에 함께 넣자마자 관심종목 20개가 통째로 '연결 끊김'이
     # 됐다. 클라이언트는 3초마다 무한 재연결만 반복했다.
-    _OK = _re.compile(r"^[A-Za-z0-9.\-]{1,20}$")
-    pairs = [(s, m) for s, m in zip(raw_syms, raw_mkts + ["US"] * len(raw_syms)) if _OK.match(s)]
+    #
+    # 꼴·시장·겹침·상장 여부로 거른다(price_stream.구독할_짝들 참고)
+    from app.api.websocket.price_stream import 구독할_짝들
+    pairs = 구독할_짝들(raw_syms, raw_mkts)
     if not pairs:
         # 구독할 게 하나도 없으면 연결을 열어둘 이유가 없다
         await websocket.close(code=1000)

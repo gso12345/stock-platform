@@ -290,8 +290,8 @@ class Test재무제표에_붙었는가:
     def test_같은_종목을_두_번_불러도_원천은_한_번만_본다(self, monkeypatch):
         import app.services.fundamentals.fundamentals_service as FS
 
-        cache.delete("financials:005930")
-        F.잊기("financials:005930")
+        cache.delete(FS.재무열쇠("005930", "KR"))
+        F.잊기(FS.재무열쇠("005930", "KR"))
         불린횟수 = {"n": 0}
 
         async def _가짜받기(symbol, market):
@@ -301,6 +301,7 @@ class Test재무제표에_붙었는가:
 
         monkeypatch.setattr(FS, "_fetch_fin", _가짜받기)
         monkeypatch.setattr(FS, "_run", lambda fn, *a: _없음())
+        monkeypatch.setattr(FS, "_DB", _DB없음)                # DB 캐시는 건너뛴다(DB 전용 풀 길)
 
         async def _두번():
             await FS.get_financials("005930", "KR")
@@ -313,8 +314,8 @@ class Test재무제표에_붙었는가:
     def test_펀더멘털도_마찬가지다(self, monkeypatch):
         import app.services.fundamentals.fundamentals_service as FS
 
-        cache.delete("fund:005930")
-        F.잊기("fund:005930")
+        cache.delete(FS.지표열쇠("005930", "KR"))
+        F.잊기(FS.지표열쇠("005930", "KR"))
         불린횟수 = {"n": 0}
 
         async def _가짜받기(symbol, market):
@@ -323,6 +324,7 @@ class Test재무제표에_붙었는가:
 
         monkeypatch.setattr(FS, "_fetch_fund", _가짜받기)
         monkeypatch.setattr(FS, "_run", lambda fn, *a: _없음())
+        monkeypatch.setattr(FS, "_DB", _DB없음)                # DB 캐시는 건너뛴다(DB 전용 풀 길)
 
         async def _세번():
             for _ in range(3):
@@ -330,6 +332,11 @@ class Test재무제표에_붙었는가:
 
         _돌리기(_세번())
         assert 불린횟수["n"] == 1
+
+
+async def _DB없음(fn, *a):
+    """DB 는 건너뛴다 — 읽기(_db_읽기)는 (없음, 나이 없음), 쓰기는 아무 일 없음"""
+    return (None, None) if getattr(fn, "__name__", "") == "_db_읽기" else None
 
 
 async def _없음():

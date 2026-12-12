@@ -10,13 +10,15 @@ from typing import Literal
 from fastapi import Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core import fetchcache
 from app.core.cache import cache
 from app.core.deps import get_current_user, require_user
 from app.db.database import get_db
 from app.models.stock import QuantScoreWeight
 from app.services.quant.quant_score import compute_quant_score, DEFAULT_WEIGHTS
 
-from ._공용 import _SYMBOL_PATTERN, _퀀트지표_뒤로미루기, limiter, QMETRICS_TTL, router_새로, 퀀트지표_담기
+from ._공용 import (_SYMBOL_PATTERN, _퀀트갱신중, _퀀트지표_뒤로미루기, DB에서, limiter, QMETRICS_TTL, router_새로,
+                  예산_쓰기, 퀀트지표_담기)
 
 router = router_새로()
 
@@ -37,6 +39,70 @@ def _clean_enabled_metrics(raw: dict) -> dict:
         if valid:
             cleaned[fkey] = valid
     return cleaned
+
+
+def _저장된_가중치(db: Session, user_id):
+    """저장된 가중치 한 줄 — DB 전용 풀에서 부른다(DB에서). async 라우트 안에서 그냥 부르면 그동안 서버 전체
+    (이벤트 루프)가 멈춘다 — 퀀트 점수는 종목 상세마다 부르는 길이다"""
+    return db.query(QuantScoreWeight).filter(QuantScoreWeight.user_id == user_id).first()
+
+
+def _지표가_비었나(지표) -> bool:
+    """점수에 쓸 칸이 하나도 없나 — 밑줄 칸(_v 판·_sector 업종)은 빼고 본다"""
+    return not any(v is not None for k, v in (지표 or {}).items() if not str(k).startswith("_"))
+
+
+def _채우는중인가(symbol: str, market: str, ck: str) -> bool:
+    """지금 뒤에서 이 종목 지표를 채우고 있나 — 퀀트 지표 배경 갱신, 또는 펀더멘털·재무제표 받기(다른 탭이 받는 중)"""
+    from app.services.fundamentals.fundamentals_service import 지표열쇠, 재무열쇠
+    return (ck in _퀀트갱신중 or fetchcache.받는중인가(지표열쇠(symbol, market))
+            or fetchcache.받는중인가(재무열쇠(symbol, market)))
+
+
+async def _종목_퀀트지표(request: Request, symbol: str, market: str, ck: str) -> dict:
+    """한 종목의 퀀트 지표 — 비교 화면(get_quant_score_compare)과 같은 순서로 캐시부터 본다:
+    메모리 → 메모리 지난 값(곧바로 답하고 뒤에서 새로) → DB(신선하면 담고, 묵었으면 그것으로 답하고 뒤에서 새로)
+    → 지금 모으기.
+
+    예전엔 부를 때마다 처음부터 모았다(펀더멘털·재무제표·2년 시세를 매번 다시 맞추고, 다 모은 것이면 매번
+    DB 에 썼다). 이제 **새로 모았을 때만** DB 에 남긴다(반쪽은 quant_store 가 거른다). 바깥에 나갈 때만
+    외부예산(quant)을 쓴다 — 지난 값이 있으면 다 써도 지난 값으로 답하고, 아무것도 없으면 429.
+
+    통째로 빈 지표(모으기가 다 시한에 걸렸다)는 담겨 있어도 없는 셈 치고 다시 모은다 — 화면이 'pending' 을
+    보고 잠시 뒤 다시 물을 때, 그 사이 다른 탭이 받아 둔 펀더멘털로 채워지게."""
+    from app.core.executor import db_executor
+    from app.services.quant import quant_store
+    from app.services.quant.quant_score import collect_quant_metrics, 지표가_반쪽인가
+
+    if (c := cache.get(ck)) is not None and not _지표가_비었나(c):
+        return dict(c)
+    지난값 = cache.get_stale(ck)
+    if 지난값 is not None and not _지표가_비었나(지난값):
+        if ck not in _퀀트갱신중 and 예산_쓰기(request, "quant", 지난값) is None:
+            _퀀트지표_뒤로미루기(symbol, market, ck)
+        return dict(지난값)
+
+    저장된 = await DB에서(quant_store.여럿읽기, [(symbol, market)])
+    if (symbol, market) in 저장된:
+        남긴것, 지난초 = 저장된[(symbol, market)]
+        if 지난초 < QMETRICS_TTL:
+            cache.set(ck, 남긴것, int(QMETRICS_TTL - 지난초))
+        else:
+            # 메모리에도 지난 값으로 둔다(곧 묵는다) — 뒤에서 받은 것이 반쪽이면 이것으로 빈칸을 채운다(비교와 같다)
+            cache.set(ck, 남긴것, 1)
+            if ck not in _퀀트갱신중 and 예산_쓰기(request, "quant", 남긴것) is None:
+                _퀀트지표_뒤로미루기(symbol, market, ck)
+        return dict(남긴것)
+
+    예산_쓰기(request, "quant")                  # 아무것도 없다 — 바깥에 나간다(다 썼으면 429 + Retry-After)
+    새것 = await collect_quant_metrics(symbol, market)
+    # 반쪽(서버가 막 떠 스크리닝 표가 아직 없거나 조회가 시한에 걸렸다)이면 퀀트지표_담기 가 메모리 지난 값으로 빈칸을
+    # 채워 짧게만 둔다. 담은 것을 그대로 쓰면 점수를 매기다 담긴 지표가 바뀐다 — 한 벌 떠서 쓴다
+    metrics = dict(퀀트지표_담기(ck, dict(새것), market))
+    if not 지표가_반쪽인가(새것, market):
+        # 남겨 둔다 — 응답은 기다리지 않는다(DB 전용 풀)
+        asyncio.get_running_loop().run_in_executor(db_executor, quant_store.저장, symbol, market, dict(새것))
+    return metrics
 
 
 @router.get("/quant-score/weights")
@@ -134,7 +200,7 @@ async def get_quant_score_compare(
     override = {"value": w_value, "quality": w_quality, "momentum": w_momentum, "growth": w_growth, "risk": w_risk}
     saved_row = None
     if current_user:
-        saved_row = db.query(QuantScoreWeight).filter(QuantScoreWeight.user_id == current_user.id).first()
+        saved_row = await DB에서(_저장된_가중치, db, current_user.id)
 
     if any(v is not None for v in override.values()):
         weights = {k: (v if v is not None else DEFAULT_WEIGHTS[k]) for k, v in override.items()}
@@ -166,8 +232,7 @@ async def get_quant_score_compare(
     from app.services.quant import quant_store
     빈것 = [(s, m) for s, m in zip(sym_list, mkt_list)
             if cache.get_stale(f"qmetrics:{m}:{s}") is None]
-    저장된 = (await asyncio.get_running_loop().run_in_executor(None, quant_store.여럿읽기, 빈것)
-              if 빈것 else {})
+    저장된 = await DB에서(quant_store.여럿읽기, 빈것) if 빈것 else {}
 
     async def _score_one(sym: str, mkt: str) -> dict:
         """한 종목 채점.
@@ -214,7 +279,8 @@ async def get_quant_score_compare(
                 # 담은 것을 그대로 쓰면 아래 pop 이 담긴 지표에서 업종을 지운다 — 한 벌 떠서 쓴다
                 metrics = dict(퀀트지표_담기(metrics_ck, dict(새것), mkt))
                 # 남겨 둔다 — 응답은 기다리지 않는다(반쪽짜리는 quant_store 가 안 남긴다)
-                asyncio.get_running_loop().run_in_executor(None, quant_store.저장, sym, mkt, dict(새것))
+                from app.core.executor import db_executor
+                asyncio.get_running_loop().run_in_executor(db_executor, quant_store.저장, sym, mkt, dict(새것))
         else:
             metrics = dict(cached_metrics)
         result = compute_quant_score(metrics, weights, _dist(mkt), enabled_metrics, mkt)
@@ -226,7 +292,9 @@ async def get_quant_score_compare(
 
 
 @router.get("/{market}/{symbol}/quant-score")
-@limiter.limit("30/minute")
+# 30/분이던 것을 120/분으로 — 종목 상세와 관심종목 미리보기가 같이 불러, 1분에 20종목을 넘겨 보는 사람이 막혔다.
+# 바깥(펀더멘털·재무제표·2년 시세)에 나가는 것은 지표가 캐시에 없을 때뿐이라 그때만 외부예산(quant 40/분)으로 센다
+@limiter.limit("120/minute")
 async def get_quant_score(
     request: Request,
     market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN),
@@ -247,14 +315,15 @@ async def get_quant_score(
     w_* 쿼리 파라미터가 하나라도 오면 저장된 가중치 대신 즉시 미리보기로 사용(저장 안 함)
     metrics_* 쿼리 파라미터가 오면 해당 팩터에서 지정한 지표만 즉시 미리보기로 사용(저장 안 함)
     지표 점수는 같은 시장 전 종목(스크리닝 표) 가운데 백분위 — 업종 차이가 큰 지표는 같은 업종 안에서.
-    전 종목 표에 없는 지표는 고정 기준(quant_score 머리말)"""
-    from app.services.quant.quant_score import collect_quant_metrics
+    전 종목 표에 없는 지표는 고정 기준(quant_score 머리말)
+
+    응답의 pending — 지표가 통째로 비었는데 뒤에서 채우는 중이면 true(화면이 잠시 뒤 다시 묻는다)."""
     from app.services.quant.quant_percentile_service import 분포 as 분포읽기
 
     override = {"value": w_value, "quality": w_quality, "momentum": w_momentum, "growth": w_growth, "risk": w_risk}
     saved_row = None
     if current_user:
-        saved_row = db.query(QuantScoreWeight).filter(QuantScoreWeight.user_id == current_user.id).first()
+        saved_row = await DB에서(_저장된_가중치, db, current_user.id)
 
     if any(v is not None for v in override.values()):
         weights = {k: (v if v is not None else DEFAULT_WEIGHTS[k]) for k, v in override.items()}
@@ -272,25 +341,15 @@ async def get_quant_score(
     else:
         enabled_metrics = (saved_row.enabled_metrics if (saved_row and saved_row.enabled_metrics) else {})
 
-    from app.services.quant import quant_store
-    from app.services.quant.quant_score import 지표가_반쪽인가
-    loop = asyncio.get_running_loop()
-    새것 = await collect_quant_metrics(symbol, market)
-    # 비교 화면과 같은 메모리 칸에 담는다. 반쪽(서버가 막 떠 스크리닝 표가 아직 없거나 조회가 시한에 걸렸다)이면
-    # 먼저 있던 값(메모리 → DB)으로 빈칸을 채운다 — 배포 직후 AAPL 이 가치 지표 없이 매겨져 B 가 S 로 나왔다.
-    # DB 에는 새로 다 모은 것만 남긴다(채운 것을 남기면 묵은 값이 새것처럼 남는다)
+    # 비교 화면과 같은 메모리 칸(qmetrics:{시장}:{종목})을 캐시부터 본다(_종목_퀀트지표)
     metrics_ck = f"qmetrics:{market}:{symbol}"
-    반쪽 = 지표가_반쪽인가(새것, market)
-    바탕 = None
-    if 반쪽 and cache.get_stale(metrics_ck) is None:
-        남긴 = await loop.run_in_executor(None, quant_store.여럿읽기, [(symbol, market)])
-        바탕 = (남긴.get((symbol, market)) or (None, 0))[0]
-    metrics = dict(퀀트지표_담기(metrics_ck, dict(새것), market, 바탕))
-    if not 반쪽:
-        loop.run_in_executor(None, quant_store.저장, symbol, market, dict(새것))
-    분포 = await loop.run_in_executor(None, 분포읽기, market)
+    metrics = await _종목_퀀트지표(request, symbol, market, metrics_ck)
+    분포 = await DB에서(분포읽기, market)
 
     result = compute_quant_score(metrics, weights, 분포, enabled_metrics, market)
     result["weights"] = weights
     result["enabled_metrics"] = enabled_metrics
+    # 지표가 통째로 비었는데 지금 뒤에서 채우는 중(다른 탭이 펀더멘털을 받는 중 등)이면 true — 화면은 '—' 점수
+    # 대신 '계산 중' 을 보이고 잠시 뒤 다시 묻는다. 그 밖에는 늘 false(새 응답 칸 — 화면이 읽는다)
+    result["pending"] = _지표가_비었나(metrics) and _채우는중인가(symbol, market, metrics_ck)
     return result

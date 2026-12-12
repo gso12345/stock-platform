@@ -3,12 +3,41 @@ import { useWSStore } from "@/store/wsStore";
 
 type WSStatus = "connecting" | "connected" | "disconnected";
 
+/**
+ * 탭이 오래(기본 1분) 숨겨져 있었나 — 그동안은 실시간 연결을 닫는다.
+ *
+ * 종목 상세를 열어 둔 채 다른 탭으로 가면, 아무도 안 보는데 연결이 계속 열려 시세를 받았다(서버는 연결 수 상한이
+ * 있다 — 점검). 잠깐 다녀오는 것(1분 안)은 그대로 두고, 오래 숨기면 닫았다가 돌아오면 다시 붙는다.
+ */
+export function use오래숨김(ms = 60_000): boolean {
+  const [숨김, set숨김] = useState(false);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    let 타이머: ReturnType<typeof setTimeout> | null = null;
+    const 바뀜 = () => {
+      if (타이머) { clearTimeout(타이머); 타이머 = null; }
+      if (document.visibilityState === "hidden") 타이머 = setTimeout(() => set숨김(true), ms);
+      else set숨김(false);
+    };
+    바뀜();
+    document.addEventListener("visibilitychange", 바뀜);
+    return () => {
+      document.removeEventListener("visibilitychange", 바뀜);
+      if (타이머) clearTimeout(타이머);
+    };
+  }, [ms]);
+  return 숨김;
+}
+
 export function useWebSocket<T>(
   url: string,
   onMessage: (data: T) => void,
   options?: { enabled?: boolean; reconnectDelay?: number }
 ) {
-  const { enabled = true, reconnectDelay = 3000 } = options ?? {};
+  const { enabled: 원래켬 = true, reconnectDelay = 3000 } = options ?? {};
+  /* 오래 숨긴 탭이면 닫는다(use오래숨김) — 돌아오면 다시 붙는다 */
+  const 오래숨김 = use오래숨김();
+  const enabled = 원래켬 && !오래숨김;
   const [status, setStatus] = useState<WSStatus>("disconnected");
 
   // onMessage를 ref로 저장 — deps 변경 없이 항상 최신 콜백 사용

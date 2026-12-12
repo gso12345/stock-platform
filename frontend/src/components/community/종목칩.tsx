@@ -7,6 +7,7 @@
  */
 import { Link } from "react-router-dom";
 import { cn } from "@/components/ui";
+import { 종목주소 } from "@/utils/종목주소";
 
 const 시장색: Record<string, string> = {
   KR:  "bg-accent-blue/10 text-accent-blue hover:bg-accent-blue/20",
@@ -18,6 +19,17 @@ export function 종목이름(name: string | null | undefined, symbol: string): s
   return name?.trim() || symbol;
 }
 
+/** 글의 종목 태그 가운데 갈 수 있는 것만 — 주소(종목주소)를 붙여 돌려준다. 태그는 글쓴이가 적은 글자라, 손으로
+ *  `/stocks/${market}/${symbol}` 을 이으면 '/'·'?' 가 섞인 태그가 엉뚱한 주소가 됐다. 종목 꼴이 아닌 것은 뺀다 */
+export function 갈수있는태그<T extends { market: string; symbol: string }>(
+  tags: readonly T[] | null | undefined,
+): (T & { 주소: string })[] {
+  return (tags ?? []).flatMap((t) => {
+    const 주소 = 종목주소(t.market, t.symbol);
+    return 주소 ? [{ ...t, 주소 }] : [];
+  });
+}
+
 export default function 종목칩({ symbol, market, name, onClick, className }: {
   symbol: string;
   market: string;
@@ -26,10 +38,22 @@ export default function 종목칩({ symbol, market, name, onClick, className }: 
   onClick?: () => void;
   className?: string;
 }) {
+  /* 주소는 종목주소 한 규칙으로 — 기호를 손으로 이어 붙이면 '/'·'?'·'#' 이 섞인 기호가 엉뚱한 주소가 됐다.
+     종목 꼴이 아니면 갈 곳이 없으니 링크를 만들지 않고 이름만 둔다(눌러도 없는 화면이 열리지 않게) */
+  const 주소 = 종목주소(market, symbol);
+  const 색 = 시장색[market] ?? 시장색.KR;
+  const 모양 = (색들: string) => cn("inline-flex items-center max-w-[9rem] px-2 py-0.5 rounded-lg text-xs font-semibold transition-colors",
+    색들, className);
+  if (!주소) {
+    return (
+      /* 눌리지 않으니 올렸을 때 짙어지지도 않는다 */
+      <span title={`${market} ${symbol}`} className={모양(색.replace(/\s*hover:\S+/g, ""))}>
+        <span className="truncate">{종목이름(name, symbol)}</span>
+      </span>
+    );
+  }
   return (
-    <Link to={`/stocks/${market}/${symbol}`} onClick={onClick} title={`${market} ${symbol}`}
-      className={cn("inline-flex items-center max-w-[9rem] px-2 py-0.5 rounded-lg text-xs font-semibold transition-colors",
-        시장색[market] ?? 시장색.KR, className)}>
+    <Link to={주소} onClick={onClick} title={`${market} ${symbol}`} className={모양(색)}>
       <span className="truncate">{종목이름(name, symbol)}</span>
     </Link>
   );

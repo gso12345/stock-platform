@@ -88,13 +88,13 @@ describe("'앱처럼' 으로만 그린다", () => {
        빼도 통과한다 — 기본정보 목록(priceItems) 안에서만 본다 */
     /* 목록 앞머리에 빈 배열 조기 반환이 있고 거기에도 같은 닫는 표시가
        붙어 있다. 첫 항목('시가') 뒤부터 찾아야 진짜 끝이 잡힌다 */
-    const 시작 = StockDetail원문.indexOf('{ label:"시가"');
+    const 시작 = StockDetail원문.search(/\{ label: ?"시가"/);
     expect(시작).toBeGreaterThan(-1);
     const 끝 = StockDetail원문.indexOf("] as 지표칸[];", 시작);
     expect(끝).toBeGreaterThan(시작);
     const 목록 = StockDetail원문.slice(시작, 끝);
-    expect(목록).toMatch(/label:"PER"/);
-    expect(목록).toMatch(/label:"EPS"/);
+    expect(목록).toMatch(/label: ?"PER"/);
+    expect(목록).toMatch(/label: ?"EPS"/);
   });
 
   it("내 자산 — 요약은 카드 하나(예전 '기본' 의 카드 넷 격자가 없다)", () => {

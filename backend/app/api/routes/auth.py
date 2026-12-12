@@ -1,8 +1,9 @@
+import hmac
 import logging
 import re
 import secrets
 from datetime import timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from app.core.http import SSL
@@ -30,7 +31,8 @@ OAUTH_EXCHANGE_TTL = 60  # 교환 코드 유효 시간(초)
 _DUMMY_HASH = "pbkdf2:sha256:260000:dummy:0000000000000000000000000000000000000000000000000000000000000000"
 
 router = APIRouter(prefix="/auth", tags=["인증"])
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 # ── Pydantic 스키마 ──────────────────────────────────────────────
@@ -232,6 +234,22 @@ def _redirect_uri(provider: str) -> str:
 
 _내컴퓨터 = ("localhost", "127.0.0.1")
 
+#: 소셜 로그인을 '이 브라우저가 시작했나' 를 확인하는 표(nonce) 쿠키.
+#
+# 예전 state 는 서버가 서명한 JWT({"oauth_provider": …}) 뿐이라 어느 브라우저에도 묶여 있지 않았다. 공격자가 자기
+# 계정으로 로그인을 시작해 받은 콜백 주소(code + state)를 남에게 열게 하면, 그 사람 브라우저가 공격자 계정으로
+# 로그인됐다(로그인 CSRF — 그 뒤 그 사람이 적는 관심종목·포트폴리오가 공격자 계정에 쌓인다, 점검). 이제 시작할 때
+# 무작위 표를 state 안과 이 브라우저의 쿠키에 같이 두고, 돌아올 때 둘이 같아야 받는다. 쿠키는 한 번 쓰고 지운다.
+#   · HttpOnly — 화면 스크립트가 못 읽는다 · SameSite=Lax — 공급자에서 돌아오는 최상위 GET 에는 실린다
+#   · 경로는 소셜 로그인 길로만 · 10분(state 와 같다) · 운영(https)에서는 Secure
+_표_쿠키 = "oauth_nonce"
+_표_경로 = "/api/v1/auth/oauth"
+_표_수명 = 600
+
+
+def _보안쿠키(request: Request) -> bool:
+    return settings.APP_ENV == "production" or request.url.scheme == "https"
+
 
 def _쓸수있나(provider: str, request: Request) -> bool:
     """이 공급자로 **끝까지** 로그인할 수 있게 설정됐는가.
@@ -268,7 +286,18 @@ def oauth_login(request: Request, provider: str):
     if not _쓸수있나(provider, request):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="지원하지 않는 로그인 방식입니다")
 
-    state = create_access_token(data={"oauth_provider": provider}, expires_delta=timedelta(minutes=10))
+    # 돌아올 곳(OAUTH_REDIRECT_BASE)의 호스트가 지금 주소와 다르면 그 호스트의 시작 주소로 한 번 옮긴다(hop=1).
+    # 표 쿠키는 돌아올 곳의 호스트에 심어야 콜백 때 브라우저가 실어 보낸다 — 화면이 다른 주소(프록시)로 시작을
+    # 불러도 그렇다. hop=1 이면 다시 옮기지 않는다(무한 왕복 방지). 옮겨 갈 곳은 설정값이라 열린 리다이렉트가 아니다
+    돌아올_호스트 = (urlparse(settings.OAUTH_REDIRECT_BASE).hostname or "").lower()
+    if (돌아올_호스트 and 돌아올_호스트 != (request.url.hostname or "").lower()
+            and request.query_params.get("hop") != "1"):
+        return RedirectResponse(
+            f"{settings.OAUTH_REDIRECT_BASE.rstrip('/')}/api/v1/auth/oauth/{provider}/login?hop=1")
+
+    표 = secrets.token_urlsafe(24)
+    state = create_access_token(data={"oauth_provider": provider, "nonce": 표},
+                                expires_delta=timedelta(seconds=_표_수명))
     params = {
         "client_id": cfg["client_id"],
         "redirect_uri": _redirect_uri(provider),
@@ -277,7 +306,10 @@ def oauth_login(request: Request, provider: str):
     }
     if cfg["scope"]:
         params["scope"] = cfg["scope"]
-    return RedirectResponse(f"{cfg['authorize_url']}?{urlencode(params)}")
+    응답 = RedirectResponse(f"{cfg['authorize_url']}?{urlencode(params)}")
+    응답.set_cookie(_표_쿠키, 표, max_age=_표_수명, path=_표_경로, httponly=True,
+                    secure=_보안쿠키(request), samesite="lax")
+    return 응답
 
 
 @router.get("/oauth/{provider}/callback")
@@ -290,7 +322,14 @@ def oauth_callback(
     error: str = "",
     db: Session = Depends(get_db),
 ):
-    """소셜 로그인 콜백 — 코드 교환 후 사용자 조회/생성하고 프론트엔드로 토큰과 함께 리다이렉트"""
+    """소셜 로그인 콜백 — 코드 교환 후 사용자 조회/생성하고 프론트엔드로 토큰과 함께 리다이렉트.
+    표(nonce) 쿠키는 성공이든 실패든 지운다 — 한 번만 쓴다"""
+    응답 = _콜백_처리(request, provider, code, state, error, db)
+    응답.delete_cookie(_표_쿠키, path=_표_경로, httponly=True, secure=_보안쿠키(request), samesite="lax")
+    return 응답
+
+
+def _콜백_처리(request: Request, provider: str, code: str, state: str, error: str, db: Session) -> RedirectResponse:
     frontend = _frontend_url()
     cfg = PROVIDERS.get(provider)
     if not cfg or not cfg["client_id"]:
@@ -300,6 +339,11 @@ def oauth_callback(
 
     payload = decode_token(state)
     if not payload or payload.get("oauth_provider") != provider:
+        return RedirectResponse(f"{frontend}/login?oauth_error=invalid_state")
+    # 이 브라우저가 시작한 로그인인가 — state 안의 표와 시작할 때 심은 쿠키가 같아야 한다(_표_쿠키 참고)
+    표 = str(payload.get("nonce") or "")
+    쿠키 = request.cookies.get(_표_쿠키) or ""
+    if not 표 or not 쿠키 or not hmac.compare_digest(표.encode(), 쿠키.encode()):
         return RedirectResponse(f"{frontend}/login?oauth_error=invalid_state")
 
     token_data = {

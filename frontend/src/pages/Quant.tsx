@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { 종목주소 } from "@/utils/종목주소";
 import { quantScoreApi, watchlistApi, watchlistFolderApi, portfolioApi, type QuantFactorKey, type QuantCompareResult } from "@/api/stocks";
 import { useQuantSettings, QUANT_DEFAULT_WEIGHTS } from "@/hooks/useQuantSettings";
 import { getRecentlyViewed, type RecentStock } from "@/utils/recentlyViewed";
@@ -475,8 +476,9 @@ export default function Quant() {
                         <tr
                           key={key}
                           tabIndex={0}
-                          onClick={() => navigate(`/stocks/${row.market}/${row.symbol}`)}
-                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(`/stocks/${row.market}/${row.symbol}`); } }}
+                          /* 주소는 종목주소 한 규칙으로 — 예전엔 기호를 인코딩 없이 이어 '/'·'?' 가 섞이면 엉뚱한 화면이 열렸다 */
+                          onClick={() => navigate(종목주소(row.market, row.symbol) ?? `/stocks/${row.market}/${encodeURIComponent(row.symbol)}`)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(종목주소(row.market, row.symbol) ?? `/stocks/${row.market}/${encodeURIComponent(row.symbol)}`); } }}
                           className="border-b border-border/30 hover:bg-bg-hover/50 transition-colors cursor-pointer focus:outline-none focus:bg-bg-hover/50"
                         >
                           <td className="px-3 py-2.5 sticky left-0 bg-bg-card z-10">

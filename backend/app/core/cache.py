@@ -277,7 +277,9 @@ class TTLCache:
     def set(self, key: str, value: Any, ttl: int = 60):
         원래값 = value
         value = _pack(value)
-        size = _rough_size(value)
+        # 열쇠도 메모리다. 값만 쟀더니 '빈손 표시'(True 하나)처럼 값이 작은 칸은 열쇠가 몸집의 대부분인데 0 에
+        # 가깝게 잡혔다 — 아무 글자나 받던 차트 기간(period)으로 긴 열쇠를 줄줄이 만들면 상한에 안 걸리고 쌓였다(점검)
+        size = _rough_size(value) + sys.getsizeof(key)
         with self._lock:
             if key in self._bytes:
                 self._total_bytes -= self._bytes[key]

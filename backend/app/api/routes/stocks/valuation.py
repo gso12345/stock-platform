@@ -21,7 +21,11 @@ from app.services.fundamentals import valuation
 from app.services.market.bars import 종가정리
 from app.services.market.yf_service import yf_service
 
-from ._공용 import _SYMBOL_PATTERN, limiter, router_새로
+from ._공용 import _SYMBOL_PATTERN, limiter, router_새로, 예산_쓰기
+
+#: 가치 위치의 시세(일봉 여러 해) 기다림 상한(초). 예전엔 상한이 없어, 야후가 멈추면 이 요청이 풀 스레드와 함께
+#: 끝없이 붙잡혔다(점검). 넘기면 503 — 받기는 뒤에서 이어 가 캐시에 담기고 다음 요청이 그것을 쓴다
+시세_기다림 = 20
 
 router = router_새로()
 log = logging.getLogger(__name__)
@@ -55,7 +59,9 @@ async def _받기(일, 기본):
 
 
 @router.get("/{market}/{symbol}/valuation-position")
-@limiter.limit("30/minute")
+# 30/분이던 것을 60/분으로 — 종목을 넘겨 보는 사람도 막지 않게. 바깥(여러 해 시세·재무)에 나가는 것은 캐시에 없을
+# 때뿐이라 그때만 사람(IP)마다 외부예산(valuation 20/분)으로 센다
+@limiter.limit("60/minute")
 async def valuation_position(
     request: Request,
     market: Literal["KR", "US", "ETF"],
@@ -68,9 +74,13 @@ async def valuation_position(
     열쇠 = f"valuation:position:v2:{market}:{symbol.upper()}"
     if (있던것 := cache.get(열쇠)) is not None:
         return 있던것
+    # 바깥에 나갈 참이다 — 예산을 쓴다. 다 썼으면 지난 셈(있으면)으로 답하고, 없으면 429 + Retry-After
+    if (지난 := 예산_쓰기(request, "valuation", cache.get_stale(열쇠))) is not None:
+        return 지난
     loop = asyncio.get_running_loop()
     try:
-        봉들 = await loop.run_in_executor(None, yf_service.get_ohlcv, symbol, 받을기간, "1d", market)
+        봉들 = await asyncio.wait_for(
+            loop.run_in_executor(None, yf_service.get_ohlcv, symbol, 받을기간, "1d", market), 시세_기다림)
     except Exception as e:
         log.info("가치 위치 시세 실패 %s:%s %s", market, symbol, type(e).__name__)
         raise HTTPException(status_code=503, detail="시세를 받지 못했어요. 잠시 뒤 다시 해 주세요")

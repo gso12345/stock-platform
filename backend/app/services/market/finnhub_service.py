@@ -2,8 +2,7 @@
 Finnhub API — 미국 주식 실시간 데이터
 https://finnhub.io — 무료 60 req/min
 """
-import httpx
-from app.core.http import SSL
+from app.core.http import 공용_동기
 import time
 from datetime import datetime
 from app.core.config import settings
@@ -11,15 +10,28 @@ from app.core.cache import cache
 
 BASE = "https://finnhub.io/api/v1"
 
+#: 차트 기간 → 며칠. 차트 길(stocks/price)은 기간을 야후 이름(1mo·3mo·6mo·3y·5d·60d …)으로 바꿔 넘긴다 — 예전 표엔
+#  그 이름들이 없어 모두 1년(365일)으로 받았다(1개월 차트에 1년치, 점검)
 PERIOD_TO_DAYS = {
     "1m": 30, "3m": 90, "6m": 180, "1y": 365,
     "2y": 730, "5y": 1825, "10y": 3650, "max": 3650,
+    "1d": 1, "5d": 5, "60d": 60, "1mo": 30, "3mo": 90, "6mo": 180, "3y": 1095,
 }
 
 RESOLUTION_MAP = {
     "1m": "D", "3m": "D", "6m": "D", "1y": "D",
     "2y": "W", "5y": "W", "10y": "M", "max": "M",
+    "1d": "D", "5d": "D", "60d": "D", "1mo": "D", "3mo": "D", "6mo": "D", "3y": "W",
 }
+
+#: 캔들(/stock/candle)이 '권한 없음'(401·403 — 무료 요금제는 막혀 있다)이면 이만큼(초) 다시 묻지 않는다. 예전엔
+#  미국 차트를 열 때마다 핀허브에 먼저 물어 403 을 받고서야 야후로 넘어갔다 — 그 한 번이 차트마다 붙고, 분당 60번
+#  한도(시세·상세와 같이 쓴다)도 그만큼 깎였다
+캔들_막힘초 = 6 * 3600
+#: 그 차트가 빈손(no_data — 상장 전 기간·없는 기호)이면 그 차트만 10분 다시 안 묻는다
+캔들_빈손초 = 600
+#: 캔들이 막힌 때(time.time()) — 0 이면 안 막힘
+_캔들_막힌때 = [0.0]
 
 
 class FinnhubService:
@@ -28,12 +40,19 @@ class FinnhubService:
         return bool(settings.FINNHUB_API_KEY)
 
     def _get(self, endpoint: str, params: dict = {}) -> dict | list:
+        return self._get_상태(endpoint, params)[1]
+
+    def _get_상태(self, endpoint: str, params: dict = {}) -> "tuple[int, dict | list]":
+        """(HTTP 상태, 본문) — 연결은 같이 쓴다(core/http.공용_동기: 요청마다 TLS 를 새로 맺지 않는다)"""
         params = {**params, "token": settings.FINNHUB_API_KEY}
         try:
-            r = httpx.get(f"{BASE}{endpoint}", params=params, timeout=10, verify=SSL)
-            return r.json()
+            r = 공용_동기("finnhub", timeout=10).get(f"{BASE}{endpoint}", params=params)
+            try:
+                return r.status_code, r.json()
+            except Exception:
+                return r.status_code, {}
         except Exception:
-            return {}
+            return 0, {}
 
     # ── 실시간 시세 ────────────────────────────────────
     def get_quote(self, symbol: str) -> dict | None:
@@ -185,13 +204,23 @@ class FinnhubService:
         ck = f"fh:candle:{symbol}:{period}:{resolution}"
         if c := cache.get(ck):
             return c
+        if time.time() - _캔들_막힌때[0] < 캔들_막힘초 or cache.get(f"{ck}:miss"):
+            return cache.get_stale(ck) or []          # 권한이 없다(6시간) / 이 차트는 방금 빈손이었다(10분)
         days = PERIOD_TO_DAYS.get(period, 365)
         now = int(time.time())
         start = now - days * 86400
-        d = self._get("/stock/candle", {
+        상태, d = self._get_상태("/stock/candle", {
             "symbol": symbol, "resolution": resolution,
             "from": start, "to": now,
         })
+        if not isinstance(d, dict):
+            d = {}
+        if 상태 in (401, 403) or "access" in str(d.get("error") or "").lower():
+            _캔들_막힌때[0] = time.time()
+            return cache.get_stale(ck) or []
+        if d.get("s") == "no_data":
+            cache.set(f"{ck}:miss", True, 캔들_빈손초)
+            return cache.get_stale(ck) or []
         if d.get("s") != "ok":
             return cache.get_stale(ck) or []
         result = []
@@ -211,15 +240,11 @@ class FinnhubService:
 
     # ── 미국 주식 상세 (통합) ──────────────────────────
     def get_stock_detail(self, symbol: str) -> dict:
-        # 3개 요청 병렬 실행 (순차 900ms+ → 병렬 300ms)
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=3) as ex:
-            fq = ex.submit(self.get_quote,   symbol)
-            fp = ex.submit(self.get_profile, symbol)
-            fm = ex.submit(self.get_metrics, symbol)
-            quote   = fq.result() or {}
-            profile = fp.result() or {}
-            metrics = fm.result() or {}
+        # 3개 요청 병렬 실행 (순차 900ms+ → 병렬 300ms) — 부를 때마다 풀을 새로 짓지 않고 같이 쓰는 풀에서
+        from app.core.executor import api로_한꺼번에
+        quote, profile, metrics = api로_한꺼번에([
+            (self.get_quote, symbol), (self.get_profile, symbol), (self.get_metrics, symbol)])
+        quote, profile, metrics = quote or {}, profile or {}, metrics or {}
         mc_raw = profile.get("market_cap", 0) or 0
         return {
             **quote,

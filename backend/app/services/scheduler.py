@@ -635,6 +635,17 @@ async def _refresh_watched_once() -> tuple[int, int]:
 #: 한 차례에 받는 최대 종목 수(시장마다). 국내는 종목당 1요청이다 — 초당 상한(MAX_REQ_PER_SEC=8)이면
 #  60초에 480건인데 보는 종목 루프와 나눠 쓰므로 절반 아래로. 넘치면 가장 오래 묵은 것부터 받는다.
 알림시세_한번에 = 200
+#: 받으려 했는데 값이 안 온 종목(상장 폐지·잘못 건 기호 등)은 이만큼(초) 쉰다. 묵은 순으로 고르면 '한 번도 못
+#  받은' 것이 늘 맨 앞이라, 그런 종목이 한 차례 상한(알림시세_한번에)을 채워 멀쩡한 종목이 밀렸다(점검)
+알림시세_쉼초 = 600
+#: (국내|해외, 종목) → 값이 안 온 때. 크기를 묶는다(core/상한사전)
+from app.core.상한사전 import 상한사전 as _상한사전  # noqa: E402
+_알림시세_쉼: "_상한사전" = _상한사전(4096)
+
+
+def _쉬는중(칸: str, 이름: str) -> bool:
+    때 = _알림시세_쉼.get((칸, 이름))
+    return bool(때) and time.time() - 때 < 알림시세_쉼초
 
 #: 국내 종목 코드 — 6자리(새 코드는 영문이 섞인다: 0091C0 등), 꼬리(.KS·.KQ)는 있어도 없어도
 _국내코드 = re.compile(r"^[0-9][0-9A-Z]{5}(\.K[SQ])?$")
@@ -655,11 +666,13 @@ def _알림_받을종목(쌍, 국내장: bool, 미국장: bool, 나이=None) -> 
             if not 국내장:
                 continue
             code6 = sym.split(".")[0]
+            if _쉬는중("국내", code6):
+                continue                      # 10분 안에 받으려다 값이 안 왔다
             나이들 = [나이(f"price:{k}") for k in (code6, f"{code6}.KS", f"{code6}.KQ")]
             묵음 = min((n for n in 나이들 if n is not None), default=None)
             칸, 이름 = 국내, code6
         else:
-            if not 미국장:
+            if not 미국장 or _쉬는중("해외", sym):
                 continue
             묵음 = 나이(f"price:{sym}")
             칸, 이름 = 해외, sym
@@ -668,6 +681,7 @@ def _알림_받을종목(쌍, 국내장: bool, 미국장: bool, 나이=None) -> 
         칸[이름] = float("inf") if 묵음 is None else 묵음
 
     def 오래된것부터(칸: dict[str, float]) -> list[str]:
+        # 같은 나이면 들어온 순서(켜진_알림종목 이 사람마다 고르게 늘어놓은 순서)를 지킨다 — sorted 는 안정 정렬이다
         return [k for k, _ in sorted(칸.items(), key=lambda kv: -kv[1])][:알림시세_한번에]
     return 오래된것부터(국내), 오래된것부터(해외)
 
@@ -689,16 +703,25 @@ async def 알림종목_시세_받기() -> tuple[int, int]:
     ttl = 알림시세_간격 * _WATCH_TTL_MULTIPLIER
     ok = 0
     _t = time.monotonic()
+    받은것: set = set()
     try:
         if kr_codes:
             for code6, q in (await fetch_naver_prices_light(kr_codes)).items():
                 _국내시세_담기(code6, q, ttl)
+                받은것.add(("국내", code6))
                 ok += 1
         if us_syms:
             data, _ = await fetch_yf_quotes_with_fallback(us_syms)
             for sym, q in data.items():
                 if _해외시세_담기(sym, q, ttl):
+                    받은것.add(("해외", sym))
                     ok += 1
+        # 값이 안 온 종목은 10분 쉰다(알림시세_쉼초). 통째로 터진 때(아래 except)는 원천이 막힌 것이라 쉬게 하지 않는다
+        if ok:
+            지금 = time.time()
+            for 칸, 이름 in [("국내", c) for c in kr_codes] + [("해외", s) for s in us_syms]:
+                if (칸, 이름) not in 받은것:
+                    _알림시세_쉼[(칸, 이름)] = 지금
     except Exception as e:
         health.record_fail("가격 알림 시세", f"{type(e).__name__}: {e}")
         log.warning("가격 알림 종목 시세 실패: %s", type(e).__name__)

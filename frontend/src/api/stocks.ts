@@ -1,6 +1,6 @@
 /** 종목 — 시세·차트·상세·재무·뉴스·실적. 다른 분야(퀀트·내 자산·관심종목 …)도 맨 아래에서 다시 내보낸다. */
 import api from "./client";
-import type { Market, StockPrice, StockDetail, OHLCV, StockFundamentals, 뉴스항목, 실적응답, 전망응답, 지표흐름 } from "@/types";
+import type { Market, StockPrice, StockDetail, OHLCV, StockFundamentals, 뉴스항목, 실적응답, 전망응답, 지표흐름, NXT시세, 투자의견응답 } from "@/types";
 import type { QuantEnabledMetrics, QuantScoreResult, QuantWeights } from "./quant";
 import type { 배당월칸 } from "./portfolio";
 
@@ -61,19 +61,19 @@ export interface 종목배당 {
 
 export const stocksApi = {
   getPrice: (market: Market, symbol: string) =>
-    api.get<StockPrice>(`/stocks/${market}/${symbol}/price`).then((r) => r.data),
+    api.get<StockPrice>(`/stocks/${market}/${encodeURIComponent(symbol)}/price`).then((r) => r.data),
 
   getOHLCV: (market: Market | string, symbol: string, period = "1y", interval = "1d") =>
     api.get<OHLCV[]>(`/stocks/${market}/${encodeURIComponent(symbol)}/ohlcv`, { params: { period, interval } }).then((r) => r.data),
 
   getFundamentals: (market: Market, symbol: string) =>
-    api.get<StockFundamentals>(`/stocks/${market}/${symbol}/fundamentals`).then((r) => r.data),
+    api.get<StockFundamentals>(`/stocks/${market}/${encodeURIComponent(symbol)}/fundamentals`).then((r) => r.data),
 
   getDetail: (market: Market, symbol: string) =>
-    api.get<StockDetail>(`/stocks/${market}/${symbol}/detail`).then((r) => r.data),
+    api.get<StockDetail>(`/stocks/${market}/${encodeURIComponent(symbol)}/detail`).then((r) => r.data),
 
   getNXT: (market: Market, symbol: string) =>
-    api.get<any>(`/stocks/${market}/${symbol}/nxt`).then((r) => r.data),
+    api.get<NXT시세>(`/stocks/${market}/${encodeURIComponent(symbol)}/nxt`).then((r) => r.data),
 
   /** 정렬은 서버가 처리한다 — 인기도 점수는 내부 계산값이라 응답에 싣지 않는다 */
   getNews: (market: string, symbol: string, sort: "latest" | "popular" = "latest") =>
@@ -105,7 +105,7 @@ export const stocksApi = {
        .then((r) => r.data),
 
   getAnalyst: (market: string, symbol: string) =>
-    api.get<any>(`/stocks/${market}/${encodeURIComponent(symbol)}/analyst`).then((r) => r.data),
+    api.get<투자의견응답>(`/stocks/${market}/${encodeURIComponent(symbol)}/analyst`).then((r) => r.data),
 
   getEtfHoldings: (symbol: string) =>
     api.get<EtfHoldings>(`/stocks/ETF/${encodeURIComponent(symbol)}/holdings`).then((r) => r.data),

@@ -1,55 +1,51 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo , lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { use끝흐림 } from "@/hooks/useEdgeFade";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import api from "@/api/client";
-import { stocksApi, watchlistApi, watchlistFolderApi, financialsApi, type QuantWeights, type QuantEnabledMetrics } from "@/api/stocks";
-import { useQuantSettings, QUANT_DEFAULT_WEIGHTS } from "@/hooks/useQuantSettings";
-import { marketSession, SESSION_LABEL } from "@/hooks/useLivePrices";
-import { usePricesStream } from "@/hooks/useWebSocket";
-import QuantSettingsPanel from "@/components/quant/QuantSettingsPanel";
+import { stocksApi, watchlistApi, watchlistFolderApi, financialsApi } from "@/api/stocks";
+import { marketSession } from "@/hooks/useLivePrices";
 import {
-  ArrowLeft, Star, TrendingUp, TrendingDown, BarChart2, DollarSign,
-  RefreshCw, CandlestickChart, LineChart, AreaChart,
-  Newspaper, Users, Maximize2, X, List, MessageSquare,
-  Gauge, Settings2, HelpCircle, Wallet, Share2, Check,
+  Star, TrendingUp, BarChart2, DollarSign, Newspaper, Users, List, MessageSquare,
+  Gauge, Wallet, Share2, Check, ChevronDown,
 } from "lucide-react";
-import type { Market, OHLCV } from "@/types";
-import { CANDLE_GROUPS, CANDLE_MAX_PERIOD, type ChartType } from "@/components/chart/candles";
+import type { Market, StockDetail as 종목상세 } from "@/types";
 import { fmtKRW, fmtUSD, fmtVolume } from "@/utils/formatters";
-import { use저장된값 } from "@/hooks/useSaved";
 import { use관심목록 } from "@/hooks/useWatchlistItems";
 import { isETFStock } from "@/utils/etf";
 import { addRecentlyViewed } from "@/utils/recentlyViewed";
-import { GRADE_BANDS, gradeColor } from "@/utils/quant";
-import CommunityTab from "@/components/community/CommunityTab";
-import SupplyDemandTab from "@/components/stock/SupplyDemandTab";
 import RangeBar from "@/components/stock/RangeBar";
 import AlertButton from "@/components/stock/AlertButton";
 import { 관심폴더메뉴 } from "@/components/watchlist/WatchlistStar";
-import { EtfHoldingsTab } from "@/components/stock/EtfHoldingsTab";
-import DailyTab from "@/components/stock/DailyTab";
-import NewsTab from "@/components/stock/NewsTab";
-import PriceTrend from "@/components/stock/PriceTrend";
-import { AddToPortfolioModal } from "@/components/watchlist/WatchlistModals";
-
-/* 재무제표·투자의견 탭은 필요할 때 받는다.
-   둘이 1,111줄이라 종목상세 묶음의 절반 가까이였는데, 차트만 보고
-   나가는 사람도 늘 함께 받았다. 훅이 없는 순수 렌더라 늦게 와도
-   그리는 순서가 흐트러지지 않는다. */
-/* 캔들 차트(lightweight-charts, 50KB gz 남짓)는 '자세히' 를 눌러야 그린다.
-   기본 화면(흐름 차트)에는 필요 없는데 늘 같이 받고 있었다 — 그릴 때 받는다 */
-const StockChart = lazy(() => import("@/components/chart/StockChart"));
-const 재무제표탭 = lazy(() => import("@/components/stock/FinancialTab"));
-const 투자의견탭 = lazy(() => import("@/components/stock/AnalystTab"));
-
-import QuantScoreView from "@/components/stock/QuantScoreView";
-
-import { FIN_CUSTOM_KEY } from "@/constants/finMetrics";
+import { BackButton } from "@/components/ui/BackButton";
+import { 못불러옴 } from "@/components/ui";
+import ChartTab from "@/components/stock/ChartTab";
+import 가격머리 from "@/components/stock/가격머리";
+import 탭경계 from "@/components/stock/탭경계";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 읽을수있는오류 } from "@/utils/errors";
+import { usePnlColors } from "@/hooks/usePnlColors";
+import { 유효, 기본지표채우기, 더찾을까 } from "@/utils/기본지표";
+import { 가격글, 배수글, 전일대비색, 원화인가, 환산값 } from "@/utils/종목표기";
+import { 종목꼴 } from "@/utils/종목주소";
+
+/* 종목 기호의 꼴 — 서버(_공용._SYMBOL_PATTERN)와 같다. 여기서도 내보낸다(예전부터 이 파일에서 가져다 쓰는 곳이 있다) */
+export { 종목꼴 };
+
+/* ── 탭은 필요할 때 받는다 ──
+   종목 상세는 차트 탭으로 열린다. 나머지 탭(재무·투자의견·퀀트·일별·뉴스·수급·커뮤니티·보유비중)과 담기 창까지
+   처음부터 같이 받았다(점검: 종목 상세 묶음의 절반 남짓). 누를 때 받고, 받는 동안은 카드 자리를 잡아 둔다 */
+const 재무제표탭 = lazy(() => import("@/components/stock/재무탭묶음"));
+const 투자의견탭 = lazy(() => import("@/components/stock/투자의견탭묶음"));
+const QuantTab = lazy(() => import("@/components/stock/QuantTab"));
+const DailyTab = lazy(() => import("@/components/stock/DailyTab"));
+const NewsTab = lazy(() => import("@/components/stock/NewsTab"));
+const SupplyDemandTab = lazy(() => import("@/components/stock/SupplyDemandTab"));
+const CommunityTab = lazy(() => import("@/components/community/CommunityTab"));
+const EtfHoldingsTab = lazy(() => import("@/components/stock/EtfHoldingsTab").then((m) => ({ default: m.EtfHoldingsTab })));
+const AddToPortfolioModal = lazy(() => import("@/components/watchlist/WatchlistModals").then((m) => ({ default: m.AddToPortfolioModal })));
 
 /** 창 크기에 맞는 차트 높이.
  *
@@ -60,10 +56,6 @@ export function 차트높이계산(가로: number, 세로: number): number {
   if (가로 < 640) return Math.max(280, Math.min(340, Math.round(세로 * 0.42)));
   return Math.max(360, Math.min(640, Math.round(세로 * 0.52)));
 }
-
-
-const 유효 = (v: unknown): number | null =>
-  typeof v === "number" && v !== 0 && Number.isFinite(v) ? v : null;
 
 /** 기본정보(통계)의 한 칸.
  *
@@ -80,12 +72,10 @@ function 오는중띠() {
   );
 }
 
-/* ── 메인 ───────────────────────────────────────────── */
-/* 탭을 받아오는 잠깐. 카드 자리를 미리 잡아 둬야 표가 뜰 때 화면이
-   밀리지 않는다 */
+/* 탭을 받아오는 잠깐. 카드 자리를 미리 잡아 둬야 표가 뜰 때 화면이 밀리지 않는다 */
 function 탭기다리기() {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" role="status" aria-label="탭 불러오는 중">
       {Array.from({ length: 3 }).map((_, i) => (
         <div key={i} className="bg-bg-card border border-border rounded-xl p-4 animate-pulse flex flex-col gap-3">
           <div className="h-3 w-28 rounded bg-bg-elevated" />
@@ -96,446 +86,174 @@ function 탭기다리기() {
   );
 }
 
+type 탭id = "chart" | "financial" | "quant" | "news" | "daily" | "analyst" | "supply" | "community" | "holdings";
+
 export default function StockDetail() {
   const { market, symbol: rawSymbol } = useParams<{ market: string; symbol: string }>();
-  /* 옆으로 넘치는 줄 — 더 있는 쪽 끝을 흐린다(hooks/useEdgeFade). 탭이 화면 끝에서 뚝 잘려 옆에 더 있는지
-     몰랐다 */
+  /* 옆으로 넘치는 줄 — 더 있는 쪽 끝을 흐린다(hooks/useEdgeFade). 탭이 화면 끝에서 뚝 잘려 옆에 더 있는지 몰랐다 */
   const [배지줄, 배지줄흐림] = use끝흐림<HTMLDivElement>();
   const [탭줄, 탭줄흐림] = use끝흐림<HTMLDivElement>();
-  const [재무탭줄, 재무탭줄흐림] = use끝흐림<HTMLDivElement>();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const m   = (market?.toUpperCase() || "US") as Market;
-  /* decodeURIComponent 는 깨진 % 인코딩에 URIError 를 던진다.
-     /stocks/KR/% 같은 주소 하나로 이 화면이 아니라 앱 전체가 흰 화면이 됐다
-     (그리다 던지면 React 가 트리를 통째로 걷어낸다). 못 풀면 원문을 쓴다 —
-     어차피 없는 종목이면 아래 '데이터를 불러올 수 없습니다' 가 뜬다. */
-  const sym = (() => {
-    try { return decodeURIComponent(rawSymbol ?? "").toUpperCase(); }
-    catch { return (rawSymbol ?? "").toUpperCase(); }
-  })();
+  const m = (market?.toUpperCase() || "US") as Market;
+  /* 주소의 기호는 라우터가 이미 한 번 풀어 준다(useParams). 예전엔 여기서 한 번 더 풀어서(decodeURIComponent)
+     '%25' 같은 기호가 두 번 풀려 다른 종목이 되거나, 깨진 % 에서 던졌다(점검). 풀지 않고 꼴만 본다 —
+     서버와 같은 꼴(글자·숫자로 시작, 글자·숫자·점·하이픈, 20자까지)이 아니면 API 를 부르지 않는다 */
+  const sym = (rawSymbol ?? "").trim().toUpperCase();
+  const 올바른종목 = 종목꼴.test(sym) && ["KR", "US", "ETF"].includes(m);
   const isKR = m === "KR";
   const { isLoggedIn } = useAuthStore();
 
-  /* 봉·모양·LOG 는 한 번 정하면 그 사람의 습관이다 — 이 기기에 기억한다(종목을 옮겨도, 다시 열어도 그대로).
-     예전엔 종목을 열 때마다 일봉·캔들로 돌아가 주봉·라인을 보는 사람은 매번 다시 골라야 했다 */
-  const [candleType, setCandleType]   = use저장된값<string>("차트봉", "1d",
-    (v) => CANDLE_GROUPS.some(g => g.options.some(o => o.value === v)) ? (v as string) : undefined);
-  const [chartType, setChartType]     = use저장된값<ChartType>("차트모양", "candle",
-    (v) => v === "candle" || v === "line" || v === "area" ? v : undefined);
-  const [logScale, setLogScale]       = use저장된값<boolean>("차트로그", false,
-    (v) => typeof v === "boolean" ? v : undefined);
-  const [fullscreen, setFullscreen]   = useState(false);
-  /* 전체화면 차트가 쓸 수 있는 높이. 창 크기·회전에 따라 달라지므로 잰다.
-     
-     useLayoutEffect 를 쓴다. StockChart 는 height 가 바뀌면 차트를 부수고
-     다시 만든다(chart.remove() 후 재생성). 그냥 useEffect 로 재면 첫 그림이
-     최소값(260px)으로 한 번 그려진 뒤 곧바로 부수고 제 높이로 다시 그려서,
-     전체화면을 여는 순간 화면이 크게 흔들린다.
-     useLayoutEffect 는 화면에 칠하기 전에 돌므로 처음부터 제 높이로 한 번만
-     그린다. */
-  const 전체차트칸 = useRef<HTMLDivElement>(null);
-  const [전체차트높이, set전체차트높이] = useState(0);
-  useLayoutEffect(() => {
-    if (!fullscreen) { set전체차트높이(0); return; }
-    const 재기 = () => {
-      /* 소수점이 붙으면 콘텐츠가 컨테이너보다 미세하게 커져 스크롤바가
-         생겼다 사라지기를 반복한다. 내림해서 잰다. */
-      const h = Math.floor(전체차트칸.current?.getBoundingClientRect().height ?? 0);
-      if (h > 0) set전체차트높이(h);
-    };
-    재기();
-    // 화면을 돌리면 높이가 바뀐다. ResizeObserver 가 없는 환경도 있어 창
-    // 크기 변화도 같이 듣는다
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(재기) : null;
-    if (ro && 전체차트칸.current) ro.observe(전체차트칸.current);
-    window.addEventListener("resize", 재기);
-    window.addEventListener("orientationchange", 재기);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", 재기);
-      window.removeEventListener("orientationchange", 재기);
-    };
-  }, [fullscreen]);
+  const [mainTab, setMainTab] = useState<탭id>("chart");
+  const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 640);
 
-  /* 숫자키 단축키는 탭 목록이 만들어진 뒤에 건다 (아래 '탭목록' 참고).
-     예전에는 여기에 7개짜리 배열이 따로 박혀 있어서 실제 탭과 어긋났다. */
-  const [mainTab, setMainTab]       = useState<"chart" | "financial" | "quant" | "news" | "daily" | "analyst" | "supply" | "community" | "holdings">("chart");
-  const [isMobile, setIsMobile]     = useState(typeof window !== "undefined" && window.innerWidth < 640);
-
-  /** 차트를 얼마나 높게 그릴까.
-   *
-   *  420px 로 못 박혀 있었다. 레이아웃 최대 폭은 1,600px 인데 높이가
-   *  420px 이면, 큰 화면에서는 가로로 길쭉하고 납작한 띠가 된다 —
-   *  세로로 눌린 캔들은 등락 폭이 실제보다 작아 보인다. 증권사 차트가
-   *  창 높이를 따라가는 이유가 그것이다.
-   *
-   *  창 높이의 절반쯤을 쓰되 360~640 안에 가둔다. 위에 종목명·가격·
-   *  탭 줄이 있고 아래에 통계가 이어지므로, 다 먹으면 스크롤 없이는
-   *  아무것도 못 본다. */
+  /** 차트를 얼마나 높게 그릴까 — 창 높이의 절반쯤을 쓰되 360~640 안에 가둔다(차트높이계산) */
   const [차트높이, set차트높이] = useState(() =>
     typeof window === "undefined" ? 420 : 차트높이계산(window.innerWidth, window.innerHeight));
-  const [showKRW, setShowKRW]           = useState(false);
-  /* 캔들/라인/영역·LOG 는 한 번 정하면 잘 안 바꾼다. 톱니를 눌렀을 때만 편다 */
-  const [차트설정열림, set차트설정열림]  = useState(false);
-  /* 차트 탭에 무엇을 먼저 보여 줄까.
-     대부분은 '얼마나 올랐나' 하나를 보러 온다. 그 답을 먼저 크게
-     말하고, 캔들은 '자세히' 뒤에 둔다. 한 번 자세히 보기로
-     한 사람은 다음에도 그럴 것이므로 이 기기에 기억한다. */
-  const [자세한차트, set자세한차트] = use저장된값<boolean>("자세한차트", false);
-  const [analystSubTab, setAnalystSubTab] = useState<"opinion" | "consensus">("opinion");
-  const [consensusPeriod, setConsensusPeriod] = useState<"annual" | "quarterly">("annual");
-  /* 연간/분기도 기억한다 — 분기로 보는 사람은 종목을 옮길 때마다 다시 눌렀다 */
-  const [finPeriod, setFinPeriod]       = use저장된값<"annual" | "quarterly">("재무기간", "annual",
-    (v) => v === "annual" || v === "quarterly" ? v : undefined);
-  const [finSubTab, setFinSubTab]       = useState<"basic" | "income" | "valuation" | "profitability" | "health" | "cashflow" | "custom">("basic");
-  const [showCustomSelector, setShowCustomSelector] = useState(false);
-  const [customMetricKeys, setCustomMetricKeys] = useState<string[]>(() => {
-    /* JSON.parse 는 무엇이든 돌려준다 — 숫자도, 객체도, null 도.
-       배열인지 안 보고 그대로 쓰면 재무제표 탭에서 .map 이 터지고, 그리다
-       터지는 것이라 앱 전체가 흰 화면이 된다. 저장된 값이 예전 형식이거나
-       손으로 고쳐졌을 수 있으니 모양을 확인하고 받는다. */
-    try {
-      const r = localStorage.getItem(FIN_CUSTOM_KEY);
-      if (r) {
-        const 읽은것 = JSON.parse(r);
-        if (Array.isArray(읽은것)) return 읽은것.filter((k): k is string => typeof k === "string");
-      }
-    } catch {}
-    return ["revenue", "op_income", "net_income"];
-  });
-  const updateCustomMetricKeys = (keys: string[]) => {
-    setCustomMetricKeys(keys);
-    try { localStorage.setItem(FIN_CUSTOM_KEY, JSON.stringify(keys)); } catch {}
-  };
-  const [selectedMetric, setSelectedMetric] = useState("revenue");
-  const [newsSort, setNewsSort]         = useState<"latest" | "popular">("latest");
-  const [newsSubTab, setNewsSubTab]     = useState<"news" | "disclosure">("news");
+  const [showKRW, setShowKRW] = useState(false);
   const [inWatchlist, setInWatchlist] = useState(false);
   const [watchlistItemId, setWatchlistItemId] = useState<number | null>(null);
   const [watchlistMsg, setWatchlistMsg] = useState("");
-  const [openGroup, setOpenGroup]     = useState<string | null>(null);
-  /* 봉 종류 고르는 줄이 일반 차트와 전체화면 차트에 하나씩, 둘 있다.
-     예전에는 ref 하나를 두 곳에 달았다. 그러면 전체화면을 열 때 ref 가 그쪽을
-     가리켰다가, 닫을 때 React 가 null 로 되돌린다. 일반 차트 쪽 div 는 그동안
-     언마운트된 적이 없어 ref 를 다시 안 채우므로, 그 뒤로는 바깥을 눌러도
-     드롭다운이 안 닫혔다(새로고침해야 돌아왔다). 그래서 각자 하나씩 갖는다. */
-  const candleDropdownRef             = useRef<HTMLDivElement>(null);
-  const candleDropdownFsRef           = useRef<HTMLDivElement>(null);
-
-  // 캔들 그룹 드롭다운 외부 클릭 시 닫기
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const 안쪽 = [candleDropdownRef.current, candleDropdownFsRef.current]
-        .some((el) => el?.contains(e.target as Node));
-      // 둘 다 화면에 없으면(=드롭다운을 그리는 곳이 없으면) 건드리지 않는다
-      if (!안쪽) setOpenGroup(null);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
+  /* 차트 탭이 분봉 캔들을 보는 중인가(그동안은 그 질의가 시세를 실어 온다)·실시간 시세가 붙어 있나 —
+     둘 다 상세를 얼마나 자주 물을지 정한다(아래 detail주기) */
+  const [분봉보는중, set분봉보는중] = useState(false);
+  const [실시간연결, set실시간연결] = useState(false);
+  const [회사정보펼침, set회사정보펼침] = useState(false);
 
   useEffect(() => {
     const h = () => {
       setIsMobile(window.innerWidth < 640);
-      /* 창을 줄였다 늘렸을 때 차트만 옛 높이로 남으면, 큰 화면에서
-         띠처럼 납작한 그대로다 */
+      /* 창을 줄였다 늘렸을 때 차트만 옛 높이로 남으면, 큰 화면에서 띠처럼 납작한 그대로다 */
       set차트높이(차트높이계산(window.innerWidth, window.innerHeight));
     };
     window.addEventListener("resize", h);
     return () => window.removeEventListener("resize", h);
   }, []);
 
-  const onCandleChange = useCallback((type: string) => { setCandleType(type); }, []);
-
-  // 현재 캔들 값이 속한 그룹 key 반환
-  const activeGroupKey = CANDLE_GROUPS.find(g => g.options.some(o => o.value === candleType))?.key ?? "day";
-
-  const isIntraday = ["1m","2m","5m","15m","30m","60m","90m"].includes(candleType);
-
-  /* 탭별 데이터 선제 prefetch.
-     탭을 실제로 누른 뒤에야 받는다 — 종목상세 화면 하나가 야후에 수십 번
-     나가는 곳이라, 안 볼 탭까지 미리 받으면 0.15 CPU 에서 그대로 체감된다.
-     (예전에는 tab === "" 일 때 전부 받는 분기가 있었는데, 실제로는 아무도
-      빈 문자열로 부르지 않아 죽은 코드였다) */
-  const prefetchSecondaryData = useCallback((tabId: string) => {
-    const tab = tabId;
+  /* 탭별 데이터 선제 prefetch — 탭을 누르는 순간(그리기 전에) 받기 시작한다. 열쇠는 각 탭의 질의와 같아야 한다:
+     예전엔 뉴스 열쇠에 정렬이 빠져 미리 받은 것을 아무도 안 읽었고, 일별은 '1mo' 를 받아 두고 탭은 다른 열쇠로
+     다시 받았다(점검) */
+  const prefetchSecondaryData = useCallback((tab: string) => {
+    if (!올바른종목) return;
     if (tab === "financial") {
       qc.prefetchQuery({ queryKey: ["stock-financials",   m, sym], queryFn: () => financialsApi.get(m, sym),           staleTime: 900_000 });
       qc.prefetchQuery({ queryKey: ["stock-fundamentals", m, sym], queryFn: () => stocksApi.getFundamentals(m, sym),   staleTime: 900_000 });
       qc.prefetchQuery({ queryKey: ["metrics-history",    m, sym], queryFn: () => stocksApi.getMetricsHistory(m, sym), staleTime: 900_000 });
-      qc.prefetchQuery({ queryKey: ["earnings",           m, sym], queryFn: () => stocksApi.getEarnings(m, sym),       staleTime: 900_000 });
     }
     if (tab === "analyst") {
       qc.prefetchQuery({ queryKey: ["analyst",   m, sym], queryFn: () => stocksApi.getAnalyst(m, sym),   staleTime: 900_000 });
       qc.prefetchQuery({ queryKey: ["forecasts", m, sym], queryFn: () => stocksApi.getForecasts(m, sym), staleTime: 900_000 });
     }
     if (tab === "news") {
-      /* 키에 newsSort 가 빠져 있었다. 실제 질의는 ["stock-news", m, sym, newsSort]
-         라서, 미리 받아 둔 것을 아무도 안 읽고 곧바로 같은 뉴스를 다시 받았다 —
-         뉴스는 RSS 를 여러 개 도는 비싼 요청이라 한 번이 그대로 낭비였다. */
-      qc.prefetchQuery({ queryKey: ["stock-news", m, sym, newsSort], queryFn: () => stocksApi.getNews(m, sym, newsSort), staleTime: 300_000 });
-      qc.prefetchQuery({ queryKey: ["earnings",   m, sym], queryFn: () => stocksApi.getEarnings(m, sym),   staleTime: 900_000 });
+      qc.prefetchQuery({ queryKey: ["stock-news", m, sym, "latest"], queryFn: () => stocksApi.getNews(m, sym, "latest"), staleTime: 300_000 });
     }
     if (tab === "daily") {
-      qc.prefetchQuery({ queryKey: ["stock-ohlcv", m, sym, "1d", "1mo"], queryFn: () => stocksApi.getOHLCV(m, sym, "1mo", "1d"), staleTime: 300_000 });
+      /* 일별 탭의 첫 칸(3개월 일봉) — 흐름 차트 '3개월' 과 같은 열쇠라 대개 이미 있다 */
+      qc.prefetchQuery({ queryKey: ["stock-ohlcv", m, sym, "1d", "3mo"], queryFn: () => stocksApi.getOHLCV(m, sym, "3mo", "1d"), staleTime: 300_000 });
     }
     if (tab === "quant") {
       qc.prefetchQuery({ queryKey: ["quant-score", m, sym, null, null], queryFn: () => stocksApi.getQuantScore(m, sym), staleTime: 60_000 });
     }
-  }, [m, sym, qc, newsSort]);
+  }, [m, sym, qc, 올바른종목]);
 
-  /* 얼마나 자주 다시 물어볼지는 장이 열려 있느냐에 달렸다.
-     예전에는 조건 없이 15초였다. 토요일 밤에 이 화면을 켜 두면 값이 변할 수
-     없는데도 시간당 240건(KR 은 NXT 까지 두 개라 480건)이 0.15 CPU 서버로
-     나갔다. 관심종목(60초)·내 자산(120초)보다 자주 때리면서, 정작 저 두
-     화면이 쓰는 장 세션 판단은 안 쓰고 있었다.
-     marketSession 은 관심종목·내 자산이 이미 쓰는 것과 같은 함수다. */
+  /* 얼마나 자주 다시 물어볼지는 장이 열려 있느냐에 달렸다 — 관심종목·내 자산과 같은 장 세션 판단(marketSession).
+     시계는 늘 1분에 한 번 본다. 예전엔 휴장일 때만 봐서, 장이 열려 있다가 닫히는 순간을 못 알아채고 장 마감 뒤에도
+     밤새 15초마다 물었다(점검) */
   const [세션틱, set세션틱] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const 장세션 = useMemo(() => marketSession(m), [m, 세션틱]);
-  /* 휴장 중에는 폴링이 멈춘다 — 그러면 다시 그릴 일이 없어서 장이 열리는
-     순간을 영영 못 알아챈다. 쉬는 동안만 1분에 한 번 시계를 본다. */
   useEffect(() => {
-    if (장세션 !== "closed") return;
     const t = setInterval(() => set세션틱((v) => v + 1), 60_000);
     return () => clearInterval(t);
-  }, [장세션]);
+  }, []);
 
   const 시세주기 = 장세션 === "closed" ? false      // 휴장·주말: 아예 안 묻는다
                  : 장세션 === "regular" ? 15_000
                  : 60_000;                          // 장전·장마감 후엔 느슨하게
 
-  /* 캔들 차트는 '자세히' 를 눌렀을 때만 그린다(기본은 흐름 차트 PriceTrend).
-     그런데 캔들용 일봉 전체(period=max, 1MB 남짓)를 종목을 열 때마다 받고
-     있었다 — 화면에 안 보이는 것을 받느라, 서버는 수천 줄을 만들어 보내고
-     그동안 정작 보이는 시세·흐름 차트 응답이 뒤로 밀렸다. 보일 때만 받는다. */
-  const 캔들보임 = 자세한차트 && (mainTab === "chart" || fullscreen);
-
+  /* detail 은 시세·지표를 통째로 다시 받는 무거운 요청이다. 가격·등락은 실시간 시세(WebSocket)가 1초 안에 실어
+     오므로, 연결돼 있으면 1분에 한 번만 — 예전엔 연결돼 있어도 15초마다 통째로 다시 받았다(점검: 요청 −75%).
+     분봉 캔들을 보는 동안은 그 질의가 시세를 실어 오므로 쉰다 */
+  const detail주기 = 분봉보는중 || 시세주기 === false ? false : 실시간연결 ? 60_000 : 시세주기;
   const { data: detail, isLoading: loadingDetail, error: detailError, refetch: refetchDetail, dataUpdatedAt } = useQuery({
     queryKey: ["stock-detail", m, sym],
     queryFn: () => stocksApi.getDetail(m, sym),
-    enabled: !!sym, retry: 1, retryDelay: 3000,
+    enabled: 올바른종목, retry: 1, retryDelay: 3000,
     staleTime: 15_000,
-    // 분봉 캔들을 보고 있을 때는 아래 ohlcv 폴링이 같은 값을 실어 오므로 여기서는
-    // 쉰다. 캔들이 안 보이면 그 폴링도 안 도니 이쪽이 물어야 한다.
-    refetchInterval: (isIntraday && 캔들보임) ? false : 시세주기,
+    refetchInterval: detail주기,
   });
-
-  /* ── 실시간 시세 ──
-     상세 전체를 15초마다 다시 받는 것은 무거워 그대로 두고, **가격·등락만**
-     WebSocket 으로 받는다. 서버가 새 값을 받으면 1초 안에 온다
-     (api/websocket/price_stream.py 의 '바뀔 때 보내기'). 멈춘 값(stale)은 안 쓴다. */
-  const [실시간, set실시간] = useState<{ sym: string; price: number; change?: number; change_rate?: number } | null>(null);
-  usePricesStream(sym ? [sym] : [], [m], (prices) => {
-    const p = prices?.[0];
-    if (p && typeof p.price === "number" && p.price > 0 && !p.stale) {
-      set실시간({ sym, price: p.price, change: p.change, change_rate: p.change_rate });
-    }
-  });
+  const d: 종목상세 | undefined = detail;
 
   // 대체거래소(NXT/넥스트레이드) 시세 — KR 종목만 조회
   const { data: nxtData } = useQuery({
     queryKey: ["stock-nxt", m, sym],
     queryFn: () => stocksApi.getNXT(m, sym),
-    enabled: !!sym && m === "KR",
+    enabled: 올바른종목 && m === "KR",
     retry: 1,
     staleTime: 15_000,
-    /* NXT 는 취급 종목이 한정돼 있다. available 이 false 면 화면에 아예 안
-       그리는데도(아래 showNxt) 예전에는 15초마다 계속 물었다. 한 번 아니라고
-       하면 그만 묻는다. 옆의 detail 과 달리 분봉 여부도 안 보고 있었다. */
-    refetchInterval: (query) =>
-      query.state.data && (query.state.data as any).available === false ? false : 시세주기,
+    /* NXT 는 취급 종목이 한정돼 있다. 한 번 아니라고(available=false) 하면 그만 묻는다 */
+    refetchInterval: (query) => (query.state.data && query.state.data.available === false ? false : 시세주기),
   });
 
-  const chartPeriod = CANDLE_MAX_PERIOD[candleType] ?? "max";
+  /* 국내 ETF 감지 — 이름에 'ETF' 가 안 들어간다(KODEX 200). utils/etf 참고 */
+  const isETF = isETFStock(m, d?.name);
+  const isKRETF = isKR && isETF;
 
-  /* 차트가 빈 배열로 오면 서버 캐시가 아직 안 찼을 수 있어 잠깐 더 기다린다.
-     그런데 횟수 상한이 없었다 — 상장폐지·심볼 오타처럼 영영 안 채워지는
-     종목에서는 4초마다(retry:1 이라 실제로는 4초당 2건) 끝없이 두드렸다.
-     퀀트 폴링(아래)은 4회 상한을 두고 있으니 같은 방식으로 맞춘다. */
-  const ohlcvPollCount = useRef(0);
-  useEffect(() => { ohlcvPollCount.current = 0; }, [m, sym, candleType]);
-
-  const { data: ohlcv, isFetching: fetchingChart, refetch: refetchChart } = useQuery({
-    queryKey: ["stock-ohlcv", m, sym, candleType, chartPeriod],
-    queryFn: () => stocksApi.getOHLCV(m, sym, chartPeriod, candleType),
-    enabled: !!sym && 캔들보임, retry: 1,
-    staleTime: isIntraday ? 15_000 : 21_600_000,
-    placeholderData: (prev) => prev,
-    refetchInterval: isIntraday
-      ? 시세주기
-      : (query) => {
-          // 에러로 끝난 것은 data 가 undefined 라 '비었다' 와 구분이 안 됐다
-          if (query.state.status === "error") return false;
-          if ((query.state.data?.length ?? 0) > 0) return false;
-          if (ohlcvPollCount.current >= 5) return false;
-          ohlcvPollCount.current += 1;
-          return 4_000;
-        },
-  });
-
-  // 종목 진입 1초 후 일별탭 데이터만 선제 prefetch (차트 로딩과 경합 방지)
-  useEffect(() => {
-    if (!sym) return;
-    const t = setTimeout(() => prefetchSecondaryData("daily"), 1000);
-    return () => clearTimeout(t);
-  }, [sym, prefetchSecondaryData]);
-
-  // 일별 탭 — 기본 1개월, 더보기 클릭마다 1달씩 추가
-  const [dailyMonths, setDailyMonths] = useState(1);
-  useEffect(() => { setDailyMonths(1); }, [sym, m]);
-  const dailyPeriodStr = dailyMonths <= 1 ? "1mo" : dailyMonths <= 3 ? "3mo" : dailyMonths <= 6 ? "6mo" : "1y";
-  const { data: dailyOhlcv, isFetching: fetchingDaily } = useQuery({
-    queryKey: ["stock-ohlcv", m, sym, "1d", dailyPeriodStr],
-    queryFn: () => stocksApi.getOHLCV(m, sym, dailyPeriodStr, "1d"),
-    enabled: !!sym && mainTab === "daily",
-    staleTime: 300_000,
-    placeholderData: (prev) => prev,
-  });
-
-  const { data: financials, isLoading: loadingFin } = useQuery({
-    queryKey: ["stock-financials", m, sym],
-    queryFn: () => financialsApi.get(m, sym),
-    enabled: !!sym && mainTab === "financial",
-    retry: 1, staleTime: 900_000,
-  });
-
-  /* 기본정보의 PER·EPS 가 detail 에 없을 때 이걸로 메운다.
-     예전에는 재무탭에 들어가야만 불렀다. 그래서 기본정보의 EPS 는 재무제표
-     탭을 한 번 들렀다 돌아와야 나타났다 — 처음 들어온 사람에게는 그냥
-     "EPS 가 없는 종목" 으로 보인다.
-
-     그렇다고 늘 부르면 종목을 열 때마다 요청이 하나 더 는다(0.15 CPU 서버다).
-     그래서 detail 이 값을 못 준 종목에서만 부른다. detail 이 채워 주면
-     이 요청은 아예 안 나간다. */
-  /* 0 도 '비었다' 로 친다 — 그러지 않으면 백엔드가 eps=0.0 을 준 종목에서
-     이 폴백이 열리지도 않는다(0 == null 은 false 다). 유효() 참고. */
-  const 기본지표가_비었나 = !!detail && (유효(detail.eps) == null || 유효(detail.per) == null);
+  /* ── 기본정보(통계)의 PER·EPS — detail → fundamentals → metrics-history 를 차례로 메운다 ──
+     앞 칸이 못 준 종목에서만 다음 칸을 부른다(0.15 CPU 서버). ETF 는 PER·EPS 가 원래 없고, 적자 기업은 PER 이 원래
+     없다 — 그 둘은 더 찾지 않는다(utils/기본지표 더찾을까). 0 도 '없음' 이다(유효) */
+  const 기본지표가_비었나 = !!detail && 더찾을까({ eps: 유효(detail.eps), per: 유효(detail.per) }, isETF);
   const { data: fundamentalsData, isFetching: 보완받는중 } = useQuery({
     queryKey: ["stock-fundamentals", m, sym],
     queryFn: () => stocksApi.getFundamentals(m, sym),
-    enabled: !!sym && (mainTab === "financial" || 기본지표가_비었나),
+    enabled: 올바른종목 && 기본지표가_비었나,
     retry: 1, staleTime: 900_000,
   });
-
-  /* dEnhanced.eps 의 세 번째이자 마지막 출처다. detail 도 fundamentals 도
-     못 준 종목이 있다 — 야후에 trailingEps 가 없는 국내 종목이 그렇다.
-     그런 종목은 여기까지 와야 EPS 가 나오는데, 이 질의가 재무탭 전용이라
-     "재무제표 탭을 보고 오면 뜬다" 가 됐다. 그것이 이번 문의다.
-
-     다만 detail 이 비었다고 곧바로 열면 안 된다. 이건 야후 재무제표를
-     여러 개 부르는 제일 비싼 요청이고, 서버에 분당 6회 제한이 걸려 있다
-     (stocks.py 의 metrics-history). 종목을 몇 개만 훑어도 429 가 난다.
-     그래서 앞의 두 칸이 모두 값을 못 준 것을 확인한 뒤에만 연다. */
-  const 지표보완도_비었나 =
-    기본지표가_비었나 && !!fundamentalsData &&
-    (유효(fundamentalsData.eps) == null || 유효(fundamentalsData.per) == null);
-
+  /* 세 번째이자 마지막 출처 — 야후 재무제표를 여러 개 부르는 제일 비싼 요청(서버에 분당 제한)이라, 앞의 두 칸이
+     모두 값을 못 준 것을 확인한 뒤에만 연다 */
+  const 지표보완도_비었나 = 기본지표가_비었나 && !!fundamentalsData && 더찾을까({
+    eps: 유효(detail?.eps) ?? 유효(fundamentalsData.eps),
+    per: 유효(detail?.per) ?? 유효(fundamentalsData.per),
+  }, isETF);
   const { data: metricsHistory, isFetching: 지표받는중 } = useQuery({
     queryKey: ["metrics-history", m, sym],
     queryFn: () => stocksApi.getMetricsHistory(m, sym),
-    enabled: !!sym && (mainTab === "financial" || 지표보완도_비었나),
+    enabled: 올바른종목 && 지표보완도_비었나,
     retry: 1, staleTime: 900_000,
-  });
-
-  const { data: forecasts, isLoading: 전망받는중 } = useQuery({
-    queryKey: ["forecasts", m, sym],
-    queryFn: () => stocksApi.getForecasts(m, sym),
-    enabled: !!sym && (
-      (mainTab === "financial" && finSubTab === "valuation") ||
-      mainTab === "analyst"
-    ),
-    retry: 1, staleTime: 900_000,
-  });
-
-  const { data: analystData, isLoading: loadingAnalyst } = useQuery({
-    queryKey: ["analyst", m, sym],
-    queryFn: () => stocksApi.getAnalyst(m, sym),
-    enabled: !!sym && mainTab === "analyst",
-    retry: 1, staleTime: 900_000,
-  });
-
-  // 퀀트점수 — 가중치를 바꾸면 즉시 미리보기로 재계산(저장 전에는 서버에 반영 안 됨)
-  const [showGradeHelp, setShowGradeHelp] = useState(false);
-  // 초기 draft 동기화는 quantScore가 로드된 이후 한 번만 일어나도록 ref로 가드
-  const quantSynced = useRef(false);
-  const [quantSyncSource, setQuantSyncSource] = useState<{ weights?: QuantWeights; enabled_metrics?: QuantEnabledMetrics }>({});
-  const quantSettings = useQuantSettings(quantSyncSource.weights, quantSyncSource.enabled_metrics);
-  const { weights: quantWeights, metrics: quantMetrics, showSettings: showQuantSettings, setShowSettings: setShowQuantSettings } = quantSettings;
-
-  // 일부 지표(특히 신규/저빈도 종목)는 백엔드 캐시가 아직 채워지지 않아
-  // 첫 응답에 누락된 값이 섞여 올 수 있음 — 누락이 있으면 백그라운드 갱신이
-  // 끝날 시간을 두고 몇 차례 재조회해서, 지표가 다 채워진 뒤에 점수를 보여준다.
-  const quantPollCount = useRef(0);
-  useEffect(() => { quantPollCount.current = 0; }, [m, sym]);
-
-  const { data: quantScore, isLoading: loadingQuant } = useQuery({
-    queryKey: ["quant-score", m, sym, quantWeights, quantMetrics],
-    queryFn: () => stocksApi.getQuantScore(m, sym, quantWeights ?? undefined, quantMetrics ?? undefined),
-    enabled: !!sym && mainTab === "quant",
-    retry: 1,
-    staleTime: 60_000,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (!data) return false;
-      const hasMissing = data.factors.some((f) => f.metrics.some((mt) => mt.value == null));
-      if (hasMissing && quantPollCount.current < 4) {
-        quantPollCount.current += 1;
-        return 3000;
-      }
-      return false;
-    },
-  });
-
-  const quantMetricsIncomplete = !!quantScore && quantScore.factors.some((f) => f.metrics.some((mt) => mt.value == null)) && quantPollCount.current < 4;
-
-  useEffect(() => {
-    if (quantScore && !quantSynced.current) {
-      quantSynced.current = true;
-      setQuantSyncSource({ weights: quantScore.weights, enabled_metrics: quantScore.enabled_metrics });
-    }
-  }, [quantScore]);
-
-  const { data: stockNews, isLoading: loadingNews } = useQuery({
-    queryKey: ["stock-news", m, sym, newsSort],
-    queryFn: () => stocksApi.getNews(m, sym, newsSort),
-    enabled: !!sym && mainTab === "news" && newsSubTab === "news",
-    staleTime: 300_000,
   });
 
   const { data: earningsData } = useQuery({
     queryKey: ["earnings", m, sym],
     queryFn: () => stocksApi.getEarnings(m, sym),
-    /* 다음 실적발표 D-day 를 헤더 배지로 쓰게 되면서 어느 탭에서든 필요해졌다.
-       백엔드가 1시간 캐시라 종목당 사실상 한 번이고, 여기 staleTime 도 그에
-       맞춰 올려 둔다 — 탭을 오갈 때마다 다시 묻지 않게. */
-    enabled: !!sym,
+    /* 다음 실적발표 D-day 를 헤더 배지로 쓴다. ETF 는 실적이 없다 — 묻지 않는다 */
+    enabled: 올바른종목 && !isETF,
     staleTime: 3_600_000,
+  });
+
+  /* 미국 종목 머리의 투자의견 요약 — 투자의견 탭과 같은 열쇠라 한쪽에서 받은 것을 같이 쓴다. 상세가 온 뒤에(ETF 가
+     아니라는 것을 안 뒤에) 묻는다 */
+  const { data: analystData } = useQuery({
+    queryKey: ["analyst", m, sym],
+    queryFn: () => stocksApi.getAnalyst(m, sym),
+    enabled: 올바른종목 && !isKR && !!detail && !isETF,
+    retry: 1, staleTime: 900_000,
   });
 
   const { data: exchangeRateData } = useQuery({
     queryKey: ["exchange-rate"],
-    queryFn: () => api.get("/dashboard/exchange").then(r => r.data),
+    queryFn: () => api.get("/dashboard/exchange").then((r) => r.data),
     enabled: !isKR,
     staleTime: 300_000,
   });
-  /** 원/달러. **0 을 걸러야 한다.**
-   *
-   *  `?? 1350` 은 null·undefined 만 막는다. 그런데 서버는 환율을 못
-   *  받았을 때 null 이 아니라 **`{value: 0}`** 을 돌려준다
-   *  (price_fetcher._get_fx_cached 의 `빈값`). 0 은 `??` 를 그냥 통과한다.
-   *
-   *  그러면 '원화로 보기' 를 켠 미국 종목의 모든 값이 **₩0** 이 된다 —
-   *  현재가도, 시가총액도, 52주 고저도. 값이 안 나오는 것이 아니라
-   *  **틀린 값이 나온다.** 그쪽이 훨씬 나쁘다.
-   *
-   *  서버가 0 을 주는 때가 드물지도 않다. Render 무료 인스턴스가 자다
-   *  깨면 환율 캐시가 비어 있고, 배치가 상한 안에 못 끝내면 그대로
-   *  빈값이 나간다. */
+  /** 원/달러. **0 을 걸러야 한다** — 서버는 환율을 못 받았을 때 `{value: 0}` 을 준다. 그대로 쓰면 '원화로 보기' 를
+   *  켠 미국 종목의 모든 값이 ₩0 이 된다(값이 안 나오는 것보다 틀린 값이 더 나쁘다) */
   const 받은환율 = Number((exchangeRateData as { value?: number } | undefined)?.value);
   const exchangeRate: number = Number.isFinite(받은환율) && 받은환율 > 0 ? 받은환율 : 1350;
-  const fmt = useCallback((v: number | null | undefined) => isKR ? fmtKRW(v) : showKRW && v != null ? fmtKRW(v * exchangeRate) : fmtUSD(v), [isKR, showKRW, exchangeRate]);
+  const 돈 = useMemo(() => ({ isKR, 원화로: showKRW, 환율: exchangeRate }), [isKR, showKRW, exchangeRate]);
+  /** 큰 금액(시가총액·거래대금) — 원화로 보면 원화 */
+  const fmt = useCallback((v: number | null | undefined) =>
+    v == null ? "—" : 원화인가(돈) ? fmtKRW(환산값(v, 돈)) : fmtUSD(v), [돈]);
 
   // 이미 추가된 종목인지 확인 — Watchlist/Quant와 동일 캐시 공유
   const { data: watchlistItems } = use관심목록(isLoggedIn);
@@ -578,8 +296,7 @@ export default function StockDetail() {
       watchlist_id: 1,
       folder_id: folderId ?? null,
     }),
-    /* 별을 누른 즉시 채운다. 예전에는 서버가 답할 때까지 빈 별이라
-       안 눌린 줄 알고 한 번 더 눌렀다 — 그러면 같은 종목이 두 줄 된다 */
+    /* 별을 누른 즉시 채운다. 예전에는 서버가 답할 때까지 빈 별이라 안 눌린 줄 알고 한 번 더 눌렀다 */
     onMutate: () => { setInWatchlist(true); setWatchlistMsg("관심종목에 추가됐어요"); },
     onSuccess: (data: any) => {
       setWatchlistItemId(data?.id ?? null);
@@ -588,10 +305,7 @@ export default function StockDetail() {
       setTimeout(() => setWatchlistMsg(""), 2000);
     },
     onError: (err: any) => {
-      /* 낙관적으로 채워 둔 별을 되돌린다. 채운 채로 두면 관심종목
-         화면에 없는 종목을 '담겨 있다' 고 말하게 된다.
-         (아래 '이미 추가된 종목' 갈래에서는 다시 채운다 — 그때는
-          정말 담겨 있는 것이 맞다) */
+      /* 낙관적으로 채워 둔 별을 되돌린다 */
       setInWatchlist(false);
       if (err?.response?.status === 401) {
         setWatchlistMsg("로그인이 필요해요");
@@ -599,18 +313,7 @@ export default function StockDetail() {
         navigate("/login");
         return;
       }
-      /** 서버 오류 본문은 **문자열이 아닐 수 있다.**
-       *
-       *  FastAPI 의 422(검증 실패)는 detail 을 객체 배열로 준다.
-       *  그걸 그대로 상태에 넣으면 화면이 그 값을 그리려다
-       *  "Objects are not valid as a React child" 로 죽는다 —
-       *  종목상세가 통째로 하얘진다.
-       *
-       *  프록시나 게이트웨이가 HTML 을 돌려주는 경우도 있다. 그때는
-       *  안 죽지만 화면에 HTML 한 덩어리가 찍힌다.
-       *
-       *  무엇이 오든 **사람이 읽을 한 줄**로 만든다. 못 읽겠으면
-       *  기본 문구를 쓴다 — 사용자에게 서버 내부 사정을 보여 줄 이유도 없다. */
+      /* 서버 오류 본문은 문자열이 아닐 수 있다(422 는 객체 배열) — 사람이 읽을 한 줄로 */
       const msg = 읽을수있는오류(err?.response?.data?.detail);
       if (msg.includes("이미")) {
         setInWatchlist(true);
@@ -638,78 +341,45 @@ export default function StockDetail() {
     },
   });
 
-  //: 실시간 값이 있으면 가격·등락만 덮어쓴다 — 다른 종목으로 옮기면 쓰지 않는다
-  const d = useMemo(() => {
-    const 원본 = detail as any;
-    if (!원본 || !실시간 || 실시간.sym !== sym) return 원본;
-    return {
-      ...원본,
-      price: 실시간.price,
-      ...(실시간.change != null ? { change: 실시간.change } : {}),
-      ...(실시간.change_rate != null ? { change_rate: 실시간.change_rate } : {}),
-    };
-  }, [detail, 실시간, sym]) as any;
-
-  /* 국내 ETF 감지.
-     예전에는 이름에 "ETF" 가 들어가는지만 봤는데, 국내 ETF 이름은 그렇게
-     짓지 않는다(KODEX 200, TIGER 미국나스닥100). 그래서 사실상 모든 국내
-     ETF 가 일반 종목으로 취급돼 '보유비중' 대신 '재무제표'·'투자의견'·'수급'
-     탭이 뜨고, 그 탭들은 ETF 라 텅 비었다. utils/etf 참고 */
-  const isETF = isETFStock(m, d?.name);
-  const isKRETF = isKR && isETF;
-
-  /* 탭 목록은 한 곳에서만 만든다.
-     예전에는 그리는 곳(아래 탭 줄)과 숫자키 단축키가 각자 목록을 들고 있었다.
-     그리는 쪽은 종목에 따라 6~8개로 변하는데 단축키 쪽은 7개 고정이라,
-     ETF 에서 3 을 누르면 화면에 없는 '재무제표' 가 열리고(탭은 아무것도 안 눌린
-     상태가 된다), KR 종목에서 7 은 일곱 번째인 '수급' 이 아니라 '커뮤니티' 로
-     갔다. 수급·보유비중은 어떤 숫자로도 갈 수 없었다.
-     목록이 하나면 탭이 늘고 줄어도 저절로 맞는다. */
+  /* 탭 목록은 한 곳에서만 만든다 — 그리는 곳과 숫자키 단축키가 같은 목록을 쓴다 */
   const 탭목록 = useMemo(() => [
-    { id:"chart",     Icon: BarChart2,       label:"차트" },
-    { id:"daily",     Icon: List,            label:"일별" },
-    ...(!isETF ? [{ id:"financial", Icon: DollarSign, label:"재무제표" }] : []),
-    { id:"quant",     Icon: Gauge,           label:"퀀트점수" },
-    ...(!isETF ? [{ id:"analyst", Icon: TrendingUp, label:"투자의견" }] : []),
-    { id:"news",      Icon: Newspaper,       label:"뉴스/공시" },
-    ...(isKR && !isKRETF ? [{ id:"supply", Icon: Users, label:"수급" }] : []),
-    ...(isETF ? [{ id:"holdings", Icon: BarChart2, label:"보유비중" }] : []),
-    { id:"community", Icon: MessageSquare,   label:"커뮤니티" },
-  ], [isETF, isKR, isKRETF]);
+    { id: "chart",     Icon: BarChart2,     label: "차트" },
+    { id: "daily",     Icon: List,          label: "일별" },
+    ...(!isETF ? [{ id: "financial", Icon: DollarSign, label: "재무제표" }] : []),
+    { id: "quant",     Icon: Gauge,         label: "퀀트점수" },
+    ...(!isETF ? [{ id: "analyst", Icon: TrendingUp, label: "투자의견" }] : []),
+    { id: "news",      Icon: Newspaper,     label: "뉴스/공시" },
+    ...(isKR && !isKRETF ? [{ id: "supply", Icon: Users, label: "수급" }] : []),
+    ...(isETF ? [{ id: "holdings", Icon: BarChart2, label: "보유비중" }] : []),
+    { id: "community", Icon: MessageSquare, label: "커뮤니티" },
+  ] as { id: 탭id; Icon: typeof BarChart2; label: string }[], [isETF, isKR, isKRETF]);
 
-  /* 종목을 바꿔도 이 화면은 리마운트되지 않는다(라우트가 같고 params 만 바뀐다).
-     그래서 고른 탭이 그대로 남는데, 탭 목록은 종목마다 다르다 — KR 종목에서
-     '수급' 을 보다가 미국 종목으로 넘어가면 그 탭이 사라지면서 아무 탭도 안
-     눌린 채 아래가 통째로 비었다. 없어진 탭에 서 있으면 차트로 되돌린다. */
+  /* 종목을 바꿔도 이 화면은 리마운트되지 않는다 — 없어진 탭에 서 있으면 차트로 되돌린다 */
   useEffect(() => {
     if (!탭목록.some((t) => t.id === mainTab)) setMainTab("chart");
   }, [탭목록, mainTab]);
 
-  /* 공유받은 주소(?tab=financial)로 들어오면 그 탭을 연다.
-     탭 목록이 종목에 따라 다르므로, 없는 탭이면 그냥 무시한다 — 위의
-     되돌리기와 싸우지 않게 목록에 있는지 먼저 본다.
-     한 번만 본다: 그 뒤 사용자가 탭을 옮겼는데 주소 때문에 되돌아가면 안 된다. */
+  /* 공유받은 주소(?tab=financial)로 들어오면 그 탭을 연다 — 한 번만(그 뒤 사용자가 옮긴 탭을 주소가 되돌리면 안 된다) */
   const 주소탭적용됨 = useRef(false);
   useEffect(() => {
     if (주소탭적용됨.current || !탭목록.length) return;
     const 원하는탭 = new URLSearchParams(window.location.search).get("tab");
     if (원하는탭 && 탭목록.some((t) => t.id === 원하는탭)) {
-      setMainTab(원하는탭 as typeof mainTab);
+      setMainTab(원하는탭 as 탭id);
       prefetchSecondaryData(원하는탭);
     }
     주소탭적용됨.current = true;
   }, [탭목록, prefetchSecondaryData]);
 
-  /* 숫자키로 탭 이동 (1~9). 위에서 만든 목록을 그대로 쓴다 */
+  /* 숫자키로 탭 이동 (1~9). 위에서 만든 목록을 그대로 쓴다. 창(전체화면·담기)이 떠 있으면 그 창의 것이다 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setFullscreen(false); return; }
-      // 입력 필드 포커스 중이면 단축키 무시
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if ((e.target as HTMLElement | null)?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const idx = parseInt(e.key, 10) - 1;
-      const 탭 = 탭목록[idx];
-      if (탭) setMainTab(탭.id as typeof mainTab);
+      if (document.querySelector('[role="dialog"]')) return;
+      const 탭 = 탭목록[parseInt(e.key, 10) - 1];
+      if (탭) setMainTab(탭.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -719,240 +389,54 @@ export default function StockDetail() {
     if (d?.name) addRecentlyViewed(sym, m, d.name);
   }, [sym, m, d?.name]);
 
-  // 재무제표 탭 데이터 가공 — detail은 15초마다 새 객체 참조로 갱신되므로
-  // d 자체가 아닌 실제 사용하는 스칼라 값에 메모이제이션을 걸어, 값이 그대로면
-  // 재무탭(긴 IIFE)이 매 polling마다 다시 계산되지 않도록 한다.
-  const finTabData = useMemo(() => {
-    const mhRaw: any[] = (metricsHistory as any)?.[finPeriod] ?? [];
-    const mh: any[] = mhRaw.filter((r: any) =>
-      r.revenue != null || r.op_income != null || r.net_income != null ||
-      r.per != null || r.pbr != null || r.roe != null
-    );
-    const fcst = (forecasts?.annual ?? []).filter((r) => r.type === "forecast");
+  /* 기본정보에 쓸 PER·EPS — 재무제표 탭과 **같은 함수**로 셈한다(utils/기본지표). 한 화면에서 두 숫자가 다르면 어느
+     쪽을 믿어야 할지 알 수 없다 */
+  const 기본 = useMemo(() => 기본지표채우기(d, fundamentalsData, metricsHistory as any), [d, fundamentalsData, metricsHistory]);
+  const 기본PER: number | null = 기본.per ?? null;
+  const 기본EPS: number | null = 기본.eps ?? null;
 
-    /* 표는 metrics-history(야후) 만 보고 있었다. 그런데 국내 종목은 야후에
-       재무가 비는 일이 흔해서, 바로 위 막대 차트는 DART 값으로 멀쩡히
-       그려지는데 아래 표는 통째로 '연결 중...' 이었다 — 같은 카드 안에서.
-       financials 응답(국내 DART / 해외 FMP)을 두 번째 출처로 쓴다.
-       이미 받아 둔 것이라 새 요청이 없다.
-
-       기간 라벨이 맞아떨어지는지가 관건이다.
-         야후  "2024-12-31" → periodLabel 로 연간 "2024", 분기 "2024-12"
-         DART  연간 "2024", 분기 "2024Q1"/"2024H1"/"2024Q3"
-         FMP   연간 "2024", 분기 "2024-03"
-       연간은 셋 다 "2024" 로 정확히 같다. 분기는 DART 가 분기 개념 자체가
-       달라(1분기·반기·3분기) 야후와 섞으면 열이 어긋나므로, 야후 쪽이
-       아예 비었을 때만 financials 를 쓴다.
-
-       **양쪽을 반드시 같은 이름표로 줄여야 한다.** financials 가 야후 폴백을
-       타면 period 가 "2025-06-30" 처럼 날짜로 온다. 그대로 쓰면 같은 자료가
-       "2025"(야후 쪽, 줄인 것) 와 "2025-06-30"(그대로) 두 열로 서서 값이
-       똑같은 칸이 나란히 찍혔다. */
-    // 기간 레이블 (연간: YYYY, 분기: YYYY-QQ) — 두 출처가 같이 쓴다
-    const periodLabel = (p: string) => finPeriod === "quarterly" ? p.slice(0,7) : p.slice(0,4);
-
-    const finRaw: any[] = (financials as any)?.[finPeriod] ?? [];
-    const 연간인가 = finPeriod === "annual";
-    const fin: any[] = (연간인가 || mh.length === 0) ? finRaw : [];
-    const finByPeriod = new Map<string, any>(
-      fin.map((r: any) => [periodLabel(String(r.period)), r]));
-
-    // metrics-history 최신값으로 detail의 None 보완
-    const mhLatest = [...mh].sort((a,b)=>b.period.localeCompare(a.period))[0] ?? {};
-    const fd = (fundamentalsData as any) ?? {};
-
-    // 선행PER 보완 — 가장 가까운 연간 컨센서스 EPS 추정치 ÷ 현재가
-    const nextFcstEps = [...fcst].sort((a,b)=>a.period.localeCompare(b.period))[0]?.eps_est;
-    const fallbackForwardPer = (d?.price && nextFcstEps && nextFcstEps > 0)
-      ? Math.round((d.price / nextFcstEps) * 100) / 100
-      : null;
-
-    const dEnhanced = {
-      /* 밸류에이션 지표는 0 이 '없음' 이다 — PER 0배, EPS 0원, BPS 0원인
-         회사는 없다. 그런데 백엔드(kis_service)가 값을 못 구하면 0.0 을
-         내려보내고, `??` 는 0 을 넘기지 않으므로 뒤의 두 출처가 채워져
-         있어도 0 이 그대로 이겼다. 그 결과 기본정보에는 'EPS 0원' 이,
-         바로 아래 표에는(metrics-history 를 직접 읽는다) '5,240원' 이
-         동시에 떴다. 0 을 없음으로 바꿔 폴백이 이어지게 한다.
-         마진·부채비율처럼 0 이 실제 값일 수 있는 것은 손대지 않는다. */
-      per:          유효(d?.per)  ?? 유효(fd.per)  ?? mhLatest.per  ?? null,
-      pbr:          유효(d?.pbr)  ?? 유효(fd.pbr)  ?? mhLatest.pbr  ?? null,
-      psr:          유효(d?.psr)  ?? 유효(fd.psr)  ?? mhLatest.psr  ?? null,
-      eps:          유효(d?.eps)  ?? 유효(fd.eps)  ?? mhLatest.eps  ?? null,
-      bps:          유효(d?.bps)  ?? 유효(fd.bps)  ?? mhLatest.bps  ?? null,
-      roe:          유효(d?.roe)  ?? 유효(fd.roe)  ?? mhLatest.roe  ?? null,
-      roa:          d?.roa          ?? fd.roa          ?? null,
-      op_margin:    d?.op_margin    ?? fd.op_margin    ?? mhLatest.op_margin    ?? null,
-      net_margin:   d?.net_margin   ?? fd.net_margin   ?? mhLatest.net_margin   ?? null,
-      gross_margin: d?.gross_margin ?? fd.gross_margin ?? mhLatest.gross_margin ?? null,
-      debt_ratio:   d?.debt_ratio   ?? fd.debt_ratio   ?? mhLatest.debt_ratio   ?? null,
-      current_ratio:d?.current_ratio ?? fd.current_ratio ?? mhLatest.current_ratio ?? null,
-      quick_ratio:  d?.quick_ratio  ?? fd.quick_ratio  ?? mhLatest.quick_ratio  ?? null,
-      // 재무제표 탭에서 안 보이던 항목들 — fundamentals → 재무제표 기반 계산값 순으로 fallback
-      forward_per:     d?.forward_per     ?? fd.forward_per     ?? fallbackForwardPer ?? null,
-      peg:             d?.peg             ?? fd.peg             ?? mhLatest.peg       ?? null,
-      ev_ebitda:       d?.ev_ebitda       ?? fd.ev_ebitda       ?? null,
-      ev_revenue:      d?.ev_revenue      ?? fd.ev_revenue      ?? null,
-      enterprise_value:d?.enterprise_value ?? fd.enterprise_value ?? null,
-      forward_eps:     d?.forward_eps     ?? fd.forward_eps     ?? null,
-      beta:            d?.beta            ?? fd.beta            ?? null,
-      payout_ratio:    d?.payout_ratio    ?? fd.payout_ratio    ?? null,
-    };
-
-    /* 야후 연도 ∪ DART·FMP 연도. 야후에 없는 연도가 financials 에만 있으면
-       그 열도 세운다 — 국내 종목은 이쪽이 더 길게 있는 경우가 많다.
-
-       두 쪽 다 같은 이름표로 줄여야 한다. 처음에는 financials 의 period 를
-       그대로 썼는데, 그쪽이 야후 폴백을 타면 "2025-06-30" 처럼 날짜가 통째로
-       온다. 그러면 같은 자료가 "2025"(야후, 줄인 것) 와 "2025-06-30"(그대로)
-       두 열로 서서, 값이 똑같은 칸이 나란히 찍혔다. */
-    const mhYears = [...new Set([
-      ...mh.map((r: any) => periodLabel(r.period)),
-      ...fin.map((r: any) => periodLabel(String(r.period))),
-    ])].sort() as string[];
-
-    /* 컨센서스(예측) 연도를 실적 옆에 붙인다.
-       그리는 배관은 원래 다 있었다 — 헤더는 "E" 로 끝나는 연도를 다르게
-       칠하고, 아래 getVal 도 E 분기를 갖고 있었다. 그런데 allYears 에서
-       예측 연도를 빼 놓아 아무 데도 안 쓰였다. 받아 온 forecasts 를 화면에서
-       잘라 버리고 있었던 셈이다.
-       분기 보기에는 붙이지 않는다 — 컨센서스는 연간으로만 온다. */
-    const fcstYears = finPeriod === "annual"
-      ? [...new Set(fcst.map((r: any) => String(r.period).slice(0, 4)))]
-          .filter((y) => !mhYears.includes(y))
-          .sort()
-          .map((y) => `${y}E`)
-      : [];
-    const allYears = [...mhYears, ...fcstYears];
-
-    /* 표의 키와 컨센서스 응답의 키가 다르다 — 표는 revenue 를 찾는데
-       예측 쪽은 revenue_est 로 온다 */
-    /* 화면 이름 → 서버가 주는 이름.
-       서버(stocks.py get_forecasts)가 실제로 넣는 추정치는 셋뿐이다 —
-       eps_est · revenue_est · growth_est.
-
-       op_income_est · net_income_est 는 서버 어디에도 없다. 즉 컨센서스
-       표의 영업이익·순이익 예상 칸은 처음부터 늘 '—' 였다. any 로 두고
-       있어서 아무도 몰랐고, 타입을 붙이고 나서야 드러났다.
-
-       줄을 지우지는 않는다 — 서버가 그 값을 넣기 시작하면 이 매핑이
-       그대로 살아난다. 없는 이유를 여기 적어 두는 편이, 다음 사람이
-       "왜 비지?" 하고 화면부터 뒤지는 것보다 낫다. */
-    const 예측키: Record<string, string> = {
-      revenue: "revenue_est", op_income: "op_income_est",
-      net_income: "net_income_est", eps: "eps_est",
-    };
-
-    // 기간으로 데이터 조회
-    const getVal = (key: string, year: string): number | null => {
-      if (year.endsWith("E")) {
-        const y = year.slice(0,-1);
-        const row = fcst.find((r:any) => String(r.period).slice(0,4) === y);
-        if (!row) return null;
-        /* 배수(PER·PBR)는 추정치가 없다. 매핑에 없는 키는 그대로 찾아보고,
-           없으면 null 이라 표에 '—' 로 빠진다.
-
-           키가 실행 중에 정해지므로 인덱스 서명이 필요하다. 전망행 에
-           [k: string] 을 열어 두면 오타를 다시 못 잡으니, 여기서만
-           Record 로 본다 — 어떤 이름이 실제로 오는지는 전망행 이 지킨다 */
-        return (row as unknown as Record<string, number | null | undefined>)[예측키[key] ?? key] ?? null;
-      }
-      const row = mh.find((r:any) => periodLabel(r.period) === year);
-      const v = row?.[key];
-      if (v != null) return v;
-      /* 야후가 못 준 칸은 DART(국내)·FMP(해외) 값으로 채운다.
-         이게 없으면 국내 종목 표가 통째로 비어 보였다 */
-      return finByPeriod.get(year)?.[key] ?? null;
-    };
-
-    return { mh, fcst, dEnhanced, periodLabel, mhYears, allYears, getVal };
-  }, [
-    metricsHistory, forecasts, fundamentalsData, financials, finPeriod,
-    d?.price, d?.per, d?.pbr, d?.psr, d?.eps, d?.bps, d?.roe, d?.roa,
-    d?.op_margin, d?.net_margin, d?.gross_margin, d?.debt_ratio,
-    d?.current_ratio, d?.quick_ratio, d?.forward_per, d?.peg,
-    d?.ev_ebitda, d?.ev_revenue, d?.enterprise_value, d?.forward_eps,
-    d?.beta, d?.payout_ratio,
-  ]);
-
-  const fmtPx = (v: number | null | undefined) => {
-    if (v == null) return null;
-    if (isKR) return v.toLocaleString("ko-KR");
-    if (showKRW) return Math.round(v * exchangeRate).toLocaleString("ko-KR");
-    return v.toFixed(2);
-  };
-  /* 기본정보에 쓸 PER·EPS. 재무제표 탭과 같은 값을 본다 —
-     한 화면에서 두 숫자가 다르면 어느 쪽을 믿어야 할지 알 수 없다. */
-  const 기본PER: number | null = finTabData.dEnhanced.per ?? null;
-  const 기본EPS: number | null = finTabData.dEnhanced.eps ?? null;
-
-  /** PER·EPS 는 아직 오는 중인가.
-   *
-   *  이 둘은 detail → fundamentals → metrics-history 로 이어 받는다.
-   *  앞 칸이 비면 다음 칸을 부르는 구조라, 값이 늦게 채워지는 것이
-   *  정상이다. 그런데 그동안 화면에는 '—' 만 있었다 — 사용자에게는
-   *  '이 종목은 PER 이 없다' 와 구분이 안 된다. 기다리면 나오는 것과
-   *  기다려도 안 나오는 것은 완전히 다른 이야기다. */
+  /** PER·EPS 는 아직 오는 중인가 — 앞 칸이 비면 다음 칸을 부르는 구조라 늦게 채워지는 것이 정상이다. 그동안 '—'
+   *  만 있으면 '이 종목은 PER 이 없다' 와 구분이 안 된다 */
   const 지표오는중 = (보완받는중 || 지표받는중) && (기본PER == null || 기본EPS == null);
+
+  const 배색 = useSettingsStore((s) => s.colorScheme);
+  const { gain: upColor, loss: downColor } = usePnlColors(배색);
 
   const priceItems = useMemo(() => {
     if (!d) return [] as 지표칸[];
+    const 값 = (v: number | null | undefined) => 가격글(v, 돈);
+    /* 시가·고가·저가는 전일 종가와 견준 색 — 예전엔 고가는 늘 빨강, 저가는 늘 파랑이라 설정(초록=오름)을 안 따랐고,
+       전일 종가보다 낮은 고가도 빨강이었다(점검) */
+    const 견준색 = (v: number | null | undefined) => 전일대비색(v, d.prev_close, { 오름: upColor, 내림: downColor });
     return [
-      { label:"시가",     v: fmtPx(d.open) },
-      { label:"고가",     v: fmtPx(d.high), color:"text-accent-red" },
-      { label:"저가",     v: fmtPx(d.low),  color:"text-accent-blue" },
-      { label:"전일종가", v: fmtPx(d.prev_close) },
-      { label:"거래량",   v: d.volume ? fmtVolume(d.volume, isKR) : null },
-      /* 네이버가 실제 누적 거래대금(accumulatedTradingValue)을 주고 그것이
-         detail 응답의 amount 로 온다. 예전에는 그걸 두고 종가×거래량으로
-         다시 계산했는데, 장중에는 두 값이 다르다 — 하루 종일 오르내린
-         가격으로 체결된 것을 마지막 가격 하나로 곱한 근사치였다.
-         해외 종목에는 amount 가 없어 그때만 예전 방식으로 어림한다. */
-      { label:"거래대금", v: fmt(d.amount ?? (d.price && d.volume ? d.price * d.volume : null)) },
-      { label:"시가총액", v: fmt(d.market_cap) },
-      { label:"52주 고가",v: fmtPx(d.week52_high), color:"text-accent-red" },
-      { label:"52주 저가",v: fmtPx(d.week52_low),  color:"text-accent-blue" },
-      { label:"배당수익률",v: d.dividend_yield != null ? `${d.dividend_yield.toFixed(2)}%` : null, color:"text-accent-green" },
-      /* PER·EPS 는 재무제표 탭에도 있지만, 시세를 보는 김에 같이 확인하는
-         사람이 많아 여기에도 둔다.
-
-         값은 재무제표 탭과 같은 것을 쓴다(finTabData.dEnhanced). 처음에는
-         detail 응답의 d.per / d.eps 만 봤는데, 그쪽이 비는 종목이 꽤 있어서
-         '재무제표에는 EPS 가 나오는데 기본정보에는 안 나오는' 일이 생겼다.
-         재무제표는 detail → fundamentals → metrics-history 순으로 채우고
-         있었고, 기본정보만 첫 칸에서 멈춰 있었던 것이다.
-
-         EPS 는 주당 '금액' 이라 원화환산을 따라간다. PER 은 배수라
-         환산 대상이 아니다. */
-      { label:"PER",      v: 기본PER != null ? `${기본PER.toFixed(2)}배` : null,
-                          받는중: 기본PER == null && 지표오는중 },
-      { label:"EPS",      v: 기본EPS != null
-                             ? (isKR || showKRW
-                                 ? `${Math.round(isKR ? 기본EPS : 기본EPS * exchangeRate).toLocaleString("ko-KR")}원`
-                                 : `$${기본EPS.toFixed(2)}`)
-                             : null,
-                          받는중: 기본EPS == null && 지표오는중 },
-      /* 아래는 응답에 실려 오는데 화면에 한 번도 안 쓰던 것들이다.
-         새 요청이 늘지 않으므로 그냥 보여 주는 편이 낫다. */
-      // 유통 주식 수·비율 — 해외 종목만 온다
+      { label: "시가",     v: 값(d.open), color: 견준색(d.open) },
+      { label: "고가",     v: 값(d.high), color: 견준색(d.high) },
+      { label: "저가",     v: 값(d.low),  color: 견준색(d.low) },
+      { label: "전일종가", v: 값(d.prev_close) },
+      { label: "거래량",   v: d.volume ? fmtVolume(d.volume, isKR) : null },
+      /* 네이버의 실제 누적 거래대금(amount). 해외 종목에는 없어 그때만 종가×거래량으로 어림한다 */
+      { label: "거래대금", v: fmt(d.amount ?? (d.price && d.volume ? d.price * d.volume : null)) },
+      { label: "시가총액", v: fmt(d.market_cap) },
+      { label: "52주 고가", v: 값(d.week52_high) },
+      { label: "52주 저가", v: 값(d.week52_low) },
+      /* 배당수익률은 좋고 나쁨이 아니다 — 초록(=오름 색)으로 칠하면 '올랐다' 로 읽혔다 */
+      { label: "배당수익률", v: d.dividend_yield != null ? `${d.dividend_yield.toFixed(2)}%` : null },
+      /* PER·EPS — 재무제표 탭과 같은 값(기본지표채우기). EPS 는 주당 금액이라 원화 환산을 따른다 */
+      { label: "PER",      v: 배수글(기본PER),
+                           받는중: 기본PER == null && 지표오는중 },
+      { label: "EPS",      v: 값(기본EPS),
+                           받는중: 기본EPS == null && 지표오는중 },
       ...(d.shares_outstanding != null
-        ? [{ label:"상장주식수", v: fmtVolume(d.shares_outstanding, isKR) }] : []),
+        ? [{ label: "상장주식수", v: fmtVolume(d.shares_outstanding, isKR) }] : []),
       ...(d.float_shares != null && d.shares_outstanding
-        ? [{ label:"유통비율", v: `${((d.float_shares / d.shares_outstanding) * 100).toFixed(1)}%` }] : []),
+        ? [{ label: "유통비율", v: `${((d.float_shares / d.shares_outstanding) * 100).toFixed(1)}%` }] : []),
       // 이동평균 — 지금 값이 추세 위인지 아래인지 바로 읽힌다
-      ...(d.ma50 != null  ? [{ label:"50일선",  v: fmtPx(d.ma50) }] : []),
-      ...(d.ma200 != null ? [{ label:"200일선", v: fmtPx(d.ma200) }] : []),
+      ...(d.ma50 != null  ? [{ label: "50일선",  v: 값(d.ma50) }] : []),
+      ...(d.ma200 != null ? [{ label: "200일선", v: 값(d.ma200) }] : []),
     ] as 지표칸[];
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d?.open, d?.high, d?.low, d?.prev_close, d?.volume, d?.price, d?.amount, d?.market_cap, d?.week52_high, d?.week52_low, d?.dividend_yield, d?.shares_outstanding, d?.float_shares, d?.ma50, d?.ma200, 기본PER, 기본EPS, 지표오는중, isKR, showKRW, exchangeRate, fmt]);
-  const priceStr = d?.price != null
-    ? isKR ? `₩${d.price.toLocaleString("ko-KR")}`
-      : showKRW ? `₩${Math.round(d.price * exchangeRate).toLocaleString("ko-KR")}`
-      : `$${d.price.toFixed(2)}`
-    : "—";
-  /* 다음 실적발표까지 며칠 — 헤더 배지로 쓴다.
-     응답의 upcoming 은 발표일 문자열 목록이다. 이미 지난 날짜가 섞여 올 수
-     있어 오늘 이후 것 중 가장 가까운 것을 고른다. */
+  }, [d, 기본PER, 기본EPS, 지표오는중, isKR, 돈, fmt, upColor, downColor]);
+
+  /* 다음 실적발표까지 며칠 — 헤더 배지. 이미 지난 날짜가 섞여 올 수 있어 오늘 이후 것 중 가장 가까운 것 */
   const 실적Dday = useMemo(() => {
     const 목록: string[] = (earningsData as any)?.upcoming?.filter(Boolean) ?? [];
     if (!목록.length) return null;
@@ -969,9 +453,7 @@ export default function StockDetail() {
   const [담기열림, set담기열림] = useState(false);
   const [복사됨, set복사됨] = useState(false);
 
-  /* 지금 보고 있는 탭까지 주소에 남긴다 — 받은 사람이 '재무제표를 봐' 라고
-     따로 말하지 않아도 같은 화면을 연다. 라우트가 stocks/:market/:symbol/*
-     도 받으므로 뒤에 탭을 붙여도 화면이 열린다. */
+  /* 지금 보고 있는 탭까지 주소에 남긴다 — 받은 사람이 같은 화면을 연다 */
   const 공유하기 = useCallback(async () => {
     const 주소 = `${window.location.origin}/stocks/${m}/${encodeURIComponent(sym)}`
       + (mainTab === "chart" ? "" : `?tab=${mainTab}`);
@@ -984,8 +466,7 @@ export default function StockDetail() {
     }
   }, [m, sym, mainTab]);
 
-  /* 내가 이 종목을 갖고 있나. 내 자산·퀀트·글쓰기가 이미 같은 키로 받아 둔
-     것을 그대로 읽으므로 요청이 늘지 않는다. */
+  /* 내가 이 종목을 갖고 있나 — 내 자산·퀀트·글쓰기가 이미 같은 키로 받아 둔 것을 읽으므로 요청이 늘지 않는다 */
   const { data: 보유목록 } = use보유목록(isLoggedIn);
   const 내보유 = useMemo(() => {
     const 것들 = (보유목록 as any[] | undefined) ?? [];
@@ -993,53 +474,32 @@ export default function StockDetail() {
     if (!맞는것.length) return null;
     const 수량 = 맞는것.reduce((a, x) => a + (Number(x.shares) || 0), 0);
     if (!(수량 > 0)) return null;
-
-    /** 담을 때 고른 통화. 시장이 아니라 이것을 봐야 한다.
-     *
-     *  해외 종목도 '원화로 얼마에 샀다' 로 넣을 수 있다(내 자산의
-     *  합계내기가 이미 통화로 가른다). 시장으로 고르면 20만원짜리
-     *  평단에 '$200,000.00' 이 붙는다.
-     *
-     *  한 종목을 계좌마다 다른 통화로 넣었으면 평단을 하나로 합칠 수
-     *  없다 — 달러와 원을 더한 수는 아무 뜻이 없다. 그때는 배지를
-     *  아예 안 그린다. 수량은 맞으니 그것만 보여 준다. */
+    /* 담을 때 고른 통화를 본다(해외 종목도 원화로 넣을 수 있다). 계좌마다 통화가 다르면 평단을 합칠 수 없다 */
     const 통화들 = new Set(맞는것.map((x) =>
       String(x.currency ?? (x.market === "KR" ? "KRW" : "USD")).toUpperCase()));
     if (통화들.size > 1) return { 수량, 평단: null, 통화: null, 계좌수: 맞는것.length };
-
-    // 여러 계좌에 나눠 담았을 수 있다 — 수량 가중으로 평단을 합친다
     const 총액 = 맞는것.reduce((a, x) => a + (Number(x.shares) || 0) * (Number(x.avg_price ?? x.avgPrice) || 0), 0);
     return { 수량, 평단: 총액 / 수량, 통화: [...통화들][0], 계좌수: 맞는것.length };
   }, [보유목록, sym, m]);
 
-  const isUp = (d?.change_rate ?? 0) >= 0;
-  const { colorScheme } = useSettingsStore();
-  const upColor   = colorScheme === "red-blue" ? "text-accent-red"  : "text-accent-green";
-  const downColor = colorScheme === "red-blue" ? "text-accent-blue" : "text-accent-red";
+  const 이름 = d?.name && d.name !== sym ? d.name : sym.replace(".KS", "").replace(".KQ", "");
 
-  const nxt = nxtData as any;
-  const showNxt = isKR && nxt?.available && nxt?.price != null;
-  const nxtIsUp = (nxt?.change_rate ?? 0) >= 0;
-
-  // 미국 프리마켓/애프터마켓 시세 (정규장 외 시간대에 marketState로 구분됨)
-  const extHoursPrice = d?.market_state === "PRE" ? d?.pre_market_price : d?.market_state === "POST" ? d?.post_market_price : null;
-  const extHoursChangeRate = d?.market_state === "PRE" ? d?.pre_market_change_rate : d?.post_market_change_rate;
-  const showExtHours = !isKR && extHoursPrice != null;
-  const extHoursLabel = d?.market_state === "PRE" ? "프리마켓" : "애프터마켓";
-  const extHoursUp = (extHoursChangeRate ?? 0) >= 0;
-  const extHoursPriceStr = extHoursPrice != null
-    ? (showKRW ? `₩${Math.round(extHoursPrice * exchangeRate).toLocaleString("ko-KR")}` : `$${extHoursPrice.toFixed(2)}`)
-    : "—";
+  if (!올바른종목) {
+    /* 주소의 종목 기호가 꼴에 안 맞는다 — API 를 부르지 않고 여기서 멈춘다 */
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+        <p className="text-text-primary font-semibold">종목 주소가 올바르지 않아요</p>
+        <button onClick={() => navigate("/", { replace: true })}
+          className="px-4 py-2 bg-accent-blue text-white text-sm font-semibold rounded-lg">홈으로</button>
+      </div>
+    );
+  }
 
   if (detailError && !detail) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-4">
-        <div className="w-12 h-12 rounded-full bg-accent-red/15 flex items-center justify-center"><TrendingDown size={20} className="text-accent-red"/></div>
-        <p className="text-text-primary font-semibold">데이터를 불러올 수 없습니다 ({sym})</p>
-        <div className="flex gap-2">
-          <button onClick={()=>refetchDetail()} className="flex items-center gap-1.5 px-4 py-2 bg-accent-blue text-white text-base font-semibold rounded-lg"><RefreshCw size={13}/>다시 시도</button>
-          <button onClick={()=>navigate(-1)} className="px-4 py-2 text-text-muted text-base rounded-lg border border-border">뒤로</button>
-        </div>
+      <div className="flex flex-col gap-4">
+        <BackButton />
+        <못불러옴 사유={detailError} 다시={() => refetchDetail()} />
       </div>
     );
   }
@@ -1050,20 +510,17 @@ export default function StockDetail() {
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0 flex-1">
-            <button aria-label="뒤로 가기" onClick={()=>navigate(-1)} className="mt-0.5 -ml-2 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-bg-elevated text-text-muted hover:text-text-primary transition-colors"><ArrowLeft size={16}/></button>
+            {/* 앱 안에서 들어온 기록이 없으면(주소로 바로 열었으면) 첫 화면으로 — 예전엔 눌러도 앱을 벗어났다 */}
+            <BackButton className="mt-0.5" />
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-text-primary leading-tight truncate">
-                {d?.name && d.name !== sym ? d.name : sym.replace(".KS","").replace(".KQ","")}
+              {/* 긴 이름(미국 종목 'Berkshire Hathaway Inc. Class B')이 한 줄에서 잘려 무슨 종목인지 몰랐다 — 두 줄까지 */}
+              <h1 className="text-2xl font-bold text-text-primary leading-tight line-clamp-2 break-keep" title={이름}>
+                {이름}
               </h1>
             </div>
           </div>
           <div className="flex flex-col items-end gap-1 flex-shrink-0 relative" ref={folderMenuRef}>
-            {/* 세 버튼을 한 줄에 눕힌다.
-                담기·공유가 생기면서 세로로 3층이 쌓였고, 휴대폰에서는 그
-                세로줄이 종목명 옆을 차지해 이름이 두 줄로 접히고 화면 위쪽이
-                통째로 버튼 자리가 됐다.
-                좁은 화면에서는 관심종목 버튼의 글자를 숨겨 아이콘 세 개만
-                나란히 둔다 — 셋 다 44×44 라 손가락에는 그대로 맞는다. */}
+            {/* 세 버튼을 한 줄에 눕힌다 — 좁은 화면에서는 관심종목 버튼의 글자를 숨겨 아이콘만(44×44) */}
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => {
@@ -1074,7 +531,7 @@ export default function StockDetail() {
                   if (inWatchlist && watchlistItemId) {
                     removeMutation.mutate(watchlistItemId);
                   } else if (!inWatchlist && !addMutation.isPending) {
-                    setFolderMenuOpen(v => !v);
+                    setFolderMenuOpen((v) => !v);
                   }
                 }}
                 disabled={addMutation.isPending || removeMutation.isPending}
@@ -1088,24 +545,18 @@ export default function StockDetail() {
               >
                 <Star size={16} className="sm:hidden" fill={inWatchlist ? "currentColor" : "none"}/>
                 <Star size={14} className="hidden sm:block" fill={inWatchlist ? "currentColor" : "none"}/>
-                {/* 글자는 넓은 화면에서만. 진행 중 표시도 같이 숨긴다 */}
                 <span className="hidden sm:inline">
                   {addMutation.isPending ? "추가 중..." : removeMutation.isPending ? "제거 중..." : inWatchlist ? "관심종목" : "추가"}
                 </span>
               </button>
 
-              {/* 가격 알림 — 이 화면을 다시 열지 않아도 값이 오면 알려 준다.
-                  관심종목은 '보고 싶다', 알림은 '이 값이 되면 알려 달라'로
-                  하는 일이 다르다. */}
+              {/* 가격 알림 — '이 값이 되면 알려 달라'. 관심종목(보고 싶다)과 하는 일이 다르다 */}
               <AlertButton
                 market={m} symbol={sym} name={d?.name}
                 price={d?.price} isLoggedIn={isLoggedIn}
               />
 
-              {/* 담기 — 관심종목(보고 싶다)과 보유(샀다)는 다른 일이다.
-                  예전에는 종목상세에서 내 자산으로 가는 길이 아예 없어서,
-                  방금 보던 종목을 내 자산에서 이름으로 다시 검색해야 했다.
-                  모달은 관심종목 화면이 쓰는 것을 그대로 쓴다. */}
+              {/* 담기 — 관심종목(보고 싶다)과 보유(샀다)는 다른 일이다 */}
               <button
                 aria-label="보유종목에 담기"
                 title="보유종목에 담기"
@@ -1115,8 +566,7 @@ export default function StockDetail() {
                 <Wallet size={16}/>
               </button>
 
-              {/* 공유 — 앱의 다른 곳(피드·글 상세)이 쓰는 복사 방식과 같다.
-                  지금 보고 있는 탭까지 주소에 남겨, 받은 사람이 같은 화면을 연다 */}
+              {/* 공유 — 지금 보고 있는 탭까지 주소에 남겨, 받은 사람이 같은 화면을 연다 */}
               <button
                 aria-label={복사됨 ? "주소 복사됨" : "주소 복사"}
                 title="주소 복사"
@@ -1128,7 +578,7 @@ export default function StockDetail() {
             </div>
 
             {watchlistMsg && (
-              <span className="text-xs text-text-muted animate-fade-in">{watchlistMsg}</span>
+              <span role="status" className="text-xs text-text-muted animate-fade-in">{watchlistMsg}</span>
             )}
             {/* 폴더 목록은 스크리닝 표의 별과 같은 부품이다 */}
             {folderMenuOpen && !inWatchlist && (
@@ -1140,13 +590,9 @@ export default function StockDetail() {
           </div>
         </div>
 
-        {/* 배지는 이름·버튼 줄 아래에 따로 둔다.
-            이름 옆에 두면 휴대폰에서 자리를 다툰다. flex 안에서 배지는
-            안 줄어드는데(flex-shrink-0), 위쪽에 min-w-0 이 없으면 그 폭이
-            그대로 헤더를 밀어내 버튼이 화면 밖으로 나가고 가로 스크롤이
-            생겼다. 줄을 따로 내어 화면 폭을 다 쓰고, 넘치면 가로로 민다. */}
+        {/* 배지는 이름·버튼 줄 아래에 따로 둔다 — 넘치면 가로로 민다 */}
         <div ref={배지줄} className={`flex items-center gap-2 overflow-x-auto scrollbar-hide ${배지줄흐림}`}>
-          <span className="text-base font-mono text-text-muted flex-shrink-0">{sym.replace(".KS","").replace(".KQ","")}</span>
+          <span className="text-base font-mono text-text-muted flex-shrink-0">{sym.replace(".KS", "").replace(".KQ", "")}</span>
           <span className={`text-xs px-1.5 py-0.5 rounded border font-bold flex-shrink-0 whitespace-nowrap ${
             isETF ? "border-accent-purple/50 text-accent-purple bg-accent-purple/10"
             : isKR ? "border-accent-blue/50 text-accent-blue bg-accent-blue/10"
@@ -1162,13 +608,7 @@ export default function StockDetail() {
           {내보유 && (
             <span className="text-xs px-1.5 py-0.5 rounded bg-accent-green/10 border border-accent-green/30 text-accent-green font-semibold flex-shrink-0 whitespace-nowrap">
               보유 {내보유.수량.toLocaleString("ko-KR")}주
-              {/* 시장이 아니라 **담을 때 고른 통화**를 따른다. 해외 종목
-                  이라도 '원화로 얼마에 샀다' 로 넣을 수 있어서, 시장으로
-                  고르면 20만원짜리 평단에 '$200,000.00' 이 붙는다.
-                  내 자산 화면이 이미 통화로 가르고 있다(합계내기).
-
-                  계좌마다 통화가 다르면 평단을 안 적는다 — 달러와 원을
-                  더한 수는 아무 뜻이 없다. 수량은 맞으니 그것만 남긴다. */}
+              {/* 시장이 아니라 담을 때 고른 통화를 따른다. 계좌마다 통화가 다르면 평단을 안 적는다 */}
               {내보유.평단 != null && 내보유.통화 && (
                 <> · 평단 {내보유.통화 === "KRW"
                   ? `₩${Math.round(내보유.평단).toLocaleString("ko-KR")}`
@@ -1179,627 +619,160 @@ export default function StockDetail() {
         </div>
       </div>
 
-      {/* 현재가.
-          다른 앱들은 종목명 바로 밑에 큰 숫자가 오고, 그다음이 곧바로
-          차트다. 우리는 가격을 카드에 넣고 그 안에 지표 격자까지 붙여서,
-          정작 차트는 화면을 한 장 넘겨야 나왔다. 카드 테두리를 없애 제목과
-          한 덩어리로 만들고, 지표는 차트 아래로 내렸다. */}
+      {/* 현재가 — 실시간 시세는 가격머리가 받는다(시세가 들어오면 이 줄만 다시 그린다) */}
       {d ? (
-        <div className="overflow-hidden">
-          {/* 현재가 + 등락 */}
-          <div className="px-1 pb-3 flex items-center gap-3 flex-wrap">
-            <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none">{priceStr}</span>
-            <div className="flex items-center gap-1.5">
-              {isUp ? <TrendingUp size={13} className={upColor}/> : <TrendingDown size={13} className={downColor}/>}
-              {d.change != null && d.change !== 0 && (
-                <span className={`text-base font-mono font-semibold num ${isUp?upColor:downColor}`}>
-                  {isUp?"+":""}{fmtPx(d.change)}
-                </span>
-              )}
-              <span className={`text-base font-mono num ${isUp?upColor:downColor}`}>
-                ({isUp?"+":""}{(d.change_rate??0).toFixed(2)}%)
-              </span>
-            </div>
-            {!isKR && (
-              <button
-                aria-pressed={showKRW} onClick={() => setShowKRW(v => !v)}
-                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${
-                  showKRW
-                    ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
-                    : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
-                }`}
-                title={`1USD≈${exchangeRate.toLocaleString("ko-KR")}₩`}
-              >
-                ₩ 원화환산
-                {showKRW && <span className="text-2xs text-text-muted">(1USD≈{exchangeRate.toLocaleString("ko-KR")}₩)</span>}
-              </button>
-            )}
-            {showNxt && (
-              <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title="대체거래소(넥스트레이드) 시세">
-                <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">NXT</span>
-                <span className="text-base font-mono font-semibold text-text-primary num">₩{nxt.price.toLocaleString("ko-KR")}</span>
-                <span className={`text-xs font-mono num ${nxtIsUp?upColor:downColor}`}>
-                  ({nxtIsUp?"+":""}{(nxt.change_rate??0).toFixed(2)}%)
-                </span>
-              </div>
-            )}
-            {showExtHours && (
-              <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title={`${extHoursLabel} 시세`}>
-                <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">{extHoursLabel}</span>
-                <span className="text-base font-mono font-semibold text-text-primary num">{extHoursPriceStr}</span>
-                <span className={`text-xs font-mono num ${extHoursUp?upColor:downColor}`}>
-                  ({extHoursUp?"+":""}{(extHoursChangeRate??0).toFixed(2)}%)
-                </span>
-              </div>
-            )}
-            {/* 예전에는 조건 없이 초록 점이 계속 뛰었다. 휴장이든, 값이 몇
-                시간 멈췄든 화면은 똑같이 '살아 있음' 이었다. 관심종목·내 자산은
-                장 세션을 함께 보여 주는데 이 화면만 그러지 않았다. */}
-            <div className="ml-auto flex items-center gap-1.5" aria-live="polite">
-              <span className={`w-1.5 h-1.5 rounded-full ${
-                장세션 === "regular" ? "bg-accent-green animate-pulse"
-                : 장세션 === "closed" ? "bg-text-dim"
-                : "bg-accent-yellow"}`}/>
-              <span className="text-xs text-text-muted">
-                {장세션 === "regular" ? "" : SESSION_LABEL[장세션] + " · "}
-                {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString("ko-KR", {hour:"2-digit",minute:"2-digit",second:"2-digit"}) : ""}
-              </span>
-            </div>
-          </div>
-
-          {/* 시세 지표는 여기 두지 않는다 — 차트 아래 '통계' 로 내려갔다(가격 → 차트 → 통계).
-              예전에는 '기본' 화면 모양을 고르면 여기에 지표를 한 번에 폈는데, 그 모양은 없앴다
-              (사용자: "앱처럼을 기본으로 해주고 기본설정은 완전히 없애줘"). */}
-
-          {/* 투자의견 요약 행 (US 종목, 데이터 있을 때만) */}
-          {!isKR && (() => {
-            const ad = analystData as any;
-            const pt = ad?.price_targets;
-            const cs = ad?.consensus;
-            if (!pt && !cs) return null;
-            const totalVotes = cs ? cs.strong_buy + cs.buy + cs.hold + cs.sell + cs.strong_sell : 0;
-            const avgScore = cs && totalVotes > 0
-              ? (cs.strong_buy*5 + cs.buy*4 + cs.hold*3 + cs.sell*2 + cs.strong_sell*1) / totalVotes
-              : null;
-            const ratingLabel = avgScore == null ? null
-              : avgScore >= 4.5 ? "강력매수"
-              : avgScore >= 3.5 ? "매수"
-              : avgScore >= 2.5 ? "보유"
-              : avgScore >= 1.5 ? "매도"
-              : "강력매도";
-            const ratingColor = avgScore == null ? "text-text-muted"
-              : avgScore >= 4 ? "text-accent-green"
-              : avgScore >= 3 ? "text-accent-yellow"
-              : "text-accent-red";
-            const upside = pt?.current && pt?.mean
-              ? ((pt.mean - pt.current) / pt.current * 100)
-              : null;
-            if (!ratingLabel && !pt?.mean) return null;
-            return (
-              <div className="border-t border-border px-4 py-2.5 flex flex-wrap items-center gap-3 bg-bg-secondary/50">
-                <span className="text-xs text-text-muted font-semibold uppercase tracking-wide flex-shrink-0">투자의견</span>
-                {ratingLabel && (
-                  <span className={`text-sm font-bold ${ratingColor}`}>{ratingLabel}</span>
-                )}
-                {pt?.mean != null && (
-                  <span className="text-sm text-text-muted font-mono">
-                    목표가 <span className="text-text-primary font-semibold">${pt.mean.toFixed(0)}</span>
-                  </span>
-                )}
-                {upside != null && (
-                  <span className={`text-sm font-bold px-1.5 py-0.5 rounded ${upside >= 0 ? "bg-accent-green/10 text-accent-green" : "bg-accent-red/10 text-accent-red"}`}>
-                    {upside >= 0 ? "+" : ""}{upside.toFixed(1)}%
-                  </span>
-                )}
-                {totalVotes > 0 && (
-                  <span className="text-xs text-text-muted ml-auto">{totalVotes}명</span>
-                )}
-              </div>
-            );
-          })()}
-        </div>
+        <가격머리 market={m} sym={sym} isKR={isKR} detail={d}
+          showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate}
+          nxt={nxtData} 장세션={장세션} dataUpdatedAt={dataUpdatedAt}
+          투자의견={!isKR ? analystData : null} on실시간={set실시간연결} />
       ) : loadingDetail ? (
         <div className="overflow-hidden">
           <div className="px-1 pb-3 flex items-center gap-3 flex-wrap">
             <span className="text-[2.125rem] leading-none font-mono font-bold text-text-dim">—</span>
-            <div className="ml-auto w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
+            <span role="status" aria-label="시세 불러오는 중" className="ml-auto w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
           </div>
-          {/* 뼈대는 실제로 그려질 모양과 같아야 한다. 지표는 이제 차트
-              아래 '통계' 로 내려갔으므로 여기서는 가격만 자리를 잡는다 */}
+          {/* 뼈대는 실제로 그려질 모양과 같아야 한다. 지표는 이제 차트 아래 '통계' 로 내려갔으므로 여기서는 가격만
+              자리를 잡는다 */}
         </div>
       ) : null}
 
-      {/* 탭 네비게이션 */}
-      <div className="flex flex-col gap-2">
-        {/* 메인 탭 — 한 줄 + 가로 스크롤 */}
-        <div ref={탭줄} role="tablist" aria-label="종목 정보"
-             className={`flex border-b border-border bg-bg-card rounded-t-xl overflow-x-auto scrollbar-hide ${탭줄흐림}`}>
-          {탭목록.map(({ id, Icon, label }, i) => (
-            <button key={id} role="tab" aria-selected={mainTab === id}
-              /* 숫자키 단축키와 같은 순서다 — 눌러 보기 전에 알 수 있게 적어 둔다 */
-              title={`${label} (${i + 1})`}
-              onClick={() => { setMainTab(id as typeof mainTab); prefetchSecondaryData(id); }}
-              className={`flex items-center gap-1.5 px-4 py-3 text-sm font-semibold transition-all border-b-2 -mb-px whitespace-nowrap flex-shrink-0 ${
-                mainTab === id
-                  ? "border-accent-blue text-accent-blue bg-accent-blue/5"
-                  : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-elevated"
-              }`}
-            >
-              <Icon size={13}/>{label}
-            </button>
-          ))}
-        </div>
+      {/* 탭 네비게이션 — 한 줄 + 가로 스크롤 */}
+      <div ref={탭줄} role="tablist" aria-label="종목 정보"
+           className={`flex border-b border-border bg-bg-card rounded-t-xl overflow-x-auto scrollbar-hide ${탭줄흐림}`}>
+        {탭목록.map(({ id, Icon, label }, i) => (
+          <button key={id} role="tab" id={`종목탭-${id}`} aria-selected={mainTab === id} aria-controls="종목탭내용"
+            /* 숫자키 단축키와 같은 순서다 — 눌러 보기 전에 알 수 있게 적어 둔다 */
+            title={`${label} (${i + 1})`}
+            onClick={() => { setMainTab(id); prefetchSecondaryData(id); }}
+            className={`flex items-center gap-1.5 px-4 py-3 text-sm font-semibold transition-all border-b-2 -mb-px whitespace-nowrap flex-shrink-0 ${
+              mainTab === id
+                ? "border-accent-blue text-accent-blue bg-accent-blue/5"
+                : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+            }`}
+          >
+            <Icon size={13}/>{label}
+          </button>
+        ))}
+      </div>
 
-        {/* 재무제표 서브탭 */}
-        {/* 공용 Tabs 로 옮겼다. 여기만 알약 모양(rounded-full)이라 같은 화면
-            안에서 서브탭이 두 가지로 보였다 — 투자의견·뉴스는 이미 Tabs 를
-            쓰고 있었다. ui/index.tsx 주석의 '모두 이걸 쓴다' 목록에도,
-            일부러 안 옮긴 예외 목록에도 종목상세만 빠져 있었다.
-            덤으로 role="tablist"/aria-selected 가 따라온다. */}
-        {/* 알약 모양 그대로 둔다 — 항목이 일곱 개라 가로로 길고, 눌러서
-            거르는 '필터' 에 가깝다. 공용 Tabs 로 옮겨 봤더니 칸을 나눠
-            가지면서 글자가 눌려 읽기 나빠졌다.
-            다만 공용 Tabs 가 주던 것(역할·선택 상태)은 손으로 붙여 둔다 —
-            화면 읽어주는 기능이 "탭 목록, 3/7 선택됨" 으로 읽는다. */}
-        {mainTab==="financial" && (
-          <div ref={재무탭줄} role="tablist" aria-label="재무제표 항목"
-               className={`flex gap-1 overflow-x-auto scrollbar-hide ${재무탭줄흐림}`}>
-            {([
-              { value:"basic",         label:"기본 지표" },
-              { value:"income",        label:"손익계산서" },
-              { value:"valuation",     label:"밸류에이션" },
-              { value:"profitability", label:"수익성" },
-              { value:"health",        label:"재무건전성" },
-              { value:"cashflow",      label:"현금흐름" },
-              { value:"custom",        label:"사용자설정" },
-            ] as const).map(({ value, label })=>(
-              <button key={value} role="tab" aria-selected={finSubTab===value}
-                onClick={()=>setFinSubTab(value)}
-                className={`px-3 py-1.5 text-sm font-semibold rounded-full whitespace-nowrap transition-all flex-shrink-0 ${
-                  finSubTab===value
-                    ? "bg-accent-blue text-white"
-                    : "bg-bg-card border border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
-                }`}
-              >{label}</button>
-            ))}
+      <div role="tabpanel" id="종목탭내용" aria-labelledby={`종목탭-${mainTab}`} className="flex flex-col gap-4">
+        <탭경계 열쇠={`${m}:${sym}:${mainTab}`}>
+          <Suspense fallback={<탭기다리기 />}>
+            {/* ── 차트 탭 — 기본은 '흐름', '자세히' 를 누르면 캔들(기억한다) ── */}
+            {mainTab === "chart" && (
+              <ChartTab key={`${m}:${sym}`} market={m} symbol={sym} isKR={isKR} 이름={이름}
+                        차트높이={차트높이} 시세주기={시세주기} 전일종가={d?.prev_close}
+                        통화={isKR || showKRW ? "KRW" : "USD"} 환율={!isKR && showKRW ? exchangeRate : undefined}
+                        on분봉={set분봉보는중} />
+            )}
+
+            {mainTab === "financial" && (
+              <재무제표탭 market={m} symbol={sym} isKR={isKR} isMobile={isMobile} d={d}
+                         showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate} />
+            )}
+
+            {/* 퀀트점수 탭 — 그리기는 QuantScoreView, 받기·다시 묻기·기준 수정은 QuantTab */}
+            {mainTab === "quant" && <QuantTab market={m} symbol={sym} isLoggedIn={isLoggedIn} />}
+
+            {mainTab === "analyst" && (
+              <투자의견탭 market={m} symbol={sym} isKR={isKR} isMobile={isMobile}
+                         showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate} />
+            )}
+
+            {mainTab === "news" && <NewsTab market={m} symbol={sym} isKR={isKR} 돈={돈} />}
+
+            {mainTab === "daily" && <DailyTab market={m} symbol={sym} isKR={isKR} 돈={돈} />}
+
+            {/* 수급 탭 — 국내 종목만(서버가 KR 로 박아 두었다) */}
+            {mainTab === "supply" && isKR && <SupplyDemandTab symbol={sym} isMobile={isMobile} />}
+
+            {/* 보유비중 탭 — ETF 전용 */}
+            {mainTab === "holdings" && isETF && <EtfHoldingsTab symbol={sym} market={m} />}
+
+            {mainTab === "community" && <CommunityTab market={m} symbol={sym} />}
+          </Suspense>
+        </탭경계>
+
+        {/* 통계 한눈에 보기 — 차트 아래(가격 → 차트 → 통계). 칸선은 긋지 않는다 — 선을 그으면 표가 되고, 표는 앱이
+            아니라 스프레드시트로 읽힌다. 상세를 받는 동안에도 이 자리가 보여야 한다 — 예전에는 d 가 올 때까지 통계
+            묶음이 통째로 없어서, 아래에 숫자가 더 온다는 것을 알 방법이 없었다 */}
+        {mainTab === "chart" && !d && loadingDetail && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 px-1">
+              <h2 className="text-base font-bold text-text-primary">통계</h2>
+              <span className="w-3 h-3 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
+              <span className="text-2xs text-text-dim">불러오는 중</span>
+            </div>
+            <div className="px-1 grid grid-cols-3 lg:grid-cols-6 gap-x-3 gap-y-3.5">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} className="flex flex-col gap-1 min-w-0">
+                  <span className="h-2.5 w-10 rounded bg-bg-elevated animate-pulse" />
+                  <span className="h-4 w-16 rounded bg-bg-elevated animate-pulse" />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {mainTab === "chart" && d && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-base font-bold text-text-primary px-1">통계</h2>
+            {/* 52주 밴드에서 지금이 어디쯤인가 — 숫자 두 개로만 놓여 있어 위치를 알려면 암산해야 했다 */}
+            {d.week52_low != null && d.week52_high != null && d.price != null && (
+              <div className="px-1 pb-1">
+                <RangeBar
+                  low={d.week52_low} high={d.week52_high} current={d.price}
+                  lowLabel={`52주 최저 ${가격글(d.week52_low, 돈) ?? "—"}`}
+                  highLabel={`52주 최고 ${가격글(d.week52_high, 돈) ?? "—"}`}
+                  fmt={(v) => 가격글(v, 돈) ?? "—"}
+                />
+              </div>
+            )}
+            {/* 넓은 화면에서는 여섯 칸 — 세 칸이면 한 화면에 칸이 너무 성겨 표가 길게 늘어졌다 */}
+            <div className="px-1 grid grid-cols-3 lg:grid-cols-6 gap-x-3 gap-y-3.5">
+              {priceItems.map((item) => (
+                <div key={item.label} className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-xs text-text-dim whitespace-nowrap">{item.label}</span>
+                  {item.받는중 ? <오는중띠 /> : (
+                    <span className={`text-base font-mono font-semibold num truncate ${item.color ?? "text-text-primary"}`}>
+                      {item.v ?? "—"}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 기업 정보 — 차트 탭에서만(다른 탭 아래에 늘 붙어 있어 탭의 내용으로 읽혔다). 긴 소개는 접어 두고 '더보기' */}
+        {mainTab === "chart" && d && (d.industry || d.description) && (
+          <div className="rounded-xl p-4 border border-border bg-bg-card">
+            {d.sector && <div className="flex flex-col gap-0.5 mb-3"><span className="text-xs text-text-muted">섹터 · 산업</span><span className="text-base text-text-primary">{d.sector}{d.industry ? ` > ${d.industry}` : ""}</span></div>}
+            {d.description && (
+              <>
+                <p className={`text-sm text-text-muted leading-relaxed ${회사정보펼침 ? "" : "line-clamp-4"}`}>{d.description}</p>
+                {d.description.length > 160 && (
+                  <button onClick={() => set회사정보펼침((v) => !v)} aria-expanded={회사정보펼침}
+                    className="tap-y mt-2 inline-flex items-center gap-1 text-xs font-semibold text-text-muted hover:text-accent-blue">
+                    {회사정보펼침 ? "접기" : "더보기"}
+                    <ChevronDown size={13} className={`transition-transform ${회사정보펼침 ? "rotate-180" : ""}`} />
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>
 
-      {/* ── 차트 탭 ──
-          기본은 '흐름' 이다. 이 화면에 오는 이유는 대개 '얼마나 올랐나'
-          하나인데, 캔들에서 그걸 알려면 첫 봉과 마지막 봉을 눈으로 찾아
-          암산해야 한다. 게다가 봉 종류·캔들/라인/영역·LOG 컨트롤이
-          차트보다 먼저 나왔다 — 고를 것이 많다는 건 아직 아무것도 안
-          보여 줬다는 뜻이다.
-
-          캔들이 필요 없어진 것은 아니다. '자세히' 를 누르면 그대로
-          나오고, 한 번 고른 것은 기억한다. */}
-      {mainTab==="chart" && !자세한차트 && (
-        /* 높이를 자세히 차트와 같은 값으로 준다. 160px 로 못 박혀
-           있어서, 자세히를 눌렀다 돌아오면 차트가 3분의 1로 쪼그라들었다 */
-        <PriceTrend market={m} symbol={sym} 통화={isKR ? "KRW" : "USD"}
-                    height={차트높이} 이름={d?.name}
-                    자세히={() => set자세한차트(true)} />
-      )}
-      {mainTab==="chart" && 자세한차트 && (
-        <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-          {/* 봉 종류 */}
-          <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-2">
-            <div ref={candleDropdownRef} className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary relative">
-              {CANDLE_GROUPS.map(group => {
-                const isActive = group.key === activeGroupKey;
-                const currentOpt = group.options.find(o => o.value === candleType);
-                return (
-                  <div key={group.key} className="relative">
-                    <button
-                      onClick={() => {
-                        if (isActive) {
-                          setOpenGroup(prev => prev === group.key ? null : group.key);
-                        } else {
-                          onCandleChange(group.options[0].value);
-                          setOpenGroup(null);
-                        }
-                      }}
-                      className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${isActive ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
-                    >
-                      {isActive ? (currentOpt?.label ?? group.label) : group.label}
-                    </button>
-                    {openGroup === group.key && (
-                      <div className="absolute top-full left-0 mt-1 z-50 flex flex-col gap-0.5 p-1 rounded-lg border border-border bg-bg-card shadow-float min-w-[64px]">
-                        {group.options.map(opt => (
-                          <button key={opt.value}
-                            onClick={() => { onCandleChange(opt.value); setOpenGroup(null); }}
-                            className={`px-3 py-1.5 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${candleType === opt.value ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}
-                          >{opt.label}</button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="ml-auto flex items-center gap-1">
-              {/* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐
-                  두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다 */}
-              <button onClick={()=>set차트설정열림(v=>!v)}
-                aria-expanded={차트설정열림} aria-label="차트 설정"
-                className={`p-1.5 rounded-lg transition-colors ${
-                  차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
-                              : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
-                <Settings2 size={13}/>
-              </button>
-              <button aria-label="차트 새로고침" title="새로고침" onClick={()=>refetchChart()} className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-                <RefreshCw size={13}/>
-              </button>
-              <button aria-label="차트 전체보기" onClick={()=>setFullscreen(true)} className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors" title="전체보기">
-                <Maximize2 size={13}/>
-              </button>
-              {/* 들어온 길로 되돌아갈 수 있어야 한다. 없으면 한 번 누른
-                  사람은 다시 흐름을 볼 방법이 없다(기억까지 하므로 더 그렇다) */}
-              <button onClick={()=>set자세한차트(false)}
-                className="px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
-                           text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
-                간단히
-              </button>
-            </div>
-          </div>
-          {/* 차트 설정 — 톱니를 눌렀을 때만 */}
-          {차트설정열림 && (
-          <div className="px-4 py-2 border-b border-border bg-bg-secondary flex flex-wrap items-center gap-3">
-            <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
-              {([
-                { value:"candle", label:"캔들",  Icon: CandlestickChart },
-                { value:"line",   label:"라인",  Icon: LineChart },
-                { value:"area",   label:"영역",  Icon: AreaChart },
-              ] as const).map(({ value, label, Icon })=>(
-                <button key={value} aria-pressed={chartType===value} onClick={()=>setChartType(value)}
-                  className={`flex items-center gap-1 px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${chartType===value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
-                >
-                  <Icon size={11}/>{label}
-                </button>
-              ))}
-            </div>
-            <button aria-pressed={logScale} onClick={()=>setLogScale(v=>!v)}
-              className={`px-2.5 py-1 text-sm rounded-lg border font-semibold transition-all ${logScale?"bg-accent-blue/20 border-accent-blue/50 text-accent-blue":"border-border text-text-muted hover:text-text-primary"}`}
-            >
-              LOG
-            </button>
-          </div>
-          )}
-          {ohlcv?.length ? (
-            <div className="relative">
-              {fetchingChart && (
-                <div className="absolute top-2 right-2 z-10 w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
-              )}
-              <Suspense fallback={<div style={{ height: 차트높이 }} />}>
-                <StockChart data={ohlcv} height={차트높이} isKR={isKR} chartType={chartType} logScale={logScale}/>
-              </Suspense>
-            </div>
-          ) : fetchingChart ? (
-            <div className="h-[300px] sm:h-[500px] flex flex-col items-center justify-center gap-3">
-              <div className="w-8 h-8 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
-              <p className="text-text-muted text-base">차트 불러오는 중</p>
-            </div>
-          ) : (
-            <div className="h-[300px] sm:h-[420px] flex flex-col items-center justify-center gap-3">
-              <BarChart2 size={32} className="text-text-muted/40"/>
-              <p className="text-text-muted text-base">차트 데이터 없음</p>
-              <button onClick={()=>refetchChart()} className="flex items-center gap-1.5 px-3 py-1.5 bg-accent-blue text-white text-sm rounded-lg"><RefreshCw size={13}/>재시도</button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 통계 한눈에 보기 — 차트 아래.
-          다른 앱들이 쓰는 자리다. 차트를 보고 나서 숫자를 확인하는 순서가
-          자연스럽고, 무엇보다 차트가 첫 화면에 들어온다.
-          칸선은 긋지 않는다 — 선을 그으면 표가 되고, 표는 앱이 아니라
-          스프레드시트로 읽힌다. */}
-      {/* 상세를 받는 동안에도 이 자리가 보여야 한다.
-          예전에는 d 가 올 때까지 통계 묶음이 통째로 없었다. 위 시세만
-          동그라미를 돌리고 있어서, 아래에 숫자가 더 온다는 것을 알
-          방법이 없었다 — 처음 온 사람에게는 '이 화면은 원래 이게
-          전부' 로 보인다. 자리를 미리 잡아 두면 뜰 때 화면도 안 밀린다. */}
-      {mainTab === "chart" && !d && loadingDetail && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 px-1">
-            <h2 className="text-base font-bold text-text-primary">통계</h2>
-            <span className="w-3 h-3 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
-            <span className="text-2xs text-text-dim">불러오는 중</span>
-          </div>
-          <div className="px-1 grid grid-cols-3 gap-x-3 gap-y-3.5">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <div key={i} className="flex flex-col gap-1 min-w-0">
-                <span className="h-2.5 w-10 rounded bg-bg-elevated animate-pulse" />
-                <span className="h-4 w-16 rounded bg-bg-elevated animate-pulse" />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {mainTab === "chart" && d && (
-        <div className="flex flex-col gap-2">
-          <h2 className="text-base font-bold text-text-primary px-1">통계</h2>
-          {/* 52주 밴드에서 지금이 어디쯤인가.
-              값은 원래부터 응답에 있었는데 숫자 두 개로만 놓여 있어서,
-              위치를 알려면 세 숫자를 암산해야 했다. */}
-          {d.week52_low != null && d.week52_high != null && d.price != null && (
-            <div className="px-1 pb-1">
-              <RangeBar
-                low={d.week52_low} high={d.week52_high} current={d.price}
-                lowLabel={`52주 최저 ${fmtPx(d.week52_low)}`}
-                highLabel={`52주 최고 ${fmtPx(d.week52_high)}`}
-                fmt={(v) => fmtPx(v) ?? "—"}
-              />
-            </div>
-          )}
-          <div className="px-1 grid grid-cols-3 gap-x-3 gap-y-3.5">
-            {priceItems.map((item) => (
-              <div key={item.label} className="flex flex-col gap-0.5 min-w-0">
-                <span className="text-xs text-text-dim whitespace-nowrap">{item.label}</span>
-                {item.받는중 ? <오는중띠 /> : (
-                  <span className={`text-base font-mono font-semibold num truncate ${item.color ?? "text-text-primary"}`}>
-                    {item.v ?? "—"}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 전체보기 모달 */}
-      {fullscreen && ohlcv?.length && (
-        <div className="fixed inset-0 z-50 bg-bg-base flex flex-col modal-backdrop"
-          style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-          {/* 모달 헤더 */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card flex-shrink-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="font-bold text-text-primary">{d?.name ?? sym}</span>
-              <div ref={candleDropdownFsRef} className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary relative">
-                {CANDLE_GROUPS.map(group => {
-                  const isActive = group.key === activeGroupKey;
-                  const currentOpt = group.options.find(o => o.value === candleType);
-                  return (
-                    <div key={group.key} className="relative">
-                      <button
-                        onClick={() => {
-                          if (isActive) {
-                            setOpenGroup(prev => prev === group.key ? null : group.key);
-                          } else {
-                            onCandleChange(group.options[0].value);
-                            setOpenGroup(null);
-                          }
-                        }}
-                        className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${isActive ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
-                      >
-                        {isActive ? (currentOpt?.label ?? group.label) : group.label}
-                      </button>
-                      {openGroup === group.key && (
-                        <div className="absolute top-full left-0 mt-1 z-50 flex flex-col gap-0.5 p-1 rounded-lg border border-border bg-bg-card shadow-float min-w-[64px]">
-                          {group.options.map(opt => (
-                            <button key={opt.value}
-                              onClick={() => { onCandleChange(opt.value); setOpenGroup(null); }}
-                              className={`px-3 py-1.5 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${candleType === opt.value ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}
-                            >{opt.label}</button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary">
-                {([{value:"candle",label:"캔들"},{value:"line",label:"라인"},{value:"area",label:"영역"}] as const).map(({value,label})=>(
-                  <button key={value} aria-pressed={chartType===value} onClick={()=>setChartType(value)}
-                    className={`px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${chartType===value?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}
-                  >{label}</button>
-                ))}
-              </div>
-              <button aria-pressed={logScale} onClick={()=>setLogScale(v=>!v)}
-                className={`px-2.5 py-1 text-sm rounded-lg border font-semibold transition-all ${logScale?"bg-accent-blue/20 border-accent-blue/50 text-accent-blue":"border-border text-text-muted"}`}
-              >LOG</button>
-            </div>
-            <button aria-label="전체화면 끄기" onClick={()=>setFullscreen(false)} className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-              <X size={16}/>
-            </button>
-          </div>
-          {/* 전체 차트.
-              예전에는 높이를 '남은 공간의 55%' 로 줬다. 보조지표(RSI·MACD)를
-              켰을 때 그것까지 한 화면에 담으려던 것인데, 지표를 안 켠
-              보통의 경우에는 전체화면을 눌러도 차트가 화면 절반만 차지해
-              '전체가 아닌 부분적으로' 뜨는 것처럼 보였다.
-
-              이제 남은 공간을 실제로 재서 그만큼 준다. 보조지표를 켜면
-              그 패널은 아래로 밀려 스크롤된다 — 주 차트가 작아지는 것보다
-              한 번 밀어 보는 편이 낫다. 화면을 돌리면 다시 잰다. */}
-          {/* overflow-x-hidden — 가로 스크롤바가 생기면 clientHeight 가
-              콘텐츠에 따라 흔들리고, 그것이 다시 차트 높이를 바꾸는
-              되먹임 고리가 된다. 아예 못 생기게 막는다. */}
-          <div ref={전체차트칸} className="flex-1 overflow-y-auto overflow-x-hidden">
-            {/* 높이를 재기 전에는 안 그린다. 임시 높이로 한 번 그렸다가
-                다시 만들면 그 자체가 흔들림이다 */}
-            {전체차트높이 > 0 && (
-              <Suspense fallback={<div style={{ height: Math.max(260, 전체차트높이) }} />}>
-                <StockChart data={ohlcv} height={Math.max(260, 전체차트높이)}
-                            isKR={isKR} chartType={chartType} logScale={logScale}/>
-              </Suspense>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 재무제표 탭 */}
-      {mainTab==="financial" && (
-        <Suspense fallback={<탭기다리기 />}>
-        <재무제표탭
-          customMetricKeys={customMetricKeys}
-          d={d}
-          exchangeRate={exchangeRate}
-          finPeriod={finPeriod}
-          finSubTab={finSubTab}
-          finTabData={finTabData}
-          financials={financials}
-          isKR={isKR}
-          isMobile={isMobile}
-          loadingFin={loadingFin}
-          loadingMetrics={지표받는중 && !metricsHistory}
-          market={m}
-          selectedMetric={selectedMetric}
-          setFinPeriod={setFinPeriod}
-          setSelectedMetric={setSelectedMetric}
-          setShowCustomSelector={setShowCustomSelector}
-          setShowKRW={setShowKRW}
-          showCustomSelector={showCustomSelector}
-          showKRW={showKRW}
-          symbol={sym}
-          updateCustomMetricKeys={updateCustomMetricKeys}
-        />
-        </Suspense>
-      )}
-
-      {/* 퀀트점수 탭 —
-          숫자가 글자로만 놓여 있었다. 78이 100 중에 어디쯤인지 알려면
-          머릿속에서 자를 대야 했고, 어느 팩터가 발목을 잡는지는 다섯
-          칸을 눈으로 훑어 비교해야 했다. 그건 화면이 할 일이다.
-          그리기는 QuantScoreView 로 옮긴다 — 이 파일은 이미 너무 길다. */}
-      {mainTab==="quant" && (
-        <QuantScoreView
-          quantScore={quantScore}
-          받는중={loadingQuant}
-          모으는중={quantMetricsIncomplete}
-          설정버튼={
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* 등급 기준은 점수 옆에 있어야 한다 — 등급을 보고
-                  '이게 몇 점부터인가' 가 바로 다음 물음이다 */}
-              <div className="relative">
-                <button
-                  onClick={() => setShowGradeHelp((v) => !v)}
-                  aria-expanded={showGradeHelp}
-                  className={`flex items-center justify-center w-7 h-7 rounded-lg border transition-colors ${
-                    showGradeHelp ? "border-accent-blue text-accent-blue bg-accent-blue/5"
-                                  : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"}`}
-                  title="등급 기준 보기" aria-label="등급 기준 보기"
-                >
-                  <HelpCircle size={13}/>
-                </button>
-                {showGradeHelp && (
-                  <div className="absolute right-0 top-8 z-20 w-52 rounded-xl border border-border bg-bg-elevated shadow-float p-3 flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-text-secondary pb-1">점수 → 등급</span>
-                    {GRADE_BANDS.map((b) => (
-                      <div key={b.grade} className="flex items-center justify-between text-xs">
-                        <span className={`font-bold ${gradeColor(b.grade)}`}>{b.grade}</span>
-                        <span className="text-text-secondary font-mono">{b.range}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={() => setShowQuantSettings((v) => !v)}
-                aria-expanded={showQuantSettings}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
-                  showQuantSettings ? "border-accent-blue text-accent-blue bg-accent-blue/5"
-                                    : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"}`}
-              >
-                <Settings2 size={13}/>기준 수정
-              </button>
-            </div>
-          }
-          설정패널={showQuantSettings && (
-            <QuantSettingsPanel
-              weightsDraft={quantSettings.weightsDraft}
-              metricsDraft={quantSettings.metricsDraft}
-              onUpdateWeight={quantSettings.updateWeight}
-              onToggleMetric={quantSettings.toggleMetric}
-              onReset={quantSettings.resetToDefault}
-              onSave={() => quantSettings.save.mutate({ weights: quantSettings.weightsDraft ?? QUANT_DEFAULT_WEIGHTS, metrics: quantSettings.metricsDraft ?? {} })}
-              onClose={() => setShowQuantSettings(false)}
-              isSaving={quantSettings.save.isPending}
-              isLoggedIn={isLoggedIn}
-              saveMsg={quantSettings.saveMsg}
-            />
-          )}
-        />
-      )}
-
-      {/* 투자의견 탭 */}
-      {mainTab==="analyst" && (
-        <Suspense fallback={<탭기다리기 />}>
-        <투자의견탭
-          analystData={analystData}
-          analystSubTab={analystSubTab}
-          consensusPeriod={consensusPeriod}
-          exchangeRate={exchangeRate}
-          forecasts={forecasts}
-          loadingForecasts={전망받는중}
-          isKR={isKR}
-          isMobile={isMobile}
-          loadingAnalyst={loadingAnalyst}
-          setAnalystSubTab={setAnalystSubTab}
-          setConsensusPeriod={setConsensusPeriod}
-          setShowKRW={setShowKRW}
-          showKRW={showKRW}
-        />
-        </Suspense>
-      )}
-
-      {/* 뉴스/공시 탭 */}
-      {mainTab==="news" && (
-        <NewsTab
-          symbol={sym} isKR={isKR}
-          뉴스={stockNews} 불러오는중={loadingNews}
-          정렬={newsSort} set정렬={setNewsSort}
-          서브탭={newsSubTab} set서브탭={(v) => setNewsSubTab(v as "news" | "disclosure")}
-          실적={earningsData} fmt={fmt}
-        />
-      )}
-
-      {/* 일별 탭 */}
-      {mainTab==="daily" && (
-        <DailyTab
-          rows={(dailyOhlcv ?? []) as OHLCV[]}
-          불러오는중={fetchingDaily}
-          개월수={dailyMonths} set개월수={setDailyMonths}
-          isKR={isKR} 상승색={upColor} 하락색={downColor}
-        />
-      )}
-
-      {/* 수급 탭 — 서비스 준비중 */}
-      {/* 수급 탭 — 백엔드(stocks.py 의 supply-demand)는 진작 있었는데
-          프론트에서 부르는 코드가 없어 "서비스 준비중" 안내판만 떠 있었다 */}
-      {mainTab==="supply" && isKR && (
-        <SupplyDemandTab symbol={sym} isMobile={isMobile} />
-      )}
-
-      {/* 보유비중 탭 — ETF 전용 */}
-      {mainTab==="holdings" && isETF && (
-        <EtfHoldingsTab symbol={sym} market={m} />
-      )}
-
-      {/* 커뮤니티 탭 */}
-      {mainTab==="community" && (
-        <CommunityTab market={m} symbol={sym} />
-      )}
-
-      {/* 담기 모달 — 관심종목 화면이 쓰는 것을 그대로 쓴다.
-          계좌 목록 조회·현재가 자동입력·저장·캐시 무효화를 모달이 다 한다 */}
+      {/* 담기 창 — 관심종목 화면이 쓰는 것을 그대로 쓴다(필요할 때 받는다) */}
       {담기열림 && (
-        <AddToPortfolioModal
-          item={{ symbol: sym, market: m, name: d?.name ?? sym }}
-          currentPrice={d?.price}
-          onClose={() => set담기열림(false)}
-        />
-      )}
-
-      {/* 기업 정보 */}
-      {d && (d.industry || d.description) && (
-        <div className="rounded-xl p-4 border border-border bg-bg-card">
-          {d.sector && <div className="flex flex-col gap-0.5 mb-3"><span className="text-xs text-text-muted">섹터 · 산업</span><span className="text-base text-text-primary">{d.sector}{d.industry?` > ${d.industry}`:""}</span></div>}
-          {d.description && <p className="text-sm text-text-muted leading-relaxed line-clamp-4">{d.description}</p>}
-        </div>
+        <Suspense fallback={null}>
+          <AddToPortfolioModal
+            item={{ symbol: sym, market: m, name: d?.name ?? sym }}
+            currentPrice={d?.price}
+            onClose={() => set담기열림(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

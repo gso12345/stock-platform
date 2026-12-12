@@ -31,7 +31,9 @@ class TestDB캐시:
     ])
     def test_무거운_조회는_DB에도_남긴다(self, 함수, 테이블):
         본문 = _함수원문(함수)
-        assert f"_db_get({테이블}" in 본문 or f"_db_get, {테이블}" in 본문, (
+        # DB 는 한 번만 읽고 나이로 가른다(_db_읽기) — 예전엔 24시간·30일로 두 번 읽었다(_db_get)
+        assert (f"_db_get({테이블}" in 본문 or f"_db_get, {테이블}" in 본문
+                or f"_db_읽기, {테이블}" in 본문), (
             f"{함수} 가 DB 캐시를 읽지 않는다 — 재시작마다 외부 API 를 다시 부른다")
         assert f"_db_set, {테이블}" in 본문, (
             f"{함수} 가 DB 에 저장하지 않는다 — 읽기만 하면 영원히 비어 있다")
@@ -47,12 +49,12 @@ class TestDB캐시:
         # 지금 판(_판)으로 담긴 것 — 옛 판(야후 줄 이름이 바뀌기 전, 매출이 빈 것)은 신선해도 다시 받는다(아래 시험)
         저장된 = {"annual": [{"period": "2025", "revenue": 1}], "quarterly": [], "_판": _판곳.지표판}
 
-        def 가짜_db_get(model, symbol, market, max_age_h):
+        def 가짜_db_읽기(model, symbol, market, max_age_h):
             assert model is MetricsHistoryCache
-            return 저장된 if max_age_h <= 24 else None
+            return 저장된, 1.0                 # (값, 나이 시간) — 한 시간 전에 담긴 것
 
         import app.services.fundamentals.fundamentals_service as fs
-        monkeypatch.setattr(fs, "_db_get", 가짜_db_get)
+        monkeypatch.setattr(fs, "_db_읽기", 가짜_db_읽기)
 
         def 야후는_부르면_안된다(*a, **k):
             raise AssertionError("DB 에 있는데 야후를 불렀다")
@@ -79,7 +81,7 @@ class TestDB캐시:
         옛것 = {"annual": [{"period": "2025", "revenue": None, "op_income": 3}], "quarterly": []}
 
         import app.services.fundamentals.fundamentals_service as fs
-        monkeypatch.setattr(fs, "_db_get", lambda model, symbol, market, max_age_h: 옛것)
+        monkeypatch.setattr(fs, "_db_읽기", lambda model, symbol, market, max_age_h: (옛것, 1.0))
         monkeypatch.setattr(fs, "_db_set", lambda *a, **k: None)
         불림 = []
         from app.api.routes.stocks import metrics as _metrics
@@ -124,10 +126,11 @@ class TestDB캐시:
         import asyncio
         from app.core.cache import cache
         cache.clear()
-        cache.set("metrics_hist6:005930", {"annual": [{"period": "메모리"}]}, 60)
+        from app.api.routes.stocks.metrics import 지표추이열쇠
+        cache.set(지표추이열쇠("005930", "KR"), {"annual": [{"period": "메모리"}]}, 60)
 
         import app.services.fundamentals.fundamentals_service as fs
-        monkeypatch.setattr(fs, "_db_get",
+        monkeypatch.setattr(fs, "_db_읽기",
                             lambda *a, **k: pytest.fail("메모리에 있는데 DB 를 봤다"))
 
         class 가짜요청:

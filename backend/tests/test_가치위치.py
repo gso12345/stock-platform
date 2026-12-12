@@ -529,8 +529,9 @@ def test_잘못된_주소(client, 원천):
     assert 부름 == []
 
 
-def test_요청_제한은_분당_30번(client, 원천):
-    for _ in range(30):
+def test_요청_제한은_분당_60번(client, 원천):
+    """30/분이던 것을 60/분으로 올렸다 — 종목을 넘겨 보는 사람도 안 막히게(바깥 조회는 외부예산이 따로 센다)"""
+    for _ in range(60):
         assert client.get(f"{API}/US/AAPL/valuation-position").status_code == 200
     assert client.get(f"{API}/US/AAPL/valuation-position").status_code == 429
 

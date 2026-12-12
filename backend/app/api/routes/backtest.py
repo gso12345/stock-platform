@@ -25,7 +25,8 @@ from app.core.cache import cache
 
 log = logging.getLogger(__name__)
 
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 router = APIRouter(prefix="/backtest", tags=["백테스트"])
 

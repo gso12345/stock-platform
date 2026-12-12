@@ -16,12 +16,16 @@ import { useState } from "react";
 import { X, Plus, Trash2, Check } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { ReorderableList } from "@/components/common/ReorderableList";
+import { 기타색 } from "@/utils/chartTheme";
+import { 칩바탕 } from "@/utils/칩바탕";
 
+/** 고를 수 있는 지표 하나. 색은 여기 없다 — 그래프가 단위 묶음 안 차례로 매기고(색들), 아직 그래프에 없는 것은
+ *  기타색(회색). 예전엔 지표마다 손으로 적은 hex 가 있었는데, 그래프가 그 색을 안 쓴 지 오래라 창의 네모와 그래프의
+ *  막대 색이 달랐다 */
 export interface 지표옵션 {
   key: string;
   label: string;
   group: string;
-  color: string;
 }
 
 export default function MetricManagerModal({
@@ -33,7 +37,7 @@ export default function MetricManagerModal({
   onChange: (keys: string[]) => void;
   onClose: () => void;
   /** 그래프가 지금 쓰는 색(지표 → 색). 그래프는 단위 묶음 안 차례로 색을 매기므로 부르는 쪽이 넘긴다.
-   *  없으면 지표에 적힌 색 */
+   *  없으면 기타색(var(--chart-other)) */
   색들?: Record<string, string>;
 }) {
   const [추가열림, set추가열림] = useState(선택된.length === 0);
@@ -54,8 +58,10 @@ export default function MetricManagerModal({
             끌어서 차트·표에 나오는 순서를 바꿉니다 · {선택된.length}/{최대}
           </p>
         </div>
-        <button aria-label="닫기" onClick={onClose}>
-          <X size={14} className="text-text-muted hover:text-text-primary" />
+        {/* 손가락으로 누를 자리는 44px — 예전엔 14px 아이콘 크기 그대로라 휴대폰에서 자꾸 빗나갔다 */}
+        <button aria-label="닫기" onClick={onClose}
+          className="w-11 h-11 -my-2 -mr-2.5 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors shrink-0">
+          <X size={14} />
         </button>
       </div>
 
@@ -71,7 +77,7 @@ export default function MetricManagerModal({
               {handle}
               {/* 차트에서 쓰는 색을 여기서도 보여준다 — 어느 선이
                   어느 지표인지 창을 닫고 나서 헤매지 않게 */}
-              <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: 색들?.[지표.key] ?? 지표.color }} />
+              <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: 색들?.[지표.key] ?? 기타색 }} />
               <span className="flex-1 min-w-0 flex flex-col">
                 <span className="text-sm font-medium text-text-primary truncate">{지표.label}</span>
                 <span className="text-2xs text-text-dim">{지표.group}</span>
@@ -126,10 +132,11 @@ export default function MetricManagerModal({
                         className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
                           골랐나 ? "text-white border-transparent" : "border-border text-text-muted hover:text-text-primary"
                         }`}
-                        /* 고른 것은 그 지표의 색 바탕 — 그래프에 그려진 색이 있으면 그 색(색들) */
+                        /* 고른 것은 그 지표의 색 바탕(그래프에 그려진 색, 없으면 기타색) — 검정과 섞어 어둡게(칩바탕).
+                           밝은 계열 색(노랑·하늘)에 흰 글자를 얹으면 2:1 남짓이라 안 읽혔다. 테두리는 본래 색 그대로 */
                         style={골랐나 ? (() => {
-                          const 색 = 색들?.[opt.key] ?? opt.color;
-                          return { background: `color-mix(in srgb, ${색} 80%, transparent)`, borderColor: 색 };
+                          const 색 = 색들?.[opt.key] ?? 기타색;
+                          return { background: 칩바탕(색), borderColor: 색 };
                         })() : {}}
                       >
                         {골랐나 && <Check size={11} />}

@@ -12,10 +12,31 @@ from datetime import datetime, timedelta
 from app.db.database import SessionLocal
 from app.models.stock import FundamentalsCache, FinancialsCache
 from app.core.cache import cache
+from app.core import fetchcache
 from app.core.fetchcache import 캐시_우선_비동기
 from app.core.config import settings
+from app.core import 외부예산
 
 log = logging.getLogger(__name__)
+
+
+# ── 캐시 열쇠 — 시장까지 넣는다 ───────────────────────────────
+# 예전 열쇠는 `fund:{symbol}` · `financials:{symbol}` 이었다. 시장이 빠져 있어서 `/stocks/KR/AAPL/fundamentals` 를
+# 한 번 부르면(야후에 'AAPL.KS' 로 물어 빈손이다) 그 결과가 미국 AAPL 의 자리에 담겼다 — 로그인도 필요 없는
+# 오염이다(점검). DB 캐시는 처음부터 (종목, 시장) 으로 담았으므로 옛 값은 그대로 이어 쓴다(메모리만 새 열쇠).
+
+def 지표열쇠(symbol: str, market: str) -> str:
+    return f"fund:{market}:{symbol}"
+
+
+def 재무열쇠(symbol: str, market: str) -> str:
+    return f"financials:{market}:{symbol}"
+
+
+#: 원천이 빈손이었을 때 다시 안 묻는 시간(초). 국내 재무 미스 한 번이 DART 최대 22번이라 재무는 길게,
+#: 투자지표(네이버 1번 + 야후 1번)는 짧게 — 잠깐 막힌 것이 오래 굳지 않게
+지표_빈손초 = 120
+재무_빈손초 = 600
 
 FUND_FRESH_H = 24    # 펀더멘털 신선 기준: 24시간
 FUND_STALE_H = 720   # 30일까지는 stale로 사용
@@ -33,11 +54,22 @@ def _now():
 
 
 async def _run(fn, *args):
-    """블로킹 DB 호출을 이벤트 루프 밖 스레드풀에서 실행"""
+    """블로킹 일을 이벤트 루프 밖 스레드풀에서 실행(스크리닝 표 읽기 등)"""
     return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 
 
-def _db_get(model, symbol: str, market: str, max_age_h: float) -> dict | None:
+async def _DB(fn, *args):
+    """DB 읽기·쓰기는 DB 전용 풀에서 — 야후를 기다리는 스레드 뒤에 줄 서지 않게(core/executor.db_executor)"""
+    from app.core.executor import db_executor
+    return await asyncio.get_running_loop().run_in_executor(db_executor, fn, *args)
+
+
+def _db_읽기(model, symbol: str, market: str, max_age_h: float) -> "tuple[dict | None, float | None]":
+    """(담긴 것, 몇 시간 묵었나) — 한 번만 읽는다. 없거나 max_age_h 보다 묵었으면 (None, None).
+    fetched_at 이 빈 줄은 나이 0 으로 본다(예전 규칙 그대로 — 신선한 것으로 썼다).
+
+    예전에는 '신선한가' 와 '지난 것이라도 있나' 를 따로 물어, 메모리에 없을 때마다 DB 를 두 번 건넜다
+    (Supabase 라 한 번이 네트워크 왕복이다). 한 번 읽고 나이로 가른다."""
     db = SessionLocal()
     try:
         row = db.query(model).filter(
@@ -45,25 +77,69 @@ def _db_get(model, symbol: str, market: str, max_age_h: float) -> dict | None:
             model.market == market,
         ).first()
         if not row or not row.data:
-            return None
+            return None, None
         if row.fetched_at is None:
-            return row.data
-        age = _now() - row.fetched_at
-        if age > timedelta(hours=max_age_h):
-            return None
-        return row.data
+            return row.data, 0.0
+        나이 = (_now() - row.fetched_at).total_seconds() / 3600
+        if 나이 > max_age_h:
+            return None, None
+        return row.data, max(0.0, 나이)
     except Exception as e:
         log.debug(f"DB 읽기 실패 {symbol}: {e}")
-        return None
+        return None, None
     finally:
         db.close()
 
 
+def _db_get(model, symbol: str, market: str, max_age_h: float) -> dict | None:
+    return _db_읽기(model, symbol, market, max_age_h)[0]
+
+
+#: ON CONFLICT 로 못 쓰는 표(유니크 제약이 없다 — 아주 옛날에 만들어진 표) — 그 표만 예전 방식(읽고 고치기)으로
+_한벌제약없음: set[str] = set()
+
+
+def _한벌제약이_있나(model) -> bool:
+    표 = model.__table__
+    if 표.name in _한벌제약없음:
+        return False
+    from sqlalchemy import UniqueConstraint
+    return any(isinstance(c, UniqueConstraint) and {col.name for col in c.columns} == {"symbol", "market"}
+               for c in 표.constraints)
+
+
 def _db_set(model, symbol: str, market: str, data: dict):
+    """(종목, 시장) 한 줄을 넣거나 고친다 — 한 번의 INSERT … ON CONFLICT 로.
+
+    예전에는 SELECT 로 찾아 보고 UPDATE(또는 INSERT)했다. 왕복이 둘이고, 두 요청이 같은 종목을 동시에 처음
+    담으면 둘 다 '없다' 를 보고 INSERT 해 한쪽이 유니크 제약에 걸려 버려졌다. PostgreSQL·SQLite 모두
+    ON CONFLICT 를 알아서 방언별로 쓴다. 표에 (symbol, market) 유니크 제약이 없으면 그 표만 예전 방식이다."""
     if not data:
         return
     db = SessionLocal()
     try:
+        방언 = db.get_bind().dialect.name
+        if 방언 in ("postgresql", "sqlite") and _한벌제약이_있나(model):
+            if 방언 == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert as 넣기
+            else:
+                from sqlalchemy.dialects.sqlite import insert as 넣기
+            지금 = _now()
+            문 = 넣기(model.__table__).values(symbol=symbol, market=market, data=data, fetched_at=지금)
+            문 = 문.on_conflict_do_update(index_elements=["symbol", "market"],
+                                          set_={"data": 문.excluded.data, "fetched_at": 지금})
+            try:
+                db.execute(문)
+                db.commit()
+                return
+            except Exception as e:
+                # 유니크 제약이 실제 DB 에 없다(모델과 다르게 오래전에 만들어진 표) — 그 표만 예전 방식으로
+                db.rollback()
+                if "conflict" in str(e).lower() or "constraint" in str(e).lower():
+                    _한벌제약없음.add(model.__table__.name)
+                    log.warning("%s 에 (symbol, market) 유니크 제약이 없어 예전 방식으로 씁니다", model.__table__.name)
+                else:
+                    raise
         row = db.query(model).filter(
             model.symbol == symbol,
             model.market == market,
@@ -358,16 +434,28 @@ async def _스크리닝(fn, *args):
 
 # ── 공개 API: 캐시 계층 통합 ──────────────────────────────────
 
-async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" = None) -> dict:
-    """투자지표 — 종목별 원천(_투자지표)이 비운 칸은 스크리닝 표의 같은 종목 값으로(표로_채운_지표)"""
+def _바깥에_물어도_되나(symbol: str, market: str) -> bool:
+    """상장 목록에 **없다고 확실한** 종목은 바깥에 묻지 않는다(ticker_service.상장됐나 — 모르면 묻는다)"""
+    try:
+        from app.services.listings.ticker_service import 상장됐나
+        return 상장됐나(symbol, market) is not False
+    except Exception:
+        return True
+
+
+async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
+    """투자지표 — 종목별 원천(_투자지표)이 비운 칸은 스크리닝 표의 같은 종목 값으로(표로_채운_지표).
+
+    바깥허락 — 캐시(메모리·DB)에 없어 바깥에 물어야 할 때 한 번 부르는 것(요청의 바깥 조회 예산, core/외부예산).
+    거짓을 주면 지난 값이 있으면 그것을, 없으면 외부예산.예산다씀 을 낸다."""
     from app.services.screening import service as 스크리닝
-    지표 = await _투자지표(symbol, market, 기다림)
+    지표 = await _투자지표(symbol, market, 기다림, 바깥허락)
     return 표로_채운_지표(지표, await _스크리닝(스크리닝.한종목, market, symbol))
 
 
-async def get_financials(symbol: str, market: str, 기다림: "float | None" = None) -> dict:
+async def get_financials(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
     """재무제표 — 종목별 원천(_재무제표)이 비면 스크리닝과 같은 연간 재무 원천(미국 SEC · 국내 DART → 네이버)으로"""
-    r = await _재무제표(symbol, market, 기다림)
+    r = await _재무제표(symbol, market, 기다림, 바깥허락)
     if r and (r.get("annual") or r.get("quarterly")):
         return r
     from app.services.screening import service as 스크리닝
@@ -401,26 +489,43 @@ def 시세주_배율(줄: dict | None, 표줄: dict | None) -> float | None:
     return 몫 / eps
 
 
-async def _투자지표(symbol: str, market: str, 기다림: "float | None" = None) -> dict:
-    """in-memory → DB fresh → DB stale(+bg갱신) → 외부 API fetch
+def _예산_확인(ck: str, 바깥허락) -> "object":
+    """바깥에 물으려는 참이다 — 예산을 본다. 돌려주는 것:
+      · None — 물어도 된다(예산을 썼거나, 셀 필요가 없다)
+      · 지난 값 — 예산을 다 썼지만 지난 값이 있다(그것을 준다)
+    둘 다 아니면 외부예산.예산다씀 을 낸다(라우트가 429 로 바꾼다).
+
+    빈손 표시가 있거나 남이 이미 받는 중이면 이번 요청은 바깥에 안 나가므로 세지 않는다."""
+    if 바깥허락 is None or fetchcache.빈손인가(ck) or fetchcache.받는중인가(ck):
+        return None
+    if 바깥허락():
+        return None
+    지난 = cache.get_stale(ck)
+    if 지난 is not None:
+        return 지난
+    raise 바깥허락.다씀() if hasattr(바깥허락, "다씀") else 외부예산.예산다씀()
+
+
+async def _투자지표(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
+    """in-memory → DB(한 번 읽어 나이로: 신선 / 지난 것+bg갱신) → 외부 API fetch
 
     `기다림` — 아무 데도 없을 때 받아 오기를(남이 받는 중이면 그것을) 기다려 주는 상한(초).
     기본은 화면 상한(fetchcache.WAIT_SEC)만 기다리고 남이 받는 중이면 곧바로 빈손이다."""
-    ck = f"fund:{symbol}"
+    ck = 지표열쇠(symbol, market)
 
     if fresh := cache.get(ck):
         return fresh
 
-    db_fresh = await _run(_db_get, FundamentalsCache, symbol, market, FUND_FRESH_H)
-    if db_fresh:
-        cache.set(ck, db_fresh, 86400)
-        return db_fresh
-
-    db_stale = await _run(_db_get, FundamentalsCache, symbol, market, FUND_STALE_H)
-    if db_stale:
-        cache.set(ck, db_stale, 3600)
-        asyncio.create_task(_bg_fund(symbol, market))
-        return db_stale
+    담긴, 나이 = await _DB(_db_읽기, FundamentalsCache, symbol, market, FUND_STALE_H)
+    if 담긴 and 나이 <= FUND_FRESH_H:
+        cache.set(ck, 담긴, 86400)
+        return 담긴
+    if 담긴:
+        cache.set(ck, 담긴, 3600)
+        # 지난 값으로 답하고 새것은 뒤에서 — 예산이 없으면 뒤에서 받지도 않는다(지난 값이면 충분하다)
+        if 바깥허락 is None or 바깥허락():
+            asyncio.create_task(_bg_fund(symbol, market))
+        return 담긴
 
     """여기서부터가 '아무 데도 없다' 인 자리다.
 
@@ -431,34 +536,44 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
 
     겹침도 안 막았다. 종목 상세는 탭 예닐곱 개가 한꺼번에 열리는
     화면이라, 같은 종목을 동시에 여러 번 받고 있었다."""
+    if not _바깥에_물어도_되나(symbol, market):
+        return cache.get_stale(ck) or {}            # 상장 목록에 없는 종목 — 바깥에 안 묻는다
+    if (지난 := _예산_확인(ck, 바깥허락)) is not None:
+        return 지난
+
     async def _담기(r):
         cache.set(ck, r, 86400)
-        await _run(_db_set, FundamentalsCache, symbol, market, r)
+        await _DB(_db_set, FundamentalsCache, symbol, market, r)
 
     return await 캐시_우선_비동기(
-        ck, lambda: _fetch_fund(symbol, market), {},
+        ck, lambda: _fetch_fund(symbol, market), {}, miss_ttl=지표_빈손초,
         지난값=cache.get_stale(ck), 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
 
 
-async def _재무제표(symbol: str, market: str, 기다림: "float | None" = None) -> dict:
-    """in-memory → DB fresh → DB stale(+bg갱신) → 외부 API fetch — `기다림` 은 _투자지표 와 같다"""
-    ck = f"financials:{symbol}"
+async def _재무제표(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
+    """in-memory → DB(한 번 읽어 나이로) → 외부 API fetch — `기다림` 은 _투자지표 와 같다"""
+    ck = 재무열쇠(symbol, market)
+    빈표 = {"annual": [], "quarterly": []}
 
     if (fresh := cache.get(ck)) and _지금판(fresh):
         return fresh
 
-    db_fresh = await _run(_db_get, FinancialsCache, symbol, market, FIN_FRESH_H)
-    if db_fresh and _지금판(db_fresh):
-        cache.set(ck, db_fresh, 3600)
-        return db_fresh
-
-    db_stale = await _run(_db_get, FinancialsCache, symbol, market, FIN_STALE_H)
-    if db_stale and _지금판(db_stale):
-        cache.set(ck, db_stale, 1800)
-        asyncio.create_task(_bg_fin(symbol, market))
-        return db_stale
+    담긴, 나이 = await _DB(_db_읽기, FinancialsCache, symbol, market, FIN_STALE_H)
+    if 담긴 and _지금판(담긴) and 나이 <= FIN_FRESH_H:
+        cache.set(ck, 담긴, 3600)
+        return 담긴
+    if 담긴 and _지금판(담긴):
+        cache.set(ck, 담긴, 1800)
+        if 바깥허락 is None or 바깥허락():
+            asyncio.create_task(_bg_fin(symbol, market))
+        return 담긴
     # 옛 판(받는 법이 바뀌기 전에 담은 것) — 신선해도 다시 받는다. 못 받으면 그것이라도 보인다
-    옛판 = db_fresh or db_stale
+    옛판 = 담긴
+
+    if not _바깥에_물어도_되나(symbol, market):
+        return cache.get_stale(ck) or 옛판 or 빈표   # 상장 목록에 없는 종목 — DART·FMP 에 안 묻는다
+    if (지난 := _예산_확인(ck, 바깥허락)) is not None:
+        return 지난
 
     # 재무제표는 '틀은 왔는데 속이 빈' 응답이 흔하다. 그런 것을 성공으로
     # 담으면 빈 표가 한 시간 굳으므로, 여기서 미리 빈손으로 바꾼다.
@@ -468,10 +583,10 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
 
     async def _담기(r):
         cache.set(ck, r, 3600)
-        await _run(_db_set, FinancialsCache, symbol, market, r)
+        await _DB(_db_set, FinancialsCache, symbol, market, r)
 
     return await 캐시_우선_비동기(
-        ck, _받기, {"annual": [], "quarterly": []},
+        ck, _받기, 빈표, miss_ttl=재무_빈손초,
         지난값=cache.get_stale(ck) or 옛판, 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
 
 
@@ -479,8 +594,8 @@ async def _bg_fund(symbol: str, market: str):
     try:
         r = await _fetch_fund(symbol, market)
         if r:
-            cache.set(f"fund:{symbol}", r, 86400)
-            await _run(_db_set, FundamentalsCache, symbol, market, r)
+            cache.set(지표열쇠(symbol, market), r, 86400)
+            await _DB(_db_set, FundamentalsCache, symbol, market, r)
     except Exception:
         pass
 
@@ -489,8 +604,8 @@ async def _bg_fin(symbol: str, market: str):
     try:
         r = await _fetch_fin(symbol, market)
         if r and (r.get("annual") or r.get("quarterly")):
-            cache.set(f"financials:{symbol}", r, 3600)
-            await _run(_db_set, FinancialsCache, symbol, market, r)
+            cache.set(재무열쇠(symbol, market), r, 3600)
+            await _DB(_db_set, FinancialsCache, symbol, market, r)
     except Exception:
         pass
 
@@ -505,8 +620,8 @@ async def batch_refresh(symbols: list[tuple[str, str]]):
         try:
             r = await _fetch_fund(symbol, market)
             if r:
-                await _run(_db_set, FundamentalsCache, symbol, market, r)
-                cache.set(f"fund:{symbol}", r, 86400)
+                await _DB(_db_set, FundamentalsCache, symbol, market, r)
+                cache.set(지표열쇠(symbol, market), r, 86400)
                 ok_fund += 1
         except Exception as e:
             log.debug(f"배치 펀더멘털 실패 {symbol}: {e}")
@@ -516,8 +631,8 @@ async def batch_refresh(symbols: list[tuple[str, str]]):
         try:
             r = await _fetch_fin(symbol, market)
             if r and (r.get("annual") or r.get("quarterly")):
-                await _run(_db_set, FinancialsCache, symbol, market, r)
-                cache.set(f"financials:{symbol}", r, 3600)
+                await _DB(_db_set, FinancialsCache, symbol, market, r)
+                cache.set(재무열쇠(symbol, market), r, 3600)
                 ok_fin += 1
         except Exception as e:
             log.debug(f"배치 재무제표 실패 {symbol}: {e}")

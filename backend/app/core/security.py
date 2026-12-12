@@ -10,6 +10,10 @@ from jwt.exceptions import PyJWTError
 from app.core.config import settings
 
 SECRET_KEY = settings.stable_secret_key()
+#: 지금 서명 키가 어디서 왔나 — "env"(환경변수 SECRET_KEY) · "db"(system_settings.jwt_secret — 운영은 뜰 때
+#  main.lifespan 이 이것으로 바꿔 끼운다) · "derived"(DATABASE_URL 파생 — 그 값을 아는 사람은 토큰을 위조할 수
+#  있다). 관리자 화면(/admin/system 의 jwt_key_source)이 보여 준다.
+키_출처 = "env" if settings.secret_key_from_env() else "derived"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30일
 

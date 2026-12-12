@@ -4,6 +4,7 @@ import { 차트빈자리 } from "@/components/chart/차트상태";
 import { 툴팁, 원조각, 원조각접기, 원색, 조각색, 기타색 } from "@/utils/chartTheme";
 import { fmtKRWCompact } from "@/utils/formatters";
 import { Link } from "react-router-dom";
+import { 종목주소 } from "@/utils/종목주소";
 
 function autoClassifyAsset(market: string, name: string, symbol: string): string {
   const h = `${name} ${symbol}`.toUpperCase();
@@ -190,7 +191,8 @@ export default function PortfolioChart({
                     <div key={entry.name} className="flex items-center gap-2 py-1">
                       <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} data-testid="조각점" />
                       {mode === "stock" && e.symbol && e.market ? (
-                        <Link to={`/stocks/${e.market}/${e.symbol}`} className="flex-1 text-xs text-text-secondary hover:text-accent-blue truncate min-w-0 transition-colors">
+                        /* 주소는 종목주소 한 규칙으로 — 보유 종목은 늘 눌러 갈 수 있어야 해 꼴이 어긋나도 인코딩해 잇는다 */
+                        <Link to={종목주소(e.market, e.symbol) ?? `/stocks/${e.market}/${encodeURIComponent(e.symbol)}`} className="flex-1 text-xs text-text-secondary hover:text-accent-blue truncate min-w-0 transition-colors">
                           {entry.name}
                         </Link>
                       ) : (

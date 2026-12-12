@@ -12,6 +12,12 @@
 import { describe, it, expect } from "vitest";
 import { 종목상세원문 } from "./stockDetailSource";
 import { isETFStock } from "../../utils/etf";
+import { 받을기간 } from "../stock/DailyTab";
+import 본문원문 from "../../pages/StockDetail.tsx?raw";
+import 재무묶음원문 from "../stock/재무탭묶음.tsx?raw";
+import 의견묶음원문 from "../stock/투자의견탭묶음.tsx?raw";
+import 퀀트원문 from "../stock/QuantTab.tsx?raw";
+import 재무표원문 from "../../utils/재무표.ts?raw";
 
 /* 화면이 여러 파일로 쪼개져 있다. 본문만 읽으면 옮겨 간 것을 놓친다 */
 const 코드 = 종목상세원문.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -26,12 +32,11 @@ describe("1. 재무제표 서브탭은 알약 모양으로 둔다", () => {
   });
 
   it("모양을 되돌려도 접근성은 남긴다", () => {
-    /* 공용 Tabs 가 주던 것(역할·선택 상태)까지 잃으면 안 된다 */
     const i = 코드.indexOf('aria-label="재무제표 항목"');
     const 구역 = 코드.slice(i - 100, i + 900);
     expect(구역).toMatch(/role="tablist"/);
     expect(구역).toMatch(/role="tab"/);
-    expect(구역).toMatch(/aria-selected=\{finSubTab===value\}/);
+    expect(구역).toMatch(/aria-selected=\{finSubTab === value\}/);
   });
 });
 
@@ -77,30 +82,23 @@ describe("3. 휴대폰에서 헤더가 넓어지지 않는다", () => {
 
 describe("4. 야후가 비어도 재무제표가 채워진다", () => {
   it("financials 를 두 번째 출처로 쓴다", () => {
-    /* 예전에는 표가 metrics-history(야후) 만 봤다. 국내 종목은 야후에
-       재무가 비는 일이 흔해서, 바로 위 막대 차트는 DART 값으로 그려지는데
-       아래 표는 통째로 '연결 중...' 이었다 — 같은 카드 안에서 */
-    expect(코드).toMatch(/const finRaw: any\[\] = \(financials as any\)\?\.\[finPeriod\]/);
+    /* 국내 종목은 야후 지표 이력이 비는 일이 흔해서, 위 막대는 DART 값으로 그려지는데 아래 표는 통째로
+       비었다 — 같은 카드 안에서. 표 만들기는 utils/재무표.ts 로 옮겼다 */
+    expect(코드).toMatch(/const finRaw: 행\[\] = 재무\?\.\[기간\]/);
     expect(코드).toMatch(/finByPeriod/);
   });
-
   it("야후에 없는 칸을 financials 로 메운다", () => {
     expect(코드).toMatch(/return finByPeriod\.get\(year\)\?\.\[key\] \?\? null;/);
   });
 
   it("야후에 없는 연도도 열로 세운다", () => {
-    /* 국내는 DART 쪽이 더 길게 있는 경우가 많다.
-       단 두 출처를 같은 이름표로 줄여서 세워야 한다 — 아래 '열이
-       중복되지 않는다' 묶음 참고 */
-    expect(코드).toMatch(/\.\.\.fin\.map\(\(r: any\) => periodLabel\(String\(r\.period\)\)\)/);
+    /* 단 두 출처를 같은 이름표로 줄여서 세워야 한다 — 아래 '열이 중복되지 않는다' 묶음 참고 */
+    expect(코드).toMatch(/\.\.\.fin\.map\(\(r\) => periodLabel\(String\(r\.period\)\)\)/);
   });
-
   it("분기는 라벨이 어긋나므로 섞지 않는다", () => {
-    /* 야후 "2024-12" vs DART "2024Q1"/"2024H1" — DART 는 분기 개념 자체가
-       달라서 섞으면 열이 어긋난다. 야후가 아예 빈 경우에만 쓴다 */
-    expect(코드).toMatch(/const fin: any\[\] = \(연간인가 \|\| mh\.length === 0\) \? finRaw : \[\]/);
+    /* DART 분기(1분기·반기·3분기)는 야후 분기와 라벨이 달라 섞으면 열이 어긋난다. 야후가 아예 빈 경우에만 쓴다 */
+    expect(코드).toMatch(/const fin: 행\[\] = \(기간 === "annual" \|\| mh\.length === 0\) \? finRaw : \[\]/);
   });
-
   it("새 요청을 만들지 않는다", () => {
     /* financials 는 재무 탭에서 이미 받고 있던 것이다.
        나오는 자리는 미리받기 1 + 실제 질의 1, 딱 둘이어야 한다 */
@@ -194,97 +192,97 @@ describe("6. 한국 ETF 를 ETF 로 알아본다", () => {
   });
 
   it("한국 ETF 에는 수급 탭 대신 보유비중 탭이 뜬다", () => {
-    expect(코드).toMatch(/isKR && !isKRETF \? \[\{ id:"supply"/);
-    expect(코드).toMatch(/isETF \? \[\{ id:"holdings"/);
+    expect(코드).toMatch(/isKR && !isKRETF \? \[\{ id: "supply"/);
+    expect(코드).toMatch(/isETF \? \[\{ id: "holdings"/);
   });
 });
 
 describe("5. 질의 배선 — 안 부르거나 헛부르는 곳이 없다", () => {
   it("모든 질의에 종목이 있어야 부른다", () => {
-    /* enabled 에 sym 검사가 없으면 주소가 아직 안 잡힌 첫 순간에
-       빈 심볼로 요청이 나간다 */
+    /* 종목이 비었는데 부르면 빈 심볼로 요청이 나간다. 본문은 '올바른종목'(종목 꼴 검사를 통과해야 참 —
+       빈 문자열은 못 지난다)으로, 탭 컴포넌트는 !!symbol 로 막는다 */
     const 질의들 = 코드.match(/queryKey: \[[^\]]*\][\s\S]{0,400}?enabled: [^,\n]+/g) ?? [];
     expect(질의들.length).toBeGreaterThan(8);
     for (const q of 질의들) {
       const 키 = q.match(/queryKey: \[([^,\]]*)/)?.[1] ?? "?";
-      // 종목과 무관한 것들은 제외 (환율·관심종목 목록·보유목록)
       if (/exchange-rate|watchlist-|portfolio-items-all/.test(키)) continue;
-      expect(q, `${키}: enabled 에 sym 검사가 없다`).toMatch(/!!sym|!!symbol/);
+      expect(q, `${키}: enabled 에 종목 검사가 없다`).toMatch(/!!sym|!!symbol|올바른종목/);
     }
+    /* 퀀트탭은 열쇠를 변수로 둬서 위 무늬에 안 걸린다 — 따로 본다 */
+    expect(퀀트원문).toMatch(/queryKey: 열쇠,[\s\S]{0,200}?enabled: !!symbol/);
   });
-
   it("탭 전용 질의는 그 탭에서만 켜진다", () => {
-    /* 안 그러면 차트만 보는 사람도 재무·퀀트·투자의견을 다 받는다 */
-    for (const [키, 탭] of [
-      ["stock-financials", "financial"],
-      ["analyst", "analyst"],
-      ["quant-score", "quant"],
+    /* 탭 전용 질의는 그 탭의 묶음 컴포넌트 안에 있고, 묶음은 그 탭일 때만 그려진다 — 본문에서
+       enabled 에 mainTab 을 거는 대신, 아예 안 그려서 안 부른다 */
+    for (const [키, 탭, 이름, 원문] of [
+      ["stock-financials", "financial", "재무제표탭", 재무묶음원문],
+      ["analyst", "analyst", "투자의견탭", 의견묶음원문],
+      ["quant-score", "quant", "QuantTab", 퀀트원문],
     ] as const) {
-      /* 같은 키가 미리받기에도 나온다(그쪽엔 enabled 가 없다).
-         enabled 를 가진 쪽, 즉 useQuery 자리를 찾아야 한다 */
-      const 자리 = [...코드.matchAll(new RegExp(`queryKey: \\["${키}"[\\s\\S]{0,400}?enabled: [^,\\n]+`, "g"))];
-      expect(자리.length, `${키} 의 useQuery 를 못 찾음`).toBeGreaterThan(0);
-      expect(자리[0][0], `${키} 가 탭과 무관하게 켜진다`)
-        .toMatch(new RegExp(`mainTab === "${탭}"`));
+      expect(원문, `${키} 질의가 묶음 안에 없다`).toMatch(new RegExp(`\\["${키}", market, symbol`));
+      expect(본문원문, `${이름} 이 ${탭} 탭과 무관하게 그려진다`)
+        .toMatch(new RegExp(`mainTab === "${탭}" && \\(?\\s*<${이름} `));
     }
+    /* 본문에 남은 재무·퀀트 질의는 미리받기뿐이다 */
+    expect(본문원문).not.toMatch(/useQuery[^(]*\(\{\s*queryKey: \["(stock-financials|quant-score)"/);
+    /* 투자의견은 미국 종목 머리줄 요약에도 쓴다 — 탭과 같은 열쇠라 탭을 열 때 또 받지 않는다 */
+    expect(본문원문).toMatch(/queryKey: \["analyst", m, sym\],[\s\S]{0,200}?enabled: 올바른종목 && !isKR/);
   });
-
   it("prefetch 키가 실제 질의 키와 어긋나지 않는다", () => {
-    /* 어긋나면 미리 받아 둔 것을 아무도 안 읽고 그대로 버린다 */
-    // 정렬용 공백이 자리마다 달라서 그대로 비교하면 다 어긋난다
-    const 다듬기 = (s: string) => s.replace(/\s+/g, " ").trim();
+    /* 탭에 손을 대면 그 탭이 쓸 자료를 미리 받는다. 키가 한 글자라도 다르면 미리 받은 것은 버려지고
+       탭을 열 때 또 받는다. 탭 컴포넌트는 market·symbol 이라는 이름으로 받으니 m·sym 으로 맞춰 비교한다 */
+    const 다듬기 = (s: string) =>
+      s.replace(/\bmarket\b/g, "m").replace(/\bsymbol\b/g, "sym").replace(/\s+/g, " ").trim();
     const pre = [...코드.matchAll(/prefetchQuery\(\{ queryKey: \[([^\]]+)\]/g)].map((m) => 다듬기(m[1]));
     const 질의 = [...코드.matchAll(/\n\s*queryKey: \[([^\]]+)\]/g)].map((m) => 다듬기(m[1]));
-    /* 키 자리에 변수가 들어가는 곳은 글자로 대조할 수 없다.
-       그런 곳만 이유를 적어 예외로 둔다 — 목록을 늘리려면 왜 어긋나도
-       괜찮은지 여기에 쓰게 만드는 것이 목적이다. */
+    /* 키 끝자리가 탭 안의 상태(정렬·기간·가중치)라 글자로는 안 맞는 곳 — 그 상태의 첫 값이 미리 받은 키와
+       같은지를 바로 아래에서 따로 본다. 목록을 늘리려면 왜 괜찮은지 여기에 적어야 한다 */
     const 예외: [RegExp, string][] = [
       [/quant-score/, "가중치 자리를 null 로 채워 미리 받는다 (사용자 설정 전 기본 점수)"],
-      [/stock-ohlcv.*"1d", "1mo"/, 'dailyPeriodStr 의 기본값이 "1mo" 다 — 종목이 바뀌면 dailyMonths 가 1 로 리셋되므로 첫 진입에는 항상 일치한다'],
+      [/stock-news/, '정렬 첫 값이 "latest" 다'],
+      [/stock-ohlcv/, '일별 탭이 1개월에 "3mo" 를 받는다 — 아래 \'일별 미리받기\' 검사'],
     ];
+    expect(pre.length).toBeGreaterThan(5);
     for (const p of pre) {
       if (예외.some(([무늬]) => 무늬.test(p))) continue;
-      expect(질의, `prefetch 키가 실제 질의에 없다: [${p}]`).toContain(p);
+      expect(질의, `미리받기 키 [${p}] 와 같은 질의가 없다`).toContain(p);
     }
+    expect(코드).toMatch(/prefetchQuery\(\{ queryKey: \["stock-news", m, sym, "latest"\]/);
+    expect(코드).toMatch(/const \[newsSort, setNewsSort\] = useState<"latest" \| "popular">\("latest"\)/);
+    expect(코드).toMatch(/queryKey: \["stock-news", market, symbol, newsSort\]/);
   });
-
   it("일별 미리받기가 실제로 그 기간을 쓴다", () => {
-    /* 위에서 예외로 둔 자리를 그냥 넘기지 않고 근거를 못 박는다.
-       기본값이 "1mo" 가 아니게 되면 미리 받은 것이 통째로 버려진다 */
-    expect(코드).toMatch(/useState\(1\)/);
-    expect(코드).toMatch(/dailyMonths <= 1 \? "1mo"/);
-    expect(코드, "종목이 바뀔 때 리셋돼야 첫 진입에 1mo 가 된다")
-      .toMatch(/setDailyMonths\(1\); \}, \[sym, m\]/);
+    /* 미리받기는 ["stock-ohlcv", m, sym, "1d", "3mo"] 다. 일별 탭이 첫 진입(1개월)에 "3mo" 를
+       고르지 않으면 미리 받은 것이 통째로 버려진다 */
+    expect(코드).toMatch(/prefetchQuery\(\{ queryKey: \["stock-ohlcv", m, sym, "1d", "3mo"\]/);
+    expect(받을기간(1).기간).toBe("3mo");
+    expect(코드).toMatch(/const \[개월, set개월\] = useState\(1\)/);
+    expect(코드, "종목이 바뀔 때 리셋돼야 첫 진입에 3mo 가 된다")
+      .toMatch(/useEffect\(\(\) => \{ set개월\(1\); \}, \[market, symbol\]\)/);
   });
-
   it("같은 데이터를 두 번 받지 않는다", () => {
-    /* 키가 같으면 react-query 가 하나로 합친다. 키가 다른데 내용이
-       같으면 두 번 받는다 — 일별 탭이 차트와 같은 ohlcv 를 쓰는 것이
-       그 예라, 키 앞부분을 맞춰 캐시를 나눠 쓰게 돼 있다 */
-    /* 미리받기 1(일별) + 차트 1 + 일별 1 = 셋. 앞부분을 맞춰 뒀기에
+    /* 일별 탭·차트 탭·미리받기가 같은 ohlcv 를 쓴다 — 키 앞부분을 맞춰 캐시를 나눠 쓴다.
        같은 기간·봉이면 react-query 가 하나로 합친다 */
-    expect((코드.match(/queryKey: \["stock-ohlcv", m, sym/g) ?? []).length).toBe(3);
+    expect((코드.match(/queryKey: \["stock-ohlcv", (m|market), (sym|symbol)/g) ?? []).length).toBe(3);
   });
 });
 
 describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   it("이름 옆이 아니라 아래 줄에 둔다", () => {
-    /* 이름 옆에 두면 배지가 안 줄어들어(flex-shrink-0) 그 폭이 그대로
-       헤더를 밀어냈다 — 버튼이 화면 밖으로 나가고 가로 스크롤이 생겼다.
-       배지 줄이 헤더 행(justify-between)보다 뒤에 와야 한다 */
+    /* 배지가 이름 옆에 있으면 헤더를 밀어 버튼이 화면 밖으로 나갔다 — 배지 줄이 버튼보다 뒤에 와야 한다 */
     const i헤더행 = 코드.indexOf('className="flex items-start justify-between gap-4"');
-    const i배지 = 코드.indexOf('{sym.replace(".KS","").replace(".KQ","")}</span>');
+    const i배지 = 코드.indexOf('{sym.replace(".KS", "").replace(".KQ", "")}</span>');
     const i버튼 = 코드.indexOf('aria-label="보유종목에 담기"');
     expect(i헤더행).toBeGreaterThan(-1);
+    expect(i배지, "배지 줄을 못 찾음").toBeGreaterThan(-1);
     expect(i배지, "배지가 아직 버튼보다 앞(=헤더 행 안)에 있다").toBeGreaterThan(i버튼);
   });
-
-  it("이름이 길면 줄여서 한 줄로 둔다", () => {
-    /* min-w-0 이 없으면 flex 가 이름을 안 줄여서 버튼을 밀어낸다 */
+  it("이름이 길면 두 줄까지 두고 나머지는 줄인다", () => {
+    /* 한 줄로 자르니 'Berkshire Hathaway Inc. Class B' 같은 이름이 무슨 종목인지 몰랐다 — 두 줄까지,
+       잘린 이름은 title 로 다 보인다 */
     expect(코드).toMatch(/flex items-start gap-3 min-w-0 flex-1/);
-    expect(코드).toMatch(/leading-tight truncate/);
+    expect(코드).toMatch(/leading-tight line-clamp-2 break-keep" title=\{이름\}/);
   });
-
   it("왜 비었는지 화면에서 알 수 있다", () => {
     /* 서버가 이유를 주면 그대로 보여 준다. 로그를 뒤지지 않고도
        원인을 말할 수 있어야 고칠 수 있다 — 실제로 보유비중이 안 나올 때
@@ -296,13 +294,12 @@ describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   });
 
   it("접히지 않고 가로로 민다", () => {
-    const i = 코드.indexOf('{sym.replace(".KS","").replace(".KQ","")}</span>');
+    const i = 코드.indexOf('{sym.replace(".KS", "").replace(".KQ", "")}</span>');
     expect(i, "배지 줄을 못 찾음").toBeGreaterThan(-1);
     const 여는태그 = 코드.slice(Math.max(0, i - 400), i);
     expect(여는태그, "아직 flex-wrap 이라 접힌다").not.toMatch(/flex-wrap/);
     expect(여는태그).toMatch(/overflow-x-auto scrollbar-hide/);
   });
-
   it("배지가 눌려 찌그러지지 않는다", () => {
     /* 한 줄에 몰아넣으면 flex 가 각 배지를 줄여 버려서 글자가 잘린다.
        시장·업종·실적·보유 넷 다 안 줄어들게 못 박는다 */
@@ -312,24 +309,19 @@ describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
 
 describe("재무제표 열이 중복되지 않는다", () => {
   it("두 출처를 같은 이름표로 줄인다", () => {
-    /* financials 가 야후 폴백을 타면 period 가 "2025-06-30" 처럼 날짜로
-       온다. 그대로 쓰면 같은 자료가 "2025"(야후 쪽, 줄인 것) 와
-       "2025-06-30"(그대로) 두 열로 서서 값이 똑같은 칸이 나란히 찍혔다 */
+    /* 재무제표 응답이 야후 폴백을 타면 '2025-06-30' 꼴로 온다. 그대로 쓰면 같은 자료가 "2025"(야후 쪽) 와
+       "2025-06-30" 두 열로 서서 값이 똑같은 칸이 나란히 찍혔다 */
     expect(코드, "financials 기간을 안 줄이고 그대로 쓴다")
-      .not.toMatch(/fin\.map\(\(r: any\) => String\(r\.period\)\)/);
-    expect(코드).toMatch(/fin\.map\(\(r: any\) => periodLabel\(String\(r\.period\)\)\)/);
+      .not.toMatch(/fin\.map\(\(r\) => String\(r\.period\)\)/);
+    expect(코드).toMatch(/fin\.map\(\(r\) => periodLabel\(String\(r\.period\)\)\)/);
   });
-
   it("값을 찾는 자리도 같은 이름표를 쓴다", () => {
-    /* 열은 줄여 놓고 찾을 때 원본 키로 찾으면 영영 못 찾는다 */
-    expect(코드).toMatch(/fin\.map\(\(r: any\) => \[periodLabel\(String\(r\.period\)\), r\]\)/);
+    expect(코드).toMatch(/fin\.map\(\(r\) => \[periodLabel\(String\(r\.period\)\), r\]\)/);
   });
-
   it("이름표 함수가 두 곳에 따로 있지 않다", () => {
-    /* 따로 두면 한쪽만 고쳐서 또 어긋난다.
-       (2540줄 근처의 컨센서스 표는 다른 스코프의 별개 함수다) */
-    const 재무구간 = 코드.slice(코드.indexOf("const finTabData = useMemo"),
-                                코드.indexOf("const priceItems = useMemo"));
-    expect((재무구간.match(/const periodLabel = /g) ?? []).length).toBe(1);
+    /* 표 만들기는 utils/재무표.ts 한 곳 — 재무탭 묶음은 그것을 부르기만 한다 */
+    expect((재무표원문.match(/const periodLabel = /g) ?? []).length).toBe(1);
+    expect(재무묶음원문).not.toMatch(/const periodLabel = /);
+    expect(재무묶음원문).toMatch(/재무표만들기\(/);
   });
 });

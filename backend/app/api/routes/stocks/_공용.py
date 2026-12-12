@@ -3,8 +3,21 @@
 시세를 어디서 어떤 차례로 받아 오는지(국내는 KIS → 캐시 → 네이버 →
 순위캐시 → 야후, 해외는 Finnhub → 야후)가 여기 있다. 화면 여러 곳이
 같은 폴백을 타야 해서 한곳에 둔다.
+
+── 요청 제한(분당, 한 주소가 그 엔드포인트 전체에서) ─────────────────
+
+제한은 이제 '주소 × 엔드포인트' 로 센다(core/제한열쇠 — 예전엔 '주소 × 요청 경로' 라 종목만 바꾸면 제한이 없었다).
+칸이 넓어진 만큼 값을 다시 잡았다. 잣대는 '1분에 종목 20개를 넘겨 보는 사람' 이다 — 종목 하나를 열면 상세·차트
+(흐름 차트 + 일별 미리 받기)·실적·NXT 등 8~10건이 나가고, 장중에는 상세·NXT 가 15초마다 다시 묻는다.
+  · price · ohlcv · quant-score       120 — 종목마다 두세 번(차트 기간 칩·분봉 15초 폴링·퀀트 미리보기)
+  · detail · nxt · earnings · analyst · forecasts · metrics-history · news · dividends · fundamentals ·
+    financials · disclosures · valuation-position   60 — 종목마다 한 번 + 폴링(20종목이면 20~30건)
+  · supply-demand · holdings          30 — 한 탭에서만 부른다
+앱 전체에는 주소마다 분당 600 이 따로 있다(main.limiter 의 application_limits). 바깥(야후·DART…)에 실제로 묻는
+횟수는 core/외부예산 이 따로 센다 — 캐시에서 내주는 요청은 안 센다.
 """
 import asyncio
+import concurrent.futures
 import logging
 
 from fastapi import APIRouter
@@ -85,7 +98,7 @@ def _퀀트지표_뒤로미루기(sym: str, mkt: str, ck: str) -> None:
         _퀀트갱신중.discard(ck)
 
 
-limiter = Limiter(key_func=제한열쇠)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 def router_새로() -> APIRouter:
@@ -95,12 +108,26 @@ def router_새로() -> APIRouter:
     붙여야, 조각을 옮겨도 주소가 안 바뀐다."""
     return APIRouter()
 
-_SYMBOL_PATTERN = r"^[A-Za-z0-9.\-]{1,20}$"
+#: 종목 기호의 꼴 — 글자·숫자로 시작하고, 그 뒤로 글자·숫자·점·붙임표 19자까지.
+#: 예전 꼴(^[A-Za-z0-9.\-]{1,20}$)은 '..'·'.'·'-' 처럼 점·붙임표만으로 된 값도 받았다 — 캐시 열쇠와 바깥 주소에
+#: 그대로 들어가는 값이다(점검). 국내 6자리(005930)·꼬리(.KS/.KQ)·영문 섞인 새 코드(0193W0)·미국 클래스주
+#: (BRK-B·BRK.B)는 모두 글자·숫자로 시작하므로 그대로 통과한다. 알림·실시간 시세도 이 꼴을 쓴다.
+_SYMBOL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9.\-]{0,19}$"
 
 
 async def _run(fn, *args):
     loop = asyncio.get_running_loop()
     return await asyncio.wait_for(loop.run_in_executor(None, fn, *args), timeout=15)
+
+
+async def DB에서(fn, *args, 시한: float = 15):
+    """DB 캐시 읽기·쓰기를 DB 전용 풀에서(core/executor.db_executor).
+
+    asyncio 기본 풀에는 야후 호출·파싱이 같이 얹힌다. 야후가 느린 날 그 풀이 야후를 기다리는 스레드로 차면,
+    몇 ms 면 끝날 DB 읽기가 그 뒤에 줄을 서 '캐시가 있는데 느린 화면' 이 됐다."""
+    from app.core.executor import db_executor
+    loop = asyncio.get_running_loop()
+    return await asyncio.wait_for(loop.run_in_executor(db_executor, fn, *args), timeout=시한)
 
 
 def _시한내결과(fut, timeout: float):
@@ -111,7 +138,10 @@ def _시한내결과(fut, timeout: float):
 
     cancel() 을 같이 부르는 이유 — 아직 시작도 안 한 작업까지 굳이 돌릴
     이유가 없다. 이미 시작한 작업은 취소되지 않지만, 공용 풀 위에서 도니
-    끝나면 스레드가 풀로 돌아온다."""
+    끝나면 스레드가 풀로 돌아온다.
+
+    **여러 개를 기다릴 때는 이것을 하나씩 부르지 말 것**(시한내결과들) — 하나씩 부르면 시한이 하나마다 새로
+    시작해, 여섯 개가 다 늦으면 6 × 시한을 기다린다."""
     try:
         return fut.result(timeout=timeout)
     except Exception:
@@ -119,10 +149,63 @@ def _시한내결과(fut, timeout: float):
         return None
 
 
+def 시한내결과들(futs: list, timeout: float) -> list:
+    """여러 작업을 **마감 하나로** 기다린다 — 시한 안에 끝난 것의 결과, 늦거나 터진 것은 None.
+
+    예전에는 _시한내결과 를 차례로 불렀다. 그러면 시한이 작업마다 새로 시작한다 — 투자의견은 6개 × 12초 =
+    최악 72초, 지표 추이는 6개 × 20초 = 120초를 붙들었다(점검). concurrent.futures.wait 는 전체에 한 번의
+    마감을 건다. 늦은 것은 cancel() — 아직 시작 안 한 것은 안 돌린다(이미 시작한 것은 끝나면 풀로 돌아온다)."""
+    끝난것, 남은것 = concurrent.futures.wait(futs, timeout=timeout)
+    for f in 남은것:
+        f.cancel()
+    out = []
+    for f in futs:
+        if f in 끝난것 and not f.cancelled() and f.exception() is None:
+            out.append(f.result())
+        else:
+            out.append(None)
+    return out
+
+
+def 바깥_허락(request, 이름: str):
+    """서비스에 넘기는 바깥 조회 예산(core/외부예산.허락) — 캐시에 없어 바깥에 물을 때만 센다."""
+    from app.core import 외부예산
+    return 외부예산.허락(request, 이름)
+
+
+def 예산_쓰기(request, 이름: str, 지난값=None):
+    """라우트가 직접 바깥에 물으려는 참이다 — 예산을 한 칸 쓴다. 다 썼으면 지난 값이 있으면 그것을 돌려주고
+    (부른 쪽이 그대로 답한다), 없으면 429 를 낸다. 물어도 되면 None."""
+    from app.core import 외부예산
+    if 외부예산.쓰기(request, 이름):
+        return None
+    if 지난값 is not None:
+        return 지난값
+    raise 외부예산.다씀(request, 이름)
+
+
 # ── 국내 주식 ──────────────────────────────────────────────
+def _네이버열쇠(code6: str) -> tuple:
+    return ("naver_detail", code6)
+
+
+async def 네이버_상세(code6: str) -> "dict | None":
+    """네이버 모바일 상세(basic + integration 두 건) — 같은 종목을 동시에 두 번 받지 않는다(core/겹침).
+
+    탭 여럿·사람 여럿이 같은 종목을 한꺼번에 열면 요청마다 네이버 두 건씩 나갔다(점검). 먼저 받은 쪽의 것을 같이
+    쓴다. 받은 것은 부른 쪽이 price:{종목} 에 15초 담는다(상세·시세 모두)."""
+    from app.core.겹침 import 한번만
+    from app.services.market.price_fetcher import fetch_naver_stock
+    return await 한번만(_네이버열쇠(code6), lambda: fetch_naver_stock(code6))
+
+
+def 네이버_받는중인가(code6: str) -> bool:
+    from app.core.겹침 import 도는중인가
+    return 도는중인가(_네이버열쇠(code6))
+
+
 async def get_kr_price(symbol: str) -> dict:
     """KIS → 캐시 → Naver → 순위캐시 → yfinance 순으로 폴백"""
-    from app.services.market.price_fetcher import fetch_naver_stock
     code6 = symbol.replace(".KS","").replace(".KQ","")
     ck = f"price:{symbol}"
 
@@ -140,8 +223,9 @@ async def get_kr_price(symbol: str) -> dict:
 
     # 2순위: Naver 모바일 API
     try:
-        naver = await fetch_naver_stock(code6)
+        naver = await 네이버_상세(code6)
         if naver and naver.get("price"):
+            naver = dict(naver)
             cache.set(ck, naver, 15)
             return naver
     except Exception:

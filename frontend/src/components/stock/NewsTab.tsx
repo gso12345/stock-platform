@@ -2,39 +2,50 @@
  *
  * 원래 StockDetail.tsx 본문 안에 있었다. 화면 본체가 2,082줄이라
  * 값 하나를 고치려고 열면 어디를 봐야 하는지부터 찾아야 했다.
+ *
+ * 받기도 여기서 한다 — 예전엔 본체가 받아 넘겼는데, 실패(isError)를 안 넘겨서 뉴스가 실패하면 '뉴스 데이터가 없습니다'
+ * 라고 했다(점검). 정렬·서브탭도 이 탭의 것이라 여기 둔다. 열쇠는 본체의 미리받기와 같다(["stock-news", 시장, 종목, 정렬]).
  */
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Newspaper, FileText, ExternalLink, DollarSign } from "lucide-react";
-import { Tabs } from "@/components/ui";
+import { Tabs, 못불러옴 } from "@/components/ui";
+import { stocksApi } from "@/api/stocks";
+import { 원화인가, 환산값, 가격글, type 돈표기 } from "@/utils/종목표기";
 import { DisclosurePanel } from "@/components/stock/EtfHoldingsTab";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime, fmtKRW, fmtUSD } from "@/utils/formatters";
-import type { 뉴스항목, 실적응답 } from "@/types";
+import type { 뉴스항목 } from "@/types";
 
-export default function NewsTab({
-  symbol, isKR, 뉴스, 불러오는중, 정렬, set정렬, 서브탭, set서브탭, 실적, fmt,
-}: {
+export default function NewsTab({ market, symbol, isKR, 돈 }: {
+  market: string;
   symbol: string;
   isKR: boolean;
-  뉴스: 뉴스항목[] | undefined;
-  불러오는중: boolean;
-  정렬: "latest" | "popular";
-  set정렬: (v: "latest" | "popular") => void;
-  서브탭: string;
-  set서브탭: (v: string) => void;
-  실적: 실적응답 | undefined;
-  /** 통화 환산까지 마친 금액 표기 — 화면 본체가 쓰는 것과 같은 것을 받는다.
-   *  여기서 다시 만들면 '원화로 보기' 설정이 이 탭에만 안 먹는다 */
-  fmt: (v: number | null | undefined) => string;
+  /** 금액 적기 — 해외 종목을 원화로 보면 원화로(화면 본체의 '원화환산' 과 같은 것) */
+  돈: 돈표기;
 }) {
   const sym = symbol;
-  const stockNews = 뉴스;
-  const loadingNews = 불러오는중;
-  const newsSort = 정렬;
-  const setNewsSort = set정렬;
-  const newsSubTab = 서브탭;
-  const setNewsSubTab = set서브탭;
-  const earningsData = 실적;
+  const [newsSort, setNewsSort] = useState<"latest" | "popular">("latest");
+  const [newsSubTab, setNewsSubTab] = useState<"news" | "disclosure">("news");
+
+  const { data: stockNews, isLoading: loadingNews, error: 뉴스오류, refetch: 뉴스다시 } = useQuery<뉴스항목[]>({
+    queryKey: ["stock-news", market, symbol, newsSort],
+    queryFn: () => stocksApi.getNews(market, symbol, newsSort),
+    enabled: !!symbol && newsSubTab === "news",
+    staleTime: 300_000,
+    retry: 1,
+  });
+  /* 실적 — 본체가 머리의 'D-day' 배지로 이미 받아 둔 것을 같은 열쇠로 읽는다(새 요청 없음) */
+  const { data: earningsData } = useQuery({
+    queryKey: ["earnings", market, symbol],
+    queryFn: () => stocksApi.getEarnings(market, symbol),
+    enabled: !!symbol,
+    staleTime: 3_600_000,
+  });
+  /** 큰 금액 — 원화로 보면 원화로. 예전엔 본체의 fmt 를 받아 썼다 */
+  const fmt = (v: number | null | undefined) =>
+    v == null ? "—" : 원화인가(돈) ? fmtKRW(환산값(v, 돈)) : fmtUSD(v);
 
   return (
     <div className="flex flex-col gap-4">
@@ -47,7 +58,7 @@ export default function NewsTab({
           { id: "disclosure", label: "공시", icon: FileText },
         ]}
         active={newsSubTab}
-        onChange={(id) => setNewsSubTab(id as any)}
+        onChange={(id) => setNewsSubTab(id as "news" | "disclosure")}
       />
 
       {/* ── 뉴스 서브탭 ── */}
@@ -56,19 +67,33 @@ export default function NewsTab({
       {/* 종목 뉴스 */}
       <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-          <span className="text-base font-semibold text-text-primary">관련 뉴스</span>
+          <h2 className="text-base font-semibold text-text-primary">관련 뉴스</h2>
+          {/* 누르는 자리를 위아래로 넓힌다(tap-y) — 글자 칩이 18px 남짓이라 휴대폰에서 누르기 어려웠다(점검) */}
           <div className="flex gap-1">
             {(["latest","popular"] as const).map(s=>(
-              <button key={s}
+              <button key={s} aria-pressed={newsSort===s}
                 onClick={()=>setNewsSort(s)}
-                className={`px-2 py-0.5 text-xs rounded font-semibold transition-all ${newsSort===s?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}>
+                className={`tap-y px-2 py-0.5 text-xs rounded font-semibold transition-all ${newsSort===s?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}>
                 {s==="latest"?"최신순":"인기순"}
               </button>
             ))}
           </div>
         </div>
-        {loadingNews ? (
-          <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/></div>
+        {뉴스오류 && !stockNews ? (
+          /* 예전엔 실패해도 '뉴스 데이터가 없습니다' — 원래 뉴스가 없는 종목처럼 보였다 */
+          <못불러옴 사유={뉴스오류} 다시={() => 뉴스다시()} compact />
+        ) : loadingNews ? (
+          <ul role="status" aria-label="뉴스 불러오는 중">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <li key={i} className="flex items-start gap-3 px-4 py-3 border-b border-border/30 last:border-0">
+                <div className="w-20 h-20 rounded-lg bg-bg-elevated animate-pulse flex-shrink-0" />
+                <div className="flex-1 flex flex-col gap-2 pt-1">
+                  <div className="h-4 rounded bg-bg-elevated animate-pulse" />
+                  <div className="h-3 w-1/3 rounded bg-bg-elevated animate-pulse" />
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (stockNews?.length ?? 0) > 0 ? (() => {
           // 정렬은 서버가 처리한다 (인기도 산식을 노출하지 않기 위해)
           const sorted = stockNews ?? [];
@@ -118,14 +143,14 @@ export default function NewsTab({
             </>
           );
         })() : (
-          <p className="py-8 text-center text-text-muted text-base">뉴스 데이터가 없습니다</p>
+          <p className="py-8 text-center text-text-muted text-base">최근 뉴스가 없어요</p>
         )}
       </div>
       {/* 실적발표 */}
       {earningsData && (earningsData.upcoming?.length > 0 || earningsData.history?.length > 0) && (
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <span className="text-base font-semibold text-text-primary">실적발표</span>
+            <h2 className="text-base font-semibold text-text-primary">실적발표</h2>
             <DollarSign size={14} className="text-text-muted"/>
           </div>
           <div className="p-4 flex flex-col gap-4">
@@ -141,7 +166,7 @@ export default function NewsTab({
                   ))}
                   {earningsData.eps_estimate != null && (
                     <span className="px-3 py-1.5 rounded-lg bg-bg-elevated border border-border text-text-muted text-sm">
-                      EPS 예상: {isKR ? earningsData.eps_estimate?.toLocaleString("ko-KR") : `$${earningsData.eps_estimate?.toFixed(2)}`}
+                      EPS 예상: {가격글(earningsData.eps_estimate, 돈) ?? "—"}
                     </span>
                   )}
                   {/* 매출 예상도 같이 온다. EPS 만 쓰고 버리고 있었다 */}
@@ -162,16 +187,18 @@ export default function NewsTab({
                     <thead>
                       <tr className="text-text-muted border-b border-border">
                         <th className="text-left pb-2 font-medium">연도</th>
-                        <th className="text-right pb-2 font-medium text-accent-blue">매출</th>
-                        <th className="text-right pb-2 font-medium text-accent-green">순이익</th>
+                        <th className="text-right pb-2 font-medium">매출</th>
+                        <th className="text-right pb-2 font-medium">순이익</th>
                       </tr>
                     </thead>
                     <tbody>
                       {[...earningsData.history].reverse().map((row: any) => (
                         <tr key={row.period} className="border-b border-border/30 hover:bg-bg-hover">
                           <td className="py-1.5 font-mono text-text-muted">{row.period}</td>
-                          <td className="py-1.5 text-right font-mono text-accent-blue num">{isKR?fmtKRW(row.revenue):fmtUSD(row.revenue)}</td>
-                          <td className={`py-1.5 text-right font-mono num ${(row.earnings??0)>=0?"text-accent-green":"text-accent-red"}`}>{isKR?fmtKRW(row.earnings):fmtUSD(row.earnings)}</td>
+                          {/* 값은 글자색 — 초록·빨강은 오름·내림 색(설정에 따라 뜻이 바뀐다)이라 '흑자·적자' 를 칠하면 반대로
+                              읽힌다. 적자는 '-' 가 말한다 */}
+                          <td className="py-1.5 text-right font-mono text-text-primary num">{fmt(row.revenue)}</td>
+                          <td className="py-1.5 text-right font-mono text-text-primary num">{fmt(row.earnings)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -192,7 +219,7 @@ export default function NewsTab({
           ? <DisclosurePanel symbol={sym} />
           : (
             <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
-              <p className="text-text-muted text-base">공시 데이터는 국내 주식(KR)만 지원합니다</p>
+              <p className="text-text-muted text-base">공시는 국내 종목만 볼 수 있어요</p>
             </div>
           )
       )}

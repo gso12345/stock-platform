@@ -14,12 +14,15 @@ from app.core.config import settings
 from app.services.fundamentals.dart_service import dart_service
 from app.services.demo_data import DEMO_PRICES
 
-from ._공용 import _run, _SYMBOL_PATTERN, limiter, router_새로
+from ._공용 import _run, _SYMBOL_PATTERN, limiter, router_새로, 예산_쓰기
 
 router = router_새로()
 
 @router.get("/{market}/{symbol}/disclosures")
-async def get_disclosures(market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+# 제한이 아예 없었다 — 기호만 바꿔 가며 부르면 DART 를 마음껏 두드릴 수 있었다(점검). 종목 화면 한 번에 한 번
+# 부르므로, 1분에 20종목을 넘겨 보는 사람도 안 막히게 60/분
+@limiter.limit("60/minute")
+async def get_disclosures(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """국내 공시 목록 (OpenDART)
     최초 호출 시 전체 기업코드 매핑 파일(corpCode.xml, 수 MB)을 내려받아야 해서
     일반 API보다 오래 걸릴 수 있다 — 공용 _run(15초)이 아닌 넉넉한 타임아웃 사용.
@@ -138,7 +141,9 @@ def _sort_and_clean_news(items: list, sort: str) -> list:
 
 
 @router.get("/{market}/{symbol}/news")
-@limiter.limit("10/minute")
+# 10/분이던 것을 60/분으로 — 종목을 넘겨 보는 사람(1분에 20종목)이 막혔다. 바깥(구글뉴스·야후)에 나가는 것은
+# 캐시에 없을 때만이라 그때만 사람(IP)마다 외부예산(news 20/분)으로 센다
+@limiter.limit("60/minute")
 async def get_stock_news(
     request: Request,
     market: Literal["KR","US","ETF"],
@@ -153,6 +158,9 @@ async def get_stock_news(
     ck = f"stock_news:{market}:{symbol}"
     if c := cache.get(ck):
         return _sort_and_clean_news(c, sort)
+    # 바깥에 나갈 참이다 — 예산을 쓴다. 다 썼으면 지난 뉴스(있으면)로 답하고, 없으면 429 + Retry-After
+    if (지난 := 예산_쓰기(request, "news", cache.get_stale(ck))) is not None:
+        return _sort_and_clean_news(지난, sort)
 
     from app.services.news_service import _extract_thumbnail, _add_trending_score, get_kr_news, get_us_news, _safe_url
     code6 = symbol.replace(".KS","").replace(".KQ","")
@@ -285,14 +293,16 @@ async def get_stock_news(
                 for n in (ticker.news or [])[:50]:
                     ct = n.get("content", {})
                     title = ct.get("title") or n.get("title", "")
-                    link  = (ct.get("canonicalUrl") or {}).get("url") or n.get("link", "")
+                    # 링크·그림 주소는 화면이 그대로 <a href>·<img src> 에 넣는다 — 국내 피드처럼 http(s) 만
+                    # 통과시킨다(_safe_url). 예전엔 미국 쪽만 거르지 않아 javascript: 주소가 그대로 실렸다(점검)
+                    link  = _safe_url((ct.get("canonicalUrl") or {}).get("url") or n.get("link", ""))
                     pub   = ct.get("pubDate") or n.get("providerPublishTime", "")
                     provider = (ct.get("provider") or {}).get("displayName") or n.get("publisher", "")
-                    if not title:
+                    if not title or not link:
                         continue
                     thumb = ct.get("thumbnail") or n.get("thumbnail") or {}
                     resolutions = thumb.get("resolutions") or []
-                    image = resolutions[0].get("url") if resolutions else thumb.get("originalUrl")
+                    image = _safe_url(resolutions[0].get("url") if resolutions else thumb.get("originalUrl"))
                     items.append({"title": title, "link": link, "source": provider, "published": _to_kst_published(pub), "summary": (ct.get("summary") or "")[:200], "image": image})
                 return items
             except Exception:

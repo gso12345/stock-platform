@@ -85,6 +85,9 @@ export interface QuantScoreResult extends QuantRankInfo {
   factors: QuantFactor[];
   weights: QuantWeights;
   enabled_metrics: QuantEnabledMetrics;
+  /** 서버가 빈 지표를 배경에서 채우는 중인가. 참이면 잠시 뒤 다시 물으면 점수가 바뀔 수 있다.
+   *  예전 서버는 이 칸이 없다 — 그때는 화면이 '빈 지표가 있나' 로 어림한다(QuantTab 모으는중인가) */
+  pending?: boolean;
 }
 
 export interface QuantCompareItem extends QuantRankInfo {

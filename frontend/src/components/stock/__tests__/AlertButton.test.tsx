@@ -278,6 +278,17 @@ describe("고치기 — 지우고 다시 걸지 않는다", () => {
     await userEvent.type(칸, "78000{Enter}");
     await waitFor(() => expect(screen.getByText(/79,000원 이상/)).toBeInTheDocument());
   });
+
+  it("상한에 걸리면 서버가 준 까닭을 그대로 보인다(예전엔 '불러오지 못했습니다')", async () => {
+    vi.mocked(alertsApi.createAlert).mockRejectedValue(
+      { response: { status: 400, data: { detail: "알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요." } } });
+    그리기();
+    await userEvent.click(screen.getByRole("button", { name: /가격 알림/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "+5%" }));
+    await userEvent.click(screen.getByRole("button", { name: "걸기" }));
+    expect(await screen.findByText("알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.")).toBeInTheDocument();
+    expect(screen.queryByText("불러오지 못했습니다")).toBeNull();
+  });
 });
 
 describe("모두 같은 목록을 본다", () => {
@@ -305,5 +316,32 @@ describe("모두 같은 목록을 본다", () => {
       const 담김 = qc.getQueryData<{ items: 가격알림[] }>(알림열쇠);
       expect(담김?.items.every((a) => a.id > 0)).toBe(true);
     });
+  });
+});
+
+describe("안 됐으면 서버가 준 까닭을 그대로", () => {
+  /* 예전엔 '알림은 30개까지 걸 수 있어요' 가 '불러오지 못했습니다' 로 바뀌어 보였다 — 걸기를 눌렀는데 '불러오지
+     못했다' 는 말은 틀렸고, 무엇을 하면 되는지(안 쓰는 것을 지우기)도 사라졌다 */
+  const 상한 = "알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.";
+
+  it("걸기가 상한에 걸리면 그 말을 보인다", async () => {
+    vi.mocked(alertsApi.createAlert).mockRejectedValue({ response: { status: 400, data: { detail: 상한 } } });
+    그리기();
+    await userEvent.click(screen.getByRole("button", { name: /가격 알림/ }));
+    await userEvent.click(screen.getByRole("button", { name: "걸기" }));
+    expect(await screen.findByText(상한)).toBeInTheDocument();
+    expect(screen.queryByText(/불러오지 못했습니다/)).toBeNull();
+    // 미리 그려 둔 줄은 되돌린다
+    await waitFor(() => expect(screen.getByText("걸어 둔 알림이 없어요")).toBeInTheDocument());
+  });
+
+  it("다시 켜기가 상한에 걸려도 그 말", async () => {
+    vi.mocked(alertsApi.getAlerts).mockResolvedValue({ items: [줄({ id: 1, is_active: false })], limit: 30 });
+    vi.mocked(alertsApi.toggleAlert).mockRejectedValue({ response: { status: 400, data: { detail: 상한 } } });
+    그리기();
+    await userEvent.click(screen.getByRole("button", { name: /가격 알림/ }));
+    await userEvent.click(await screen.findByRole("switch"));
+    expect(await screen.findByText(상한)).toBeInTheDocument();
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
   });
 });

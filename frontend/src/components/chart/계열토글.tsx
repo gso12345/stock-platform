@@ -43,8 +43,10 @@ export default function 계열토글({ 계열들, 숨김, 바꾸기, 이름 = "�
   이름?: string;
 }) {
   const 보이는수 = 계열들.filter((g) => !숨김.has(g.칸)).length;
+  /* 이름표는 누르는 단추다 — 예전 py-0.5(높이 20px 남짓)는 손가락에 너무 작아 옆 이름표를 누르곤 했다. 위아래를
+     py-1.5 로 키우고, 줄 사이(gap-y)는 없앤다 — 단추가 커진 만큼 줄이 벌어지지 않게 */
   return (
-    <div role="group" aria-label={이름} className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+    <div role="group" aria-label={이름} className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0">
       {계열들.map((g) => {
         const 켬 = !숨김.has(g.칸);
         const 마지막 = 켬 && 보이는수 <= 1;
@@ -56,7 +58,7 @@ export default function 계열토글({ 계열들, 숨김, 바꾸기, 이름 = "�
             disabled={마지막}
             title={마지막 ? "하나는 남겨 둬요" : 켬 ? `눌러서 ${g.이름} 빼기` : `눌러서 ${g.이름} 넣기`}
             onClick={() => 바꾸기(g.칸)}
-            className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-sm text-xs transition-colors ${
+            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-sm text-xs transition-colors ${
               켬 ? "text-text-secondary" : "text-text-dim line-through"
             } ${마지막 ? "cursor-default" : "hover:text-text-primary hover:bg-bg-hover"}`}
           >

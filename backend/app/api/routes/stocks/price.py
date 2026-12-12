@@ -4,19 +4,23 @@
 공용 폴백·시한 처리는 _공용 에 있다.
 """
 import asyncio
+import gzip
+import json
 from typing import Literal
 
-from fastapi import Path, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import Path, Query, Request, Response
 
+from app.core import 겹침
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.demo_data import get_demo_ohlcv
+from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service
 
-from ._공용 import _run, _SYMBOL_PATTERN, get_kr_price, get_us_price, limiter, router_새로
+from ._공용 import (_run, _SYMBOL_PATTERN, get_kr_price, get_us_price, limiter, router_새로,
+                   바깥_허락, 예산_쓰기, 네이버_상세, 네이버_받는중인가)
 
 router = router_새로()
 
@@ -25,11 +29,54 @@ _장외받는중: set[str] = set()
 
 # ── 엔드포인트 ─────────────────────────────────────────────
 @router.get("/{market}/{symbol}/price")
-@limiter.limit("60/minute")
+@limiter.limit("120/minute")
 async def get_stock_price(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     if market == "KR":
         return await get_kr_price(symbol)
     return await get_us_price(symbol)
+
+
+# ── 차트(OHLCV) ───────────────────────────────────────────────
+# period·interval 이 아무 글자나 받았다(점검). 받은 글자가 그대로 캐시 열쇠가 되어 — 'period=aaaa…' 를 줄줄이
+# 바꿔 부르면 칸이 끝없이 늘었고 — 야후에도 그대로 갔다. 화면이 실제로 보내는 값만 받는다(나머지는 422).
+# 화면이 보내는 값과 이 목록이 어긋나면 tests/test_종목상세_성능.py 의 '화면이 보내는 차트 값' 이 잡는다.
+봉기간 = Literal["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "3y", "5y", "10y", "max", "60d", "1m", "3m", "6m"]
+봉간격 = Literal["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "3d", "5d", "10d", "30d", "60d",
+              "1wk", "1mo", "3mo", "1y"]
+
+#: 같은 것을 다르게 부르는 이름 → 하나로(캐시 열쇠가 두 벌로 갈리지 않게)
+_기간별칭 = {"1m": "1mo", "3m": "3mo", "6m": "6mo"}
+_간격별칭 = {"1h": "60m"}
+_분봉 = ("1m", "2m", "5m", "15m", "30m", "60m", "90m")
+#: 분봉은 야후가 받는 기간이 정해져 있다(1분봉 7일·나머지 60일) — 화면이 무엇을 보내든 그 기간으로 받는다
+#  (예전에도 그렇게 받았다. 이제 캐시 열쇠도 그 기간으로 — '1분봉 1년'·'1분봉 전체' 가 같은 칸이다)
+_분봉기간 = {"1m": "5d"}
+_분봉_기본기간 = "60d"
+_야후간격 = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1d", "5d", "1wk", "1mo", "3mo"}
+#: yfinance 에 없는 N일봉 — yf_service.get_ohlcv 가 일봉을 받아 묶는다(NDAY_MAP)
+_N일봉 = {"3d", "10d", "30d", "60d"}
+
+#: 눌러 둔 응답을 들고 있는 시간(초). 분봉은 화면이 15초마다 다시 묻는다 — 그보다 짧거나 비슷하게
+_봉_보관초 = {
+    "1m": 15, "2m": 30, "5m": 60, "15m": 60, "30m": 120, "60m": 180, "90m": 180,
+    "1d": 300, "5d": 1800, "1wk": 1800, "1mo": 3600, "3mo": 3600, "1y": 3600,
+    "3d": 3600, "10d": 3600, "30d": 3600, "60d": 3600,
+}
+#: 못 받았을 때 다시 안 묻는 시간(초) — 그동안은 예시 봉으로 답한다(바깥에 안 나간다)
+_봉_빈손초 = 60
+
+
+def 봉_정규화(symbol: str, period: str, interval: str) -> tuple[str, str, str]:
+    """(종목, 기간, 간격) 을 캐시·바깥 조회에 쓸 꼴로 — 종목은 대문자, 별칭은 본이름, 분봉 기간은 야후 기간"""
+    interval = _간격별칭.get(interval, interval)
+    period = _기간별칭.get(period, period)
+    if interval in _분봉:
+        period = _분봉기간.get(interval, _분봉_기본기간)
+    return symbol.upper(), period, interval
+
+
+def 봉열쇠(market: str, symbol: str, period: str, interval: str) -> str:
+    return f"ohlcv_gz:{market}:{symbol}:{period}:{interval}"
 
 
 def _resample_to_annual(daily_or_monthly: list) -> list:
@@ -47,81 +94,88 @@ def _resample_to_annual(daily_or_monthly: list) -> list:
     return sorted(by_year.values(), key=lambda x: x["date"])
 
 
+def _누르기(봉: list) -> bytes:
+    return gzip.compress(json.dumps(봉, ensure_ascii=False, separators=(",", ":")).encode(), 6)
+
+
 @router.get("/{market}/{symbol}/ohlcv")
+@limiter.limit("120/minute")
 async def get_stock_ohlcv(
+    request: Request,
     market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN),
-    period: str = Query("1y"),
-    interval: str = Query("1d"),   # 1m,5m,15m,30m,60m,1d,1wk,1mo,1y
+    period: 봉기간 = Query("1y"),
+    interval: 봉간격 = Query("1d"),
 ):
     """
     OHLCV 데이터 조회
-    interval: 1m/5m/15m/30m/60m = 분봉, 1d = 일봉, 1wk = 주봉, 1mo = 월봉, 1y = 연봉
-    period: 1d/5d/1m/3m/6m/1y/2y/3y/5y/10y/max
+    interval: 1m/2m/5m/15m/30m/60m/90m = 분봉, 1d = 일봉, 3d/5d/10d/30d/60d = N일봉, 1wk = 주봉, 1mo/3mo = 월봉,
+              1y = 연봉
+    period: 1d/5d/1mo/3mo/6mo/1y/2y/3y/5y/10y/max (1m·3m·6m 은 1mo·3mo·6mo 와 같다)
 
-    JSONResponse 로 바로 내보낸다. 목록을 그냥 돌려주면 FastAPI 가
-    jsonable_encoder 로 줄 하나하나·값 하나하나를 다시 훑는데, 일봉 전체
-    (수천 줄)면 캐시에서 꺼낸 것을 돌려주기만 해도 그 일에 CPU 를 쓴다 —
-    0.15 CPU 에서는 그동안 다른 사람의 요청도 멈춘다. 담긴 값은 이미
-    str·float·int 뿐이라 다시 훑을 것이 없다.
+    **gzip 으로 눌러 둔 JSON 바이트를 캐시해 그대로 내보낸다.** 예전엔 캐시에 담긴 목록을 꺼내(큰 값은 압축을 풀고
+    JSON 을 읽어) 요청마다 다시 JSON 으로 쓰고, 앱의 GZip 미들웨어가 또 눌렀다 — 일봉 전체(수천 줄)면 캐시에
+    있는데도 0.15 CPU 로 1초 가까이 이벤트 루프를 붙들었다(점검). 지수 차트(/dashboard/index/…/ohlcv)가 이미 이렇게
+    한다. gzip 을 못 받는 쪽에만 풀어서 준다. GZip 미들웨어는 Content-Encoding 이 이미 붙은 응답은 다시 안 누른다.
     """
-    return JSONResponse(await _ohlcv(market, symbol, period, interval))
+    sym, 기간, 간격 = 봉_정규화(symbol, period, interval)
+    눌린 = await _봉_눌린(request, market, sym, 기간, 간격)
+    if "gzip" in (request.headers.get("accept-encoding") or "").lower():
+        return Response(눌린, media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(gzip.decompress(눌린), media_type="application/json", headers={"Vary": "Accept-Encoding"})
 
 
-async def _ohlcv(market: str, symbol: str, period: str, interval: str):
-    intraday_map = {"1m":2,"5m":5,"15m":10,"30m":20,"60m":30}
-    is_intraday = interval in intraday_map
+async def _봉_눌린(request, market: str, symbol: str, period: str, interval: str) -> bytes:
+    """그 차트의 눌린 JSON — 캐시(한 겹) → 지난 것(+뒤에서 갱신) → 바깥(한 사람만)"""
+    ck = 봉열쇠(market, symbol, period, interval)
+    if (b := cache.get(ck)) is not None:
+        return b
+    보관 = _봉_보관초.get(interval, 300)
+    지난 = cache.get_stale(ck)
+    if 지난 is not None:
+        # 지난 값을 곧바로 주고 새것은 뒤에서 — 한 번에 하나만(같은 차트를 여럿이 열어도), 예산이 있을 때만
+        if not 겹침.도는중인가(ck) and not cache.get(f"{ck}:miss") and 예산_쓰기(request, "ohlcv", 지난) is None:
+            asyncio.create_task(_봉_새로(market, symbol, period, interval, ck, 보관))
+        return 지난
+    if cache.get(f"{ck}:miss"):
+        return _누르기(get_demo_ohlcv(symbol, period))
+    if not 겹침.도는중인가(ck):
+        예산_쓰기(request, "ohlcv")           # 다 썼으면 429(지난 값도 없다)
+    b = await _봉_새로(market, symbol, period, interval, ck, 보관)
+    return b if b is not None else _누르기(get_demo_ohlcv(symbol, period))
+
+
+async def _봉_새로(market, symbol, period, interval, ck, 보관) -> "bytes | None":
+    """받아서 눌러 담는다 — 같은 차트를 동시에 두 번 안 받는다. 못 받으면 빈손 표시를 남기고 None"""
+    async def _받기():
+        try:
+            봉 = await _ohlcv(market, symbol, period, interval)
+        except Exception:
+            봉 = None
+        if not 봉:
+            cache.set(f"{ck}:miss", True, _봉_빈손초)
+            return None
+        b = await asyncio.get_running_loop().run_in_executor(None, _누르기, 봉)
+        cache.set(ck, b, 보관)
+        return b
+    try:
+        return await 겹침.한번만(ck, _받기)
+    except Exception:
+        return None
+
+
+async def _ohlcv(market: str, symbol: str, period: str, interval: str) -> list:
+    """원천에서 봉을 받는다(캐시는 부른 쪽이 눌러서 한 겹만 담는다). 못 받으면 빈 목록."""
+    is_intraday = interval in _분봉
     is_annual = interval == "1y"
-    YF_VALID = {"1m","2m","5m","15m","30m","60m","90m","1h","1d","5d","1wk","1mo","3mo"}
-    # 3일봉/10일봉/30일봉/60일봉 — yfinance에 직접 인터벌은 없지만 yf_service.get_ohlcv가
-    # 일봉을 받아 N일 단위로 자체 리샘플링해서 반환함 (NDAY_MAP)
-    NDAY_SET = {"3d","10d","30d","60d"}
-
     # yfinance는 1y interval을 지원하지 않으므로 1mo로 가져와서 연봉으로 리샘플링
     yf_interval_mapped = "1mo" if is_annual else interval
+    yf_iv = yf_interval_mapped if (yf_interval_mapped in _야후간격 or yf_interval_mapped in _N일봉) else "1d"
 
     def _resample(bars: list) -> list:
         if is_annual:
             return _resample_to_annual(bars)
         return bars
-
-    # yfinance 분봉 기간 제한: 1m=7일, 나머지=60일
-    intraday_max_period = {"1m":"5d","5m":"60d","15m":"60d","30m":"60d","60m":"60d"}
-    yf_period = intraday_max_period.get(interval, period) if is_intraday else period
-
-    # OHLCV 캐시 (분봉 1m은 캐시 안 함, 나머지는 TTL별 캐시)
-    ohlcv_ttl = {
-        "5m": 60, "15m": 60, "30m": 120, "60m": 180,
-        "1d": 300, "1wk": 1800, "1mo": 3600, "1y": 3600,
-        "3d": 3600, "10d": 3600, "30d": 3600, "60d": 3600,
-    }.get(interval, 0)
-    ohlcv_ck = f"ohlcv:{market}:{symbol}:{period}:{interval}" if ohlcv_ttl else None
-    if ohlcv_ck:
-        cached_ohlcv = cache.get(ohlcv_ck)
-        if cached_ohlcv is not None:
-            return cached_ohlcv
-        # Stale → 즉시 반환 + 백그라운드 갱신
-        stale_ohlcv = cache.get_stale(ohlcv_ck)
-        if stale_ohlcv:
-            _bg_ck = ohlcv_ck
-            _bg_ttl = ohlcv_ttl
-            async def _bg_ohlcv():
-                try:
-                    result = await asyncio.wait_for(
-                        asyncio.get_running_loop().run_in_executor(
-                            None, yf_service.get_ohlcv, symbol, period, interval, market
-                        ), timeout=20
-                    )
-                    if result:
-                        cache.set(_bg_ck, result, _bg_ttl)
-                except Exception:
-                    pass
-            asyncio.create_task(_bg_ohlcv())
-            return stale_ohlcv
-
-    def _cache_and_return(result):
-        if ohlcv_ck and result:
-            cache.set(ohlcv_ck, result, ohlcv_ttl)
-        return result
 
     if market == "KR":
         code6 = symbol.replace(".KS","").replace(".KQ","")
@@ -130,43 +184,40 @@ async def _ohlcv(market: str, symbol: str, period: str, interval: str):
         if settings.KIS_APP_KEY and interval == "1d":
             result = await kis_service.get_ohlcv(code6, period)
             if result:
-                return _cache_and_return(result)
+                return result
 
         # yfinance 폴백 (분봉/N일봉 포함)
         try:
-            yf_iv = yf_interval_mapped if (yf_interval_mapped in YF_VALID or yf_interval_mapped in NDAY_SET) else "1d"
-            result = await _run(yf_service.get_ohlcv, symbol, yf_period, yf_iv, "KR")
+            result = await _run(yf_service.get_ohlcv, symbol, period, yf_iv, "KR")
             if result:
-                data = _resample(result)
-                return _cache_and_return(data)
+                return _resample(result)
         except Exception:
             pass
-        return get_demo_ohlcv(symbol, period)
+        return []
 
-    else:
-        # Finnhub — 분봉 지원 (N일봉은 yfinance가 자체 리샘플링하므로 그쪽으로)
-        if settings.FINNHUB_API_KEY and interval not in NDAY_SET:
-            finnhub_res_map = {"1m":"1","5m":"5","15m":"15","30m":"30","60m":"60","1d":"D","1wk":"W","1mo":"M","1y":"M"}
-            resolution = finnhub_res_map.get(interval, "D")
-            result = await _run(finnhub_service.get_candles, symbol, yf_period if is_intraday else period, resolution)
-            if result:
-                data = _resample(result)
-                return _cache_and_return(data)
-
-        # yfinance 폴백 (분봉/N일봉 포함)
+    # Finnhub — 분봉 지원 (N일봉은 yfinance가 자체 리샘플링하므로 그쪽으로)
+    if settings.FINNHUB_API_KEY and interval not in _N일봉:
+        finnhub_res_map = {"1m":"1","5m":"5","15m":"15","30m":"30","60m":"60","1d":"D","1wk":"W","1mo":"M","1y":"M"}
+        resolution = finnhub_res_map.get(interval, "D")
         try:
-            yf_iv = yf_interval_mapped if (yf_interval_mapped in YF_VALID or yf_interval_mapped in NDAY_SET) else "1d"
-            result = await _run(yf_service.get_ohlcv, symbol, yf_period, yf_iv, "US")
-            if result:
-                data = _resample(result)
-                return _cache_and_return(data)
+            result = await _run(finnhub_service.get_candles, symbol, period, resolution)
         except Exception:
-            pass
-        return get_demo_ohlcv(symbol, period)
+            result = []
+        if result:
+            return _resample(result)
+
+    # yfinance 폴백 (분봉/N일봉 포함)
+    try:
+        result = await _run(yf_service.get_ohlcv, symbol, period, yf_iv, "US")
+        if result:
+            return _resample(result)
+    except Exception:
+        pass
+    return []
 
 
 @router.get("/{market}/{symbol}/nxt")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def get_stock_nxt(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """대체거래소(넥스트레이드/NXT) 시세 — KR 종목 중 NXT 거래 가능 종목만 시세 반환"""
     if market != "KR" or not settings.KIS_APP_KEY:
@@ -177,9 +228,28 @@ async def get_stock_nxt(request: Request, market: Literal["KR","US","ETF"], symb
 
 
 @router.get("/{market}/{symbol}/detail")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def get_stock_detail(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    # 바깥(네이버·Finnhub·야후)에 물어야 할 때만 예산을 쓴다 — 다 썼으면 지난 시세라도, 그것도 없으면 429
+    if _상세_바깥필요(market, symbol):
+        지난 = cache.get_stale(f"price:{symbol}")
+        지난 = 지난 if 지난 and 지난.get("price") and not 지난.get("_demo") else None
+        if (답 := 예산_쓰기(request, "detail", 지난)) is not None:
+            return 표로_채운_상세(market, symbol, 답)
     return 표로_채운_상세(market, symbol, await _상세(market, symbol))
+
+
+def _상세_바깥필요(market: str, symbol: str) -> bool:
+    """이번 상세가 바깥에 나가는가 — 캐시(또는 남이 받는 중인 것)로 답할 수 있으면 아니다"""
+    if market == "KR":
+        fresh = cache.get(f"price:{symbol}")
+        if fresh and fresh.get("price") and fresh.get("open") and not fresh.get("_demo"):
+            return False
+        return not 네이버_받는중인가(symbol.replace(".KS", "").replace(".KQ", ""))
+    if settings.FINNHUB_API_KEY:
+        return cache.get(f"fh:quote:{symbol}") is None      # 시세는 15초만 든다 — 나머지는 한 시간
+    지난 = cache.get_stale(f"price:{symbol}")
+    return not (지난 and 지난.get("price") and not 지난.get("_demo"))
 
 
 #: 종목 상세 칸 → 스크리닝 표 칸. 상세의 원천(네이버·Finnhub·야후 캐시)이 비운 칸만 표의 값으로 채운다.
@@ -241,7 +311,6 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
 
 async def _상세(market: str, symbol: str) -> dict:
     if market == "KR":
-        from app.services.market.price_fetcher import fetch_naver_stock
         code6 = symbol.replace(".KS","").replace(".KQ","")
 
         # 신선한 캐시에 open/high/low까지 있으면 Naver 재요청 생략
@@ -249,7 +318,7 @@ async def _상세(market: str, symbol: str) -> dict:
         fresh = cache.get(f"price:{symbol}")
 
         if fresh and fresh.get("price") and fresh.get("open") and not fresh.get("_demo"):
-            price = fresh
+            price = dict(fresh)                       # 담긴 것을 고쳐 쓰지 않게 한 벌 떠서
         else:
             # 가격만 기다린다.
             #
@@ -261,8 +330,13 @@ async def _상세(market: str, symbol: str) -> dict:
             # 지표는 아래에서 캐시에 있으면 그 자리에서 채우고, 없으면
             # 백그라운드로 받는다. 화면 쪽도 detail 에 지표가 비면
             # fundamentals 를 따로 부르므로(StockDetail.tsx) 곧 채워진다.
-            naver_res = await fetch_naver_stock(code6)
-            price = naver_res if naver_res and naver_res.get("price") else None
+            #
+            # 같은 종목을 동시에 두 번 안 받고(탭 여럿·사람 여럿), 받은 것은 15초 들고 있는다 — 화면은 장중 15초마다
+            # 상세를 다시 묻는다. 예전엔 요청마다 네이버 두 건을 새 클라이언트로 받고 어디에도 안 담았다(점검)
+            naver_res = await 네이버_상세(code6)
+            price = dict(naver_res) if naver_res and naver_res.get("price") else None
+            if price:
+                cache.set(f"price:{symbol}", dict(price), 15)
 
         # Naver 실패 시 캐시 → yfinance 폴백
         if not price or not price.get("price"):
@@ -317,7 +391,7 @@ async def _상세(market: str, symbol: str) -> dict:
             "net_margin", "debt_ratio", "current_ratio", "quick_ratio",
             "beta", "payout_ratio", "sector", "industry", "description",
         )
-        fund_ck = f"fund:{symbol}"
+        fund_ck = 지표열쇠(symbol, "KR")
         fund_data = cache.get(fund_ck) or cache.get_stale(fund_ck)
         if fund_data:
             for key in _KR_FUND_KEYS:
@@ -448,7 +522,7 @@ async def _상세(market: str, symbol: str) -> dict:
                         "roa", "current_ratio", "quick_ratio",
                         "payout_ratio", "description", "sector", "industry",
                     )
-                    fund_ck = f"fund:{symbol}"
+                    fund_ck = 지표열쇠(symbol, market)
                     fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)
                     if fund_cached:
                         for f in _VALUATION_FIELDS:
@@ -468,7 +542,7 @@ async def _상세(market: str, symbol: str) -> dict:
                                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                                 try:
                                     from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
-                                    await asyncio.wait_for(_정식(_sym_fund, "US"), timeout=20)
+                                    await asyncio.wait_for(_정식(_sym_fund, market), timeout=20)
                                 except Exception:
                                     pass
 
@@ -478,7 +552,7 @@ async def _상세(market: str, symbol: str) -> dict:
             except Exception:
                 pass
 
-        fund_ck = f"fund:{symbol}"
+        fund_ck = 지표열쇠(symbol, market)
         fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)
 
         cached = cache.get_stale(f"price:{symbol}")
@@ -495,7 +569,7 @@ async def _상세(market: str, symbol: str) -> dict:
                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                 try:
                     from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
-                    await asyncio.wait_for(_정식(_sym_f2, "US"), timeout=20)
+                    await asyncio.wait_for(_정식(_sym_f2, market), timeout=20)
                 except Exception:
                     pass
 
@@ -525,14 +599,22 @@ async def _상세(market: str, symbol: str) -> dict:
 
 
 @router.get("/{market}/{symbol}/fundamentals")
-async def get_fundamentals(market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """벨류에이션 지표 (PER, PBR, ROE 등) — DB 캐시 우선"""
+@limiter.limit("60/minute")
+async def get_fundamentals(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    """벨류에이션 지표 (PER, PBR, ROE 등) — DB 캐시 우선.
+
+    전용 제한이 없었다(앱 전체 기본만). 캐시가 빈 종목 한 번에 네이버 + 야후로 나간다. 상장 목록에 없는 종목은
+    바깥에 안 묻고 {} (fundamentals_service._바깥에_물어도_되나), 바깥 조회는 주소마다 예산 안에서."""
     from app.services.fundamentals.fundamentals_service import get_fundamentals as _svc
-    return await _svc(symbol, market)
+    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals"))
 
 
 @router.get("/{market}/{symbol}/financials")
-async def get_financials(market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선"""
+@limiter.limit("60/minute")
+async def get_financials(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선.
+
+    국내 미스 한 번에 DART 최대 22번(연간 5해 + 분기 6개 × 연결/별도), 해외는 FMP 4번(무료 하루 250회)이었다(점검).
+    상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/외부예산), 못 받은 것도 10분 기억한다."""
     from app.services.fundamentals.fundamentals_service import get_financials as _svc
-    return await _svc(symbol, market)
+    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))

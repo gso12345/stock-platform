@@ -28,15 +28,19 @@ export function 기준글(b: { type: string; label?: string | null; n?: number }
   return b.label ?? null;
 }
 
+/* 색 — 점수·등급은 '좋다·나쁘다' 이지 '오른다·내린다' 가 아니다. 예전엔 초록·빨강(accent-green·red)이라, 빨강=오름
+   으로 보는 사람에게 낮은 점수가 '올랐다' 로 읽혔다. 좋은 쪽은 good, 나쁜 쪽은 warn — 오름·내림 색(설정에 따라
+   빨강/파랑·초록/빨강)과 겹치지 않는 따로 정한 색이다(index.css --good·--warn). 가운데는 글자색 */
 export function gradeColor(grade: string | null | undefined) {
   if (!grade) return "text-text-muted";
   if (grade.startsWith("S")) return "text-accent-purple";
-  if (grade.startsWith("A")) return "text-accent-green";
-  if (grade.startsWith("B")) return "text-accent-blue";
-  if (grade.startsWith("C")) return "text-accent-yellow";
-  return "text-accent-red";
+  if (grade.startsWith("A") || grade.startsWith("B")) return "text-good";
+  if (grade.startsWith("C")) return "text-text-secondary";
+  return "text-warn";
 }
 
+/** 점수 글자 색 — 60 이상 good, 40 이상 가운데(글자색), 그 아래 warn. 막대·게이지(QuantScoreView 의 점수색값)가
+ *  같은 경계·같은 색을 CSS 변수로 쓴다 */
 export function scoreColor(s: number | null) {
-  return s == null ? "text-text-muted" : s >= 60 ? "text-accent-green" : s >= 40 ? "text-accent-yellow" : "text-accent-red";
+  return s == null ? "text-text-muted" : s >= 60 ? "text-good" : s >= 40 ? "text-text-secondary" : "text-warn";
 }

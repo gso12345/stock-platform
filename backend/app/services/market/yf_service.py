@@ -13,8 +13,65 @@ from yfinance.exceptions import YFTickerMissingError
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe
 from app.core.cpu import 낮은_우선순위
+from app.core.겹침 import 한번만_스레드
 
 log = logging.getLogger(__name__)
+
+
+# ── 야후 요청마다 시한 ─────────────────────────────────────────
+# yfinance 는 요청마다 timeout 을 넘기긴 하는데 기본이 30초다(재무제표·info 따위). 야후가 답을 미루면 스레드
+# 하나가 그만큼 묶이고, 종목 상세가 야후에 대여섯 가지를 한꺼번에 묻는 화면이라 풀이 금방 찬다. 요청 하나가
+# 이 시한을 못 넘게 세션에 건다(이미 더 짧게 부른 것은 그대로). 환경변수 YF_REQUEST_TIMEOUT(초)으로 바꾼다.
+YF_요청시한 = float(os.getenv("YF_REQUEST_TIMEOUT", 10))
+
+
+def _시한_줄이기(t):
+    if t is None:
+        return YF_요청시한
+    if isinstance(t, (int, float)):
+        return min(float(t), YF_요청시한)
+    if isinstance(t, tuple):
+        return tuple(_시한_줄이기(x) for x in t)
+    return t
+
+
+def _세션에_시한(세션) -> None:
+    """세션의 요청마다 시한을 건다(한 세션에 한 번만). get·post 도 안에서 request 를 부른다"""
+    if 세션 is None or getattr(세션, "_시한걸림", False):
+        return
+    원래 = 세션.request
+
+    def 시한있는_요청(*a, **kw):
+        kw["timeout"] = _시한_줄이기(kw.get("timeout"))
+        return 원래(*a, **kw)
+
+    세션.request = 시한있는_요청
+    세션._시한걸림 = True
+
+
+def 야후세션_시한_걸기() -> bool:
+    """yfinance 가 같이 쓰는 세션(YfData — 하나뿐이다)의 요청마다 시한을 건다. 걸었으면 True.
+
+    세션을 한 번 갈아 끼우는 것으로는 모자란다 — yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다
+    (market_extras 가 부른다). 그러면 그때부터 시한 없는 세션으로 돌았다(전체 시험이 잡았다). 그래서 세션을
+    정하는 자리(YfData._set_session)에 걸어, 나중에 끼우는 세션에도 시한이 붙게 한다."""
+    try:
+        from yfinance.data import YfData
+        정하기 = YfData._set_session
+        if not getattr(정하기, "_시한걸기", False):
+            def 시한걸어_정하기(self, session):
+                _세션에_시한(session)
+                return 정하기(self, session)
+            시한걸어_정하기._시한걸기 = True
+            YfData._set_session = 시한걸어_정하기
+        _세션에_시한(getattr(YfData(), "_session", None))    # 이미 지어 둔 세션에도
+        return True
+    except Exception as e:                     # yfinance 속이 바뀌면 시한 없이(예전처럼) 돈다
+        log.warning("야후 요청 시한을 못 걸었다: %s", type(e).__name__)
+        return False
+
+
+야후세션_시한_걸기()
 
 # 일봉은 history(raise_errors=True) 로 받는다(아래 _야후일봉). yfinance 는 이 인자 대신 전역 설정
 # (yf.config.debug.hide_exceptions)을 끄라고 경고하지만, 전역을 끄면 앱의 다른 야후 호출이 모두 예외를 던지게 된다.
@@ -35,6 +92,7 @@ def _야후일봉(symbol: str, **받을것) -> "pd.DataFrame | None":
 PRICE_TTL  = 120     # 현재가 캐시 120초 (30→120: 외부 API 호출 빈도 75% 감소)
 INDEX_TTL  = 60      # 지수 캐시 60초
 OHLCV_TTL  = 21600   # OHLCV 캐시 6시간 (일봉 이상은 당일 변경 없음)
+분봉_TTL   = 60      # 분봉은 장중에 1분마다 새 봉이 선다
 FUND_TTL   = 86400   # 재무지표 캐시 24시간
 
 # yfinance GICS 섹터 한국어 번역
@@ -113,6 +171,40 @@ PERIOD_MAP = {
     "6m": "6mo", "6mo": "6mo",
     "1y": "1y", "2y": "2y", "3y": "3y", "5y": "5y", "10y": "10y", "max": "max",
 }
+
+#: 일봉을 잘라 쓸 수 있는 기간 — 이름 → 오늘부터 거슬러 갈 날수. 짧은 것부터(더 긴 것에서 자른다). 5d·1d 는
+#  '마지막 거래일 몇 개' 라 날수가 아니라 봉 수로 자른다
+_일봉기간_날수 = {"1mo": 31, "1m": 31, "3mo": 92, "3m": 92, "6mo": 183, "6m": 183, "1y": 366, "2y": 731,
+                 "3y": 1096, "5y": 1827, "10y": 3653, "15y": 5479}
+_일봉기간_봉수 = {"1d": 1, "5d": 5}
+#: 잘라 낼 바탕으로 볼 더 긴 기간들(짧은 것부터 — 덜 큰 것을 꺼내야 압축 풀기가 싸다)
+_긴기간들 = ("1y", "2y", "3y", "5y", "10y", "15y", "max")
+
+
+def _긴_일봉에서(symbol: str, period: str) -> "list | None":
+    """같은 종목의 더 긴 일봉이 신선하게 담겨 있으면 그것을 period 만큼 자른 것, 없으면 None"""
+    if period in _일봉기간_날수:
+        날수 = _일봉기간_날수[period]
+        자르기 = None
+    elif period in _일봉기간_봉수:
+        날수 = 0
+        자르기 = _일봉기간_봉수[period]
+    else:
+        return None
+    for 긴것 in _긴기간들:
+        if 긴것 == period:
+            continue
+        if 긴것 != "max" and _일봉기간_날수.get(긴것, 0) <= 날수:
+            continue
+        봉 = cache.get(f"ohlcv:{symbol}:{긴것}:1d")
+        if not 봉:
+            continue
+        if 자르기:
+            return list(봉[-자르기:])
+        경계 = (pd.Timestamp.today().normalize() - pd.Timedelta(days=날수)).strftime("%Y-%m-%d")
+        return [b for b in 봉 if str(b.get("date", ""))[:10] >= 경계]
+    return None
+
 
 INDEX_SYMBOLS = {
     # 국내
@@ -998,6 +1090,17 @@ class YFinanceService:
         cached = cache.get(ck)
         if cached:
             return cached
+        # 같은 종목의 더 긴 일봉이 담겨 있으면 잘라 쓴다 — 차트(전체)·가치 위치(5년)·퀀트(2년)가 같은 종목의 일봉을
+        # 기간만 다르게 따로 받았다(점검). 일봉은 기간이 달라도 같은 날은 같은 값이다
+        if interval == "1d" and (잘린것 := _긴_일봉에서(symbol, period)) is not None:
+            return 잘린것
+        # 같은 것을 동시에 두 번 받지 않는다 — 탭 여럿·사람 여럿이 같은 차트를 한꺼번에 연다. 뒷사람은 앞사람이
+        # 받은 것을 쓴다(core/겹침)
+        return 한번만_스레드(ck, lambda: self._ohlcv_받기(symbol, period, interval, market, ck))
+
+    def _ohlcv_받기(self, symbol: str, period: str, interval: str, market: str, ck: str) -> list:
+        if cached := cache.get(ck):             # 기다리는 사이 앞사람이 담았다
+            return cached
 
         # N일봉 (3d/10d/30d/60d) — 1d 데이터 fetch 후 리샘플링
         NDAY_MAP = {"3d": 3, "10d": 10, "30d": 30, "60d": 60}
@@ -1043,7 +1146,9 @@ class YFinanceService:
         # 분봉은 datetime, 일봉 이상은 date만
         날짜들 = [str(t)[:19] for t in hist.index] if is_intraday else _일자들(hist.index)
         result = _봉목록(hist, _rp, 날짜들)
-        cache.set(ck, result, OHLCV_TTL)
+        # 분봉은 1분만 — 예전엔 일봉과 같이 6시간을 들고 있어, 장중 분봉 차트가 몇 시간 전에서 멈춰 있었다(점검).
+        # 라우트(/ohlcv)가 응답을 따로 짧게 담아 두므로 여기서 길게 들 이유도 없다
+        cache.set(ck, result, 분봉_TTL if is_intraday else OHLCV_TTL)
         return result
 
     def get_fundamentals(self, symbol: str, market: str = "US") -> dict:

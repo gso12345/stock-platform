@@ -20,7 +20,8 @@
  * 읽는 사람을 속인다.
  */
 import { describe, it, expect } from "vitest";
-import { 봉읽기 } from "@/components/chart/StockChart";
+import { 봉읽기, 분봉시각글, 눈금글 } from "@/components/chart/StockChart";
+import 차트원문 from "@/components/chart/StockChart.tsx?raw";
 
 const 봉 = (date: string, o: number, h: number, l: number, c: number, v = 1000) =>
   ({ date, time: date, open: o, high: h, low: l, close: c, volume: v });
@@ -64,6 +65,23 @@ describe("봉읽기", () => {
     expect(봉읽기(분봉, 0)!.날짜).toBe("2026-08-21");
   });
 
+  it("분봉은 숫자 대신 날짜와 시각을 적는다", () => {
+    /* 차트에 넣는 분봉의 time 은 유닉스 초다(preprocessData). 예전엔 그 숫자가 그대로 찍혔다 */
+    const 초 = Math.floor(new Date("2026-08-21T09:30:00").getTime() / 1000);
+    const 분봉 = [{ ...봉("x", 1, 1, 1, 1), time: 초 }];
+    expect(봉읽기(분봉, 0)!.날짜).toBe("08-21 09:30");
+    expect(분봉시각글(초 + 15 * 60)).toBe("08-21 09:45");
+  });
+
+  it("시간축 눈금 — 일봉은 날짜, 분봉의 시각 눈금은 HH:mm", () => {
+    const 초 = Math.floor(new Date("2026-08-21T14:05:00").getTime() / 1000);
+    expect(눈금글("2026-08-21", 2)).toBe("2026.08.21");
+    expect(눈금글(초, 3)).toBe("14:05");
+    expect(눈금글(초, 4)).toBe("14:05");
+    expect(눈금글(초, 2)).toBe("2026.08.21");
+    expect(눈금글("엉터리", 2)).toBe("");
+  });
+
   it("켜 둔 지표 값을 같이 준다", () => {
     /* 지표를 켜는 이유가 이 숫자다. 선만 보이고 값을 못 읽으면
        '30을 깼나' 를 눈으로 어림해야 한다 */
@@ -84,6 +102,17 @@ describe("봉읽기", () => {
   it("거래량이 없는 자료도 안 터진다", () => {
     const 량없음 = [{ date: "2026-08-20", time: "2026-08-20", open: 1, high: 2, low: 1, close: 2 }];
     expect(봉읽기(량없음, 0)!.거래량).toBe(0);
+  });
+
+  it("전날 종가를 같이 준다 — 시·고·저를 이것과 견줘 색을 고른다", () => {
+    expect(봉읽기(봉들, 1)!.전일종가).toBe(1000);
+    expect(봉읽기(봉들, 2)!.전일종가).toBe(1100);
+  });
+
+  it("첫 봉과 전날 종가가 0 인 봉은 견줄 것이 없다", () => {
+    /* 등락률과 같은 규칙. 0 과 견주면 시·고·저가 다 '올랐다' 로 칠해진다 */
+    expect(봉읽기(봉들, 0)!.전일종가).toBeNull();
+    expect(봉읽기([봉("2026-08-20", 0, 0, 0, 0), 봉("2026-08-21", 10, 12, 9, 11)], 1)!.전일종가).toBeNull();
   });
 });
 
@@ -187,26 +216,40 @@ describe("읽는 줄이 화면에 붙어 있는가", () => {
 
   it("지표 값을 미리 담아 둔다 — 움직일 때 계산하지 않는다", () => {
     /* 봉 수천 개짜리 차트에서 마우스가 움직일 때마다 RSI 를 다시
-       계산하면 손이 미끄러진다 */
+       계산하면 손이 미끄러진다. 값은 자료를 채울 때 표에 담는다 */
     const s = 소스();
-    expect(s).toContain("지표값Ref.current = new Map()");
+    expect(s).toContain("const 표 = new Map<unknown, Record<string, number>>()");
+    expect(s).toContain("지표값Ref.current = 표;");
     const 시작 = s.indexOf("main.subscribeCrosshairMove");
     expect(시작).toBeGreaterThan(-1);
-    /* 콜백 안쪽만 본다. 뒤에 오는 지표 칸 만들기에는 calc 가 당연히 있다 */
-    const 끝 = s.indexOf('읽은때Ref.current = "끝";\n    set읽은값', 시작);
+    /* 콜백만 본다 — 바로 뒤가 채우기(자료만 바뀌었을 때)다 */
+    const 끝 = s.indexOf("/** 자료만 바뀌었을 때", 시작);
     expect(끝).toBeGreaterThan(시작);
-    expect(s.slice(시작, 끝)).not.toMatch(/calc[A-Z]/);
+    const 콜백 = s.slice(시작, 끝);
+    expect(콜백).not.toMatch(/calc[A-Z]/);
+    expect(콜백).toContain("if (읽은때Ref.current === param.time) return;");
   });
 
   it("오름·내림 색은 설정을 따른다", () => {
-    /* 이 줄만 못 박아 두면 같은 화면 안에서 빨강이 두 뜻을 갖는다 */
+    /* 이 줄만 못 박아 두면 같은 화면 안에서 빨강이 두 뜻을 갖는다. 손익 색과 한 자리(usePnlColors)에서 읽는다 */
     const s = 소스();
-    expect(s).toContain('colorScheme === "red-blue" ? "text-accent-red" : "text-accent-green"');
+    expect(s).toContain("const { gain: 오름클래스, loss: 내림클래스 } = usePnlColors(colorScheme);");
+    expect(s).toContain("읽은값.등락률 >= 0 ? 오름클래스 : 내림클래스");
+    expect(s).not.toContain('"text-accent-red" : "text-accent-green"');
   });
 
   it("읽는 줄과 축이 같은 표기를 쓴다", () => {
     /* 축은 ₩1,234,000 인데 읽는 줄만 1234000 이면 같은 값이 두 모양이 된다 */
     const s = 소스();
     expect(s).toContain('isKR ? `₩${Math.round(v).toLocaleString("ko-KR")}` : `$${v.toFixed(2)}`');
+  });
+});
+
+describe("SAR 설정", () => {
+  it("가속계수·최대값을 바꾸면 다시 그린다", () => {
+    /* 다시 그릴지 가르는 묶음(indicatorToggles)에 SAR 켜짐만 있고 두 값이 빠져 있어, 설정을 바꿔도 선이 그대로였다 */
+    const 묶음 = 차트원문.slice(차트원문.indexOf("const indicatorToggles = useMemo"), 차트원문.indexOf("const overlayPeriods = useMemo"));
+    expect(묶음).toMatch(/sarStep: settings\.sarStep/);
+    expect(묶음).toMatch(/sarMax: settings\.sarMax/);
   });
 });

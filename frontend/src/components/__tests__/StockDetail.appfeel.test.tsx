@@ -16,13 +16,16 @@
 import { describe, it, expect } from "vitest";
 import StockDetail원문 from "../../pages/StockDetail.tsx?raw";
 import StockChart원문 from "../chart/StockChart.tsx?raw";
+/* 차트 탭·가격 머리는 종목 상세에서 나왔다 */
+import ChartTab원문 from "../stock/ChartTab.tsx?raw";
+import 가격머리원문 from "../stock/가격머리.tsx?raw";
 
 describe("시세 지표", () => {
   it("차트 아래 '통계' 로 내려간다", () => {
     /* 다른 앱들은 종목명 → 큰 가격 → 곧바로 차트다. 지표를 가격 옆에
        붙여 두면 차트가 화면 한 장 뒤로 밀린다 */
     const 통계 = StockDetail원문.indexOf("{/* 통계 한눈에 보기");
-    const 차트그리는곳 = StockDetail원문.indexOf("<StockChart");
+    const 차트그리는곳 = StockDetail원문.indexOf("<ChartTab");
     expect(통계).toBeGreaterThan(-1);
     expect(차트그리는곳).toBeGreaterThan(-1);
     expect(통계).toBeGreaterThan(차트그리는곳);
@@ -40,8 +43,9 @@ describe("시세 지표", () => {
   it("가격을 카드에 가두지 않는다", () => {
     /* 제목 밑에 큰 숫자가 바로 오는 것이 앱의 모양이다. 테두리를 두르면
        한 덩어리로 안 읽힌다 */
-    expect(StockDetail원문).toMatch(/\{d \? \(\s*\n\s*<div className="overflow-hidden">\s*\n\s*\{\/\* 현재가 \+ 등락 \*\/\}/);
-    expect(StockDetail원문).toMatch(/"font-mono font-bold text-text-primary num text-\[2\.125rem\] leading-none"/);
+    expect(StockDetail원문).toMatch(/\{d \? \(\s*\n\s*<가격머리 /);
+    expect(가격머리원문).toMatch(/return \(\s*\n\s*<div className="overflow-hidden">\s*\n\s*\{\/\* 현재가 \+ 등락 \*\/\}/);
+    expect(가격머리원문).toMatch(/"font-mono font-bold text-text-primary num text-\[2\.125rem\] leading-none"/);
   });
 
   it("칸선을 긋지 않는다", () => {
@@ -67,8 +71,8 @@ describe("시세 지표", () => {
 describe("차트 컨트롤", () => {
   it("캔들·라인·LOG 는 톱니를 눌렀을 때만 편다", () => {
     /* 늘 펼쳐 두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다 */
-    expect(StockDetail원문).toMatch(/set차트설정열림/);
-    expect(StockDetail원문).toMatch(/\{차트설정열림 && \(/);
+    expect(ChartTab원문).toMatch(/set차트설정열림/);
+    expect(ChartTab원문).toMatch(/\{차트설정열림 && \(/);
   });
 
   it("지표 이름표와 설정은 차트 위에 겹쳐 얹는다", () => {

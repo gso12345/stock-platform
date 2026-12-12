@@ -301,3 +301,168 @@ describe("고르는 단추 — 예전 모양(사용자: \"고르는 단추 칩 �
     expect(new Set(막대색들(금액))).toEqual(new Set(["var(--chart-2)"]));
   });
 });
+
+/** 위 칸(StatCell)을 보는 그리기 — dEnhanced·d 를 준다 */
+function 지표로그리기(dEnhanced: Record<string, number | null>, finSubTab: string, d: Record<string, unknown> = { market_cap: 1e14 }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <재무제표탭 customMetricKeys={[]} d={d} exchangeRate={1400} finPeriod="annual" finSubTab={finSubTab}
+        finTabData={{ mh: [], dEnhanced, mhYears: [], allYears: [], getVal: () => null }}
+        financials={{ annual: [], quarterly: [] }} isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST"
+        selectedMetric="revenue" setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
+        setShowKRW={vi.fn()} showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("컨센서스 추정 해는 옅게", () => {
+  /* 예전엔 2026E 막대를 실적과 똑같이 그려, 추정이 실적처럼 읽혔다 */
+  const 막대투명도 = (그림: HTMLElement) =>
+    [...그림.querySelectorAll(".recharts-bar-rectangle path")].map((p) => p.getAttribute("fill-opacity"));
+
+  it("E 해의 막대만 fillOpacity 0.4 — 같은 색, 실적은 그대로 · 옅은 막대가 무엇인지 한 줄", async () => {
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue"],
+      연간: [{ period: "2024", revenue: 3e12 }, { period: "2025", revenue: 4e12 }, { period: "2026E", revenue: 4.5e12 }] });
+    const 그림 = await screen.findByRole("img", { name: /매출 막대 그래프/ });
+    expect(막대투명도(그림)).toEqual(["1", "1", "0.4"]);
+    expect(new Set(막대색들(그림))).toEqual(new Set(["var(--chart-1)"]));
+    expect(screen.getByText("옅은 막대(E)는 애널리스트 컨센서스 추정치예요")).toBeInTheDocument();
+  });
+
+  it("계열이 여럿이어도 E 해는 모두 옅게", async () => {
+    그리기({ 연간: [
+      { period: "2025", revenue: 4e12, op_income: 5e11, net_income: 4e11 },
+      { period: "2026E", revenue: 4.5e12, op_income: 6e11, net_income: 5e11 },
+    ] });
+    const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
+    const 투명도 = 막대투명도(그림);
+    expect(투명도.filter((v) => v === "0.4")).toHaveLength(3);
+    expect(투명도.filter((v) => v === "1")).toHaveLength(3);
+  });
+
+  it("추정 해가 없으면 옅은 막대도 안내도 없다", async () => {
+    그리기({ 연간: [{ period: "2024", revenue: 3e12 }, { period: "2025", revenue: 4e12 }] });
+    const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
+    expect(막대투명도(그림)).not.toContain("0.4");
+    expect(screen.queryByText(/컨센서스 추정치/)).toBeNull();
+  });
+});
+
+describe("배수는 어디서나 '12.34배'", () => {
+  /* 예전엔 통계 '12.34배' · 여기 '12.3배' · 사용자설정 '12.30x' 가 같은 값이었다 */
+  it("밸류에이션 칸 — PER·PBR·PSR·EV/EBITDA 둘째 자리 + 배", () => {
+    지표로그리기({ per: 12.3, forward_per: 10, pbr: 1.2, psr: 2, ev_ebitda: 8.5 }, "valuation");
+    for (const 글 of ["12.30배", "10.00배", "1.20배", "2.00배", "8.50배"]) {
+      expect(screen.getAllByText(글).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("밸류에이션 표 — PER 도 둘째 자리(예전엔 15.2배)", async () => {
+    그리기({ 연간: [{ period: "2025", per: 15.2, pbr: 1.05, psr: 1.9 }], finSubTab: "valuation" });
+    const 표 = await screen.findByRole("table");
+    expect(within(표).getByText("15.20배")).toBeInTheDocument();
+    expect(within(표).getByText("1.05배")).toBeInTheDocument();
+    expect(within(표).queryByText("15.2배")).toBeNull();
+  });
+
+  it("사용자 지표의 배수도 'x' 가 아니라 '배' — 표·눈금·묶음 이름", async () => {
+    그리기({ finSubTab: "custom", customMetricKeys: ["per"], 연간: [{ period: "2025", per: 12 }] });
+    const 표 = await screen.findByRole("table");
+    expect(within(표).getByText("12.00배")).toBeInTheDocument();
+    expect(screen.queryByText(/12\.00x/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "추이 차트 — 배수 (배)" })).toBeInTheDocument();
+    const 그림 = await screen.findByRole("img", { name: /PER 막대 그래프/ });
+    expect(눈금글(그림).filter((t) => t !== "0").every((t) => /배$/.test(t ?? ""))).toBe(true);
+  });
+});
+
+describe("좋다·나쁘다는 good·warn — 오름·내림 색이 아니다", () => {
+  const 값칸 = (글: string) => screen.getByText(글);
+
+  it("수익성 — ROE 15% 이상 good, 적자 영업이익률 warn", () => {
+    지표로그리기({ roe: 20, op_margin: -3 }, "profitability");
+    expect(값칸("20.0%").className).toMatch(/\btext-good\b/);
+    expect(값칸("-3.0%").className).toMatch(/\btext-warn\b/);
+  });
+
+  it("수익성 — 사이 값은 글자색", () => {
+    지표로그리기({ roe: 8, op_margin: 5 }, "profitability");
+    expect(값칸("8.0%").className).toMatch(/\btext-text-primary\b/);
+  });
+
+  it("건전성 — 부채비율 높으면 warn, 유동비율 높으면 good · 베타·배당수익률은 칠하지 않는다", () => {
+    지표로그리기({ debt_ratio: 250, current_ratio: 2.4, beta: 2, quick_ratio: 1 }, "health", { market_cap: 1, dividend_yield: 5 });
+    expect(값칸("250%").className).toMatch(/\btext-warn\b/);             // 부채비율
+    expect(값칸("250%").className).not.toMatch(/accent-red/);
+    expect(값칸("240%").className).toMatch(/\btext-good\b/);             // 유동비율
+    expect(값칸("240%").className).not.toMatch(/accent-green/);
+    expect(값칸("2.00").className).toMatch(/\btext-text-primary\b/);     // 베타
+    expect(값칸("5.00%").className).toMatch(/\btext-text-primary\b/);    // 배당수익률
+  });
+
+  it("건전성 — 낮은 부채비율 good, 모자란 유동비율 warn", () => {
+    지표로그리기({ debt_ratio: 60, current_ratio: 0.8 }, "health");
+    expect(값칸("60%").className).toMatch(/\btext-good\b/);
+    expect(값칸("80%").className).toMatch(/\btext-warn\b/);
+  });
+
+  it("탭 어디에도 초록·빨강으로 좋고 나쁨을 칠하지 않는다", () => {
+    const { container, unmount } = 지표로그리기({ roe: 20, op_margin: -3 }, "profitability");
+    expect(container.innerHTML).not.toMatch(/text-accent-(green|red)/);
+    unmount();
+    const 건전 = 지표로그리기({ debt_ratio: 250, current_ratio: 0.5, beta: 0.2 }, "health", { market_cap: 1, dividend_yield: 3 });
+    expect(건전.container.innerHTML).not.toMatch(/text-accent-(green|red)/);
+  });
+});
+
+describe("고른 칩 — 어둡게 섞은 바탕에 흰 글자", () => {
+  it("기본 지표 칩은 칩바탕(계열 색 62% + 검정)", () => {
+    그리기({ finSubTab: "basic", 연간: [{ period: "2025", revenue: 1 }] });
+    const 매출 = screen.getByRole("button", { name: "매출" });
+    expect(매출.getAttribute("style")).toContain("background: color-mix(in srgb, var(--chart-1) 62%, black)");
+    expect(매출.className).toMatch(/text-white/);
+  });
+
+  it("사용자 지표 칩도 칩바탕", () => {
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue", "op_income"], 연간: [{ period: "2025", revenue: 1e12, op_income: 1e11 }] });
+    expect(screen.getByRole("button", { name: "영업이익 빼기" }).getAttribute("style"))
+      .toContain("background: color-mix(in srgb, var(--chart-2) 62%, black)");
+  });
+});
+
+describe("빈 그래프 대신 빈 자리", () => {
+  it("고른 지표가 이 종목에 없으면 축만 선 틀이 아니라 '없어요' 한 문장", async () => {
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue", "per"], 연간: [{ period: "2025", revenue: 1e12, per: null }] });
+    expect(await screen.findByRole("img", { name: /매출 막대 그래프/ })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /PER 막대 그래프/ })).toBeNull();
+    expect(screen.getByText("PER 자료가 아직 없어요")).toBeInTheDocument();
+  });
+
+  it("남긴 계열이 다 비면 빈 자리 — 이름표는 남아 다시 넣을 수 있다", async () => {
+    const u = userEvent.setup();
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue", "op_income"], 연간: [{ period: "2025", revenue: 1e12, op_income: null }] });
+    await screen.findByRole("img", { name: /매출·영업이익 막대 그래프/ });
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "매출" }));
+    expect(screen.queryByRole("img", { name: /막대 그래프/ })).toBeNull();
+    expect(screen.getByText("영업이익 자료가 아직 없어요")).toBeInTheDocument();
+    await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "매출" }));
+    expect(await screen.findByRole("img", { name: /매출·영업이익 막대 그래프/ })).toBeInTheDocument();
+  });
+});
+
+describe("묶음 이름은 제목(h2)", () => {
+  it.each([
+    ["income", "손익계산서"], ["valuation", "밸류에이션"], ["basic", "기본 지표"],
+    ["profitability", "수익성"], ["health", "재무건전성"], ["cashflow", "현금흐름"],
+  ])("%s — %s", (탭, 이름) => {
+    그리기({ finSubTab: 탭 });
+    expect(screen.getByRole("heading", { level: 2, name: 이름 })).toBeInTheDocument();
+  });
+
+  it("사용자설정의 그래프·표 묶음도 h2", async () => {
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue"], 연간: [{ period: "2025", revenue: 1e12 }] });
+    expect(screen.getByRole("heading", { level: 2, name: /추이 차트 — 금액/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "데이터 표" })).toBeInTheDocument();
+  });
+});

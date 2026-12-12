@@ -68,7 +68,7 @@ def test_국내는_DART_에_없으면_네이버_연간_실적_줄(원천):
 
 def test_해외_상장사의_해마다_EPS_도_스크리닝처럼_ADR_1주로(원천, monkeypatch):
     """스크리닝은 TSMC 의 EPS 를 ADR 1주(원주 5주)로 맞추는데 상세 재무제표가 원주 1주의 EPS 를 그대로 내면 다섯 배 다르다"""
-    async def 빈것(symbol, market, 기다림=None):
+    async def 빈것(symbol, market, 기다림=None, 바깥허락=None):
         return {"annual": [], "quarterly": []}
     monkeypatch.setattr(FS, "_재무제표", 빈것)
     S._원천["us_sec"] = 원천표("us_sec", {
@@ -162,7 +162,7 @@ def test_가운데_해가_비면_전년_대비를_내지_않는다():
 
 
 def test_재무제표는_종목별_원천이_비면_스크리닝_원천으로(원천, monkeypatch):
-    async def 빈것(symbol, market, 기다림=None):
+    async def 빈것(symbol, market, 기다림=None, 바깥허락=None):
         return {"annual": [], "quarterly": []}
     monkeypatch.setattr(FS, "_재무제표", 빈것)
     r = asyncio.run(FS.get_financials("QZQ", "US"))
@@ -170,7 +170,7 @@ def test_재무제표는_종목별_원천이_비면_스크리닝_원천으로(�
     r = asyncio.run(FS.get_financials("없음", "US"))
     assert r == {"annual": [], "quarterly": []}, "스크리닝에도 없으면 빈 그대로"
 
-    async def 있음(symbol, market, 기다림=None):
+    async def 있음(symbol, market, 기다림=None, 바깥허락=None):
         return {"annual": [{"period": "2025", "revenue": 999.0}], "quarterly": []}
     monkeypatch.setattr(FS, "_재무제표", 있음)
     r = asyncio.run(FS.get_financials("QZQ", "US"))
@@ -178,7 +178,7 @@ def test_재무제표는_종목별_원천이_비면_스크리닝_원천으로(�
 
 
 def test_스크리닝_쪽이_깨져도_상세는_받은_그대로(원천, monkeypatch):
-    async def 빈것(symbol, market, 기다림=None):
+    async def 빈것(symbol, market, 기다림=None, 바깥허락=None):
         return {"annual": [], "quarterly": []}
 
     def 깨짐(*a):
@@ -188,14 +188,14 @@ def test_스크리닝_쪽이_깨져도_상세는_받은_그대로(원천, monkey
     monkeypatch.setattr(S, "한종목", 깨짐)
     assert asyncio.run(FS.get_financials("QZQ", "US")) == {"annual": [], "quarterly": []}
 
-    async def 지표(symbol, market, 기다림=None):
+    async def 지표(symbol, market, 기다림=None, 바깥허락=None):
         return {"per": 9.0}
     monkeypatch.setattr(FS, "_투자지표", 지표)
     assert asyncio.run(FS.get_fundamentals("QZQ", "US")) == {"per": 9.0}
 
 
 def test_투자지표는_빈_칸만_스크리닝_표로(원천, monkeypatch):
-    async def 반쪽(symbol, market, 기다림=None):
+    async def 반쪽(symbol, market, 기다림=None, 바깥허락=None):
         return {"per": 9.0, "sector": "IT", "pbr": None}
     monkeypatch.setattr(FS, "_투자지표", 반쪽)
     # 시가총액 240 = 시세 40 × 6주 — 순이익 12 ÷ 6주 = EPS 2 와 맞는다
@@ -210,10 +210,10 @@ def test_투자지표는_빈_칸만_스크리닝_표로(원천, monkeypatch):
 
 
 def test_종목_상세_API_도_같은_숫자(원천, monkeypatch):
-    async def 빈것(symbol, market, 기다림=None):
+    async def 빈것(symbol, market, 기다림=None, 바깥허락=None):
         return {"annual": [], "quarterly": []}
 
-    async def 빈지표(symbol, market, 기다림=None):
+    async def 빈지표(symbol, market, 기다림=None, 바깥허락=None):
         return {}
     monkeypatch.setattr(FS, "_재무제표", 빈것)
     monkeypatch.setattr(FS, "_투자지표", 빈지표)

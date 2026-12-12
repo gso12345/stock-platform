@@ -26,20 +26,25 @@
  */
 import type { QuantFactor, QuantScoreResult } from "@/api/stocks";
 import type { QuantRankInfo } from "@/api/quant";
-import { Card } from "@/components/ui";
+import { Card, 못불러옴 } from "@/components/ui";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { gradeColor, scoreColor, 상위글, 기준글 } from "@/utils/quant";
 
 /** 점수에 맞는 색값.
  *
  *  SVG 는 클래스로 못 칠한다(stroke 는 CSS 변수로 받아야 한다). 그래서
- *  scoreColor 와 **같은 경계**를 쓰는 색값을 따로 둔다. 경계가 어긋나면
- *  같은 점수가 글자와 막대에서 다른 색이 된다. */
+ *  scoreColor 와 **같은 경계·같은 색**을 CSS 변수로 둔다 — scoreColor 가
+ *  'text-good' 이면 여기는 'var(--good)'. 경계나 색이 어긋나면 같은 점수가
+ *  글자와 막대에서 다른 색이 된다.
+ *
+ *  예전엔 초록·노랑·빨강 hex 였다. 빨강=오름으로 보는 사람에게 낮은 점수의
+ *  빨간 막대가 '올랐다' 로 읽혔고, 노랑 가운데는 경고처럼 읽혔다. 좋다·나쁘다는
+ *  오름·내림 색과 겹치지 않는 good·warn, 가운데는 글자색이다. */
 export function 점수색값(s: number | null): string {
   if (s == null) return "var(--text-dim)";
-  if (s >= 60) return "#10b981";      // accent-green
-  if (s >= 40) return "#f59e0b";      // accent-yellow
-  return "#ef4444";                   // accent-red
+  if (s >= 60) return "var(--good)";
+  if (s >= 40) return "var(--text-secondary)";
+  return "var(--warn)";
 }
 
 /**
@@ -136,8 +141,9 @@ export function 순위줄({ r }: { r: QuantRankInfo }) {
         </div>
       )}
       {r.grade_note && <span className="text-2xs text-accent-yellow/90 break-keep">{r.grade_note}</span>}
+      {/* 자본잠식은 '나쁘다' 이지 '내렸다' 가 아니다 — 오름·내림 색(빨강)이 아니라 warn */}
       {r.flags?.capital_impaired && (
-        <span className="text-2xs text-accent-red break-keep">
+        <span className="text-2xs text-warn break-keep">
           자본잠식이에요 — 자본이 0 이하라 ROE 는 빼고, PBR·부채비율은 최저점으로 매겼어요
         </span>
       )}
@@ -160,7 +166,7 @@ function 막대({ score, 두껍게 }: { score: number | null; 두껍게?: boolea
 }
 
 export default function QuantScoreView({
-  quantScore, 받는중, 모으는중, 설정버튼, 설정패널,
+  quantScore, 받는중, 모으는중, 설정버튼, 설정패널, 오류, 다시,
 }: {
   quantScore: QuantScoreResult | undefined;
   받는중: boolean;
@@ -168,10 +174,30 @@ export default function QuantScoreView({
   모으는중: boolean;
   설정버튼: React.ReactNode;
   설정패널: React.ReactNode;
+  /** 점수를 못 받았을 때의 error(useQuery) — 점수가 없으면 '못 불러왔다' 와 다시 시도를 보인다 */
+  오류?: unknown;
+  /** 다시 묻기(refetch) */
+  다시?: () => void;
 }) {
   const 기다림 = 받는중 || 모으는중;
   const factors = quantScore?.factors ?? [];
   const { 강점, 약점 } = 강점약점(factors);
+
+  /* 못 받았는데 점수도 없으면 — 예전엔 게이지가 '—' 인 채 빈 칸 다섯으로 남아, 이 종목은 점수를 못 내는 줄
+     알았다. 실제로는 서버가 자다 깨는 중이라 한 번 더 누르면 되는 일이 대부분이다. 기준 수정은 그대로 둔다 —
+     기준을 바꾸면 다시 묻는다 */
+  if (오류 && !quantScore) {
+    return (
+      <Card className="flex flex-col gap-2">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="text-sm font-semibold text-text-secondary">퀀트 점수</h2>
+          {설정버튼}
+        </div>
+        {설정패널}
+        <못불러옴 사유={오류} 다시={다시} />
+      </Card>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -182,22 +208,24 @@ export default function QuantScoreView({
 
           <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
             <div className="flex items-start justify-between gap-2">
-              <span className="text-sm font-semibold text-text-secondary">퀀트 점수</span>
+              {/* 탭 안의 제목 — 화면 읽기가 제목으로 건너뛸 수 있게(예전엔 그냥 글자였다) */}
+              <h2 className="text-sm font-semibold text-text-secondary">퀀트 점수</h2>
               {설정버튼}
             </div>
 
             {/* ── 강점·약점 ──
                 다섯 칸을 눈으로 훑어 제일 높은 것과 낮은 것을 찾는 일은
-                화면이 해야 한다. 사람이 매번 하면 그게 곧 안 보는 이유다 */}
+                화면이 해야 한다. 사람이 매번 하면 그게 곧 안 보는 이유다.
+                칩은 good·warn 옅은 바탕에 같은 색 글자 — 초록·빨강이면 빨강=오름 설정에서 약점이 '오름' 으로 읽혔다 */}
             {!기다림 && 강점 && 약점 && (
               <div className="flex flex-col gap-1" data-testid="강점약점">
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className="px-1.5 py-0.5 rounded bg-accent-green/15 text-accent-green font-semibold">강점</span>
+                  <span className="px-1.5 py-0.5 rounded bg-good/15 text-good font-semibold">강점</span>
                   <span className="text-text-secondary">{강점.label}</span>
                   <span className={`font-mono font-bold ${scoreColor(강점.score)}`}>{강점.score}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className="px-1.5 py-0.5 rounded bg-accent-red/15 text-accent-red font-semibold">약점</span>
+                  <span className="px-1.5 py-0.5 rounded bg-warn/15 text-warn font-semibold">약점</span>
                   <span className="text-text-secondary">{약점.label}</span>
                   <span className={`font-mono font-bold ${scoreColor(약점.score)}`}>{약점.score}</span>
                 </div>

@@ -124,6 +124,8 @@ class Test담아둔_재무제표의_판:
 
     def _db(self, monkeypatch, 담긴것):
         monkeypatch.setattr(FS, "_db_get", lambda model, s, m, h: 담긴것)
+        # DB 는 한 번만 읽고 나이로 가른다(_db_읽기) — (담긴 것, 몇 시간 묵었나)
+        monkeypatch.setattr(FS, "_db_읽기", lambda model, s, m, h: (담긴것, 1.0))
         저장 = []
         monkeypatch.setattr(FS, "_db_set", lambda model, s, m, d: 저장.append(d))
         return 저장

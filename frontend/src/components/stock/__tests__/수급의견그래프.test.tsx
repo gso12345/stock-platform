@@ -166,6 +166,24 @@ describe("투자의견 — 매수·매도는 오름·내림 색, 보유는 회�
     expect(screen.getByRole("img", { name: /목표가 범위 ₩80 ~ ₩150, 현재가 ₩100, 평균 목표가 ₩120/ })).toBeTruthy();
   });
 
+  it("리포트 액션 — 오른 것은 오름 색, 내린 것은 내림 색, '신규' 는 방향 없는 색", () => {
+    /* 신규를 파랑으로 칠하면 빨강=오름 설정에서 '내림' 으로 읽혔다 */
+    useSettingsStore.setState({ colorScheme: "red-blue" } as any);
+    의견그리기({ analystData: { ...의견자료, reports: [
+      { date: "2026-12-05", firm: "가증권", from_grade: "Hold", to_grade: "Buy", action: "up", price_action: "Raises", target: 130 },
+      { date: "2026-12-04", firm: "나증권", to_grade: "Overweight", action: "main", price_action: "Lowers", target: 110 },
+      { date: "2026-12-03", firm: "다증권", to_grade: "Underweight", action: "init", price_action: "Announces", target: 90 },
+    ] } as any });
+    expect(screen.getByText("등급↑ · 목표가↑").className).toMatch(/text-accent-red/);
+    expect(screen.getByText("목표가↓").className).toMatch(/text-accent-blue/);
+    const 신규 = screen.getByText("신규");
+    expect(신규.className).not.toMatch(/accent-(blue|red|green)/);
+    expect(신규.className).toMatch(/text-text-primary/);
+    // 등급은 한국어로
+    expect(screen.getByText("비중확대")).toBeTruthy();
+    expect(screen.getByText("비중축소")).toBeTruthy();
+  });
+
   it("받는 동안엔 카드 자리 — 가운데 도는 원이 아니라", () => {
     const { container } = 의견그리기({ loadingAnalyst: true });
     expect(screen.getByRole("status", { name: "투자의견 불러오는 중" })).toBeTruthy();
@@ -251,5 +269,91 @@ describe("이름표를 눌러 빼고 넣기 — 수급·컨센서스", () => {
     await u.click(within(screen.getByRole("group", { name: "그래프에 넣을 것" })).getByRole("button", { name: "매출" }));
     const 색들 = new Set([...그림.querySelectorAll(".recharts-bar-rectangle path")].map((p) => p.getAttribute("fill")));
     expect(색들).toEqual(new Set(["var(--chart-2)", "var(--chart-3)"]));
+  });
+});
+
+describe("리포트 — 등급은 한국어, 액션은 등급·목표가를 함께, '신규'는 방향 없이", () => {
+  const 리포트들 = [
+    { date: "2026-11-01", firm: "가증권", action: "up", price_action: "Raises", from_grade: "Neutral", to_grade: "Overweight", target: 245.5, prior_target: 200 },
+    { date: "2026-10-20", firm: "나증권", action: "main", price_action: "Lowers", from_grade: "Underweight", to_grade: "Underweight", target: 150, prior_target: 180 },
+    { date: "2026-10-02", firm: "다증권", action: "init", price_action: "Announces", from_grade: "", to_grade: "Buy", target: 300 },
+  ];
+  const 해외의견 = { price_targets: null, consensus: null, reports: 리포트들 };
+
+  it("빨강/파랑: 오른 쪽 빨강 · 내린 쪽 파랑 · '신규'는 오름·내림 색이 아니다", () => {
+    useSettingsStore.setState({ colorScheme: "red-blue" } as any);
+    의견그리기({ analystData: 해외의견, isKR: false });
+    expect(screen.getByText("등급↑ · 목표가↑").className).toMatch(/text-accent-red/);
+    expect(screen.getByText("목표가↓").className).toMatch(/text-accent-blue/);
+    const 신규 = screen.getByText("신규");
+    expect(신규.className).not.toMatch(/accent-(blue|red|green)/);
+    expect(신규.className).toMatch(/text-text-primary/);
+    expect(신규.className).toMatch(/ring-border/);
+  });
+
+  it("등급은 한국어로 — 바뀌었으면 '중립 → 비중확대'", () => {
+    의견그리기({ analystData: 해외의견, isKR: false });
+    expect(screen.getByText("중립 → 비중확대")).toBeInTheDocument();
+    expect(screen.getByText("비중축소")).toBeInTheDocument();
+    expect(screen.getByText("매수")).toBeInTheDocument();
+    expect(screen.queryByText(/Overweight|Underweight/)).toBeNull();
+  });
+
+  it("등급 색 — 매수 쪽 오름 색, 매도 쪽 내림 색(초록/빨강)", () => {
+    의견그리기({ analystData: 해외의견, isKR: false });
+    expect(screen.getByText("중립 → 비중확대").className).toMatch(/text-accent-green/);
+    expect(screen.getByText("비중축소").className).toMatch(/text-accent-red/);
+  });
+
+  it("목표가는 소수 둘째 자리까지 — 예전엔 '$245' 로 잘렸다", () => {
+    의견그리기({ analystData: 해외의견, isKR: false });
+    expect(screen.getByText("$245.50")).toBeInTheDocument();
+    expect(screen.queryByText("$245")).toBeNull();
+  });
+
+  it("원화로 보기면 환율을 곱한 원", () => {
+    의견그리기({ analystData: 해외의견, isKR: false, showKRW: true, exchangeRate: 1400 });
+    expect(screen.getByText("₩343,700")).toBeInTheDocument();
+  });
+});
+
+describe("합의 — 글자와 색이 같은 경계", () => {
+  /* 예전 머리 줄은 글자는 3.5·2.5, 색은 4·3 에서 갈려 3.5~4점 '매수' 가 노랑이었다 */
+  it("3.6점은 '매수' 에 오름 색 · 3.2점은 '보유' 에 글자색 · 2.4점은 '매도' 에 내림 색", () => {
+    const 그려보기 = (consensus: Record<string, number>) => 의견그리기({ analystData: { consensus, reports: [] } });
+    const 첫 = 그려보기({ strong_buy: 0, buy: 3, hold: 2, sell: 0, strong_sell: 0 });     // 3.6
+    expect(screen.getByText("매수", { selector: "span.text-2xl" }).className).toMatch(/text-accent-green/);
+    첫.unmount();
+    const 둘 = 그려보기({ strong_buy: 0, buy: 3, hold: 1, sell: 0, strong_sell: 1 });     // 3.2 → 보유
+    expect(screen.getByText("보유", { selector: "span.text-2xl" }).className).toMatch(/text-text-primary/);
+    둘.unmount();
+    그려보기({ strong_buy: 0, buy: 0, hold: 2, sell: 3, strong_sell: 0 });               // 2.4 → 매도
+    expect(screen.getByText("매도", { selector: "span.text-2xl" }).className).toMatch(/text-accent-red/);
+  });
+});
+
+describe("못 받았을 때 — '없다' 가 아니라 '못 불러왔다' 와 다시 시도", () => {
+  it("투자의견", async () => {
+    const 다시 = vi.fn();
+    의견그리기({ analystData: undefined, 의견오류: { response: { status: 500 } }, 의견다시: 다시 });
+    expect(screen.queryByText("투자의견 자료가 아직 없어요")).toBeNull();
+    expect(screen.getByText("서버에 문제가 있어 불러오지 못했습니다")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(다시).toHaveBeenCalledTimes(1);
+  });
+
+  it("컨센서스 — 기간 칩은 그대로", async () => {
+    const 다시 = vi.fn();
+    의견그리기({ analystSubTab: "consensus", forecasts: undefined, 전망오류: new Error("Network Error"), 전망다시: 다시 });
+    expect(screen.queryByText(/컨센서스 자료가 아직 없어요/)).toBeNull();
+    expect(screen.getByRole("button", { name: "연간" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(다시).toHaveBeenCalledTimes(1);
+  });
+
+  it("자료가 있으면 오류가 있어도 자료를 보인다", () => {
+    의견그리기({ 의견오류: { response: { status: 500 } }, 의견다시: vi.fn() });
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
+    expect(screen.getByText("₩120")).toBeInTheDocument();
   });
 });

@@ -41,6 +41,7 @@ class _알림:
 class _질의:
     def __init__(self, rows): self._rows = rows
     def filter(self, *a, **k): return self
+    def join(self, *a, **k): return self       # 확인하기 가 사람마다 순번을 붙인 안쪽 질의와 잇는다
     def order_by(self, *a, **k): return self
     def limit(self, *a, **k): return self
     def all(self): return list(self._rows)

@@ -3,17 +3,15 @@ OpenDART API — 국내 기업 공시/재무제표
 https://opendart.fss.or.kr — 무료
 """
 import httpx
-from app.core.http import SSL
+from app.core.http import SSL, 공용_동기
 import zipfile
 import io
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from app.core.config import settings
 from app.core.cache import cache
 from app.db.database import SessionLocal
 from app.models.stock import DisclosuresCache, DartCorpMapCache
-from app.core.cpu import io_worker_count
 
 BASE = "https://opendart.fss.or.kr/api"
 
@@ -105,7 +103,8 @@ class DARTService:
     def _get(self, endpoint: str, params: dict) -> dict:
         params["crtfc_key"] = settings.DART_API_KEY
         try:
-            r = httpx.get(f"{BASE}/{endpoint}", params=params, timeout=15, verify=SSL)
+            # 연결은 같이 쓴다(core/http.공용_동기) — 국내 재무 한 번에 13건이 같은 곳으로 간다
+            r = 공용_동기("dart", timeout=15).get(f"{BASE}/{endpoint}", params=params)
             return r.json()
         except Exception:
             return {"status": "999"}
@@ -186,11 +185,10 @@ class DARTService:
         ]
 
         # 연간/분기 조회를 동시 실행 (순차 13회 → 병렬)
-        with ThreadPoolExecutor(max_workers=io_worker_count(default=8)) as ex:
-            annual_futs = [ex.submit(self._fetch_single, corp_code, y, rt) for y, rt in annual_jobs]
-            quarterly_futs = [ex.submit(self._fetch_single, corp_code, y, rt) for y, rt in quarterly_jobs]
-            annual_rows = [f.result() for f in annual_futs]
-            quarterly_rows = [f.result() for f in quarterly_futs]
+        # 부를 때마다 풀(8스레드)을 새로 짓지 않고 같이 쓰는 풀에서(core/executor.api_executor)
+        from app.core.executor import api로_한꺼번에
+        결과들 = api로_한꺼번에([(self._fetch_single, corp_code, y, rt) for y, rt in annual_jobs + quarterly_jobs])
+        annual_rows, quarterly_rows = 결과들[:len(annual_jobs)], 결과들[len(annual_jobs):]
         annual_rows = [r for r in annual_rows if r]
         quarterly_rows = [r for r in quarterly_rows if r]
 

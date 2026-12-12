@@ -17,7 +17,7 @@ import { useNavigate, Link } from "react-router-dom";
 import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
 import Avatar from "@/components/community/Avatar";
 import 글메뉴, { type 메뉴항목 } from "@/components/community/글메뉴";
-import 종목칩 from "@/components/community/종목칩";
+import 종목칩, { 갈수있는태그 } from "@/components/community/종목칩";
 import 사진보기 from "@/components/community/사진보기";
 import 신고창, { 신고보내기 } from "@/components/community/신고창";
 import { COMMENT_MAX } from "@/constants/community";
@@ -454,12 +454,13 @@ export default function PostDetailModal({
             </div>
           )}
 
-          {post.tags && post.tags.length > 0 && (
+          {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자다 */}
+          {갈수있는태그(post.tags).length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {post.tags.map((t) => (
+              {갈수있는태그(post.tags).map((t) => (
                 <Link
                   key={`${t.market}-${t.symbol}`}
-                  to={`/stocks/${t.market}/${t.symbol}`}
+                  to={t.주소}
                   onClick={onClose}
                   className="text-xs font-semibold text-accent-blue hover:underline"
                 >

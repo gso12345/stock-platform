@@ -42,7 +42,8 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/dashboard", tags=["대시보드"])
 #: 무거운 길에만 따로 건다(앱 전체 기본은 길마다 분당 300번). 점검: 지수 차트 한 번이 0.15 CPU 로 1초 가까이 들어,
 #  한 사람이 1~2번/초로만 불러도 서버가 멈췄다 — 화면은 많아야 분당 몇 번 부른다
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 배경에서 채우는 중인 것 (표 → 시작한 때). 이보다 오래되면 멈춘 것으로 보고 다시 띄운다 —
 #: 원천 하나가 답을 안 줘 채우기가 영영 안 끝나면, 이 표시가 남아 다시 채우지 않았다
@@ -742,7 +743,9 @@ async def get_index_detail(request: Request, name: str = Path(..., pattern=_INDE
 
 
 @router.get("/index/{name}/ohlcv")
-@limiter.limit("30/minute")
+# 30/분이던 것을 60/분으로 — 열쇠가 주소 단위였을 땐 지수·기간마다 따로 30번이었다. 이제 이 길 전체를 한 칸으로
+# 세므로(key_style=endpoint) 지수·기간을 바꿔 가며 보는 사람이 막히지 않게 올린다. 무거운 계산은 눌린 캐시가 맡는다
+@limiter.limit("60/minute")
 async def get_index_ohlcv(
     request: Request,
     name: str = Path(..., pattern=_INDEX_PATTERN),

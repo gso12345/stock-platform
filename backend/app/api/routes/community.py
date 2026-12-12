@@ -87,7 +87,9 @@ def _account_key(request: Request) -> str:
 # 쓰기 엔드포인트에는 아무 제한이 없었다. 자동화 도구로 글·댓글·좋아요를
 # 초당 수십 번 보내면 피드가 도배되고 DB 쓰기가 그대로 늘어난다.
 # 사람이 손으로 쓰는 속도보다 넉넉하게, 자동 반복은 걸리도록 잡는다.
-limiter = Limiter(key_func=_account_key)
+# 열쇠 범위는 '길(함수)' 단위(key_style=endpoint) — 계정 기준으로 세려던 뜻에 맞춘다. 기본(url)은 주소마다 따로 세어,
+# 글 번호만 바꿔 가며 댓글·좋아요를 보내면 글마다 제한이 새로 시작됐다. 쪽지(dm)도 이 limiter 를 같이 쓴다 — 값은 그대로
+limiter = Limiter(key_func=_account_key, key_style="endpoint")
 
 _SYMBOL_RE = r"^[A-Za-z0-9.\-]{1,20}$"
 

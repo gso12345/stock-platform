@@ -152,6 +152,32 @@ describe("2 — 글쓰기 단추", () => {
   });
 });
 
+describe("종목 태그 — 갈 수 있는 것만 링크로", () => {
+  /* 태그는 글쓴이가 적은 글자다. 손으로 /stocks/${market}/${symbol} 을 이으면 '/'·'?' 가 섞인 태그가 엉뚱한 화면을
+     열었다 — 종목 꼴인 태그만 링크로 둔다 */
+  it("종목 꼴이 아닌 태그는 빼고, 남은 것은 종목주소로", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 7, tags: [
+      { symbol: "000660", market: "KR", name: "SK하이닉스" },
+      { symbol: "../../admin", market: "KR", name: "가짜" },
+      { symbol: "TSLA?x=1", market: "US" },
+      { symbol: "NVDA", market: "US" },
+    ] })]));
+    그리기();
+    expect(await screen.findByRole("link", { name: "#SK하이닉스" })).toHaveAttribute("href", "/stocks/KR/000660");
+    expect(screen.getByRole("link", { name: "#NVDA" })).toHaveAttribute("href", "/stocks/US/NVDA");
+    expect(screen.queryByText("#가짜")).toBeNull();
+    expect(screen.queryByText(/TSLA/)).toBeNull();
+    for (const a of screen.getAllByRole("link")) expect(a.getAttribute("href")).not.toMatch(/\.\.|\?x=/);
+  });
+
+  it("갈 수 있는 태그가 하나도 없으면 태그 줄을 안 그린다", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 8, tags: [{ symbol: "<script>", market: "KR" }] })]));
+    그리기();
+    await screen.findByText("삼성전자 3분기 실적 리뷰");
+    expect(screen.queryByText(/^#/)).toBeNull();
+  });
+});
+
 describe("4 — 종목 이름", () => {
   it("코드 대신 이름 칩, '종목 보기 →' 는 없다", async () => {
     그리기();

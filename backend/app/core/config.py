@@ -6,6 +6,16 @@ log = logging.getLogger(__name__)
 
 _PLACEHOLDER = "your-secret-key-change-this"
 
+#: 운영(production·staging)에서 환경변수 SECRET_KEY 가 없을 때 처음 남기는 말. 운영은 뜰 때(main.lifespan) DB 의
+#  system_settings.jwt_secret 키를 읽어 그것으로 서명한다 — 그러니 이때는 '아직 모른다' 이지 '위조 위험' 이 아니다.
+#  예전엔 여기서 곧장 아래 경고(_SECRET_KEY_안내)를 error 로 남겨, 실제로는 DB 키로 돌고 있는데도 '파생 키로 서명
+#  중' 이라고 읽혔다. 무엇으로 서명하는지는 뜬 뒤 한 번 더 남기고(main.lifespan), 관리자 화면(/admin/system 의
+#  jwt_key_source)에서도 본다. DB 를 못 읽어 정말 파생 키로 돌 때만 아래 경고를 error 로 남긴다.
+_SECRET_KEY_DB대기 = (
+    "환경변수 SECRET_KEY 가 없습니다. 서버가 뜰 때 DB(system_settings.jwt_secret)의 키를 읽어 그것으로 서명합니다 — "
+    "DB 를 못 읽으면 DATABASE_URL 에서 파생한 키로 서명하게 되니 뜬 뒤의 'JWT 서명 키' 로그를 확인해 주세요."
+)
+
 _SECRET_KEY_안내 = (
     "SECRET_KEY 가 없어 DATABASE_URL 로부터 파생한 키로 토큰에 서명하고 있습니다. "
     "DATABASE_URL 은 로그·백업·설정 화면에 드러나기 쉬운 값이라, 그것을 아는 "
@@ -35,23 +45,21 @@ class Settings(BaseSettings):
         그래서 프로덕션에서는 파생하지 않고 아예 못 뜨게 막는다. 조용히
         약한 키로 도는 것보다 배포가 실패하는 편이 낫다.
         """
-        if self.SECRET_KEY and self.SECRET_KEY != _PLACEHOLDER:
+        if self.secret_key_from_env():
             return self.SECRET_KEY
 
         if self.APP_ENV in ("production", "staging"):
-            # 원래는 여기서 막으려 했다. 다만 지금 배포에서 환경변수가 실제로
-            # 들어 있는지 확인되지 않아, 막으면 서비스가 통째로 안 뜬다.
-            # 그래서 우선 크게 알리기만 한다.
-            #
-            # SECRET_KEY 를 넣은 것을 확인한 뒤에는 아래 두 줄을
-            #     raise RuntimeError(_SECRET_KEY_안내)
-            # 로 바꾼다. 조용히 약한 키로 도는 것보다 배포가 실패하는 편이
-            # 낫다 — 파생 키는 DATABASE_URL 만 알면 누구나 다시 만들 수 있고,
-            # 그러면 관리자 토큰까지 위조된다.
-            log.error(_SECRET_KEY_안내)
+            # 막지(raise) 않는다 — 운영은 뜰 때 DB(system_settings.jwt_secret)의 키로 바꿔 끼우므로, 여기서
+            # 막으면 멀쩡히 DB 키로 돌던 서비스가 통째로 안 뜬다. 무엇으로 서명하는지는 뜬 뒤(main.lifespan)
+            # 한 번 더 남기고, DB 를 못 읽어 정말 이 파생 키로 돌면 그때 _SECRET_KEY_안내 를 error 로 남긴다.
+            log.warning(_SECRET_KEY_DB대기)
 
         seed = f"stock-platform-{self.DATABASE_URL}"
         return "sp-" + hashlib.sha256(seed.encode()).hexdigest()
+    def secret_key_from_env(self) -> bool:
+        """환경변수(또는 .env)로 SECRET_KEY 를 넣었나 — 기본값 그대로면 거짓"""
+        return bool(self.SECRET_KEY) and self.SECRET_KEY != _PLACEHOLDER
+
     FRONTEND_URL: str = "http://localhost:5173,https://stock-platform-one.vercel.app"
     APP_ENV: str = "development"   # "production"으로 설정하면 CORS strict 모드
 
@@ -109,8 +117,9 @@ settings = Settings()
 
 if settings.SECRET_KEY == _PLACEHOLDER:
     if settings.APP_ENV in ("production", "staging"):
-        # 기동 로그 맨 앞에서도 보이게 한다 — 묻히면 못 보고 지나간다
-        log.error("[보안] %s", _SECRET_KEY_안내)
+        # 기동 로그 맨 앞에서도 보이게 한다 — 다만 운영은 뜰 때 DB 키로 바꿔 끼우므로 '위조 위험' 경고(error)는
+        # DB 를 못 읽었을 때만 main.lifespan 이 남긴다(_SECRET_KEY_DB대기 참고)
+        log.warning("[보안] %s", _SECRET_KEY_DB대기)
     else:
         log.warning("SECRET_KEY가 기본값입니다. 개발 환경이므로 DATABASE_URL로부터 임시 키를 만듭니다.")
 

@@ -15,12 +15,18 @@ function t(d: OHLCV): ChartTime {
   return d.time !== undefined ? d.time : d.date;
 }
 
-/* ── SMA ──────────────────────────────────────────────── */
+/* ── SMA ──────────────────────────────────────────────
+ * 미끄러지는 합으로 센다 — 들어오는 종가를 더하고 창을 떠나는 종가를 뺀다.
+ * 예전엔 봉마다 창을 통째로 잘라(slice) 다시 더해서 봉 수 × 기간만큼 돌았다. '최대' 일봉 수천 개에
+ * MA 를 셋만 켜도 15초마다 오는 갱신 때마다 수십만 번을 더했다. */
 export function calcMA(data: OHLCV[], period: number): TimedValue[] {
-  const result = [];
-  for (let i = period - 1; i < data.length; i++) {
-    const sum = data.slice(i - period + 1, i + 1).reduce((a, b) => a + b.close, 0);
-    result.push({ time: t(data[i]), value: sum / period });
+  const result: TimedValue[] = [];
+  if (!(period >= 1)) return result;
+  let 합 = 0;
+  for (let i = 0; i < data.length; i++) {
+    합 += data[i].close;
+    if (i >= period) 합 -= data[i - period].close;
+    if (i >= period - 1) result.push({ time: t(data[i]), value: 합 / period });
   }
   return result;
 }
@@ -39,13 +45,32 @@ export function calcEMA(data: OHLCV[], period: number): TimedValue[] {
   return result;
 }
 
-/* ── 볼린저 밴드 ─────────────────────────────────────── */
+/* ── 볼린저 밴드 ───────────────────────────────────────
+ * 평균과 표준편차(모집단 — 예전과 같은 정의)를 미끄러지는 합과 제곱합으로 센다. 예전엔 봉마다 창을
+ * 통째로 두 번 돌아 봉 수 × 기간만큼 셌다.
+ *
+ * 제곱합으로 분산을 내면(제곱의 평균 − 평균의 제곱) 큰 두 수를 빼게 된다. 원화 주가는 백만 원대라
+ * 제곱하면 10¹² 이고, 그 크기끼리 빼면 정작 표준편차가 담긴 아래 자리가 날아간다. 그래서 첫 종가를
+ * 기준으로 빼 두고 작은 움직임만 더하고 제곱한다 — 분산은 옮겨도 안 바뀌고, 평균은 기준을 다시 더한다. */
 export function calcBB(data: OHLCV[], period = 20, mult = 2) {
   const upper: TimedValue[] = [], middle: TimedValue[] = [], lower: TimedValue[] = [];
-  for (let i = period - 1; i < data.length; i++) {
-    const slice = data.slice(i - period + 1, i + 1).map(d => d.close);
-    const mean = slice.reduce((a, b) => a + b, 0) / period;
-    const std  = Math.sqrt(slice.reduce((a, b) => a + (b - mean) ** 2, 0) / period);
+  if (!(period >= 1) || !data.length) return { upper, middle, lower };
+  const 기준 = data[0].close;
+  let 합 = 0, 제곱합 = 0;
+  for (let i = 0; i < data.length; i++) {
+    const c = data[i].close - 기준;
+    합 += c;
+    제곱합 += c * c;
+    if (i >= period) {
+      const 나간것 = data[i - period].close - 기준;
+      합 -= 나간것;
+      제곱합 -= 나간것 * 나간것;
+    }
+    if (i < period - 1) continue;
+    const 옮긴평균 = 합 / period;
+    const mean = 옮긴평균 + 기준;
+    /* 빼다 남은 아주 작은 음수(−1e-9 같은 것)에 sqrt 를 하면 NaN 이 되어 띠가 통째로 사라진다 */
+    const std  = Math.sqrt(Math.max(0, 제곱합 / period - 옮긴평균 * 옮긴평균));
     const tm = t(data[i]);
     middle.push({ time: tm, value: mean });
     upper.push({ time: tm, value: mean + mult * std });

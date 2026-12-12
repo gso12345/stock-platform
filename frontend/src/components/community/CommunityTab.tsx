@@ -8,6 +8,7 @@ import {
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { 갈수있는태그 } from "@/components/community/종목칩";
 import api from "@/api/client";
 import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
 import { 빈화면, ConfirmDialog, Button } from "@/components/ui";
@@ -263,12 +264,13 @@ const PostCard = memo(function PostCard({
           )}
 
           {/* 종목 태그 */}
-          {post.tags && post.tags.length > 0 && (
+          {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자다 */}
+          {갈수있는태그(post.tags).length > 0 && (
             <div className="flex flex-wrap gap-1 mb-2">
-              {post.tags.map((t) => (
+              {갈수있는태그(post.tags).map((t) => (
                 <Link
                   key={t.symbol}
-                  to={`/stocks/${t.market}/${t.symbol}`}
+                  to={t.주소}
                   className="text-2xs font-semibold px-1.5 py-0.5 rounded bg-accent-blue/10 text-accent-blue hover:bg-accent-blue/20 transition-colors"
                 >
                   #{t.market === "KR" && t.name ? t.name : t.symbol}

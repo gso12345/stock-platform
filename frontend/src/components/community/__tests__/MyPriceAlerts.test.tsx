@@ -198,3 +198,49 @@ describe("누르면 화면이 먼저 바뀐다", () => {
     expect(qc.getQueryData(내알림열쇠)).toBeTruthy();
   });
 });
+
+describe("안 됐으면 왜인지 말한다", () => {
+  /* 예전엔 실패를 조용히 되돌리기만 해서, 스위치가 혼자 도로 꺼진 것처럼 보였다. 서버는 다시 켤 때도 30개 상한을
+     지키는데, 그 까닭('30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.')이 어디에도 안 나왔다 */
+  const 상한 = "알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.";
+
+  it("다시 켜기가 상한에 걸리면 — 스위치는 되돌리고 서버의 까닭을 그대로", async () => {
+    vi.mocked(alertsApi.toggleAlert).mockRejectedValue({ response: { status: 400, data: { detail: 상한 } } });
+    그리기([알림({ id: 1, is_active: false })]);
+    await userEvent.click(await screen.findByRole("switch"));
+    const 알림말 = await screen.findByRole("alert");
+    expect(알림말).toHaveTextContent(상한);
+    expect(알림말).not.toHaveTextContent(/불러오지 못했/);
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("지우기가 안 되면 — 되살리고 지우지 못했다고(연결이 끊겼으면 그렇다고)", async () => {
+    vi.mocked(alertsApi.deleteAlert).mockReset();
+    vi.mocked(alertsApi.deleteAlert).mockRejectedValue(new Error("끊김"));
+    그리기([알림({ id: 1 })]);
+    await screen.findByText("80,000원 위로");
+    await userEvent.click(screen.getByRole("button", { name: /지우기$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/지우지 못했|연결하지 못했/);
+    expect(screen.getByText("80,000원 위로")).toBeInTheDocument();
+  });
+
+  it("지우기가 서버의 까닭 없이 거절되면 '지우지 못했어요'", async () => {
+    vi.mocked(alertsApi.deleteAlert).mockReset();
+    vi.mocked(alertsApi.deleteAlert).mockRejectedValue({ response: { status: 409, data: {} } });
+    그리기([알림({ id: 1 })]);
+    await screen.findByText("80,000원 위로");
+    await userEvent.click(screen.getByRole("button", { name: /지우기$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("지우지 못했어요. 잠시 뒤 다시 해 주세요");
+  });
+
+  it("다시 누르면 앞의 까닭은 걷는다 — 이번에 된 일에 지난 실패가 남아 있지 않게", async () => {
+    vi.mocked(alertsApi.toggleAlert)
+      .mockRejectedValueOnce({ response: { status: 400, data: { detail: 상한 } } })
+      .mockReturnValueOnce(new Promise(() => {}));
+    그리기([알림({ id: 1, is_active: false })]);
+    await userEvent.click(await screen.findByRole("switch"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(상한);
+    await userEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+});

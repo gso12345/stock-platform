@@ -20,13 +20,17 @@
  * 기간 칩·퍼센트 표기·최고최저 계산은 AssetHistory 에서 그대로 들여온다.
  * 두 벌로 두면 언젠가 한쪽만 고쳐져서, 같아 보이는 두 그래프가 다른
  * 규칙으로 그려진다.
+ *
+ * ── 그림은 SVG 로 직접 ──
+ * 선 하나와 옅은 면, 점선 둘이 전부인데 그래프 묶음(recharts, 압축해도 134KB)을 받아야 그려졌다. 종목 상세를 열면
+ * 가장 먼저 보이는 그림이라, 그 묶음이 다 올 때까지 첫 그림이 늦었다(점검). 같은 모양을 SVG 로 그린다 — 모양·
+ * 색·툴팁·최고최저 점선은 예전 그대로다.
  */
-import { useEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
-import 차트틀, { 그래프미리받기 } from "@/components/chart/ChartFrame";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
-import { 가로축, 기준점선, 툴팁, 선커서, 면투명 } from "@/utils/chartTheme";
+import { 그래프글자, 기준점선, 면투명 } from "@/utils/chartTheme";
 import { 선줄이기, 흐름점상한 } from "@/utils/선줄이기";
 import { use저장된값 } from "@/hooks/useSaved";
 import { 못불러옴 } from "@/components/ui";
@@ -64,8 +68,10 @@ export const 기간표 = [
   { id: "3개월", label: "3개월", 일수: 90,     기간: "3mo", 간격: "1d" },
   { id: "1년",   label: "1년",   일수: 365,    기간: "1y",  간격: "1d" },
   { id: "3년",   label: "3년",   일수: 1095,   기간: "3y",  간격: "1d" },
-  { id: "10년",  label: "10년",  일수: 3650,   기간: "10y", 간격: "1d" },
-  { id: "전체",  label: "전체",  일수: 36500,  기간: "max", 간격: "1d" },
+  /* 10년·전체는 주봉·월봉 — 일봉 전체는 미국 대형주면 1만 줄(약 1MB)인데 모양만 보는 그래프에 다 그릴 수 없어
+     어차피 줄여(LTTB) 그렸다(점검: 응답 80~95% 줄어든다). 지수 칩(지수기간표)과 같은 규칙이다 */
+  { id: "10년",  label: "10년",  일수: 3650,   기간: "10y", 간격: "1wk" },
+  { id: "전체",  label: "전체",  일수: 36500,  기간: "max", 간격: "1mo" },
 ] as const;
 
 export type 기간id = (typeof 기간표)[number]["id"];
@@ -108,7 +114,7 @@ export interface 흐름점 { day: string; close: number; 수익: number }
  * 기간 안에 값이 하나뿐이면 선이 안 그려진다. 그때는 빈 배열을 준다 —
  * 점 하나짜리 선은 그리면 고장으로 보인다.
  */
-export function 흐름만들기(봉들: OHLCV[] | undefined, 일수: number, 분봉 = false): 흐름점[] {
+export function 흐름만들기(봉들: OHLCV[] | undefined, 일수: number, 분봉 = false, 기준값?: number | null): 흐름점[] {
   const 자를날 = new Date();
   자를날.setDate(자를날.getDate() - 일수);
   const 기준 = 자를날.toISOString().slice(0, 10);
@@ -128,12 +134,132 @@ export function 흐름만들기(봉들: OHLCV[] | undefined, 일수: number, 분
   const 최종 = 자른것.length >= 2 ? 자른것 : 쓸것;
   if (최종.length < 2) return [];
 
-  const 처음 = 최종[0].close;
+  /* 기준 — 보통은 기간의 첫 값. '1일' 은 전일 종가를 준다: 첫 5분봉에 견주면 오늘 시가의 갭이 빠져, 머리의 등락률
+     (전일 종가 대비)과 다른 숫자가 됐다(점검) */
+  const 처음 = 기준값 != null && Number.isFinite(기준값) && 기준값 > 0 ? 기준값 : 최종[0].close;
   return 최종.map((b) => ({ ...b, 수익: ((b.close - 처음) / 처음) * 100 }));
+}
+
+/** 가로축 눈금으로 쓸 점 — 끝 둘과 그 사이를 고르게, 점이 적으면 있는 만큼 */
+export function 눈금자리(개수: number, 칸수 = 4): number[] {
+  if (개수 <= 0) return [];
+  if (개수 <= 칸수) return Array.from({ length: 개수 }, (_, i) => i);
+  return Array.from({ length: 칸수 }, (_, i) => Math.round((i * (개수 - 1)) / (칸수 - 1)));
+}
+
+/** SVG 좌표 — 선·면 경로와 값 → y. 값이 모두 같으면 위아래로 1 씩 벌려 가운데에 긋는다 */
+export function 흐름좌표(값들: number[], 넓이: number, 높이: number, 여백 = { 위: 10, 아래: 22, 좌: 4, 우: 4 }, 꼭넣을값: number[] = []) {
+  const n = 값들.length;
+  let 아래값 = Math.min(...값들, ...꼭넣을값);
+  let 위값 = Math.max(...값들, ...꼭넣을값);
+  if (!(위값 - 아래값 > 1e-9)) { 위값 += 1; 아래값 -= 1; }
+  const 그릴넓이 = Math.max(1, 넓이 - 여백.좌 - 여백.우);
+  const 바닥 = 높이 - 여백.아래;
+  const x = (i: number) => 여백.좌 + (n <= 1 ? 그릴넓이 / 2 : (i / (n - 1)) * 그릴넓이);
+  const y = (v: number) => 여백.위 + (1 - (v - 아래값) / (위값 - 아래값)) * (바닥 - 여백.위);
+  const 선 = 값들.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const 면 = n ? `${선}L${x(n - 1).toFixed(1)},${바닥}L${x(0).toFixed(1)},${바닥}Z` : "";
+  /** 화면 x(그림 안 좌표) → 가장 가까운 점의 차례 */
+  const 차례 = (px: number) => (n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((px - 여백.좌) / 그릴넓이) * (n - 1)))));
+  return { x, y, 선, 면, 바닥, 차례 };
+}
+
+/** 흐름 그림 — 선 하나·옅은 면·최고최저 점선·가리키면 그날 값. SVG 로 직접 그린다(위 머리 주석) */
+function 흐름그림({ 점들, 높이, 선색, 칠id, 최고, 최저, 기준선, 값글, 설명, 흐림 }: {
+  점들: 흐름점[];
+  높이: number;
+  선색: string;
+  칠id: string;
+  최고?: number;
+  최저?: number;
+  /** 0% 에 그을 줄 — '1일' 의 전일 종가 */
+  기준선?: boolean;
+  값글: (v: number) => string;
+  설명: string;
+  흐림?: boolean;
+}) {
+  const 칸 = useRef<HTMLDivElement>(null);
+  const [넓이, set넓이] = useState(0);
+  const [가리킴, set가리킴] = useState<number | null>(null);
+  /* 넓이를 재서 그린다 — viewBox 로 늘리면 선 굵기까지 늘어난다 */
+  useLayoutEffect(() => {
+    const 재기 = () => set넓이(Math.floor(칸.current?.getBoundingClientRect().width ?? 0));
+    재기();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(재기) : null;
+    if (ro && 칸.current) ro.observe(칸.current);
+    window.addEventListener("resize", 재기);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", 재기); };
+  }, []);
+
+  const 그릴넓이 = 넓이 > 0 ? 넓이 : 320;
+  const 꼭넣을 = 기준선 ? [0] : [];
+  const 좌표 = useMemo(() => 흐름좌표(점들.map((p) => p.수익), 그릴넓이, 높이, undefined, 꼭넣을),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [점들, 그릴넓이, 높이, 기준선]);
+  const 눈금 = 눈금자리(점들.length);
+  const 고른점 = 가리킴 != null ? 점들[가리킴] : null;
+
+  const 가리키기 = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    set가리킴(좌표.차례(e.clientX - r.left));
+  };
+
+  return (
+    <div ref={칸} className="relative w-full" style={{ height: 높이, opacity: 흐림 ? 0.55 : 1 }}
+         role="img" aria-label={설명} aria-busy={흐림 || undefined}>
+      <svg width={그릴넓이} height={높이} className="block touch-pan-y select-none" aria-hidden
+           data-testid="흐름그림" data-points={점들.length}
+           onPointerMove={가리키기} onPointerDown={가리키기} onPointerLeave={() => set가리킴(null)}>
+        <defs>
+          <linearGradient id={칠id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor={선색} stopOpacity={면투명.위} />
+            <stop offset="100%" stopColor={선색} stopOpacity={면투명.아래} />
+          </linearGradient>
+        </defs>
+        {/* ── 최고·최저 ── 눈금이 하나도 없어서, 선이 오르내리는 모양은 보여도 **얼마나** 오르내렸는지는 안 보였다.
+            두 줄만 그으면 그 사이가 곧 눈금이 된다 */}
+        {[최고, 최저].map((v, i) => v == null ? null : (
+          <line key={i} data-testid="기준선" data-y={v.toFixed(2)}
+                x1={0} x2={그릴넓이} y1={좌표.y(v)} y2={좌표.y(v)}
+                stroke={기준점선.stroke} strokeDasharray={기준점선.strokeDasharray} strokeWidth={기준점선.strokeWidth} />
+        ))}
+        {기준선 && (
+          <line data-testid="전일선" x1={0} x2={그릴넓이} y1={좌표.y(0)} y2={좌표.y(0)}
+                stroke="var(--text-muted)" strokeDasharray="4 3" strokeWidth={1} />
+        )}
+        <path d={좌표.면} fill={`url(#${칠id})`} stroke="none" />
+        <path d={좌표.선} fill="none" stroke={선색} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
+              data-testid="흐름선" data-stroke={선색} />
+        {/* 가로축 — 흐린 글자, 축선·눈금선 없이(예전 recharts 의 가로축과 같은 모양) */}
+        {눈금.map((i, k) => (
+          <text key={i} x={좌표.x(i)} y={높이 - 6} fill="var(--text-dim)" style={{ fontSize: 그래프글자.눈금 }}
+                textAnchor={k === 0 ? "start" : k === 눈금.length - 1 ? "end" : "middle"}>
+            {짧은날(점들[i].day)}
+          </text>
+        ))}
+        {고른점 && (
+          <>
+            <line x1={좌표.x(가리킴!)} x2={좌표.x(가리킴!)} y1={0} y2={좌표.바닥} stroke="var(--text-dim)" strokeWidth={1} />
+            <circle cx={좌표.x(가리킴!)} cy={좌표.y(고른점.수익)} r={4} fill={선색} stroke="var(--bg-card)" strokeWidth={2} />
+          </>
+        )}
+      </svg>
+      {/* 가리킨 날 — %만 적으면 그날 얼마였는지가 사라진다. 둘 다 적는다 */}
+      {고른점 && (
+        <div className="pointer-events-none absolute top-1 z-10 rounded-[10px] border border-border bg-bg-card px-2.5 py-1.5 shadow-float"
+             style={{ left: Math.min(Math.max(좌표.x(가리킴!) - 70, 0), Math.max(0, 그릴넓이 - 150)), fontSize: 그래프글자.툴팁 }}
+             data-testid="흐름툴팁">
+          <div className="text-text-muted">{고른점.day.replace("T", " ").slice(0, 16)}</div>
+          <div className="text-text-primary font-mono tabular-nums">{퍼센트글(고른점.수익)} · {값글(고른점.close)}</div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function PriceTrend({
   market = "", symbol = "", 원천, 기간들 = 기간표, 통화 = "KRW", 자세히, height = 400, 기억열쇠 = "흐름기간:종목", 이름,
+  기준값, 환율,
 }: {
   market?: string;
   symbol?: string;
@@ -145,19 +271,19 @@ export default function PriceTrend({
   통화?: "KRW" | "USD" | "PT";
   /** '자세히' 를 눌렀을 때. 안 주면 그 버튼을 안 그린다 */
   자세히?: () => void;
-  /** 그래프 높이. 자세히 차트와 같은 값을 받아야 오갈 때 화면이
-   *  안 튄다 — 160px 로 못 박혀 있어서, 자세히를 눌렀다 돌아오면
-   *  차트가 3분의 1로 쪼그라들었다 */
+  /** 그래프 높이. 자세히 차트와 같은 값을 받아야 오갈 때 화면이 안 튄다 */
   height?: number;
-  /** 고른 기간을 이 기기에 남겨 둘 칸 — 종목·지수가 따로 기억한다. 예전엔 열 때마다 3개월로 돌아가 1년을 보는
-   *  사람은 매번 다시 눌렀다 */
+  /** 고른 기간을 이 기기에 남겨 둘 칸 — 종목·지수가 따로 기억한다 */
   기억열쇠?: string;
   /** 화면 읽기가 그래프 대신 읽을 설명의 앞머리(종목·지수 이름) */
   이름?: string;
+  /** 전일 종가 — '1일'(분봉)의 수익을 이것과 견준다. 머리의 등락률과 같은 기준이다 */
+  기준값?: number;
+  /** 해외 종목을 원화로 볼 때의 원/달러 — 값(툴팁·현재가)에 곱한다. %는 그대로 */
+  환율?: number;
 }) {
   const [고른기간, set고른기간] = use저장된값<string>(기억열쇠, "3개월");
-  /* 오름·내림 색은 설정을 따른다(초록/빨강 · 빨강/파랑). 이 그래프만
-     안 따르면 같은 화면 안에서 빨강의 뜻이 둘이 된다 */
+  /* 오름·내림 색은 설정을 따른다(초록/빨강 · 빨강/파랑). 이 그래프만 안 따르면 같은 화면 안에서 빨강의 뜻이 둘이 된다 */
   const 배색 = useSettingsStore((s) => s.colorScheme);
   const { pnlColor } = usePnlColors(배색);
   const 오름 = 오름색(배색);
@@ -165,49 +291,36 @@ export default function PriceTrend({
 
   const 기간 = 기간들.find((g) => g.id === 고른기간) ?? 기간들.find((g) => g.id === "3개월") ?? 기간들[0];
   const 일수 = 기간.일수;
-  /* 예전엔 '1d 가 아니면 분봉' 이었다 — 지수 칩의 주봉(1wk)·월봉(1mo)이 분봉으로 셈해져 날짜에 시각이 붙고 너무
-     자주(1분) 다시 물을 뻔했다 */
+  /* 예전엔 '1d 가 아니면 분봉' 이었다 — 지수 칩의 주봉(1wk)·월봉(1mo)이 분봉으로 셈해졌다 */
   const 분봉 = 분봉인가(기간.간격);
+  /* 전일 종가와 견주는 것은 하루치(분봉)일 때만 — 몇 달짜리는 그 기간의 첫 값이 기준이다 */
+  const 쓸기준 = 분봉 && 기준값 != null && 기준값 > 0 ? 기준값 : undefined;
   const 받는법: 흐름원천 = 원천 ?? {
     열쇠: (기간값, 간격) => ["stock-ohlcv", market, symbol, 간격, 기간값],
     받기: (기간값, 간격) => stocksApi.getOHLCV(market, symbol, 기간값, 간격),
   };
 
-  /* 가격을 묻는 동안 그래프 코드도 같이 받는다 — 종목 상세의 기본 차트라,
-     데이터가 온 뒤에 코드를 받기 시작하면 첫 그림이 왕복 하나만큼 늦다 */
-  useEffect(() => { 그래프미리받기(); }, []);
-
   const { data, isLoading, isError, error, refetch, isPlaceholderData } = useQuery<OHLCV[]>({
-    /* 열쇠의 인자 순서를 **종목상세와 같게** 둔다.
-     *
-     *  여기만 (기간, 간격) 이고 종목상세는 (간격, 기간) 이었다. 그래서
-     *  '3개월 일봉' 을 두 화면이 서로 다른 열쇠로 담아, 똑같은 요청이
-     *  두 번 나가고 캐시에도 두 벌이 쌓였다. 0.15 CPU 서버에서 왕복
-     *  하나가 그대로 화면 대기다.
-     *
-     *  부르는 쪽 인자 순서(period, interval)와 열쇠 순서(interval,
-     *  period)가 다른 것이 헷갈림의 뿌리인데, 열쇠 쪽을 바꾸면 종목상세
-     *  세 곳을 다 고쳐야 한다. 수가 적은 이쪽을 맞춘다. */
+    /* 열쇠의 인자 순서를 **종목상세와 같게** 둔다 — (간격, 기간). 예전엔 여기만 (기간, 간격) 이라 '3개월 일봉' 을
+       두 화면이 서로 다른 열쇠로 담아 똑같은 요청이 두 번 나갔다. 수가 적은 이쪽을 맞춘다 */
     queryKey: 받는법.열쇠(기간.기간, 기간.간격),
     queryFn: () => 받는법.받기(기간.기간, 기간.간격),
     enabled: !!원천 || !!symbol,
-    /* 일봉은 자주 안 바뀐다. 분봉은 장중에 계속 바뀌므로 짧게 본다 —
-       '1일' 을 눌렀는데 여섯 시간 전 값이면 보는 뜻이 없다. 지수는 캔들 차트(지수 상세)와 같은 5분 */
+    /* 일봉은 자주 안 바뀐다. 분봉은 장중에 계속 바뀌므로 짧게 본다. 지수는 캔들 차트(지수 상세)와 같은 5분 */
     staleTime: 분봉 ? 60_000 : 원천 ? 300_000 : 21_600_000,
     placeholderData: (prev) => prev,
     /* 지수 길은 원천을 받는 동안 빈 것을 준다 — 캔들 차트처럼 몇 번만 재촉한다(utils/refetch) */
     refetchInterval: 원천 ? 빌때재촉<OHLCV[]>(false) : undefined,
   });
 
-  const 점들 = useMemo(() => 흐름만들기(data, 일수, 분봉), [data, 일수, 분봉]);
-  /* 그리는 점은 상한까지만 — '전체' 는 일봉이 만 개를 넘어 마우스를 움직일 때마다 버벅였다. 꼭짓점을 지키며 줄이고
-     (LTTB), 수익·최고·최저는 줄이기 전 점들로 셈한다 */
+  const 점들 = useMemo(() => 흐름만들기(data, 일수, 분봉, 쓸기준), [data, 일수, 분봉, 쓸기준]);
+  /* 그리는 점은 상한까지만 — '전체' 가 수천 점이면 가리킬 때마다 버벅인다. 꼭짓점을 지키며 줄이고(LTTB),
+     수익·최고·최저는 줄이기 전 점들로 셈한다 */
   const 그릴점 = useMemo(() => 선줄이기(점들, 흐름점상한, (p) => p.수익), [점들]);
   const 변화 = 점들.length ? 점들[점들.length - 1].수익 : null;
   const 선색 = (변화 ?? 0) >= 0 ? 오름 : 내림;
-  /* 칠 무늬 id 에 색을 섞는다. 고정 id 로 두면 색이 다른 그래프가 한
-     화면에 둘 이상 있을 때 먼저 그려진 쪽 색으로 둘 다 칠해진다 —
-     SVG 는 문서 전체에서 id 하나를 찾는다 */
+  /* 칠 무늬 id 에 색을 섞는다 — SVG 는 문서 전체에서 id 하나를 찾아, 색이 다른 그래프가 둘이면 먼저 그려진 쪽
+     색으로 둘 다 칠해진다 */
   const 칠id = `종목흐름칠-${선색.replace("#", "")}`;
 
   const 끝점 = useMemo(() => 최고최저(
@@ -215,40 +328,39 @@ export default function PriceTrend({
     "내수익",
   ), [점들]);
 
-  /** 값 적기 — 국내는 원, 해외는 달러, 지수는 포인트(단위 없이) */
+  /** 값 적기 — 국내는 원, 해외는 달러(원화로 보면 원), 지수는 포인트. 원은 '₩71,500' — 종목 상세 어디서나 같은
+   *  모양(점검: 머리 '₩71,500' · 흐름 '71,500원' · 통계 '71,500' 이 섞여 있었다) */
   const 값글 = (v: number) =>
-    통화 === "USD"
-      ? `$${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-      : 통화 === "PT"
+    통화 === "PT"
       ? v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : `${Math.round(v).toLocaleString()}원`;
+      : 통화 === "USD" && !(환율 && 환율 > 0)
+      ? `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : `₩${Math.round(환율 && 환율 > 0 ? v * 환율 : v).toLocaleString("ko-KR")}`;
 
   const 머리 = (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-sm font-semibold text-text-primary shrink-0">흐름</span>
-      {/* 칩이 다섯 개라 좁은 화면에서 넘친다. 넘치면 잘리는 대신 옆으로
-          밀리게 둔다 — 잘린 칩은 있는 줄도 모른다 */}
-      <div className="flex rounded-lg border border-border overflow-x-auto scrollbar-hide">
-        {기간들.map((g) => (
-          <button
-            key={g.id}
-            onClick={() => set고른기간(g.id)}
-            aria-pressed={기간.id === g.id}
-            className={`px-2.5 py-1 text-2xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              기간.id === g.id ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-elevated"
-            }`}
-          >{g.label}</button>
-        ))}
+      <h2 className="text-sm font-semibold text-text-primary shrink-0">흐름</h2>
+      {/* 칩이 넘치면 잘리는 대신 옆으로 밀리게 둔다 — 잘린 칩은 있는 줄도 모른다.
+          손가락이 닿는 자리는 위아래로 넓힌다(tap-y) — 칩이 20px 남짓이라 휴대폰에서 누르기 어려웠다(점검) */}
+      <div className="tap-y-row overflow-x-auto scrollbar-hide">
+        <div className="flex w-max rounded-lg border border-border">
+          {기간들.map((g) => (
+            <button
+              key={g.id}
+              onClick={() => set고른기간(g.id)}
+              aria-pressed={기간.id === g.id}
+              className={`tap-y px-2.5 py-1 text-2xs font-medium transition-colors whitespace-nowrap shrink-0 first:rounded-l-lg last:rounded-r-lg ${
+                기간.id === g.id ? "bg-accent-blue/15 text-accent-blue" : "text-text-muted hover:bg-bg-elevated"
+              }`}
+            >{g.label}</button>
+          ))}
+        </div>
       </div>
-      {/* ── '간단히' 와 같은 자리에 둔다 ──
-          캔들 쪽 '간단히' 는 머리줄 오른쪽 끝에 있는데 이 버튼은 카드
-          맨 아래 가운데에 있었다. 그래서 오갈 때마다 버튼이 화면
-          반대편으로 뛰었다 — 되돌아오려고 눈으로 다시 찾아야 한다.
-          같은 일을 하는 버튼은 같은 자리에 있어야 한다. */}
+      {/* '간단히' 와 같은 자리에 둔다 — 같은 일을 하는 버튼은 같은 자리에 있어야 한다 */}
       {자세히 && (
         <button
           onClick={자세히}
-          className="shrink-0 px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
+          className="tap-y shrink-0 px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
                      text-text-muted hover:text-accent-blue hover:border-accent-blue/40
                      transition-colors whitespace-nowrap"
         >자세히</button>
@@ -267,6 +379,7 @@ export default function PriceTrend({
   if (점들.length < 2) return 틀(<차트빈자리 높이={height} 글="이 기간에 그릴 값이 없어요" />);
 
   const 설명 = `${이름 ? `${이름} ` : ""}${기간.label} 흐름 — ${퍼센트글(변화 ?? 0)}`
+    + (쓸기준 ? " (전일 종가 대비)" : "")
     + (끝점 ? `, 최고 ${퍼센트글(끝점.최고)}, 최저 ${퍼센트글(끝점.최저)}` : "");
 
   return 틀(
@@ -275,7 +388,7 @@ export default function PriceTrend({
       <div className="flex flex-col gap-0.5 -mt-1">
         <span className="text-2xs text-text-muted">
           {기간.label} 수익
-          <span className="text-text-dim"> · {점들[0].day.replace(/-/g, ".")}부터</span>
+          <span className="text-text-dim"> · {쓸기준 ? "전일 종가 대비" : `${점들[0].day.slice(0, 10).replace(/-/g, ".")}부터`}</span>
         </span>
         <div className="flex items-baseline gap-2 flex-wrap">
           <span data-testid="기간수익"
@@ -289,43 +402,9 @@ export default function PriceTrend({
       </div>
 
       {/* 다른 기간을 받는 동안 앞 그림을 옅게 둔다 — 빈 상자로 번쩍이며 아래가 밀리지 않게 */}
-      <차트틀 height={height} 설명={설명} 흐림={isPlaceholderData}>
-        {(R) => (
-          <R.AreaChart data={그릴점} margin={{ top: 10, right: 4, bottom: 0, left: 4 }}>
-            <defs>
-              <linearGradient id={칠id} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%"   stopColor={선색} stopOpacity={면투명.위} />
-                <stop offset="100%" stopColor={선색} stopOpacity={면투명.아래} />
-              </linearGradient>
-            </defs>
-            <R.XAxis dataKey="day" tickFormatter={짧은날} {...가로축} />
-            {/* 세로축은 안 그린다. 좁은 화면에서 '1,234,567원' 눈금이
-                가로폭의 3분의 1을 먹는다. 값은 위 숫자가 이미 말한다 */}
-            <R.YAxis hide domain={["dataMin", "dataMax"]} />
-            <R.Tooltip
-              {...툴팁}
-              cursor={선커서}
-              /* %만 적으면 그날 얼마였는지가 사라진다. 둘 다 적는다 */
-              formatter={(v: number, _n: string, 항: { payload?: 흐름점 }) => [
-                `${퍼센트글(Number(v))} · ${값글(항?.payload?.close ?? 0)}`, "종가",
-              ]}
-            />
-            {/* ── 최고·최저 ──
-                눈금이 하나도 없어서, 선이 오르내리는 모양은 보여도
-                **얼마나** 오르내렸는지는 안 보였다. 두 줄만 그으면
-                그 사이가 곧 눈금이 된다 */}
-            {끝점 && (
-              <>
-                <R.ReferenceLine y={끝점.최고} {...기준점선} />
-                <R.ReferenceLine y={끝점.최저} {...기준점선} />
-              </>
-            )}
-            <R.Area type="monotone" dataKey="수익" name="종가"
-                    stroke={선색} strokeWidth={2}
-                    fill={`url(#${칠id})`} dot={false} isAnimationActive={false} />
-          </R.AreaChart>
-        )}
-      </차트틀>
+      <흐름그림 점들={그릴점} 높이={height} 선색={선색} 칠id={칠id}
+               최고={끝점?.최고} 최저={끝점?.최저} 기준선={!!쓸기준}
+               값글={값글} 설명={설명} 흐림={isPlaceholderData} />
 
       {끝점 && (
         <p className="text-center text-2xs text-text-dim tabular-nums -mt-1">

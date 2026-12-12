@@ -32,7 +32,8 @@ router = APIRouter(prefix="/admin", tags=["관리자"])
 인가로 이미 막혀 있지만, 잘못 짠 스크립트가 관리자 토큰으로 돌면
 0.15 CPU 서버가 그대로 멈춘다. 사람이 손으로 누르는 속도보다는 넉넉하게,
 자동 반복은 걸리도록 잡는다."""
-limiter = Limiter(key_func=제한열쇠)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 def require_admin(current_user: User = Depends(require_user)):
@@ -259,11 +260,17 @@ def get_system(_: User = Depends(require_admin)):
     except Exception:
         db_ok = False
 
+    from app.core import security
+    from app.core.config import settings
     return {
         "db_ok":         db_ok,
         "db_latency_ms": db_latency_ms,
         "cache_size":    cache.size(),
         "server_time":   datetime.now(timezone.utc).isoformat(),
+        # 서명 키 상태(새 칸 — 관리자 화면이 읽는다). 환경변수로 넣었나, 지금 서명에 쓰는 키가 어디서 왔나
+        # ("env"|"db"|"derived"). derived 면 DATABASE_URL 을 아는 사람이 토큰을 위조할 수 있다
+        "secret_key_from_env": settings.secret_key_from_env(),
+        "jwt_key_source":      security.키_출처,
     }
 
 

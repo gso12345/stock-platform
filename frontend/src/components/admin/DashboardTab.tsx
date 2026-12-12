@@ -5,11 +5,24 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, type QueryClient } from "@tanstack/react-query";
-import { Users, RefreshCw, Activity, Database, Star, CheckCircle, TrendingUp, Zap, Clock, Folder, Wifi, Eye, Search, MessageSquare, Heart } from "lucide-react";
+import { Users, RefreshCw, Activity, Database, Star, CheckCircle, TrendingUp, Zap, Clock, Folder, Wifi, Eye, Search, MessageSquare, Heart, KeyRound } from "lucide-react";
 import { Tabs, MarketBadge } from "@/components/ui";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { 종목주소 } from "@/utils/종목주소";
 
 import { adminApi } from "@/components/admin/adminApi";
+
+/** 토큰 서명 키가 어디서 왔나 — /admin/system 의 jwt_key_source("env" | "db" | "derived")·secret_key_from_env.
+ *
+ *  SECRET_KEY 환경변수가 없으면 서버는 DATABASE_URL 에서 서명 키를 만든다(derived). DATABASE_URL 은 로그·백업·설정
+ *  화면에 드러나기 쉬운 값이라, 그것을 아는 사람은 관리자 토큰까지 위조할 수 있고, DB 비밀번호를 바꾸는 순간 모두의
+ *  로그인이 조용히 풀린다. 서버 로그에만 적혀 있어 아무도 못 봤다 — 관리자가 날마다 보는 이 자리에 빨갛게 둔다 */
+export function 서명키표시({ 출처, 환경변수 }: { 출처?: string; 환경변수?: boolean }) {
+  if (출처 === "derived") return <span className="text-xs text-accent-red font-semibold text-right break-keep">DATABASE_URL 에서 만든 키 — Render 에 SECRET_KEY 를 넣어 주세요</span>;
+  if (출처 === "env") return <span className="text-xs text-text-primary">환경변수(SECRET_KEY)</span>;
+  if (출처 === "db") return <span className="text-xs text-text-primary text-right break-keep">DB 에 담아 둔 키{환경변수 === false && <span className="text-text-muted"> · SECRET_KEY 환경변수 없음</span>}</span>;
+  return <span className="text-xs text-text-muted">—</span>;
+}
 
 /* ─────────────────────────── 대시보드 탭 ─────────────────────────── */
 export function DashboardTab({ qc, stats: statsProp }: { qc: QueryClient; stats?: any }) {
@@ -121,6 +134,14 @@ export function DashboardTab({ qc, stats: statsProp }: { qc: QueryClient; stats?
                 <Zap size={13} />인메모리 캐시
               </div>
               <span className="text-xs text-text-primary font-mono">{(system?.cache_size ?? 0).toLocaleString()}건</span>
+            </div>
+
+            {/* 토큰 서명 키 — 파생 키(derived)면 위조·일괄 로그아웃 위험이라 빨갛게(위 서명키표시) */}
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-border/50">
+              <div className="flex items-center gap-2 text-xs text-text-muted shrink-0">
+                <KeyRound size={13} />토큰 서명 키
+              </div>
+              <서명키표시 출처={system?.jwt_key_source} 환경변수={system?.secret_key_from_env} />
             </div>
 
             <div className="flex items-center justify-between py-2">
@@ -307,7 +328,7 @@ export function DashboardTab({ qc, stats: statsProp }: { qc: QueryClient; stats?
                 {trends.map((t, idx) => (
                   <Link
                     key={`${t.market}:${t.symbol}`}
-                    to={`/stocks/${t.market}/${encodeURIComponent(t.symbol)}`}
+                    to={종목주소(t.market, t.symbol) ?? `/stocks/${t.market}/${encodeURIComponent(t.symbol)}`}
                     className="flex items-center gap-3 px-4 py-2.5 hover:bg-bg-hover transition-colors"
                   >
                     <span className={`w-5 text-center text-xs font-bold font-mono shrink-0 ${idx < 3 ? "text-accent-yellow" : "text-text-muted/50"}`}>

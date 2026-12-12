@@ -19,20 +19,20 @@ export interface 글보유종목 {
 
 export const communityApi = {
   getPosts: (market: string, symbol: string, page = 1, sort: "latest" | "likes" = "latest") =>
-    api.get(`/community/${market}/${symbol}/posts`, { params: { page, sort } }).then((r) => r.data),
+    api.get(`/community/${market}/${encodeURIComponent(symbol)}/posts`, { params: { page, sort } }).then((r) => r.data),
   createPost: (market: string, symbol: string, title: string, body: string,
                image = "", poll: 글투표 | null = null, tags: 글태그[] = [],
                portfolio: 글보유종목[] | null = null) =>
-    api.post(`/community/${market}/${symbol}/posts`, { title, body, content: body, image, poll, tags, portfolio }).then((r) => r.data),
+    api.post(`/community/${market}/${encodeURIComponent(symbol)}/posts`, { title, body, content: body, image, poll, tags, portfolio }).then((r) => r.data),
   getPost: (postId: number) =>
     api.get(`/community/posts/${postId}`).then((r) => r.data),
   updatePost: (market: string, symbol: string, postId: number, title: string,
                body: string, tags?: 글태그[], poll?: 글투표 | null, image?: string) =>
-    api.put(`/community/${market}/${symbol}/posts/${postId}`, { title, body, tags, poll, image }).then((r) => r.data),
+    api.put(`/community/${market}/${encodeURIComponent(symbol)}/posts/${postId}`, { title, body, tags, poll, image }).then((r) => r.data),
   updateComment: (commentId: number, content: string) =>
     api.put(`/community/comments/${commentId}`, { content }).then((r) => r.data),
   deletePost: (market: string, symbol: string, postId: number) =>
-    api.delete(`/community/${market}/${symbol}/posts/${postId}`).then((r) => r.data),
+    api.delete(`/community/${market}/${encodeURIComponent(symbol)}/posts/${postId}`).then((r) => r.data),
   togglePostLike: (postId: number) =>
     api.post(`/community/posts/${postId}/like`).then((r) => r.data),
   getComments: (postId: number, sort: "latest" | "popular" = "latest") =>

@@ -42,7 +42,23 @@ const api = axios.create({
   timeout: 보통상한,
 });
 
+/**
+ * 로그인 토큰 없이도 같은 답이 오는 공개 조회 — 종목 상세의 시세·차트·재무·뉴스와 대시보드.
+ *
+ * 화면(vercel.app)과 서버(onrender.com)는 주소가 달라, Authorization 머리를 붙이면 브라우저가 요청마다 사전 확인
+ * (OPTIONS)을 먼저 보낸다 — 종목 하나를 열면 10건 남짓이 20건이 됐다(점검). 이 길들은 토큰을 보지 않으므로 안
+ * 붙인다. 퀀트 점수(내 가중치)·커뮤니티(내 좋아요)·내 자산처럼 사람마다 답이 다른 길은 여기 넣지 않는다.
+ */
+export const 공개조회길 = /^\/(stocks\/(KR|US|ETF)\/[^/?#]+\/(detail|ohlcv|price|nxt|fundamentals|financials|metrics-history|forecasts|analyst|earnings|news|holdings|supply-demand|disclosures|valuation-position|dividends)(\?|$)|dashboard\/)/;
+
+/** 이 요청에 토큰을 붙일까 — GET 이고 공개 조회 길이면 안 붙인다 */
+export function 토큰붙일까(method: string | undefined, url: string | undefined): boolean {
+  const 방식 = (method ?? "get").toLowerCase();
+  return !(방식 === "get" && 공개조회길.test(url ?? ""));
+}
+
 api.interceptors.request.use((config) => {
+  if (!토큰붙일까(config.method, config.url)) return config;
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (raw) {

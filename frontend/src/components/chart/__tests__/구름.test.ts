@@ -95,16 +95,18 @@ describe("차트에 붙어 있는가", () => {
        이라도 캔들 위에 덮여 색이 탁해진다 */
     const s = 소스();
     const 구름 = s.indexOf("addCustomSeries(new 구름시리즈()");
-    const 선 = s.indexOf('긋기("#3b82f6", 전환선)');
+    /* 다섯 선은 한꺼번에 만든다(전환·기준·선행A·선행B·후행). 값은 자료가 올 때마다 채운다 */
+    const 선 = s.indexOf('const 선들 = ([["#3b82f6"');
     expect(구름).toBeGreaterThan(-1);
     expect(선).toBeGreaterThan(구름);
   });
 
   it("값이 없는 날은 빈칸으로 넘긴다", () => {
+    /* 0 으로 채우면 구름이 바닥까지 늘어진다 */
     const s = 소스();
-    const 시작 = s.indexOf("const 구름자료 =");
+    const 시작 = s.indexOf("구름.setData(");
     expect(시작).toBeGreaterThan(-1);
-    expect(s.slice(시작, 시작 + 500)).toContain("{ time: ct(d) }");
+    expect(s.slice(시작, 시작 + 500)).toContain(": { time: ct(d) }");
   });
 
   it("등락 색 설정을 따른다", () => {

@@ -56,7 +56,9 @@ describe("필요할 때만 받는다", () => {
   it("받아오는 동안 자리를 잡아 둔다", () => {
     /* 안 잡으면 표가 뜰 때 아래가 밀려 읽던 자리를 잃는다 */
     expect(본문코드).toContain("function 탭기다리기");
-    expect((본문코드.match(/<Suspense fallback=\{<탭기다리기 \/>\}>/g) ?? []).length).toBe(2);
+    /* 탭은 모두 필요할 때 받는다 — 탭 자리 하나(탭경계 안)에 자리 잡기도 하나 */
+    expect((본문코드.match(/<Suspense fallback=\{<탭기다리기 \/>\}>/g) ?? []).length).toBe(1);
+    expect(본문코드).toMatch(/<탭경계 열쇠=\{`\$\{m\}:\$\{sym\}:\$\{mainTab\}`\}>\s*<Suspense fallback=\{<탭기다리기 \/>\}>/);
   });
 });
 

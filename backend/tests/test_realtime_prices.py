@@ -30,11 +30,9 @@ KST = timezone(timedelta(hours=9))
 
 @pytest.fixture(autouse=True)
 def _빈_레지스트리():
-    watched._refcount.clear()
-    watched._market_of.clear()
+    watched.비우기()
     yield
-    watched._refcount.clear()
-    watched._market_of.clear()
+    watched.비우기()
 
 
 # ── 스케줄러가 실제로 뜨는가 ──────────────────────────────────

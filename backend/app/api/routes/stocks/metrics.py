@@ -9,12 +9,13 @@ from typing import Literal
 
 from fastapi import Path, Request
 
+from app.core import fetchcache, 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.dart_service import dart_service
 from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
 
-from ._공용 import _run, _SYMBOL_PATTERN, _시한내결과, limiter, router_새로
+from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 
@@ -25,36 +26,76 @@ router = router_새로()
 #: 컨센서스를 뒤에서 새로 받고 있는 종목 (get_forecasts)
 _컨센서스받는중: set[str] = set()
 
+
+def 지표추이열쇠(symbol: str, market: str) -> str:
+    """재무지표 추이 캐시 열쇠 — **시장을 넣는다.** 예전 열쇠(metrics_hist6:{종목})에는 시장이 없어, 같은 기호를
+    다른 시장으로 부른 결과(예: 'AAPL' 을 KR 로 — 야후에 'AAPL.KS' 로 물어 빈손)가 미국 AAPL 자리에 담길 수
+    있었다(점검). DB 캐시는 원래 (종목, 시장)으로 담겨 있어 그대로 쓴다.
+    v6: 야후 'Operating Revenue'(지표판 2) · v5: DART 첫 연도 성장률 보완"""
+    return f"metrics_hist6:{market}:{symbol}"
+
+
+def 컨센서스열쇠(symbol: str, market: str) -> str:
+    """컨센서스 추정치 캐시 열쇠 — 지표추이열쇠와 같은 까닭으로 시장을 넣는다."""
+    return f"forecasts:v3:{market}:{symbol}"
+
+
+#: 재무제표가 아예 없는 종목(갓 상장·스팩 등)은 세 시간 동안 다시 묻지 않는다. 예전엔 60초만 기억해서, 그런
+#: 종목을 여는 사람마다 1분에 한 번씩 야후에 6번을 다시 물었다. 재무제표는 분기에 한 번 바뀐다.
+지표추이_빈손초 = 3 * 3600
+#: 오류·시간 초과로 못 받았을 때는 1분 — 야후가 잠깐 막힌 것일 수 있어 곧 다시 시도한다(빈손 3시간과 가른다)
+지표추이_실패초 = 60
+#: 지난 값(DB, 30일까지)을 내주면서 뒤에서 새로 받는 동안 메모리에 담아 두는 시간. 예전엔 지난 값을 메모리에
+#: 안 담아서, 그 사이 들어온 요청마다 DB 를 다시 읽고 뒤에서 받기(야후 6번)도 또 시작했다. 새로 받으면 한
+#: 시간짜리로 바뀌고, 못 받으면 1분 뒤 다시 시도한다(실패 1분과 맞춘다)
+지난값_보관초 = 60
+#: 컨센서스가 없는 종목(소형주 대부분)은 한 시간 다시 안 묻는다 — 예전엔 아무것도 안 담아 열 때마다 4번씩 물었다
+컨센서스_빈손초 = 3600
+#: 컨센서스를 오류·시간 초과로 못 받았을 때 — 곧 다시 시도한다
+컨센서스_실패초 = 60
+
 @router.get("/{market}/{symbol}/metrics-history")
-@limiter.limit("6/minute")
+# 6/분이던 것을 60/분으로 — 종목을 넘겨 보는 사람(1분에 20종목)도 막혔다. 무거운 것은 '바깥에 나갈 때' 라
+# 그때만 사람(IP)마다 외부예산(metrics-history 6/분)으로 센다. 캐시·DB 에서 주는 것은 안 센다
+@limiter.limit("60/minute")
 async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """재무지표 연간/분기별 추이 (yfinance)
 
-    메모리 → DB fresh(24시간) → DB stale(30일) → 외부 API 순으로 본다.
+    메모리 → DB(한 번 읽어 나이로 가른다: 24시간 안이면 신선, 30일까지는 지난 값) → 외부 API 순으로 본다.
 
     이 화면 하나가 야후에 재무제표 6종을 한꺼번에 물어본다. 종목상세에서
     가장 무거운 호출인데 예전에는 메모리 캐시만 써서, 프로세스가
     재시작되면(무료 플랜에서는 잦다) 그 6번을 처음부터 다시 했다.
-    재무제표는 분기에 한 번 바뀌므로 하루 지난 값도 충분히 쓸 만하다."""
+    재무제표는 분기에 한 번 바뀌므로 하루 지난 값도 충분히 쓸 만하다.
+
+    받는 일은 종목마다 한 번만(core/겹침) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
+    없는 종목은 3시간, 오류·시간 초과는 1분 동안 다시 안 묻는다('빈손 표시' 로만 — 담긴 좋은 값은 안 덮는다)."""
     from app.models.stock import MetricsHistoryCache
-    from app.services.fundamentals.fundamentals_service import _db_get, _db_set
-    ck = f"metrics_hist6:{symbol}"  # v6: 야후 'Operating Revenue'(지표판 2) · v5: DART 첫 연도 성장률 보완
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    ck = 지표추이열쇠(symbol, market)
     if c := cache.get(ck):
         return c
 
     def _지금판(d) -> bool:
         return isinstance(d, dict) and d.get("_판") == 지표판
 
-    db_fresh = await _run(_db_get, MetricsHistoryCache, symbol, market, 24)
-    if db_fresh and _지금판(db_fresh):
-        cache.set(ck, db_fresh, 3600)
-        return db_fresh
+    # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
+    담긴, 나이 = await DB에서(_db_읽기, MetricsHistoryCache, symbol, market, 720)
+    if 담긴 and _지금판(담긴) and 나이 <= 24:
+        cache.set(ck, 담긴, 3600)
+        return 담긴
 
-    db_stale = await _run(_db_get, MetricsHistoryCache, symbol, market, 720)  # 30일까지 stale 허용
     # 옛 판(받는 법이 바뀌기 전 — 매출이 빈 것)은 '지난 값' 으로 곧바로 내주지 않고 지금 다시 받는다. 받은 것의 빈 칸만
     # 옛 판으로 메우고, 못 받으면 옛 판이라도 내준다
-    옛판 = next((d for d in (db_fresh, db_stale) if d and not _지금판(d)), None)
-    _stale_mh = (db_stale if _지금판(db_stale) else None) or cache.get_stale(ck)
+    옛판 = 담긴 if 담긴 and not _지금판(담긴) else None
+    _stale_mh = (담긴 if _지금판(담긴) else None) or cache.get_stale(ck)
+    빈값 = {"annual": [], "quarterly": []}
+
+    if fetchcache.빈손인가(ck):
+        # 방금 물어봤는데 재무제표가 없었다(3시간) / 못 받았다(1분) — 다시 묻지 않는다
+        return _stale_mh or 옛판 or 빈값
+    if 겹침.도는중인가(ck) and _stale_mh:
+        return _stale_mh                     # 이미 뒤에서 받고 있다 — 지난 값으로 답한다
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
@@ -258,7 +299,12 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                 "quarterly_financials", "quarterly_balance_sheet",
                 "cashflow", "quarterly_cashflow",
             )}
-            dfs = {attr: _시한내결과(fut, 20) for attr, fut in _futures.items()}
+            # 마감은 여섯 개 전체에 한 번(20초) — 하나씩 기다리면 다 늦을 때 6 × 20초를 붙들었다
+            dfs = dict(zip(_futures, 시한내결과들(list(_futures.values()), 20)))
+            if all(v is None for v in dfs.values()):
+                # 여섯 가지가 모두 오류·시간 초과 — 야후가 막힌 것이지 재무제표가 없는 종목이 아니다.
+                # '빈손 3시간' 으로 굳히지 않고 1분 뒤 다시 시도하게 실패로 알린다
+                return {"annual": [], "quarterly": [], "_실패": True}
 
             annual    = _process(dfs["financials"],          dfs["balance_sheet"],          shares, hist)
             quarterly = _process(dfs["quarterly_financials"], dfs["quarterly_balance_sheet"], shares, hist)
@@ -308,50 +354,49 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
 
             return {"annual": annual, "quarterly": quarterly, "_판": 지표판}
         except Exception:
-            return {"annual": [], "quarterly": []}
+            return {"annual": [], "quarterly": [], "_실패": True}
 
-    # stale-while-revalidate: return stale immediately, refresh in background
-    if _stale_mh:
-        async def _bg_refresh_mh():
-            try:
-                loop2 = asyncio.get_running_loop()
-                r = await asyncio.wait_for(loop2.run_in_executor(None, _fetch), timeout=60)
-                # 이번에 일부 기간/필드가 비어오면 이전 캐시값으로 보강 (정확도 유지)
-                r = {
-                    "annual":    _merge_forecast_lists(r.get("annual", []),    _stale_mh.get("annual", [])),
-                    "quarterly": _merge_forecast_lists(r.get("quarterly", []), _stale_mh.get("quarterly", [])),
+    바탕 = _stale_mh or 옛판
+
+    async def _받아_담기():
+        """받아서(60초 상한 — 재무이력은 데이터가 많다) 성공하면 메모리·DB 에 담는다. 이번에 일부 기간·칸이
+        비어 오면 지난 값(또는 옛 판)으로 메운다(있는 값은 새것). 빈손이면 3시간, 실패면 1분 '빈손 표시' 만
+        남긴다 — 예전엔 빈 결과를 캐시 자리에 60초 담아, 지난 값이 있던 자리도 그 사이 빈 표가 됐다."""
+        loop = asyncio.get_running_loop()
+        try:
+            result = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=60)
+        except Exception:
+            result = {"annual": [], "quarterly": [], "_실패": True}
+        실패 = bool(result.pop("_실패", False))
+        if result.get("annual") or result.get("quarterly"):
+            if 바탕:
+                result = {
+                    "annual":    _merge_forecast_lists(result.get("annual", []),    바탕.get("annual", [])),
+                    "quarterly": _merge_forecast_lists(result.get("quarterly", []), 바탕.get("quarterly", [])),
                     "_판": 지표판,
                 }
-                cache.set(ck, r, 3600)
-                # DB 에도 남긴다 — 재시작해도 이 6번을 다시 하지 않도록
-                await _run(_db_set, MetricsHistoryCache, symbol, market, r)
+            cache.set(ck, result, 3600)
+            # DB 에도 남긴다 — 재시작해도 이 6번을 다시 하지 않도록. 담기가 실패해도 받은 값은 내준다
+            try:
+                await DB에서(_db_set, MetricsHistoryCache, symbol, market, result)
             except Exception:
                 pass
-        asyncio.get_running_loop().create_task(_bg_refresh_mh())
+            return result
+        fetchcache.빈손_표시(ck, 지표추이_실패초 if 실패 else 지표추이_빈손초)
+        return None
+
+    if _stale_mh:
+        # 지난 값으로 곧바로 답하고 새로 받는 것은 뒤에서 한 번만 — 그동안 지난 값을 메모리에 담아 둔다
+        cache.set(ck, _stale_mh, 지난값_보관초)
+        if 예산_쓰기(request, "metrics-history", _stale_mh) is None:
+            asyncio.get_running_loop().create_task(겹침.한번만(ck, _받아_담기))
         return _stale_mh
 
-    # 재무이력은 데이터가 많아 timeout을 60초로 늘림
-    try:
-        loop = asyncio.get_running_loop()
-        result = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=60)
-    except asyncio.TimeoutError:
-        result = {"annual": [], "quarterly": []}
-    if result.get("annual") or result.get("quarterly"):
-        if 옛판:
-            # 이번에 비어 온 기간·칸만 옛 판으로 메운다(있는 값은 새것)
-            result = {
-                "annual":    _merge_forecast_lists(result.get("annual", []),    옛판.get("annual", [])),
-                "quarterly": _merge_forecast_lists(result.get("quarterly", []), 옛판.get("quarterly", [])),
-                "_판": 지표판,
-            }
-        cache.set(ck, result, 3600)
-        await _run(_db_set, MetricsHistoryCache, symbol, market, result)
-    elif 옛판:
-        cache.set(ck, 옛판, 60)   # 못 받았다 — 옛 판이라도 보이고 곧 다시 받는다
-        return 옛판
-    else:
-        cache.set(ck, result, 60)  # 완전 실패 시 짧게 캐시해 빠른 재시도 허용
-    return result
+    # 지난 값이 없다 — 받아야 한다. 누가 이미 받고 있으면 그것을 같이 기다리고(예산 안 씀), 아니면 예산을 쓴다
+    if not 겹침.도는중인가(ck):
+        예산_쓰기(request, "metrics-history")     # 다 썼으면 429 + Retry-After
+    결과 = await 겹침.한번만(ck, _받아_담기)
+    return 결과 or 옛판 or 빈값
 
 
 def _period_to_label(code: str) -> tuple[str, str] | None:
@@ -395,24 +440,29 @@ def _merge_forecast_lists(new_list: list, stale_list: list) -> list:
 
 
 @router.get("/{market}/{symbol}/forecasts")
-@limiter.limit("10/minute")
+# 10/분이던 것을 60/분으로 — 종목을 넘겨 보는 사람도 막혔다. 바깥에 나갈 때만 외부예산(forecasts 10/분)으로 센다
+@limiter.limit("60/minute")
 async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """컨센서스 추정치 — 연간/분기별 매출·EPS·영업이익·순이익·EBITDA·성장률
-    in-memory → DB fresh(24h) → DB stale(30일) → 외부 API 순으로 조회해
-    Render 재시작으로 메모리 캐시가 비워져도 데이터가 바로 사라지지 않게 한다."""
+    in-memory → DB(한 번 읽어 나이로: 24시간 신선, 30일까지 지난 값) → 외부 API 순으로 조회해
+    Render 재시작으로 메모리 캐시가 비워져도 데이터가 바로 사라지지 않게 한다.
+
+    컨센서스가 없는 종목은 한 시간 '빈손 표시' 로 기억한다 — 예전엔 아무것도 안 담아 열 때마다 야후에 4번 물었다."""
     from app.models.stock import ForecastsCache
-    from app.services.fundamentals.fundamentals_service import _db_get, _db_set
-    ck = f"forecasts:v3:{symbol}"
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    ck = 컨센서스열쇠(symbol, market)
     if c := cache.get(ck):
         return c
 
-    db_fresh = await _run(_db_get, ForecastsCache, symbol, market, 24)
-    if db_fresh:
-        cache.set(ck, db_fresh, 3600)
-        return db_fresh
-
-    db_stale = await _run(_db_get, ForecastsCache, symbol, market, 720)  # 30일까지는 stale로 사용
-    stale = db_stale or cache.get_stale(ck)
+    # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
+    담긴, 나이 = await DB에서(_db_읽기, ForecastsCache, symbol, market, 720)
+    if 담긴 and 나이 <= 24:
+        cache.set(ck, 담긴, 3600)
+        return 담긴
+    stale = 담긴 or cache.get_stale(ck)
+    빈값 = {"annual": [], "quarterly": []}
+    if fetchcache.빈손인가(ck):
+        return stale or 빈값                 # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
@@ -453,7 +503,11 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         f_re = detail_executor.submit(_get_re)
         f_et = detail_executor.submit(_get_et)
         f_ge = detail_executor.submit(_get_ge)
-        ee, re_, et, ge = (_시한내결과(f, 12) for f in (f_ee, f_re, f_et, f_ge))
+        # 마감은 넷 전체에 한 번(12초) — 하나씩 기다리면 다 늦을 때 4 × 12초를 붙들었다
+        ee, re_, et, ge = 시한내결과들([f_ee, f_re, f_et, f_ge], 12)
+        if all(x is None for x in (ee, re_, et, ge)):
+            # 넷 다 오류·시간 초과 — 컨센서스가 없는 종목이 아니라 못 받은 것이다(빈손 한 시간으로 굳히지 않는다)
+            return {"annual": [], "quarterly": [], "_실패": True}
 
         annual: dict = {}
         quarterly: dict = {}
@@ -555,15 +609,22 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         # 오는데, 그 대기가 투자의견 탭과 재무>밸류에이션을 여는 사람에게
         # 고스란히 붙었다. 컨센서스는 하루에 몇 번 바뀌는 값이 아니다.
         cache.set(ck, stale, 3600)
-        if ck not in _컨센서스받는중:
+        # 바깥에 나가는 것만 예산을 센다 — 다 썼으면 지난 값만 주고 새로 받기는 건너뛴다
+        if ck not in _컨센서스받는중 and 예산_쓰기(request, "forecasts", stale) is None:
             _컨센서스받는중.add(ck)
 
             async def _bg_forecasts():
                 try:
-                    새것 = _합치기(await _run(_fetch), stale)
-                    if 새것.get("annual") or 새것.get("quarterly"):
+                    받은것 = await _run(_fetch)
+                    실패 = bool(받은것.pop("_실패", False))
+                    # **새로 받은 것이 있을 때만** 담는다. 예전엔 못 받아도 지난 값과 합친 것(= 지난 값)을 새
+                    # 시각으로 DB 에 다시 써서, 30일 된 지난 값이 '24시간 안의 신선한 값' 으로 둔갑했다
+                    if 받은것.get("annual") or 받은것.get("quarterly"):
+                        새것 = _합치기(받은것, stale)
                         cache.set(ck, 새것, 3600)
-                        await _run(_db_set, ForecastsCache, symbol, market, 새것)
+                        await DB에서(_db_set, ForecastsCache, symbol, market, 새것)
+                    else:
+                        fetchcache.빈손_표시(ck, 컨센서스_실패초 if 실패 else 컨센서스_빈손초)
                 except Exception:
                     pass
                 finally:
@@ -572,12 +633,24 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
             asyncio.get_running_loop().create_task(_bg_forecasts())
         return stale
 
-    try:
-        result = await _run(_fetch)
-    except Exception:
-        result = {"annual": [], "quarterly": []}
-    if result.get("annual") or result.get("quarterly"):
-        cache.set(ck, result, 3600)
-        await _run(_db_set, ForecastsCache, symbol, market, result)
-        return result
-    return result
+    async def _받아_담기():
+        try:
+            result = await _run(_fetch)
+        except Exception:
+            result = {"annual": [], "quarterly": [], "_실패": True}
+        실패 = bool(result.pop("_실패", False))
+        if result.get("annual") or result.get("quarterly"):
+            cache.set(ck, result, 3600)
+            try:
+                await DB에서(_db_set, ForecastsCache, symbol, market, result)
+            except Exception:
+                pass                          # 담기가 실패해도 받은 값은 내준다
+            return result
+        # 빈 결과는 '빈손 표시' 로만 — 한 시간(실패면 1분) 다시 안 묻는다
+        fetchcache.빈손_표시(ck, 컨센서스_실패초 if 실패 else 컨센서스_빈손초)
+        return None
+
+    # 지난 값이 없다 — 누가 이미 받고 있으면 같이 기다리고(예산 안 씀), 아니면 예산을 쓴다(다 썼으면 429)
+    if not 겹침.도는중인가(ck):
+        예산_쓰기(request, "forecasts")
+    return await 겹침.한번만(ck, _받아_담기) or 빈값

@@ -8,7 +8,8 @@
  * 이제 남은 공간을 실제로 재서 그만큼 준다.
  */
 import { describe, it, expect } from "vitest";
-import StockDetail원문 from "../../pages/StockDetail.tsx?raw";
+/* 차트 탭은 종목 상세에서 ChartTab 으로 나왔다 — 전체화면도 거기 있다 */
+import StockDetail원문 from "../stock/ChartTab.tsx?raw";
 import StockChart원문 from "../chart/StockChart.tsx?raw";
 
 describe("전체화면 차트", () => {

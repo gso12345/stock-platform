@@ -17,7 +17,7 @@ vi.mock("@/api/stocks", async (원본) => ({
 import 글메뉴 from "../글메뉴";
 import 신고창, { 신고보내기, 신고사유들 } from "../신고창";
 import 사진보기, { 배율맞추기, 최대배율 } from "../사진보기";
-import 종목칩, { 종목이름 } from "../종목칩";
+import 종목칩, { 종목이름, 갈수있는태그 } from "../종목칩";
 import 포트폴리오띠 from "../포트폴리오띠";
 
 const 감싸기 = (아이: React.ReactElement) => {
@@ -250,6 +250,42 @@ describe("종목칩", () => {
     expect(screen.getByRole("link", { name: "국" }).className).toContain("text-accent-blue");
     expect(screen.getByRole("link", { name: "해" }).className).toContain("text-accent-green");
     expect(screen.getByRole("link", { name: "이" }).className).toContain("text-accent-purple");
+  });
+});
+
+describe("종목칩 — 갈 수 없는 기호는 링크가 아니다", () => {
+  /* 기호를 손으로 이어 붙이면 '/'·'?'·'#' 이 섞인 기호가 엉뚱한 주소가 됐다 */
+  it("종목 꼴이 아니면 링크 대신 이름만(span) — 눌러도 아무 데도 안 간다", () => {
+    감싸기(<><종목칩 symbol="../admin" market="KR" name="이상한글" /><종목칩 symbol="005930" market="XX" name="없는시장" /></>);
+    expect(screen.queryByRole("link")).toBeNull();
+    const 이름 = screen.getByText("이상한글").parentElement!;
+    expect(이름.tagName).toBe("SPAN");
+    expect(이름).toHaveAttribute("title", "KR ../admin");
+    expect(이름.className).not.toMatch(/hover:/);
+    expect(screen.getByText("없는시장")).toBeInTheDocument();
+  });
+
+  it("점·하이픈이 든 기호(BRK.B)는 그대로 링크", () => {
+    감싸기(<종목칩 symbol="BRK.B" market="US" name="버크셔" />);
+    expect(screen.getByRole("link", { name: "버크셔" })).toHaveAttribute("href", "/stocks/US/BRK.B");
+  });
+});
+
+describe("갈수있는태그 — 글의 종목 태그 거르기", () => {
+  it("종목 꼴인 것만 남기고 주소를 붙인다", () => {
+    const 태그 = 갈수있는태그([
+      { symbol: "005930", market: "KR", name: "삼성전자" },
+      { symbol: "a/b?c", market: "US" },
+      { symbol: "NVDA", market: "XX" },
+      { symbol: "aapl", market: "us" },
+    ]);
+    expect(태그.map((t) => t.주소)).toEqual(["/stocks/KR/005930", "/stocks/US/AAPL"]);
+    expect(태그[0].name).toBe("삼성전자");
+  });
+
+  it("없으면 빈 목록", () => {
+    expect(갈수있는태그(undefined)).toEqual([]);
+    expect(갈수있는태그(null)).toEqual([]);
   });
 });
 
