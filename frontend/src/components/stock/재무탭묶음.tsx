@@ -92,11 +92,12 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
   });
 
   /* 표·그래프 값. 기본 지표(dEnhanced)는 통계(차트 아래)와 **같은 함수**로 셈한다 — 한 화면에서 PER 이 두 값이 되지 않게 */
+  const forecasts = 전망질의.data;
   const finTabData = useMemo(() => {
-    const 표 = 재무표만들기(이력질의.data as any, 재무질의.data as any, (전망질의.data as any)?.annual, finPeriod);
-    const dEnhanced = 기본지표채우기(d, 지표질의.data as any, 이력질의.data as any, 다음해EPS((전망질의.data as any)?.annual));
+    const 표 = 재무표만들기(이력질의.data as any, 재무질의.data as any, forecasts?.annual, finPeriod);
+    const dEnhanced = 기본지표채우기(d, 지표질의.data as any, 이력질의.data as any, 다음해EPS(forecasts?.annual));
     return { ...표, dEnhanced };
-  }, [이력질의.data, 재무질의.data, 전망질의.data, 지표질의.data, finPeriod, d]);
+  }, [이력질의.data, 재무질의.data, forecasts, 지표질의.data, finPeriod, d]);
 
   /* 실패를 말한다 — 예전엔 isError 를 안 봐서 실패해도 '연결 중…' 이 끝없이 돌거나 빈 표였다(점검).
      재무제표·지표 이력 둘 다 못 받았으면 탭 자리에서, 하나만이면 위에 띠로(나머지로 그릴 수 있는 것은 그린다) */

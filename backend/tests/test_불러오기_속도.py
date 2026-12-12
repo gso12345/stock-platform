@@ -1107,7 +1107,7 @@ class Test컨센서스_지난값_먼저:
                               data={"annual": [{"period": "2026", "eps_est": 5.0}], "quarterly": []},
                               fetched_at=datetime.utcnow() - timedelta(days=3)))
         db.commit(); db.close()
-        for k in ("forecasts:v3:FCST1",):
+        for k in (R.컨센서스열쇠("FCST1", "US"),):
             cache.delete(k)
         R._컨센서스받는중.clear()
         불림 = {"n": 0}
@@ -1123,7 +1123,7 @@ class Test컨센서스_지난값_먼저:
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)
         with TestClient(app) as c:
             yield c, 불림
-        cache.delete("forecasts:v3:FCST1")
+        cache.delete(R.컨센서스열쇠("FCST1", "US"))
         db = SessionLocal(); db.query(ForecastsCache).filter_by(symbol="FCST1").delete(); db.commit(); db.close()
 
     def test_지난_값으로_곧바로_답한다(self, 손님):
@@ -1143,7 +1143,8 @@ class Test컨센서스_지난값_먼저:
         assert 불림["n"] >= 1, "뒤에서 새로 받지 않는다"
         n = 불림["n"]
         from app.core.cache import cache
-        cache.delete("forecasts:v3:FCST1")                # 다음 요청도 지난 값 갈래로
+        from app.api.routes.stocks.metrics import 컨센서스열쇠
+        cache.delete(컨센서스열쇠("FCST1", "US"))          # 다음 요청도 지난 값 갈래로
         c.get("/api/v1/stocks/US/FCST1/forecasts")
         time.sleep(0.1)
         assert 불림["n"] == n, "받는 중인데 또 받기 시작했다"

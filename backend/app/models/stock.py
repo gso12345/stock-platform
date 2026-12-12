@@ -287,6 +287,22 @@ class MetricsHistoryCache(Base):
     fetched_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
+class EarningsCache(Base):
+    """실적 발표 기록·다음 발표일 DB 캐시.
+
+    실적 탭은 메모리 캐시만 쓰고 있어서 무료 플랜이 재시작될 때마다 야후·네이버에
+    처음부터 다시 물었다. 실적은 분기에 한 번 바뀌므로 옆 동네(analyst_cache·
+    forecasts_cache)처럼 DB 에 남겨 두면 재시작 뒤 첫 사람도 바로 받는다."""
+    __tablename__ = "earnings_cache"
+    __table_args__ = (UniqueConstraint("symbol", "market", name="uq_earn_sym_mkt"),)
+
+    id         = Column(Integer, primary_key=True, index=True)
+    symbol     = Column(String(20), nullable=False, index=True)
+    market     = Column(String(10), nullable=False)
+    data       = Column(JSON, nullable=False)
+    fetched_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class DisclosuresCache(Base):
     """국내 공시 목록 DB 캐시 (OpenDART)"""
     __tablename__ = "disclosures_cache"

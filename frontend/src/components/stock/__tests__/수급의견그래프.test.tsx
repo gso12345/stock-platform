@@ -166,6 +166,24 @@ describe("투자의견 — 매수·매도는 오름·내림 색, 보유는 회�
     expect(screen.getByRole("img", { name: /목표가 범위 ₩80 ~ ₩150, 현재가 ₩100, 평균 목표가 ₩120/ })).toBeTruthy();
   });
 
+  it("리포트 액션 — 오른 것은 오름 색, 내린 것은 내림 색, '신규' 는 방향 없는 색", () => {
+    /* 신규를 파랑으로 칠하면 빨강=오름 설정에서 '내림' 으로 읽혔다 */
+    useSettingsStore.setState({ colorScheme: "red-blue" } as any);
+    의견그리기({ analystData: { ...의견자료, reports: [
+      { date: "2026-12-05", firm: "가증권", from_grade: "Hold", to_grade: "Buy", action: "up", price_action: "Raises", target: 130 },
+      { date: "2026-12-04", firm: "나증권", to_grade: "Overweight", action: "main", price_action: "Lowers", target: 110 },
+      { date: "2026-12-03", firm: "다증권", to_grade: "Underweight", action: "init", price_action: "Announces", target: 90 },
+    ] } as any });
+    expect(screen.getByText("등급↑ · 목표가↑").className).toMatch(/text-accent-red/);
+    expect(screen.getByText("목표가↓").className).toMatch(/text-accent-blue/);
+    const 신규 = screen.getByText("신규");
+    expect(신규.className).not.toMatch(/accent-(blue|red|green)/);
+    expect(신규.className).toMatch(/text-text-primary/);
+    // 등급은 한국어로
+    expect(screen.getByText("비중확대")).toBeTruthy();
+    expect(screen.getByText("비중축소")).toBeTruthy();
+  });
+
   it("받는 동안엔 카드 자리 — 가운데 도는 원이 아니라", () => {
     const { container } = 의견그리기({ loadingAnalyst: true });
     expect(screen.getByRole("status", { name: "투자의견 불러오는 중" })).toBeTruthy();

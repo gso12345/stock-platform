@@ -1181,7 +1181,12 @@ export default function StockChart({ data, height = 400, isKR = false, chartType
     /* 처음 채우고 마지막 100봉을 연다. 자료는 ref 가 아니라 지금 값을 읽는다 — data 가 의존성에 없어도
        이 effect 가 도는 때의 최신 렌더다 */
     채우기Ref.current(preprocessData(data));
-    처음보기();
+    /* 지표를 켜고 끄거나 모양·통화·테마를 바꿔 다시 만들 때는 보던 구간을 되살린다 — 예전엔 마지막 100봉으로
+       튀어 옛 구간을 보다가 지표 하나 켜면 처음부터 다시 찾아가야 했다. 종목·봉이 바뀌면 이 부품을 새로
+       만들므로(ChartTab 의 key) 적어 둔 구간이 없어 처음처럼 연다 */
+    const 보던것 = 보던구간Ref.current;
+    if (보던것 && 보던것.to > 보던것.from) main.timeScale().setVisibleLogicalRange({ from: 보던것.from, to: 보던것.to });
+    else 처음보기();
     if (숨긴겹침Ref.current.size) 겹침보이기();
 
     /* ── 보던 자리 · 더 받기 ──

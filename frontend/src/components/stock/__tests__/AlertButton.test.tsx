@@ -278,6 +278,17 @@ describe("고치기 — 지우고 다시 걸지 않는다", () => {
     await userEvent.type(칸, "78000{Enter}");
     await waitFor(() => expect(screen.getByText(/79,000원 이상/)).toBeInTheDocument());
   });
+
+  it("상한에 걸리면 서버가 준 까닭을 그대로 보인다(예전엔 '불러오지 못했습니다')", async () => {
+    vi.mocked(alertsApi.createAlert).mockRejectedValue(
+      { response: { status: 400, data: { detail: "알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요." } } });
+    그리기();
+    await userEvent.click(screen.getByRole("button", { name: /가격 알림/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "+5%" }));
+    await userEvent.click(screen.getByRole("button", { name: "걸기" }));
+    expect(await screen.findByText("알림은 30개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요.")).toBeInTheDocument();
+    expect(screen.queryByText("불러오지 못했습니다")).toBeNull();
+  });
 });
 
 describe("모두 같은 목록을 본다", () => {

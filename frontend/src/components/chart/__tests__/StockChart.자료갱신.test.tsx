@@ -215,6 +215,16 @@ describe("보던 자리를 지킨다", () => {
     expect(마지막구간()).toEqual({ from: 201, to: 300 });
   });
 
+  it("모양을 바꿔 다시 만들어도 보던 구간을 되살린다(예전엔 마지막 100봉으로 튐)", () => {
+    const { rerender } = render(<StockChart data={봉들(300)} height={300} chartType="candle" />);
+    act(() => 본차트().끌기({ from: 40, to: 140 }));
+    const 전 = 기록.차트들.length;
+    rerender(<StockChart data={봉들(300)} height={300} chartType="line" />);
+    const 새차트 = 기록.차트들[전];
+    expect(새차트, "다시 만들지 않았다 — 시험이 엉뚱한 것을 본다").toBeTruthy();
+    expect(새차트.ts.setVisibleLogicalRange.mock.lastCall?.[0]).toEqual({ from: 40, to: 140 });
+  });
+
   it("옛 구간을 보고 있었으면 새 봉이 붙어도 그 자리에 있다", () => {
     const { rerender } = render(<StockChart data={봉들(300)} height={300} />);
     act(() => 본차트().끌기({ from: 50, to: 150 }));
