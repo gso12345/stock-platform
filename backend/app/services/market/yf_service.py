@@ -35,21 +35,36 @@ def _시한_줄이기(t):
     return t
 
 
+def _세션에_시한(세션) -> None:
+    """세션의 요청마다 시한을 건다(한 세션에 한 번만). get·post 도 안에서 request 를 부른다"""
+    if 세션 is None or getattr(세션, "_시한걸림", False):
+        return
+    원래 = 세션.request
+
+    def 시한있는_요청(*a, **kw):
+        kw["timeout"] = _시한_줄이기(kw.get("timeout"))
+        return 원래(*a, **kw)
+
+    세션.request = 시한있는_요청
+    세션._시한걸림 = True
+
+
 def 야후세션_시한_걸기() -> bool:
-    """yfinance 가 같이 쓰는 세션(YfData — 하나뿐이다)의 요청마다 시한을 건다. 걸었으면 True"""
+    """yfinance 가 같이 쓰는 세션(YfData — 하나뿐이다)의 요청마다 시한을 건다. 걸었으면 True.
+
+    세션을 한 번 갈아 끼우는 것으로는 모자란다 — yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다
+    (market_extras 가 부른다). 그러면 그때부터 시한 없는 세션으로 돌았다(전체 시험이 잡았다). 그래서 세션을
+    정하는 자리(YfData._set_session)에 걸어, 나중에 끼우는 세션에도 시한이 붙게 한다."""
     try:
         from yfinance.data import YfData
-        from yfinance._http import new_session
-        세션 = new_session()
-        원래 = 세션.request
-
-        def 시한있는_요청(*a, **kw):
-            kw["timeout"] = _시한_줄이기(kw.get("timeout"))
-            return 원래(*a, **kw)
-
-        세션.request = 시한있는_요청
-        세션._시한걸림 = True
-        YfData(session=세션)
+        정하기 = YfData._set_session
+        if not getattr(정하기, "_시한걸기", False):
+            def 시한걸어_정하기(self, session):
+                _세션에_시한(session)
+                return 정하기(self, session)
+            시한걸어_정하기._시한걸기 = True
+            YfData._set_session = 시한걸어_정하기
+        _세션에_시한(getattr(YfData(), "_session", None))    # 이미 지어 둔 세션에도
         return True
     except Exception as e:                     # yfinance 속이 바뀌면 시한 없이(예전처럼) 돈다
         log.warning("야후 요청 시한을 못 걸었다: %s", type(e).__name__)

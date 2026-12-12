@@ -160,6 +160,23 @@ class Test마감_하나:
         assert Y._시한_줄이기((1, Y.YF_요청시한 + 20)) == (1, Y.YF_요청시한)
         assert getattr(getattr(YfData(), "_session", None), "_시한걸림", False), "yfinance 세션에 시한을 못 걸었다"
 
+    def test_나중에_끼운_세션에도_시한(self):
+        """yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다 — 그 세션에도 시한이 붙어야 한다"""
+        from yfinance._http import new_session
+        from yfinance.data import YfData
+        from app.services.market import yf_service as Y
+        옛세션 = YfData()._session
+        새 = new_session()
+        받은 = {}
+        새.request = lambda *a, **kw: 받은.update(kw) or "응답"      # 바깥에 안 나간다
+        try:
+            YfData(session=새)                                    # yf.download 가 하는 일
+            assert YfData()._session is 새 and getattr(새, "_시한걸림", False), "새로 끼운 세션에 시한이 없다"
+            assert 새.get("https://example.invalid/", timeout=30) == "응답"
+            assert 받은["timeout"] == Y.YF_요청시한
+        finally:
+            YfData(session=옛세션)
+
     def test_DB_는_DB_전용_풀에서(self):
         from app.api.routes.stocks._공용 import DB에서
         from app.services.fundamentals import fundamentals_service as FS
@@ -318,13 +335,31 @@ class _느린실적종목:
 
 
 class Test실적:
+    @staticmethod
+    def _실적줄_지우기(종목: str):
+        """DB(파일)에 남은 그 종목 실적 — 앞서 돈 시험(뒤에서 받아 담은 것)이 남겼을 수 있다"""
+        from app.db.database import Base, SessionLocal, engine
+        from app.models.stock import EarningsCache
+        Base.metadata.create_all(engine)
+        db = SessionLocal()
+        db.query(EarningsCache).filter_by(symbol=종목).delete()
+        db.commit()
+        db.close()
+
     def test_야후가_늦어도_빈_값으로_곧바로(self, client, monkeypatch):
         from app.api.routes.stocks import analyst as A
         monkeypatch.setattr(A, "실적_기다림", 0.2)
         monkeypatch.setattr("yfinance.Ticker", _느린실적종목)
-        r = client.get("/api/v1/stocks/US/ZER1/earnings")
-        assert r.status_code == 200, "야후가 늦으면 500 이 났다"
-        assert r.json() == {"history": [], "upcoming": []}, "정한 시간 넘게 야후를 기다렸다"
+        self._실적줄_지우기("ZER1")
+        cache.delete(A.실적열쇠("ZER1", "US"))
+        try:
+            r = client.get("/api/v1/stocks/US/ZER1/earnings")
+            assert r.status_code == 200, "야후가 늦으면 500 이 났다"
+            assert r.json() == {"history": [], "upcoming": []}, "정한 시간 넘게 야후를 기다렸다"
+        finally:
+            time.sleep(1)                                  # 뒤에서 받던 것이 끝나 담길 수 있다 — 그다음에 지운다
+            self._실적줄_지우기("ZER1")
+            cache.delete(A.실적열쇠("ZER1", "US"))
 
     def test_실적이_없으면_한_시간_다시_안_묻는다(self, client, monkeypatch):
         from app.api.routes.stocks.analyst import 실적열쇠
