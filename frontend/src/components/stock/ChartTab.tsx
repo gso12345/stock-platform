@@ -60,7 +60,7 @@ export function 봉고르기({ 봉, 고르기 }: { 봉: string; 고르기: (v: s
                 if (고름) set열린묶음((앞) => (앞 === group.key ? null : group.key));
                 else { 고르기(group.options[0].value); set열린묶음(null); }
               }}
-              className={`tap-y px-2.5 py-1 text-sm rounded-lg font-semibold transition-all ${고름 ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+              className={`tap-y px-2 sm:px-2.5 py-1 text-sm rounded-lg font-semibold whitespace-nowrap transition-all ${고름 ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
             >
               {고름 ? (지금?.label ?? group.label) : group.label}
             </button>
@@ -270,35 +270,36 @@ function ChartTab({ market, symbol, isKR, 이름, 차트높이, 시세주기, �
   return (
     <>
       <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-        <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-2">
+        {/* 폰에서도 한 줄 — 예전엔 봉 줄과 단추 줄이 두 줄로 갈려 단추 줄 왼쪽이 통째로 비었다(사용자 사진) */}
+        <div className="px-2 sm:px-4 py-1.5 sm:py-2 border-b border-border flex flex-wrap items-center gap-1 sm:gap-2">
           <봉고르기 봉={candleType} 고르기={setCandleType} />
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center sm:gap-1">
             {/* 모양(캔들·라인·영역)·LOG — 톱니가 아니라 캔들 그림으로. 차트 안의 '지표 설정' 톱니와 같은 그림이 둘이라
                 무엇이 무엇인지 몰랐다(점검) */}
             <button onClick={() => set차트설정열림((v) => !v)}
               aria-expanded={차트설정열림} aria-label="차트 모양·LOG" title="차트 모양·LOG"
-              className={`w-11 h-11 flex items-center justify-center rounded-lg transition-colors ${
+              className={`tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
                 차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
               <CandlestickChart size={14}/>
             </button>
-            <button aria-label="차트 새로고침" title="새로고침" onClick={() => refetchChart()} className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
+            <button aria-label="차트 새로고침" title="새로고침" onClick={() => refetchChart()} className="tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
               <RefreshCw size={13}/>
             </button>
             <button aria-label="차트 전체보기" onClick={() => setFullscreen(true)} disabled={!ohlcv?.length}
-              className="w-11 h-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors disabled:opacity-40" title="전체보기">
+              className="tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors disabled:opacity-40" title="전체보기">
               <Maximize2 size={13}/>
             </button>
             {/* 들어온 길로 되돌아갈 수 있어야 한다 — 흐름(PriceTrend)의 '자세히' 와 같은 자리 */}
             <button onClick={() => set자세한차트(false)}
-              className="tap-y px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
+              className="tap-y ml-0.5 px-2 sm:px-2.5 py-1 rounded-lg border border-border text-2xs font-semibold
                          text-text-muted hover:text-accent-blue hover:border-accent-blue/40 transition-colors whitespace-nowrap">
               간단히
             </button>
           </div>
         </div>
         {차트설정열림 && (
-          <div className="px-4 py-2 border-b border-border bg-bg-secondary">
+          <div className="px-2 sm:px-4 py-1.5 sm:py-2 border-b border-border bg-bg-secondary">
             <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
           </div>
         )}
