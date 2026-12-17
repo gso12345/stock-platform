@@ -22,6 +22,7 @@ from app.api.routes import community
 from app.api.routes import clienterr
 from app.api.routes import alerts
 from app.api.routes import ipo as ipo_routes
+from app.api.routes import gurus as guru_routes
 from app.api.routes import push as push_routes
 from app.api.routes import dm as dm_routes
 from app.models.user import User  # noqa: F401  — Base.metadata가 users 테이블을 인식하도록
@@ -727,6 +728,8 @@ app.include_router(clienterr.router,    prefix="/api/v1")
 app.include_router(alerts.router,       prefix="/api/v1")
 # 공모주 — 상장일 시초가 예측
 app.include_router(ipo_routes.router,   prefix="/api/v1")
+# 투자 대가 — SEC 13F 로 본 유명 투자자의 미국 주식
+app.include_router(guru_routes.router,  prefix="/api/v1")
 # 웹 푸시 — 앱을 닫아도 알림이 휴대폰에
 app.include_router(push_routes.router,  prefix="/api/v1")
 

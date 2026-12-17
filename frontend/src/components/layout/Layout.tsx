@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Search, LineChart, BookMarked, MoreHorizontal, X, LogOut, LogIn, Wallet, Settings, Newspaper, Award, ShieldCheck, Megaphone, User, Rss, Rocket, RefreshCw, WifiOff, MessageCircle } from "lucide-react";
+import { LayoutDashboard, Search, LineChart, BookMarked, MoreHorizontal, X, LogOut, LogIn, Wallet, Settings, Newspaper, Award, ShieldCheck, Megaphone, User, Rss, Rocket, Crown, RefreshCw, WifiOff, MessageCircle } from "lucide-react";
 import { safeExternalUrl } from "@/utils/url";
 import Logo from "./Logo";
 import { useWSStore } from "@/store/wsStore";
@@ -33,6 +33,7 @@ const NAV = [
   { to: "/quant",     icon: Award,            label: "퀀트"     },
   { to: "/screening", icon: Search,           label: "스크리닝" },
   { to: "/ipo",       icon: Rocket,           label: "공모주"   },
+  { to: "/gurus",     icon: Crown,            label: "투자 대가" },
   { to: "/backtest",  icon: LineChart,        label: "백테스트" },
   { to: "/strategies",icon: BookMarked,       label: "전략저장소"},
   { to: "/news",      icon: Newspaper,        label: "뉴스"     },

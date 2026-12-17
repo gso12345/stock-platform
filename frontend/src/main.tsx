@@ -25,6 +25,8 @@ import "./index.css";
 const Dashboard = lazy(화면들.Dashboard);
 const Screening = lazy(화면들.Screening);
 const Ipo = lazy(화면들.Ipo);
+const Gurus = lazy(화면들.Gurus);
+const GuruDetail = lazy(화면들.GuruDetail);
 const StockDetail = lazy(화면들.StockDetail);
 const IndexDetail = lazy(화면들.IndexDetail);
 const Backtest = lazy(화면들.Backtest);
@@ -133,6 +135,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route index element={<Dashboard />} />
               <Route path="screening" element={<Screening />} />
               <Route path="ipo" element={<Ipo />} />
+              <Route path="gurus" element={<Gurus />} />
+              <Route path="gurus/:id" element={<GuruDetail />} />
               <Route path="stocks/:market/:symbol" element={<StockDetail />} />
               <Route path="stocks/:market/:symbol/*" element={<StockDetail />} />
               <Route path="index/:name" element={<IndexDetail />} />
