@@ -8,7 +8,7 @@
  * 따로 내면서 두 벌이 될 뻔했다. 두 벌이면 메뉴를 하나 추가할 때 화면에는
  * 나오는데 탭은 안 켜지는, 알아채기 어려운 어긋남이 생긴다.
  */
-import { Star, Search, LineChart, BookMarked, Rocket, Award } from "lucide-react";
+import { Star, Search, LineChart, BookMarked, Rocket, Award, Crown } from "lucide-react";
 
 export interface 더보기메뉴 {
   to: string;
@@ -34,6 +34,7 @@ export const 더보기_메뉴: 더보기메뉴[] = [
   { to: "/quant",      icon: Award,      label: "퀀트",       설명: "관심종목 퀀트 점수 비교" },
   { to: "/screening",  icon: Search,     label: "스크리닝",   설명: "조건으로 종목 걸러내기" },
   { to: "/ipo",        icon: Rocket,     label: "공모주",     설명: "상장일 시초가 예측" },
+  { to: "/gurus",      icon: Crown,      label: "투자 대가",  설명: "버핏·국민연금이 산 미국 주식" },
   { to: "/backtest",   icon: LineChart,  label: "백테스트",   설명: "과거 데이터로 전략 검증" },
   { to: "/strategies", icon: BookMarked, label: "전략저장소", 설명: "저장한 전략 다시 돌리기" },
 ];
