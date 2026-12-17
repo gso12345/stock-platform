@@ -1,4 +1,4 @@
-name: 배포 확인(임시) — 투자 대가
+name: 배포 확인(임시) — 투자 대가 SEC 접속
 on:
   push:
     branches: [claude/initial-load-performance-2RJGW]
@@ -8,96 +8,30 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: 읽기만
         shell: python
         run: |
-          import json, re, time, urllib.request, urllib.error
-          from urllib.parse import quote
-          WEB = "https://stock-platform-one.vercel.app"
-          SRV = "https://stock-platform-ksmu.onrender.com"
-          머리 = {"User-Agent": "deploy-probe"}
-
-          def 받기(주소, 시한=90):
-              요청 = urllib.request.Request(주소, headers=머리)
-              try:
-                  r = urllib.request.urlopen(요청, timeout=시한)
-                  return r.status, dict(r.headers), r.read()
-              except urllib.error.HTTPError as e:
-                  return e.code, dict(e.headers), e.read()
-              except Exception as e:
-                  return 0, {}, str(e).encode()
-
-          # ── 화면(버셀) — 이번 빌드의 조각이 올라왔나 ──
-          찾을것 = {
-              "메뉴 이름": "버핏·국민연금이 산 미국 주식",
-              "목록 화면": "여럿이 고른 종목",
-              "한 사람 화면": "보유 종목 거르기",
-              "업데이트 내역": "버핏·애크먼·국민연금이 산 미국 주식(SEC 13F)",
+          import time, urllib.request, urllib.error
+          주소들 = ["https://data.sec.gov/submissions/CIK0001067983.json",
+                   "https://www.sec.gov/Archives/edgar/data/1067983/000095012326000001/index.json"]
+          머리들 = {
+              "앱 기본값": "StockPlatform screener stock-platform@users.noreply.github.com",
+              "연락처 꼴": "StockPlatformDev admin@example.com",
           }
-          for 차례 in range(30):
-              s, _, html = 받기(WEB + "/")
-              html = html.decode("utf-8", "replace")
-              남은 = re.findall(r'(?:src|href)="(/assets/[^"]+\.(?:js|css))"', html)
-              본것, 모은 = set(), ""
-              while 남은 and len(본것) < 300:
-                  길 = 남은.pop()
-                  if 길 in 본것:
-                      continue
-                  본것.add(길)
-                  _, _, 본문 = 받기(WEB + quote(길))
-                  본문 = 본문.decode("utf-8", "replace")
-                  모은 += 본문
-                  for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문) + re.findall(r'"/?assets/([^"/]+\.(?:js|css))"', 본문):
-                      if "/assets/" + 이름 not in 본것:
-                          남은.append("/assets/" + 이름)
-              결과 = {k: (v in 모은) for k, v in 찾을것.items()}
-              print(f"[화면 {차례}] 조각 {len(본것)} —", 결과, flush=True)
-              if all(결과.values()):
-                  break
-              time.sleep(30)
-          for 길 in ("/gurus", "/gurus/buffett"):
-              s, h, _ = 받기(WEB + 길)
-              h = {k.lower(): v for k, v in h.items()}
-              csp = h.get("content-security-policy", "")
-              print(f"[화면 주소 {길}] {s}",
-                    "CSP 해시 둘:", ("sha256-WYWfCnAVnCvRqQFdxEvxSZtP2yg1MTdzQcmGH1VrK78=" in csp and "sha256-fYd5xA/TLxcoxVZEFktXai8mlC8c8ysniWEEKr3Oyu4=" in csp),
-                    "| XFO:", h.get("x-frame-options"), flush=True)
-
-          # ── 서버(렌더) — 새 주소가 생겼나(배포 끝) → SEC 공시를 받아 오나 ──
-          print("health:", 받기(SRV + "/health")[0], flush=True)
-          for 차례 in range(50):
-              s, _, b = 받기(SRV + "/api/v1/gurus", 120)
-              print(f"[서버 {차례}] /api/v1/gurus → {s}", flush=True)
-              if s == 200:
-                  break
-              time.sleep(30)
-          v = None
-          for 차례 in range(40):
-              s, _, b = 받기(SRV + "/api/v1/gurus", 120)
-              if s != 200:
-                  print("목록", s, b[:200]); time.sleep(15); continue
-              v = json.loads(b)
-              받은 = [g["id"] for g in v["gurus"] if g.get("loaded")]
-              print(f"[받기 {차례}] refreshing={v['refreshing']} failed={v['failed']} 받은 {len(받은)}/{len(v['gurus'])}", flush=True)
-              if not v["refreshing"] and (받은 or v["failed"]):
-                  break
-              time.sleep(15)
-          if v:
-              print("기준 분기:", v["basis_period"])
-              for g in v["gurus"]:
-                  if g.get("loaded"):
-                      print(f"  {g['id']:14s} {g['period']} ${g['total']/1e9:8.2f}B n={g['count']:4d} stale={g['stale']} 상위={[t['symbol'] for t in g['top'][:3]]}")
-                  else:
-                      print(f"  {g['id']:14s} 못 받음")
-              for 칸 in ("held", "bought", "sold"):
-                  print(f"  모두의 선택 {칸}:", [(x['display'], x['symbol'], x['count']) for x in v["consensus"][칸][:5]])
-          s, _, b = 받기(SRV + "/api/v1/gurus/buffett", 120)
-          d = json.loads(b) if s == 200 else {}
-          print("버핏 상세:", s, d.get("period"), d.get("count"), d.get("failed"),
-                [(h["display"], h["symbol"], h["market"], round(h["weight"], 2), h["change"]) for h in (d.get("holdings") or [])[:5]])
-          print("모르는 대가:", 받기(SRV + "/api/v1/gurus/nobody")[0])
+          for 이름, ua in 머리들.items():
+              for 주소 in 주소들:
+                  요청 = urllib.request.Request(주소, headers={"User-Agent": ua, "Accept": "application/json"})
+                  try:
+                      r = urllib.request.urlopen(요청, timeout=30)
+                      print(f"[{이름}] {주소[-40:]} → {r.status} {len(r.read())}B", flush=True)
+                  except urllib.error.HTTPError as e:
+                      본문 = e.read().decode("utf-8", "replace")
+                      import re
+                      뜻 = re.sub(r"<[^>]+>", " ", 본문)
+                      뜻 = re.sub(r"\s+", " ", 뜻)[:300]
+                      print(f"[{이름}] {주소[-40:]} → HTTP {e.code} | {뜻}", flush=True)
+                  except Exception as e:
+                      print(f"[{이름}] {주소[-40:]} → {type(e).__name__} {e}", flush=True)
+                  time.sleep(1)
