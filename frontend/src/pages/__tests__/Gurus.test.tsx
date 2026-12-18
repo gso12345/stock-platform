@@ -12,7 +12,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { useAuthStore } from "@/store/authStore";
 import Layout원문 from "../../components/layout/Layout.tsx?raw";
 import main원문 from "../../main.tsx?raw";
 import { 더보기_메뉴, 더보기_경로 } from "@/constants/moreNav";
@@ -75,6 +76,10 @@ const 상세: 대가상세 = {
   source_url: "https://www.sec.gov/Archives/edgar/data/1067983/000095012326000001/",
 };
 
+function 관리자자리() {
+  return <p>관리자 화면{useLocation().search}</p>;
+}
+
 function 그리기(주소: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -84,6 +89,7 @@ function 그리기(주소: string) {
           <Route path="/gurus" element={<Gurus />} />
           <Route path="/gurus/:id" element={<GuruDetail />} />
           <Route path="/stocks/:market/:symbol" element={<p>종목 화면</p>} />
+          <Route path="/admin" element={<관리자자리 />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -92,8 +98,42 @@ function 그리기(주소: string) {
 
 beforeEach(() => {
   useSettingsStore.getState().setColorScheme("red-blue");
+  useAuthStore.setState({ isAdmin: false });
   list.mockReset();
   detail.mockReset();
+});
+
+describe("SEC 연락 이메일이 없어 막혔을 때", () => {
+  it("관리자에게는 넣는 곳으로 가는 버튼, 다른 사람에게는 기다려 달라는 말", async () => {
+    list.mockResolvedValue({
+      ...목록, gurus: 목록.gurus.map((g) => ({ ...g, loaded: false })), failed: true, needs_contact: true,
+    });
+    const { unmount } = 그리기("/gurus");
+    expect(await screen.findByText("SEC 공시를 받지 못했어요")).toBeInTheDocument();
+    expect(screen.getByText(/서버 설정을 마치는 대로/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "이메일 넣으러 가기" })).toBeNull();
+    unmount();
+
+    useAuthStore.setState({ isAdmin: true });
+    그리기("/gurus");
+    expect(await screen.findByText("SEC 연락 이메일이 필요해요")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "이메일 넣으러 가기" }));
+    expect(await screen.findByText("관리자 화면?tab=system")).toBeInTheDocument();
+  });
+
+  it("한 사람 화면도 — 다른 까닭이면 예전 말 그대로", async () => {
+    useAuthStore.setState({ isAdmin: true });
+    const 버핏 = { id: "buffett", name: "워런 버핏", en: "Warren Buffett", firm: "버크셔 해서웨이", style: "가치투자",
+                  loaded: false, refreshing: false, failed: true };
+    detail.mockResolvedValue({ ...버핏, needs_contact: true });
+    const { unmount } = 그리기("/gurus/buffett");
+    expect(await screen.findByText("SEC 연락 이메일이 필요해요")).toBeInTheDocument();
+    unmount();
+    detail.mockResolvedValue({ ...버핏, needs_contact: false });
+    그리기("/gurus/buffett");
+    expect(await screen.findByText("SEC 공시를 받지 못했어요")).toBeInTheDocument();
+    expect(screen.getByText(/잠시 응답하지 않아요/)).toBeInTheDocument();
+  });
 });
 
 describe("글 꼴", () => {

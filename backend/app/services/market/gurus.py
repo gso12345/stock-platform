@@ -571,7 +571,7 @@ _자물쇠 = threading.Lock()
 _갱신중 = False
 _시도때 = 0.0
 _시도한때: dict[str, float] = {}     # 대가 id → 마지막으로 받으러 간 때(성공·실패 모두)
-_상태: dict = {"reason": "", "failed": [], "at": None}
+_상태: dict = {"reason": "", "failed": [], "at": None, "needs_contact": False}
 _판 = [0]
 _화면캐시: dict = {}
 
@@ -644,10 +644,11 @@ def _오래된가(지금: float) -> bool:
 
 def 새로받기() -> dict:
     """대가들의 13F 를 새로 받는다(공시가 그대로인 사람은 목록만 보고 넘어간다). 끝나면 CUSIP→티커를 채운다."""
-    from app.services.fundamentals.sec_frames import 실패_까닭
+    from app.services.fundamentals.sec_frames import 실패_까닭, 연락처로_막힘
     d = 자료()
     실패: list[str] = []
     사유 = ""
+    막힘 = False
     for 대가 in 대가들:
         if len(실패) >= 3 and len(실패) == 대가들.index(대가):
             # 처음 셋이 다 못 받았다 — 막힌 것이다. 더 두드리지 않는다(나머지도 받으러 간 것으로 친다)
@@ -661,6 +662,7 @@ def 새로받기() -> dict:
         except Exception as e:
             실패.append(대가["id"])
             사유 = 실패_까닭(e) if isinstance(e, httpx.HTTPError) else type(e).__name__
+            막힘 = 막힘 or 연락처로_막힘(e)
             log.warning("13F 받기 실패 %s: %s", 대가["id"], 사유)
             continue
         d[대가["id"]] = 새값
@@ -673,9 +675,28 @@ def 새로받기() -> dict:
             _판[0] += 1
     except Exception as e:
         log.warning("CUSIP→티커 받기 실패: %s", type(e).__name__)
-    _상태.update(reason=사유 if 실패 else "", failed=실패,
+    _상태.update(reason=사유 if 실패 else "", failed=실패, needs_contact=bool(실패) and 막힘,
                  at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return dict(_상태)
+
+
+def 다시_받게() -> bool:
+    """SEC 연락처를 바꿨다 — 실패해서 쉬던 것(15분·한 시간)을 풀고 바로 다시 받는다. 시작했으면 True"""
+    global _시도때
+    _시도때 = 0.0
+    _시도한때.clear()
+    _상태.update(reason="", failed=[], at=None, needs_contact=False)
+    _판[0] += 1
+    return _뒤에서_받기()
+
+
+def 받기상태() -> dict:
+    """관리자 화면에 보일 것 — 몇 명을 받았나, 받는 중인가, 왜 못 받았나"""
+    d = 자료()
+    return {"loaded": sum(1 for x in 대가들 if d.get(x["id"])), "total": len(대가들),
+            "refreshing": _갱신중, "failed": bool(_상태["failed"]),
+            "needs_contact": bool(_상태.get("needs_contact")), "reason": _상태.get("reason") or "",
+            "at": _상태.get("at")}
 
 
 def _뒤에서_받기() -> bool:
@@ -806,7 +827,8 @@ def 목록() -> dict:
              "consensus": _모두의선택(d, 기준, 미국), "basis_period": 기준}
         _화면캐시["list"] = (열쇠, 값)
     값 = _화면캐시["list"][1]
-    return {**값, "refreshing": 갱신, "failed": bool(_상태["failed"]) and not d}
+    return {**값, "refreshing": 갱신, "failed": bool(_상태["failed"]) and not d,
+            "needs_contact": bool(_상태.get("needs_contact")) and not d}
 
 
 def 상세(대가id: str) -> "dict | None":
@@ -818,7 +840,8 @@ def 상세(대가id: str) -> "dict | None":
     v = 자료().get(대가id)
     if not v:
         return {**_메타(대가), "loaded": False, "refreshing": 갱신,
-                "failed": bool(_상태["failed"]) and not 갱신}
+                "failed": bool(_상태["failed"]) and not 갱신,
+                "needs_contact": bool(_상태.get("needs_contact")) and not 갱신}
     미국 = _미국표()
     기준 = 기준분기()
     보유 = v.get("holdings") or []

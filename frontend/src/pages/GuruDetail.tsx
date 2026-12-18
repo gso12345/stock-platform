@@ -13,7 +13,7 @@ import { Card, ChipTabs, RowSkeleton, 못불러옴, 빈화면 } from "@/componen
 import { 종목주소 } from "@/utils/종목주소";
 import { safeExternalUrl } from "@/utils/url";
 import {
-  공시안내, 달러로, 분기이름, 비중글, 날짜글, 변화표시, 비중막대,
+  공시안내, 달러로, 분기이름, 비중글, 날짜글, 변화표시, 비중막대, 받지못함,
 } from "@/components/gurus/대가공통";
 
 const 받는중_간격 = 5_000;
@@ -95,8 +95,7 @@ export default function GuruDetail() {
 
       {!data.loaded ? (
         data.failed ? (
-          <빈화면 icon={Crown} title="SEC 공시를 받지 못했어요" hint="조금 뒤에 다시 열어 주세요."
-                 action={{ label: "다시 불러오기", onClick: () => refetch() }} />
+          <받지못함 needsContact={data.needs_contact} 다시={() => refetch()} />
         ) : (
           <>
             <p className="text-xs text-text-muted" role="status">SEC 에서 공시를 받는 중이에요 — 처음 한 번은 30초쯤 걸려요</p>

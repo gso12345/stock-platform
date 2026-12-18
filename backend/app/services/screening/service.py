@@ -106,6 +106,11 @@ def 비우기() -> None:
         _쌓임.clear()
 
 
+def 원천_다시(칸: str) -> None:
+    """그 원천이 실패해서 쉬던 것(쉼)을 푼다 — 다음 원천 돌리기(1분마다)에 다시 받는다. SEC 연락처를 바꿨을 때"""
+    _시도때.pop(칸, None)
+
+
 # ── 기초 줄 ────────────────────────────────────────────────
 def _국내기초() -> list[dict]:
     from app.services.market.ranking_service import _build_all_kr_rows

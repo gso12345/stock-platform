@@ -21,6 +21,7 @@ const 행위이름: Record<string, string> = {
   "comment.delete": "댓글 삭제", "comment.blind": "댓글 가리기", "comment.unblind": "댓글 복구",
   "cache.clear": "캐시 전체 비우기", "cache.delete": "캐시 삭제",
   "cache.delete_prefix": "캐시 묶음 삭제",
+  "sec.contact": "SEC 연락 이메일 저장", "sec.contact_clear": "SEC 연락 이메일 지움",
 };
 /** 되돌릴 수 없는 것은 눈에 띄게 */
 const 되돌릴수없음 = new Set(["user.delete", "post.delete", "comment.delete", "cache.clear"]);

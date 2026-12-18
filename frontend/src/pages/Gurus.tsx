@@ -10,12 +10,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Crown } from "lucide-react";
 import { gurusApi, type 대가목록, type 대가요약, type 모두의종목 } from "@/api/gurus";
-import { Badge, Card, ChipTabs, RowSkeleton, 못불러옴, 빈화면 } from "@/components/ui";
+import { Badge, Card, ChipTabs, RowSkeleton, 못불러옴 } from "@/components/ui";
 import { 화면들 } from "@/routes/pages";
 import { 종목주소 } from "@/utils/종목주소";
-import { 공시안내, 달러로, 분기이름, 비중글, 날짜글, use사고판색 } from "@/components/gurus/대가공통";
+import { 공시안내, 달러로, 분기이름, 비중글, 날짜글, use사고판색, 받지못함 } from "@/components/gurus/대가공통";
 
 /** 여럿이 고른 종목은 처음에 이만큼만 — 대가 카드가 이 메뉴의 주인공이다 */
 const 처음줄수 = 5;
@@ -51,9 +50,7 @@ export default function Gurus() {
       ) : !data ? (
         <못불러옴 사유={error} 다시={() => refetch()} />
       ) : data.failed ? (
-        <빈화면 icon={Crown} title="SEC 공시를 받지 못했어요"
-               hint="미국 SEC 가 잠시 응답하지 않아요. 조금 뒤에 다시 열어 주세요."
-               action={{ label: "다시 불러오기", onClick: () => refetch() }} />
+        <받지못함 needsContact={data.needs_contact} 다시={() => refetch()} />
       ) : (
         <>
           <section className="flex flex-col gap-3" aria-labelledby="대가-목록">

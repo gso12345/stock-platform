@@ -1,8 +1,31 @@
 /** 투자 대가 화면(목록·한 사람) 이 함께 쓰는 것 — 돈·분기 글, 사고판 표시, 13F 안내 */
+import { useNavigate } from "react-router-dom";
+import { Crown } from "lucide-react";
 import { useSettingsStore } from "@/store/settingsStore";
+import { useAuthStore } from "@/store/authStore";
 import { usePnlColors } from "@/hooks/usePnlColors";
-import { Card } from "@/components/ui";
+import { Card, 빈화면 } from "@/components/ui";
 import type { 보유변화 } from "@/api/gurus";
+
+/** SEC 에서 하나도 못 받았을 때. SEC 연락 이메일이 없어 막힌 것이면 관리자에게는 넣는 곳으로 가는 버튼을 준다 —
+ *  예전엔 'SEC 가 잠시 응답하지 않아요' 라고만 해서, 기다려도 안 풀리는 설정 문제인 줄 몰랐다 */
+export function 받지못함({ needsContact, 다시 }: { needsContact?: boolean; 다시: () => void }) {
+  const isAdmin = useAuthStore((s) => s.isAdmin);
+  const navigate = useNavigate();
+  if (needsContact && isAdmin) {
+    return (
+      <빈화면 icon={Crown} title="SEC 연락 이메일이 필요해요"
+              hint="SEC 는 연락받을 이메일이 없는 앱을 막아요. 관리자 화면 › 시스템에서 한 번만 넣으면 채워져요."
+              action={{ label: "이메일 넣으러 가기", onClick: () => navigate("/admin?tab=system") }} />
+    );
+  }
+  return (
+    <빈화면 icon={Crown} title="SEC 공시를 받지 못했어요"
+            hint={needsContact ? "서버 설정을 마치는 대로 채워져요. 조금 뒤에 다시 열어 주세요."
+                               : "미국 SEC 가 잠시 응답하지 않아요. 조금 뒤에 다시 열어 주세요."}
+            action={{ label: "다시 불러오기", onClick: 다시 }} />
+  );
+}
 
 /** 달러를 우리말 단위로 — 3,042억 달러 · 6,814만 달러 */
 export function 달러로(v: number | null | undefined): string {

@@ -20,8 +20,9 @@ ADR 1주와 다르다(표가 시가총액 ÷ 순이익으로 PER 을 낸다). SE
 from __future__ import annotations
 
 import logging
+import re
 import time
-from datetime import date
+from datetime import date, datetime
 
 import httpx
 
@@ -37,13 +38,113 @@ _HEADERS = {"User-Agent": "StockPlatform screener stock-platform@users.noreply.g
 마지막_실패: list[str] = [""]
 
 
+#: 관리자 화면에서 넣은 SEC 연락 이메일(app_settings) — 요청마다 DB 를 읽지 않게 잠깐 들고 있는다
+연락처열쇠 = "sec_contact_email"
+앱이름 = "StockPlatform"
+_연락처: dict = {"값": "", "때": float("-inf")}
+_연락처_다시읽기 = 60.0
+_이메일꼴 = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")
+#: 받을 수 없는 주소 — SEC 가 연락할 수 없다. 깃헙의 noreply 주소는 SEC 가 실제로 막는다(시험해 봄)
+_못받는도메인 = ("example.com", "example.org", "example.net", "localhost")
+_못받는끝 = (".example", ".invalid", ".test", ".localhost")
+
+
+def 저장된_연락처(새로: bool = False) -> str:
+    """관리자 화면에서 넣은 이메일('' = 없음). 1분은 들고 있는 값 — 못 읽으면 들고 있던 값"""
+    지금 = time.monotonic()
+    if not 새로 and 지금 - _연락처["때"] < _연락처_다시읽기:
+        return _연락처["값"]
+    값 = _연락처["값"]
+    try:
+        from app.db.database import SessionLocal
+        from app.models.app_setting import AppSetting
+        db = SessionLocal()
+        try:
+            줄 = db.get(AppSetting, 연락처열쇠)
+            값 = (줄.value or "").strip() if 줄 else ""
+        finally:
+            db.close()
+    except Exception as e:
+        log.debug("SEC 연락처 읽기 실패: %s", type(e).__name__)
+    _연락처.update(값=값, 때=지금)
+    return 값
+
+
+def 연락처_고르기(글: str) -> str:
+    """관리자가 넣은 글 → 이메일. 틀리면 ValueError(사람이 읽을 까닭)"""
+    이메일 = (글 or "").strip()
+    if not 이메일:
+        raise ValueError("이메일을 넣어 주세요")
+    if len(이메일) > 100 or not _이메일꼴.fullmatch(이메일):
+        raise ValueError("이메일 모양이 아니에요 (예: name@gmail.com)")
+    도메인 = 이메일.rsplit("@", 1)[1].lower()
+    if ("noreply" in 이메일.lower() or "no-reply" in 이메일.lower() or 도메인 in _못받는도메인
+            or 도메인.endswith(_못받는끝)):
+        raise ValueError("실제로 메일을 받을 수 있는 주소를 넣어 주세요 — SEC 가 연락할 때 써요")
+    return 이메일
+
+
+def 머리글(이메일: str) -> str:
+    """SEC 가 바라는 꼴 — '서비스 이름 연락이메일'"""
+    return f"{앱이름} {이메일}"
+
+
+def 연락처_바꾸기(db, 이메일: str) -> None:
+    """이메일을 저장한다(빈 글이면 지운다). 다음 요청부터 그 머리로 묻는다"""
+    from app.models.app_setting import AppSetting
+    try:
+        줄 = db.get(AppSetting, 연락처열쇠)
+        if not 이메일:
+            if 줄:
+                db.delete(줄)
+        elif 줄:
+            줄.value, 줄.updated_at = 이메일, datetime.utcnow()
+        else:
+            db.add(AppSetting(key=연락처열쇠, value=이메일, updated_at=datetime.utcnow()))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    _연락처.update(값=이메일, 때=time.monotonic())
+
+
 def _머리() -> dict:
-    """SEC 에 보낼 머리 — 연락처(SEC_USER_AGENT)를 넣었으면 그것. SEC 는 회사·서비스 이름과 연락받을 이메일이 든
-    User-Agent 를 요구한다. 기본값의 연락처는 가짜라, 깃헙 서버에서 같은 머리로 물었더니 data.sec.gov 가 '신고 안 된
-    자동화 도구(Undeclared Automated Tool)' 라며 막았다 — 운영의 미국 표에 SEC 재무가 비어 있었다"""
+    """SEC 에 보낼 머리 — 환경변수(SEC_USER_AGENT)가 있으면 그것, 없으면 관리자 화면에서 넣은 이메일. SEC 는
+    회사·서비스 이름과 연락받을 이메일이 든 User-Agent 를 요구한다. 기본값의 연락처는 가짜라, 깃헙 서버에서 같은 머리로
+    물었더니 data.sec.gov 가 '신고 안 된 자동화 도구(Undeclared Automated Tool)' 라며 막았다 — 운영의 미국 표에
+    SEC 재무가, 투자 대가 메뉴에 13F 가 비어 있었다"""
     from app.core.config import settings
     ua = (getattr(settings, "SEC_USER_AGENT", "") or "").strip()
+    if not ua:
+        이메일 = 저장된_연락처()
+        ua = 머리글(이메일) if 이메일 else ""
     return {**_HEADERS, "User-Agent": ua} if ua else dict(_HEADERS)
+
+
+def 연락처로_막힘(e: Exception) -> bool:
+    """SEC 가 '신고 안 된 자동화 도구' 라며 막았나 — 연락처(이메일)가 없거나 받아 주지 않는 주소일 때"""
+    if not isinstance(e, httpx.HTTPStatusError):
+        return False
+    try:
+        return "Undeclared Automated Tool" in e.response.text[:5000]
+    except Exception:
+        return False
+
+
+#: 연락처를 시험할 곳 — 투자 대가 메뉴가 맨 먼저 묻는 곳(버크셔 해서웨이의 공시 목록)
+시험URL = "https://data.sec.gov/submissions/CIK0001067983.json"
+
+
+def 연락처_시험(ua: str) -> tuple["bool | None", str]:
+    """이 머리로 SEC 에 한 번 물어본다 → (True, '') 받아 줌 · (False, 까닭) 이 연락처를 막음 · (None, 까닭) 모름
+    (SEC 에 닿지 못했거나 다른 까닭으로 실패 — 저장은 해 두고 다음에 받을 때 본다)"""
+    try:
+        r = httpx.get(시험URL, headers={**_HEADERS, "User-Agent": ua}, timeout=15.0, verify=SSL,
+                      follow_redirects=True)
+        r.raise_for_status()
+        return True, ""
+    except Exception as e:
+        return (False if 연락처로_막힘(e) else None), 실패_까닭(e)
 
 
 def 실패_까닭(e: Exception) -> str:
@@ -55,7 +156,8 @@ def 실패_까닭(e: Exception) -> str:
         except Exception:
             글 = ""
         if "Undeclared Automated Tool" in 글:
-            사유 = "신고 안 된 자동화 도구라며 막음 — 환경변수 SEC_USER_AGENT 에 '서비스 이름 연락이메일' 을 넣으면 풀린다"
+            사유 = ("신고 안 된 자동화 도구라며 막음 — 관리자 화면 › 시스템 › 'SEC 연락 이메일'(또는 환경변수 "
+                  "SEC_USER_AGENT)에 받을 수 있는 이메일을 넣으면 풀린다")
         elif "Request Rate Threshold" in 글:
             사유 = "요청이 너무 많다며 막음(여럿이 같이 쓰는 서버 주소면 그럴 수 있다)"
         else:

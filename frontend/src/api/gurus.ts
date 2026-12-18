@@ -77,6 +77,8 @@ export interface 대가목록 {
   refreshing: boolean;
   /** 받은 것이 하나도 없는데 받기도 실패했다 */
   failed: boolean;
+  /** 실패한 까닭이 SEC 연락 이메일이 없어서다(관리자 화면 › 시스템에서 넣는다) */
+  needs_contact?: boolean;
 }
 
 export interface 대가상세 {
@@ -88,6 +90,7 @@ export interface 대가상세 {
   loaded: boolean;
   refreshing: boolean;
   failed?: boolean;
+  needs_contact?: boolean;
   filer?: string;
   period?: string;
   filed?: string;
