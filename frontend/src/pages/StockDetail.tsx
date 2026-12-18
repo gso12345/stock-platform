@@ -46,6 +46,7 @@ const NewsTab = lazy(() => import("@/components/stock/NewsTab"));
 const SupplyDemandTab = lazy(() => import("@/components/stock/SupplyDemandTab"));
 const CommunityTab = lazy(() => import("@/components/community/CommunityTab"));
 const EtfHoldingsTab = lazy(() => import("@/components/stock/EtfHoldingsTab").then((m) => ({ default: m.EtfHoldingsTab })));
+const 이종목대가 = lazy(() => import("@/components/gurus/이종목대가"));
 const AddToPortfolioModal = lazy(() => import("@/components/watchlist/WatchlistModals").then((m) => ({ default: m.AddToPortfolioModal })));
 
 
@@ -185,7 +186,8 @@ export default function StockDetail() {
   });
 
   /* 국내 ETF 감지 — 이름에 'ETF' 가 안 들어간다(KODEX 200). utils/etf 참고 */
-  const isETF = isETFStock(m, d?.name);
+  // 해외 종목 이름은 한글이다(서버가 바꿔 준다) — 영문 이름(name_en)에 'ETF' 가 적힌 미국 ETF 도 놓치지 않게 둘 다 본다
+  const isETF = isETFStock(m, d?.name) || isETFStock(m, d?.name_en);
   const isKRETF = isKR && isETF;
 
   /* ── 기본정보(통계)의 PER·EPS — detail → fundamentals → metrics-history 를 차례로 메운다 ──
@@ -471,6 +473,9 @@ export default function StockDetail() {
   }, [보유목록, sym, m]);
 
   const 이름 = d?.name && d.name !== sym ? d.name : sym.replace(".KS", "").replace(".KQ", "");
+  /* 해외 종목은 이름이 한글이라(사용자: "해외종목들 회사이름 모두 한국어로") 그 아래에 티커와 영문 이름을 작게 —
+     같은 한글 이름의 다른 종목(보통주·우선주)과 가르고, 영문으로 찾던 사람도 알아보게 */
+  const 영문이름 = !isKR && d?.name_en && d.name_en !== 이름 ? d.name_en : null;
 
   if (!올바른종목) {
     /* 주소의 종목 기호가 꼴에 안 맞는다 — API 를 부르지 않고 여기서 멈춘다 */
@@ -505,6 +510,12 @@ export default function StockDetail() {
               <h1 className="text-2xl font-bold text-text-primary leading-tight line-clamp-2 break-keep" title={이름}>
                 {이름}
               </h1>
+              {!isKR && 이름 !== sym && (
+                <p className="mt-0.5 text-xs text-text-muted truncate" title={영문이름 ?? sym}>
+                  <span className="font-mono">{sym}</span>
+                  {영문이름 && <span> · {영문이름}</span>}
+                </p>
+              )}
             </div>
           </div>
           <div className="flex flex-col items-end gap-1 flex-shrink-0 relative" ref={folderMenuRef}>
@@ -749,6 +760,11 @@ export default function StockDetail() {
               </>
             )}
           </div>
+        )}
+
+        {/* 이 종목을 가진 투자 대가(13F) — 미국 종목·ETF 만. 아무도 없으면 그리지 않는다 */}
+        {mainTab === "chart" && !isKR && !/^\d/.test(sym) && (
+          <Suspense fallback={null}><이종목대가 symbol={sym} /></Suspense>
         )}
       </div>
 

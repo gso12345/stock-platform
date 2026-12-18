@@ -146,6 +146,24 @@ def _알림쉼_비우기() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _해외_한글이름_되돌리기():
+    """미국 종목 한글 이름(ticker_service — 네이버 원천)을 검사마다 처음 것으로 되돌린다. 스크리닝 원천을 보는 검사가
+    가짜 이름({"AAA": "에이"})을 넣으면(_넣기 → set_ko_names) 그 뒤 검사들이 그 이름을 보게 된다 — 단독으로는 통과하고
+    전체로 돌리면 깨진다"""
+    try:
+        from app.services.listings import ticker_service as T
+    except Exception:
+        yield
+        return
+    이름, 검색, 읽음 = T._ko_names, T._ko_검색, T._ko_읽음[0]
+    yield
+    if T._ko_names is not 이름:
+        T._ko_names, T._ko_검색 = 이름, 검색
+        T._ko_판[0] += 1                # 이름을 담아 둔 화면 캐시(투자 대가)가 되돌린 이름으로 다시 짓게
+    T._ko_읽음[0] = 읽음
+
+
+@pytest.fixture(autouse=True)
 def _국내분기_받기_끄기():
     """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
     바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는

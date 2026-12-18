@@ -33,6 +33,8 @@ export interface StockFundamentals {
 export interface StockDetail extends StockPrice, StockFundamentals {
   /** 국내는 KOSPI·KOSDAQ 같은 시장 이름 */
   market?: string;
+  /** 해외 종목의 영문 이름 — name 은 한글 이름(별칭 → 네이버)이다. 한글 이름을 모르면 없다 */
+  name_en?: string | null;
   prev_close?: number | null;
   /** 누적 거래대금(네이버) — 해외 종목에는 없다 */
   amount?: number | null;

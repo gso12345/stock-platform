@@ -11,7 +11,7 @@ import asyncio
 import re
 from slowapi import Limiter
 from app.core.제한열쇠 import 제한열쇠
-from app.services.listings.ticker_service import search_stocks
+from app.services.listings.ticker_service import search_stocks, with_ko_name
 from app.services.market.finnhub_service import finnhub_service
 from app.core.cache import cache
 from app.core.config import settings
@@ -91,8 +91,9 @@ async def search_route(
         if settings.FINNHUB_API_KEY and not re.search(r"[가-힣]", q):
             loop = asyncio.get_running_loop()
             결과 = await loop.run_in_executor(None, finnhub_service.search, q) or []
-        # 폴백: 내장 DB
-        return 결과 or [r for r in search_stocks(q, "US") if r.get("market") in ("US", "ETF")]
+        # 폴백: 내장 DB. Finnhub 이름은 영문이다 — 한글 이름(별칭 → 네이버)이 있으면 그걸로, 영문은 name_en 으로
+        return ([with_ko_name(r) for r in 결과]
+                or [r for r in search_stocks(q, "US") if r.get("market") in ("US", "ETF")])
 
     # 국내(네이버)와 해외(Finnhub)를 **동시에** 묻는다. 예전에는 네이버가
     # 답한 뒤에야 Finnhub 에 물어서, 검색 한 번이 두 왕복을 차례로 기다렸다.
@@ -160,7 +161,7 @@ async def suggest(request: Request, q: str = Query(..., min_length=1, max_length
     if settings.FINNHUB_API_KEY:
         loop = asyncio.get_running_loop()
         us = await loop.run_in_executor(None, finnhub_service.search, q)
-        us = us[:3]
+        us = [with_ko_name(r) for r in us[:3]]
     else:
         us = search_stocks(q, "US")[:3]
     return {"results": (kr + us)[:5]}

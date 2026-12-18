@@ -8,7 +8,10 @@ import { useAuthStore } from "@/store/authStore";
 
 interface SR {
   symbol: string;
+  /** 해외 종목은 한글 이름(서버가 별칭 → 네이버 순으로 바꿔 준다) */
   name: string;
+  /** 해외 종목의 영문 이름 — 한글 이름을 모르면 없다 */
+  name_en?: string | null;
   market: string;
   type: string;
   exchange: string;
@@ -23,14 +26,15 @@ const MARKET_STYLE: Record<string, string> = {
   ETF: "bg-accent-purple/15 text-accent-purple border-accent-purple/30",
 };
 
+/* 해외 종목 이름은 서버의 한글 이름(ticker_service.KO_NAME_MAP 의 첫 이름)과 같게 — 검색 결과·종목 상세와 한 이름 */
 const POPULAR: SR[] = [
-  {symbol:"AAPL",     name:"Apple Inc.",        market:"US",  type:"EQUITY",exchange:"NASDAQ"},
-  {symbol:"NVDA",     name:"NVIDIA Corporation",market:"US",  type:"EQUITY",exchange:"NASDAQ"},
-  {symbol:"TSLA",     name:"Tesla Inc.",         market:"US",  type:"EQUITY",exchange:"NASDAQ"},
+  {symbol:"AAPL",     name:"애플",               market:"US",  type:"EQUITY",exchange:"NASDAQ"},
+  {symbol:"NVDA",     name:"엔비디아",           market:"US",  type:"EQUITY",exchange:"NASDAQ"},
+  {symbol:"TSLA",     name:"테슬라",             market:"US",  type:"EQUITY",exchange:"NASDAQ"},
   {symbol:"005930.KS",name:"삼성전자",           market:"KR",  type:"EQUITY",exchange:"KOSPI"},
   {symbol:"000660.KS",name:"SK하이닉스",         market:"KR",  type:"EQUITY",exchange:"KOSPI"},
   {symbol:"035420.KS",name:"NAVER",             market:"KR",  type:"EQUITY",exchange:"KOSPI"},
-  {symbol:"SPY",      name:"S&P 500 ETF",       market:"ETF", type:"ETF",   exchange:"NYSE"},
+  {symbol:"SPY",      name:"S&P500 ETF",        market:"ETF", type:"ETF",   exchange:"NYSE"},
   {symbol:"035720.KQ",name:"카카오",             market:"KR",  type:"EQUITY",exchange:"KOSDAQ"},
 ];
 
@@ -240,9 +244,11 @@ export default function SearchBar() {
                             결과인데 코드가 먼저 보이면 내가 찾던 게 맞는지
                             한 번 더 읽어야 한다 */}
                         <p className="text-base font-semibold text-text-primary truncate">{item.name}</p>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs text-text-muted">{dispSym(item.symbol)}</span>
-                          <span className="text-2xs text-text-dim">{item.exchange}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-xs text-text-muted flex-shrink-0">{dispSym(item.symbol)}</span>
+                          <span className="text-2xs text-text-dim flex-shrink-0">{item.exchange}</span>
+                          {/* 영문으로 찾은 사람도 맞는 회사인지 알아보게 — 해외 종목 이름은 한글이다 */}
+                          {item.name_en && <span className="text-2xs text-text-dim truncate">{item.name_en}</span>}
                         </div>
                       </div>
                       {priceStr && (

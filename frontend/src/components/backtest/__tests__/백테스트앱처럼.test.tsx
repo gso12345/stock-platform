@@ -127,7 +127,7 @@ describe("7) 단일 종목은 이름으로 찾는다", () => {
     그리기();
     await 단일탭();
     expect(screen.queryByLabelText("종목코드"), "코드 입력칸이 아직 있다").toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /테스트 종목 Apple 바꾸기/ }));
+    await userEvent.click(screen.getByRole("button", { name: /테스트 종목 애플 바꾸기/ }));
     await userEvent.click(screen.getByRole("button", { name: "삼성전자 고르기" }));
     expect(screen.getByRole("button", { name: /테스트 종목 삼성전자 바꾸기/ })).toBeInTheDocument();
     await userEvent.click(실행단추());
@@ -138,10 +138,10 @@ describe("7) 단일 종목은 이름으로 찾는다", () => {
   it("검색을 닫으면 고른 종목이 그대로다", async () => {
     그리기();
     await 단일탭();
-    await userEvent.click(screen.getByRole("button", { name: /테스트 종목 Apple 바꾸기/ }));
+    await userEvent.click(screen.getByRole("button", { name: /테스트 종목 애플 바꾸기/ }));
     expect(screen.getByLabelText("종목 검색")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "검색 닫기" }));
-    expect(screen.getByRole("button", { name: /테스트 종목 Apple 바꾸기/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /테스트 종목 애플 바꾸기/ })).toBeInTheDocument();
   });
 
   it("검색 결과의 시장 — 국내·ETF 는 그대로, 모르는 것은 미국", () => {
@@ -292,7 +292,7 @@ describe("3) 결과 자리로 데려가고, 결과가 나오면 설정을 접는
     await userEvent.click(실행단추());
     expect(await screen.findByText("성과")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /백테스트 실행/ }), "결과가 나왔는데 설정이 그대로 펼쳐져 있다").toBeNull();
-    expect(screen.getByText("Apple · AAPL")).toBeInTheDocument();
+    expect(screen.getByText("애플 · AAPL")).toBeInTheDocument();
     expect(screen.getByText("5년 · 1000만원 · 진입 1조건 · 청산 1조건")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "설정 바꾸기" }));
     expect(실행단추()).toBeInTheDocument();
@@ -444,7 +444,7 @@ describe("13) 결과 공유", () => {
     await userEvent.click(screen.getByRole("button", { name: "결과 공유" }));
     await waitFor(() => expect(상태.공유한것).toHaveLength(1));
     const { 주소, 제목 } = 상태.공유한것[0];
-    expect(제목).toBe("Apple 백테스트");
+    expect(제목).toBe("애플 백테스트");
     const 받은것 = 공유읽기(new URL(주소).searchParams.get(공유열쇠));
     expect(받은것?.탭).toBe("single");
     expect(받은것?.설정).toMatchObject({ symbol: "AAPL", market: "US", capital: 10_000_000 });

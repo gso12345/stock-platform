@@ -195,6 +195,11 @@ def _enrich_tags(tags: list) -> list:
         if isinstance(t, dict) and t.get("market") == "KR" and not t.get("name"):
             name = _kr_name(t.get("symbol", ""))
             t = {**t, "name": name} if name else t
+        elif isinstance(t, dict) and t.get("market") in ("US", "ETF") and t.get("symbol"):
+            # 해외 종목 태그는 한글 이름 — 글을 쓸 때 적힌 이름은 영문(검색 결과)일 수 있다
+            from app.services.listings.ticker_service import ko_name
+            name = ko_name(str(t["symbol"]))
+            t = {**t, "name": name} if name else t
         result.append(t)
     return result
 

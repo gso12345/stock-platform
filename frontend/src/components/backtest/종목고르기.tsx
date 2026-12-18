@@ -15,7 +15,7 @@ export interface 고른종목 { symbol: string; market: Market; name: string }
 
 /** 처음 고른 종목, 그리고 저장한 전략의 시장이 지금 종목과 다를 때 바꿔 넣을 종목 */
 export const 기본종목: Record<"KR" | "US", 고른종목> = {
-  US: { symbol: "AAPL", market: "US", name: "Apple" },
+  US: { symbol: "AAPL", market: "US", name: "애플" },
   KR: { symbol: "005930", market: "KR", name: "삼성전자" },
 };
 

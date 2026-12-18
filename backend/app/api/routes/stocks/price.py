@@ -235,8 +235,18 @@ async def get_stock_detail(request: Request, market: Literal["KR","US","ETF"], s
         지난 = cache.get_stale(f"price:{symbol}")
         지난 = 지난 if 지난 and 지난.get("price") and not 지난.get("_demo") else None
         if (답 := 예산_쓰기(request, "detail", 지난)) is not None:
-            return 표로_채운_상세(market, symbol, 답)
-    return 표로_채운_상세(market, symbol, await _상세(market, symbol))
+            return _한글이름(market, symbol, 표로_채운_상세(market, symbol, 답))
+    return _한글이름(market, symbol, 표로_채운_상세(market, symbol, await _상세(market, symbol)))
+
+
+def _한글이름(market: str, symbol: str, d: dict) -> dict:
+    """해외 종목 이름은 한글로(별칭 → 네이버), 받은 영문 이름은 name_en 으로 — 사용자: "해외종목들 회사이름 모두
+    한국어로 나오도록 해줘". 상세의 이름은 Finnhub·야후가 준 영문이라 머리에 'Apple Inc' 가 나왔다. 관심종목·내 자산에
+    담을 때도 이 이름을 쓴다. 받은 dict 는 캐시에 담긴 것일 수 있어 새로 만든다(with_ko_name)"""
+    if market not in ("US", "ETF") or not isinstance(d, dict):
+        return d
+    from app.services.listings.ticker_service import with_ko_name
+    return with_ko_name(d, market, symbol)          # 주소의 종목 코드로 찾는다(받은 상세의 코드는 BRK.B 꼴일 수 있다)
 
 
 def _상세_바깥필요(market: str, symbol: str) -> bool:

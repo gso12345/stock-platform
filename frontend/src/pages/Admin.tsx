@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { Users, BarChart2, Megaphone, ShieldCheck, Activity, Database, MessageSquare, Flag, ScrollText, History } from "lucide-react";
 import SystemTab from "@/components/admin/SystemTab";
+import SecContactCard from "@/components/admin/SecContactCard";
 
 import { adminApi } from "@/components/admin/adminApi";
 /* 탭마다 파일 하나. 원래 이 파일 한 장에 1,963줄이 있었는데, 관리자
@@ -17,13 +18,19 @@ import ReportsTab from "@/components/admin/ReportsTab";
 import AdminLogTab from "@/components/admin/AdminLogTab";
 import UpdateLogTab from "@/components/admin/UpdateLogTab";
 
-type Tab = "dashboard" | "users" | "community" | "banner" | "cache" | "reports" | "system" | "logs" | "updates";
+const 탭들 = ["dashboard", "users", "community", "banner", "cache", "reports", "system", "logs", "updates"] as const;
+type Tab = typeof 탭들[number];
 
 export default function Admin() {
   const { isAdmin, username } = useAuthStore();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>("dashboard");
+  /* ?tab=system 으로 바로 열 수 있게 — 투자 대가 화면의 'SEC 연락 이메일 넣기' 가 이리로 보낸다 */
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => {
+    const 처음 = params.get("tab");
+    return (탭들 as readonly string[]).includes(처음 ?? "") ? (처음 as Tab) : "dashboard";
+  });
 
   const { data: stats } = useQuery({
     queryKey: ["admin-stats"],
@@ -108,7 +115,12 @@ export default function Admin() {
       {tab === "reports"   && <ReportsTab qc={qc} />}
       {tab === "banner"    && <BannerTab qc={qc} />}
       {tab === "cache"     && <CacheTab qc={qc} />}
-      {tab === "system"    && <SystemTab />}
+      {tab === "system"    && (
+        <div className="flex flex-col gap-4">
+          <SecContactCard />
+          <SystemTab />
+        </div>
+      )}
       {tab === "logs"      && <AdminLogTab />}
       {tab === "updates"   && <UpdateLogTab />}
     </div>

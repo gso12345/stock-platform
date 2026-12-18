@@ -57,7 +57,26 @@ export const adminApi = {
   // 트렌드
   getSearchTrends: () => api.get("/admin/search-trends").then(r => r.data),
   getUsageStats:   () => api.get("/admin/usage-stats").then(r => r.data),
+  // SEC 연락 이메일 — 투자 대가(13F)·미국 재무를 SEC 에서 받을 때 쓴다
+  getSecContact:   (): Promise<SEC연락처> => api.get("/admin/sec-contact").then(r => r.data),
+  setSecContact:   (email: string): Promise<SEC연락처> => api.put("/admin/sec-contact", { email }).then(r => r.data),
+  clearSecContact: (): Promise<SEC연락처> => api.delete("/admin/sec-contact").then(r => r.data),
 };
+
+export interface SEC연락처 {
+  /** env = Render 환경변수(SEC_USER_AGENT) · admin = 관리자 화면에서 넣음 · none = 없음 */
+  source: "env" | "admin" | "none";
+  /** 가린 이메일(na••@gmail.com) — 서버는 이메일 전체를 돌려주지 않는다 */
+  masked: string | null;
+  gurus: {
+    loaded: number; total: number; refreshing: boolean; failed: boolean;
+    needs_contact: boolean; reason: string; at: string | null;
+  } | null;
+  frames_error: string;
+  /** 저장할 때만 — SEC 에 시험해 본 결과(true 받아 줌 · null 확인 못 함) */
+  checked?: boolean | null;
+  check_reason?: string;
+}
 
 /** 시장 배지 색 — 글 목록(커뮤니티 탭)과 유저 상세가 같이 쓴다.
  *  두 벌을 두면 한쪽만 고쳐져 같은 배지가 화면마다 다른 색이 된다. */

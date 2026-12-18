@@ -37,6 +37,7 @@ from app.models.community import StockPost, StockPostLike, StockComment, StockCo
 from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 기록 테이블 생성 보장
 from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 사용 통계 테이블 생성 보장
 from app.models.push import PushSubscription, PushKey  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
+from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
 from app.api.websocket.price_stream import stream_prices, stream_indices, MAX_STREAM_SYMBOLS
 from app.services.scheduler import start_background_tasks
 

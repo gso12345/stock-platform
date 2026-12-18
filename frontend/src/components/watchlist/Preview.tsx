@@ -30,8 +30,8 @@ export const PREVIEW_WATCHLIST: PreviewItem[] = [
   { id: -8, symbol: "AMZN",   market: "US",  name: "아마존",             folderId: -2, price: 225.10, change_rate:  1.02 },
   { id: -9, symbol: "META",   market: "US",  name: "메타",               folderId: -2, price: 636.20, change_rate:  1.38 },
   { id: -10, symbol: "TSLA",  market: "US",  name: "테슬라",             folderId: -2, price: 247.15, change_rate: -0.94 },
-  { id: -11, symbol: "SPY",   market: "ETF", name: "SPDR S&P 500 ETF",  folderId: -3, price: 534.21, change_rate:  0.41 },
-  { id: -12, symbol: "QQQ",   market: "ETF", name: "Invesco QQQ Trust", folderId: -3, price: 461.83, change_rate:  0.89 },
+  { id: -11, symbol: "SPY",   market: "ETF", name: "S&P500 ETF",        folderId: -3, price: 534.21, change_rate:  0.41 },
+  { id: -12, symbol: "QQQ",   market: "ETF", name: "나스닥 ETF",         folderId: -3, price: 461.83, change_rate:  0.89 },
   { id: -13, symbol: "GLD",   market: "ETF", name: "SPDR 골드 ETF",      folderId: -4, price: 244.10, change_rate:  0.35 },
   { id: -14, symbol: "TLT",   market: "ETF", name: "미국 장기국채 ETF",   folderId: -4, price:  88.42, change_rate: -0.28 },
 ];

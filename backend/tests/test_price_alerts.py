@@ -141,6 +141,16 @@ class Test울림:
         assert a.is_active is False          # 한 번 울리고 스스로 꺼진다
         assert a.fired_price == 80_500 and a.fired_at is not None
 
+    def test_해외_종목은_만들_때_적힌_영문_대신_한글_이름으로(self, 시세, 붙이기):
+        """예전 검색 결과(영문)로 만든 알림도 알림 글·목록은 한글 이름 — 사용자: "해외종목들 회사이름 모두 한국어로" """
+        시세("NVDA", 101.0)
+        a = _알림(symbol="NVDA", market="US", name="NVIDIA Corporation", target=100.0)
+        db = _DB([a]); 붙이기(db)
+        assert A.확인하기() == 1
+        assert "엔비디아" in db.added[0].preview and "NVIDIA" not in db.added[0].preview
+        assert R._내보내기(a)["name"] == "엔비디아"
+        assert R._내보내기(_알림(symbol="ZZZQ", market="US", name="Zzq Corp"))["name"] == "Zzq Corp"
+
     def test_한_번_울린_알림은_다음_회차에_다시_안_울린다(self, 시세, 붙이기):
         """이 검사가 '도배' 를 막는 자리다.
 

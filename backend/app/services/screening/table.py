@@ -786,6 +786,11 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             if 야후이름 is not None:
                 야후이름 = 야후이름.where(야후이름 != idx.to_series(index=idx))
             값 = _먼저(idx, _글자(기, 칸, idx), _글자(풍, 칸, idx), 야후이름, 숫자=False)
+        elif 칸 == "name" and 시장 in ("US", "ETF"):
+            # 기초 줄이 없는 해외 종목(종목별 야후 줄만 — 배포 직후 시세표가 다 차기 전)도 한글 이름. 야후 이름은 영문이다
+            from app.services.listings.ticker_service import ko_name
+            한글 = pd.Series([ko_name(s) for s in idx], index=idx, dtype=object)
+            값 = _먼저(idx, _글자(기, 칸, idx), 한글, _글자(풍, 칸, idx), 숫자=False)
         else:
             값 = _먼저(idx, _글자(기, 칸, idx), _글자(풍, 칸, idx), 숫자=False)
         if 값.notna().any():
