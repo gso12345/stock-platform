@@ -507,14 +507,13 @@ export default function StockDetail() {
             <BackButton className="mt-0.5" />
             <div className="min-w-0">
               {/* 긴 이름(미국 종목 'Berkshire Hathaway Inc. Class B')이 한 줄에서 잘려 무슨 종목인지 몰랐다 — 두 줄까지 */}
-              <h1 className="text-2xl font-bold text-text-primary leading-tight line-clamp-2 break-keep" title={이름}>
+              {/* 띄어쓰기 없는 긴 한글 이름(크라우드스트라이크)은 낱말 안에서도 꺾는다 — 폰에서 끝이 잘려 보였다 */}
+              <h1 className="text-2xl font-bold text-text-primary leading-tight line-clamp-2 break-keep [overflow-wrap:anywhere]" title={이름}>
                 {이름}
               </h1>
-              {!isKR && 이름 !== sym && (
-                <p className="mt-0.5 text-xs text-text-muted truncate" title={영문이름 ?? sym}>
-                  <span className="font-mono">{sym}</span>
-                  {영문이름 && <span> · {영문이름}</span>}
-                </p>
+              {/* 해외 종목은 한글 이름 아래 영문 이름 — 티커는 아래 줄(시장 배지 옆)에 이미 있다 */}
+              {영문이름 && (
+                <p className="mt-0.5 text-xs text-text-muted truncate" title={영문이름}>{영문이름}</p>
               )}
             </div>
           </div>
