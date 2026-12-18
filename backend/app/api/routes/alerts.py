@@ -15,6 +15,7 @@ from app.core.제한열쇠 import 제한열쇠
 from app.core.deps import require_user
 from app.db.database import get_db
 from app.models.stock import PriceAlert
+from app.services.listings.ticker_service import get_display_name
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +67,9 @@ def _내알림(db: Session, uid: int):
 
 def _내보내기(a: PriceAlert) -> dict:
     return {
-        "id": a.id, "symbol": a.symbol, "market": a.market, "name": a.name or a.symbol,
+        "id": a.id, "symbol": a.symbol, "market": a.market,
+        # 만들 때 적힌 이름(영문일 수 있다) 대신 지금의 한글 이름 — 해외 종목은 별칭 → 네이버
+        "name": get_display_name(a.symbol, a.market, a.name or a.symbol),
         "direction": a.direction, "target": a.target,
         "made_at_price": a.made_at_price,
         "is_active": bool(a.is_active),

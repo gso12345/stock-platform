@@ -126,6 +126,7 @@ def _인기종목_집계(줄들, 개수: int = 10) -> list[dict]:
     넣어서 같은 종목이 이름이 다르게 저장돼 있으면 두 줄로 쪼개져 셌다."""
     from collections import Counter
     from app.core.trends import 종목명_찾기
+    from app.services.listings.ticker_service import get_display_name
 
     모음: dict[tuple[str, str], dict] = {}
     for symbol, market, name, 계정 in 줄들:
@@ -142,10 +143,12 @@ def _인기종목_집계(줄들, 개수: int = 10) -> list[dict]:
     결과 = []
     for (묶음, 코드), 항목 in 순서:
         이름 = 항목["이름"].most_common(1)[0][0] if 항목["이름"] else ""
+        시장 = 항목["시장"].most_common(1)[0][0]
         결과.append({
             "symbol": 코드,
-            "name":   이름 or 종목명_찾기(코드, 묶음) or 코드,
-            "market": 항목["시장"].most_common(1)[0][0],
+            # 해외 종목은 한글 이름(별칭 → 네이버) — 담을 때 적힌 이름은 영문일 수 있다
+            "name":   get_display_name(코드, 시장, 이름 or 종목명_찾기(코드, 묶음) or 코드),
+            "market": 시장,
             "count":  len(항목["계정"]),
         })
     return 결과

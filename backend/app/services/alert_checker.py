@@ -14,6 +14,8 @@ kind="price_alert" 로 한 줄 넣는다. 종·읽지않음·목록이 이미 �
 """
 import logging
 
+from app.services.listings.ticker_service import get_display_name
+
 log = logging.getLogger(__name__)
 
 #: 한 회차에 볼 최대 알림 수. 사용자가 늘면 여기가 커지는데,
@@ -98,7 +100,8 @@ def 확인하기() -> int:
                 actor_id=None,                # 사람이 한 일이 아니다
                 kind="price_alert",
                 symbol=a.symbol, market=a.market,
-                preview=_문구(a.name or a.symbol, a.direction, a.target, 지금, a.market)[:100],
+                preview=_문구(get_display_name(a.symbol, a.market, a.name or a.symbol),
+                              a.direction, a.target, 지금, a.market)[:100],
             )
             db.add(울림)
             새것들.append(울림)

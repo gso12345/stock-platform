@@ -65,7 +65,7 @@ const PREVIEW_ENRICHED: PreviewEnrichedBase[] = [
     currentPriceNative: 195,    currentValueKRW: 7_663_500,  costKRW: 6_759_600,  pnlKRW:  903_900, pnlRate: 13.37, weight: 0 },
   { id: -4, symbol: "000660", market: "KR", name: "SK하이닉스", shares: 10,  avgPrice: 300000, currency: "KRW",
     currentPriceNative: 185000, currentValueKRW: 1_850_000,  costKRW: 3_000_000,  pnlKRW: -1_150_000, pnlRate: -38.33, weight: 0 },
-  { id: -5, symbol: "SPY",    market: "ETF", name: "SPDR S&P500 ETF", shares: 10, avgPrice: 420, currency: "USD", inputExchangeRate: 1300,
+  { id: -5, symbol: "SPY",    market: "ETF", name: "S&P500 ETF", shares: 10, avgPrice: 420, currency: "USD", inputExchangeRate: 1300,
     currentPriceNative: 535,    currentValueKRW: 6_955_000,  costKRW: 5_460_000,  pnlKRW: 1_495_000, pnlRate: 27.38, weight: 0 },
   { id: -6, symbol: "GLD",    market: "ETF", name: "SPDR 골드 ETF", shares: 15, avgPrice: 185, currency: "USD", inputExchangeRate: 1310,
     currentPriceNative: 244,    currentValueKRW: 4_941_000,  costKRW: 3_635_250,  pnlKRW: 1_305_750, pnlRate: 35.92, weight: 0 },

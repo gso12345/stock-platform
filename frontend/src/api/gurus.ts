@@ -4,28 +4,38 @@ import api from "./client";
 /** 앞 분기보다 주식 수가 — new 새로 삼 · add 늘림 · reduce 줄임 · same 그대로 · null 앞 분기를 모름 */
 export type 보유변화 = "new" | "add" | "reduce" | "same" | null;
 
-/** 보유 종목 한 줄(다 판 종목도 같은 꼴 — 그때는 prev_weight 가 앞 분기 비중) */
+/** 보유 종목 한 줄(다 판 종목도 같은 꼴 — 그때는 prev_weight 가 앞 분기 비중).
+ *  서버는 화면이 쓰는 칸만 보낸다(주식 수·13F 종류는 안 보낸다 — 천 종목 가까운 곳도 다 보내니까) */
 export interface 대가종목 {
   cusip: string;
   /** 13F 에 적힌 이름(대문자 약어 — 'APPLE INC') */
   issuer: string;
-  cls: string;
   /** 분기 말 평가액(달러) */
   value: number;
-  shares: number;
   /** 주식 평가액 합에서 차지하는 몫(%) */
   weight?: number;
   prev_weight?: number;
-  prev_shares?: number | null;
   change?: 보유변화;
-  /** 주식 수가 몇 % 늘고 줄었나 */
+  /** 주식 수가 몇 % 늘고 줄었나(액면분할·병합은 비율을 맞춰 견준 값) */
   change_pct?: number | null;
-  /** 우리 화면의 티커 — 모르면 null */
+  /** 액면분할 비율 — 2 면 2:1 분할, 0.1 이면 1:10 병합. 앞 분기 주식 수를 이만큼 곱해 견줬다 */
+  split?: number | null;
+  /** 티커 — 우리 종목 DB 에 없으면 결제 불이행 자료의 티커(누를 수 없다). 모르면 null */
   symbol: string | null;
-  /** 눌러서 종목 화면으로 갈 수 있으면 'US' */
+  /** 눌러서 종목 화면으로 갈 수 있으면 'US'·'ETF' */
   market: string | null;
-  /** 보일 이름(한국어 별칭 → 종목 DB 이름 → 13F 이름) */
+  /** 보일 이름(한글 이름 → 종목 DB 이름 → 펀드는 결제 불이행 자료의 이름 → 13F 이름을 다듬은 것) */
   display: string;
+}
+
+/** 탭마다 몇 종목인가 — 서버가 보유 전부로 센다(목록 카드의 신규·추가·축소·매도와 같은 수) */
+export interface 대가탭수 {
+  all: number;
+  new: number;
+  add: number;
+  reduce: number;
+  same: number;
+  sold: number;
 }
 
 export interface 대가요약종목 {
@@ -102,18 +112,64 @@ export interface 대가상세 {
   count?: number;
   stale?: boolean;
   basis_period?: string;
+  /** 보유 전부(평가액 큰 것부터) */
   holdings?: 대가종목[];
-  /** 보내지 않은 작은 종목들(평가액 순 300 뒤) */
+  /** 예전 서버가 보내지 않은 작은 종목들 — 지금은 늘 0(다 보낸다) */
   rest?: { count: number; value: number; weight: number };
   sold?: 대가종목[];
   sold_count?: number;
+  counts?: 대가탭수;
   options?: { count: number; value: number };
   bonds?: { count: number; value: number };
   /** SEC 원문 폴더 */
   source_url?: string;
 }
 
+/** 이 종목을 가진 대가 한 사람 — weight 는 그 사람 포트폴리오에서 이 종목의 몫(%) */
+export interface 가진대가 {
+  id: string;
+  name: string;
+  en: string;
+  firm: string;
+  style: string;
+  /** 그 사람의 마지막 13F 분기 말 */
+  period: string;
+  /** 다 나왔어야 할 분기보다 오래된 공시뿐(공시를 멈춘 곳) */
+  stale: boolean;
+  weight?: number | null;
+  value?: number | null;
+  change?: 보유변화;
+  change_pct?: number | null;
+  split?: number | null;
+}
+
+/** 이번 분기에 이 종목을 다 판 대가 — prev_weight 는 앞 분기 비중 */
+export interface 판대가 {
+  id: string;
+  name: string;
+  en: string;
+  firm: string;
+  style: string;
+  period: string;
+  stale: boolean;
+  prev_weight?: number | null;
+  value?: number | null;
+}
+
+/** 종목 상세의 '이 종목을 가진 투자 대가' */
+export interface 이종목대가 {
+  symbol: string;
+  /** 비중 큰 순 — 공시를 멈춘 사람은 뒤로 */
+  holders: 가진대가[];
+  sold: 판대가[];
+  basis_period: string;
+  /** 서버가 받은 공시가 하나라도 있나 — 없으면(SEC 연락 이메일을 아직 안 넣었다) 아무도 없는 것과 같다 */
+  loaded: boolean;
+}
+
 export const gurusApi = {
   list: () => api.get<대가목록>("/gurus").then((r) => r.data),
   detail: (id: string) => api.get<대가상세>(`/gurus/${encodeURIComponent(id)}`).then((r) => r.data),
+  holders: (symbol: string) =>
+    api.get<이종목대가>(`/gurus/holders/${encodeURIComponent(symbol)}`).then((r) => r.data),
 };

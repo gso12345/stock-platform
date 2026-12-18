@@ -279,9 +279,9 @@ describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   });
   it("이름이 길면 두 줄까지 두고 나머지는 줄인다", () => {
     /* 한 줄로 자르니 'Berkshire Hathaway Inc. Class B' 같은 이름이 무슨 종목인지 몰랐다 — 두 줄까지,
-       잘린 이름은 title 로 다 보인다 */
+       잘린 이름은 title 로 다 보인다. 띄어쓰기 없는 긴 한글 이름(크라우드스트라이크)은 낱말 안에서도 꺾는다 */
     expect(코드).toMatch(/flex items-start gap-3 min-w-0 flex-1/);
-    expect(코드).toMatch(/leading-tight line-clamp-2 break-keep" title=\{이름\}/);
+    expect(코드).toMatch(/leading-tight line-clamp-2 break-keep \[overflow-wrap:anywhere\]" title=\{이름\}/);
   });
   it("왜 비었는지 화면에서 알 수 있다", () => {
     /* 서버가 이유를 주면 그대로 보여 준다. 로그를 뒤지지 않고도

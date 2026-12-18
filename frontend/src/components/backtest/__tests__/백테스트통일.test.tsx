@@ -200,7 +200,7 @@ describe("단일 종목 설정 — 자산배분과 같은 틀", () => {
     await 탭으로("단일 종목");
     await userEvent.click(screen.getByRole("button", { name: "저장" }));
     const 이름 = screen.getByLabelText("이름");
-    expect(이름, "코드 대신 종목 이름으로 미리 채운다").toHaveValue("Apple 전략");
+    expect(이름, "코드 대신 종목 이름으로 미리 채운다").toHaveValue("애플 전략");
     await userEvent.clear(이름);
     await userEvent.type(이름, "이평 돌파{Enter}");
     expect(backtestApi.saveStrategy).toHaveBeenCalledWith(expect.objectContaining({ name: "이평 돌파", market: "US" }));

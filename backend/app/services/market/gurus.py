@@ -10,20 +10,25 @@ SEC 에 낸다(13F-HR). 버핏(버크셔)·애크먼(퍼싱 스퀘어)·국민�
                                                   것인지(amendmentType: RESTATEMENT · NEW HOLDINGS)
 
 정보표는 CUSIP(미국 증권 번호)만 적고 티커는 없다. SEC 가 보름마다 올리는 결제 불이행 자료(fails-to-deliver)가
-CUSIP 와 티커를 함께 적어서, 우리가 받은 13F 종목의 91%(주식 평가액으로는 거의 전부)가 거기서 풀린다. 나머지는
-회사 이름으로 우리 미국 종목 DB 에서 하나만 맞을 때 잇는다(엑슨모빌처럼 결제 불이행이 없던 종목).
+CUSIP 와 티커를 함께 적는다. 열두 달 치를 뒤지면 13F 종목 1,672곳 중 3곳만 남는다(석 달 치로는 26곳 — 2026-12 재봄).
+나머지는 회사 이름으로 우리 미국 종목 DB 에서 하나만 맞을 때 잇는다(엑슨모빌처럼 결제 불이행이 없던 종목).
+티커를 알아도 우리 DB 에 없으면(인수돼 상장 폐지 따위) 누를 곳이 없으니 티커를 글로만 보인다.
 
 13F 의 한계 — 화면 아래에 적는다
   · 미국 상장 주식·ETF 의 '산 것(롱)' 만. 공매도·현금·채권·해외 주식은 없다
   · 분기 말 하루의 사진이고, 길게는 45일 늦게 나온다
-  · 액면분할이 있었던 종목은 주식 수가 늘어 '추가' 로 보일 수 있다
+액면분할·병합은 같은 종목을 가진 대가들을 함께 보고 알아본다 — 한 주 값은 누구에게나 같고, 분할하면 그대로 들고
+있던 대가의 주식 수가 모두 딱 N배가 된다. 앞 분기 주식 수를 그 비율로 맞춰 견준다(분할 표시). 예전엔 '추가' 로 보였다.
 옵션(풋·콜)과 전환사채(PRN)는 비중에서 뺀다 — 옵션의 '평가액' 은 기초 주식의 값이라 비중을 부풀린다.
 """
 from __future__ import annotations
 
 import io
+import json
 import logging
+import math
 import re
+import statistics
 import threading
 import time
 import zipfile
@@ -103,13 +108,42 @@ _최대크기 = 40 * 1024 * 1024
 실패다시 = 3600
 #: 결제 불이행 자료에서 못 찾은 CUSIP 은 이만큼 지나 다시 찾는다(새로 상장·새로 거래된 종목)
 티커재시도 = 7 * 86400
-#: 결제 불이행 자료를 몇 개까지 뒤지나(보름에 하나 — 석 달 치)
-FTD최대 = 6
-#: 화면에 보내는 종목 수 — 브리지워터·국민연금은 천 종목 가까이 된다. 나머지는 '그 밖' 으로 묶는다
-보낼종목수 = 300
-보낼매도수 = 100
+#: 결제 불이행 자료를 몇 개까지 뒤지나(보름에 하나 — 열두 달 치). 석 달 치(6)로는 못 찾은 종목이 26곳이었는데
+#  열두 달 치로 3곳이 됐다 — 거래가 드물어 석 달 동안 결제 불이행이 없던 종목(리 루·소로스의 작은 종목들)
+FTD최대 = 24
+#: 못 찾은 것(miss)을 적은 꼴의 판 — 뒤지는 범위를 넓히면 올려, 이레를 기다리지 않고 바로 다시 찾게 한다
+티커판 = 2
+#: 화면에 보내는 종목 수의 상한 — 브리지워터(974)·국민연금(553)도 다 보낸다. 예전엔 위 300개만 보내, 카드(전체로
+#  센 신규·추가·축소)와 상세 탭의 숫자가 달랐다(국민연금 카드 '추가 282' · 상세 탭 '늘린 148')
+보낼종목수 = 3000
+보낼매도수 = 3000
 #: 이만큼 안 바뀐 주식 수는 '유지'(반올림·소수점 주식)
 유지폭 = 0.005
+#: 저장하는 꼴의 판 — 바뀌면 공시가 그대로여도 다시 받아 새로 견준다(분할을 대가들끼리 맞춰 보려면 줄마다 앞 분기
+#  평가액이 있어야 한다 — 3)
+자료판 = 3
+#: 액면분할·병합으로 볼 비율 N(병합은 1/N)
+분할배수 = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100)
+#: 분할을 그대로 넘긴 대가로 볼 폭 — 주식 수가 딱 N배에서 이만큼 안
+_분할_주식폭 = 0.03
+#: 분할 뒤 그 분기에 한 주 값이 움직였다고 볼 폭(로그로 위아래 같게). 맞는 대가가 둘 넘으면 넓힌다 — 엔비디아
+#  10:1(2024-06)은 분할을 빼고도 그 분기에 +37% 올랐다
+_분할_값폭 = 0.35
+_분할_값폭_여럿 = 0.8
+#: 병합(1:N)은 큰 회사엔 드물어 좁게 본다 — 소로스가 아틀라시안을 1/3만 남긴 분기(한 주 값 2.3배)를 1:3 병합으로
+#  본 적이 있다(2026-09, SEC 주식 수로 병합 아님을 확인)
+_병합_값폭 = 0.15
+_병합_값폭_여럿 = 0.35
+_배후보 = (1.0, *(float(n) for n in 분할배수), *(1.0 / n for n in 분할배수))
+#: 한 주 값이 남들과 딱 N배 다른 대가 — 분할한 뒤에 공시를 내며 앞 분기 주식 수를 이미 나눈 수로 적었다고 볼 폭
+_바탕폭 = 0.015
+#: SEC 발행 주식 수가 1배·N배라고 볼 폭 — 반년 사이 자사주 매입·새 발행은 대개 이 안이다
+_sec폭 = 0.04
+#: 한 주 값이 이만큼 넘게 움직인 종목만 SEC 발행 주식 수를 찾아본다 — 2:1 분할로 볼 수 있는 경계가 √2 다
+_sec후보 = 1.4
+#: SEC 발행 주식 수를 다시 받는 간격 — 늦게 낸 분기 보고서(표지의 발행 주식 수)가 뒤에 붙는다
+증거간격 = 3 * 86400
+SHARES_URL = "https://data.sec.gov/api/xbrl/frames/dei/EntityCommonStockSharesOutstanding/shares/{기간}.json"
 
 
 # ── 받기 ──────────────────────────────────────────────────
@@ -118,7 +152,10 @@ _마지막요청 = [0.0]
 
 
 def _받기(url: str, json으로: bool = False):
-    """SEC 에서 받는다. 요청 사이를 _간격 만큼 띄운다. 실패는 그대로 올린다(httpx 예외)."""
+    """SEC 에서 받는다. 요청 사이를 _간격 만큼 띄운다. 실패는 그대로 올린다(httpx 예외).
+
+    크기는 받으면서 잰다 — 예전엔 끝까지 다 받은 뒤에 재서, 엄청 큰 응답이면 메모리에 다 올린 뒤에야 버렸다.
+    iter_bytes 는 압축을 푼 바이트라, 작게 와서 크게 풀리는 응답(압축 폭탄)도 여기서 걸린다."""
     from app.core.http import 공용_동기
     from app.services.fundamentals.sec_frames import _머리
     with _요청자물쇠:
@@ -129,11 +166,21 @@ def _받기(url: str, json으로: bool = False):
     머리 = _머리()
     if not json으로:
         머리 = {"User-Agent": 머리["User-Agent"]}
-    r = 공용_동기("sec13f", timeout=30.0, follow_redirects=True).get(url, headers=머리)
-    r.raise_for_status()
-    if len(r.content) > _최대크기:
-        raise ValueError("파일이 너무 큼")
-    return r.json() if json으로 else r.content
+    with 공용_동기("sec13f", timeout=30.0, follow_redirects=True).stream("GET", url, headers=머리) as r:
+        if r.status_code >= 400:
+            r.read()        # 까닭(SEC 의 '신고 안 된 자동화 도구')을 읽을 수 있게 — 오류 본문은 작다
+            r.raise_for_status()
+        if int(r.headers.get("content-length") or 0) > _최대크기:
+            raise ValueError("파일이 너무 큼")
+        조각들: list[bytes] = []
+        합 = 0
+        for 조각 in r.iter_bytes():
+            합 += len(조각)
+            if 합 > _최대크기:
+                raise ValueError("파일이 너무 큼")
+            조각들.append(조각)
+    본문 = b"".join(조각들)
+    return json.loads(본문) if json으로 else 본문
 
 
 # ── 읽기 ──────────────────────────────────────────────────
@@ -265,23 +312,119 @@ def 모으기(줄들: list[dict]) -> tuple[dict[str, dict], dict, dict]:
             {"count": len(채권), "value": sum(채권.values())})
 
 
+_없음 = object()
+
+
+def _맞는배(x: float, 폭: float) -> "float | None":
+    """x 가 1·N·1/N(분할배수) 가운데 하나에서 폭 안이면 그 값"""
+    if not x or x <= 0:
+        return None
+    for r in _배후보:
+        if abs(x / r - 1) <= 폭:
+            return r
+    return None
+
+
+def _sec로(sec, 값배: float):
+    """SEC 발행 주식 수 (배, 13F 두 분기 말을 다 덮었나) → 분할 비율 · None(분할 없음) · _없음(모른다)"""
+    try:
+        배, 다덮음 = float(sec[0]), bool(sec[1])
+    except (TypeError, ValueError, IndexError):
+        return _없음
+    n = _맞는배(배, _sec폭)
+    if n is None:
+        return _없음                        # 주식을 많이 새로 냈다(인수·증자) — 대가들로 본다
+    if n == 1.0:
+        return None if 다덮음 else _없음      # 다 덮지 못했으면 그 뒤에 나눴을 수 있다
+    # 나눴다 — 13F 두 분기 말 사이였나는 한 주 값으로 가린다: 분할로 볼 때 덜 움직였으면 그 사이다
+    return n if abs(math.log(n * 값배)) < abs(math.log(값배)) else None
+
+
+def _대가들로(배들: list[float], 바탕증거: list[float], 값배: float) -> "float | None":
+    """SEC 가 모를 때 — 주식 수가 N배(±3%)인 대가(+ 바탕이 N배 다른 대가)가 1배(±3%)인 대가보다 많고, 한 주 값이
+    거꾸로 N배 언저리로 움직였을 때만 분할로 본다. 주식을 정말 두 배로 산 것(한 주 값이 그대로)과 가른다"""
+    그대로 = sum(1 for q in 배들 if abs(q - 1) <= _분할_주식폭)
+    고른: list[tuple[int, float]] = []
+    for r in _배후보[1:]:
+        맞음 = (sum(1 for q in 배들 if abs(q / r - 1) <= _분할_주식폭)
+              + sum(1 for b in 바탕증거 if abs(b / r - 1) < 1e-6))
+        if 맞음 <= 그대로:
+            continue
+        if r > 1:
+            폭 = _분할_값폭_여럿 if 맞음 >= 2 else _분할_값폭
+        else:
+            폭 = _병합_값폭_여럿 if 맞음 >= 2 else _병합_값폭
+        # 분할 r 이면 지금 한 주 값 ≈ 앞 한 주 값 ÷ r × (1 + 그 분기 수익)
+        if abs(math.log(r * 값배)) <= math.log(1 + 폭):
+            고른.append((맞음, r))
+    if not 고른:
+        return None
+    고른.sort(reverse=True)
+    if len(고른) > 1 and 고른[0][0] == 고른[1][0]:
+        return None     # 대가들이 두 비율로 갈린다 — 모른다
+    return 고른[0][1]
+
+
+def 분할정하기(짝들: "list[tuple[float, float, float, float]]", sec=None) -> "tuple[float | None, list[float]]":
+    """한 종목을 앞 분기와 이번 분기에 다 가진 대가들의 (지금 주식 수, 앞 주식 수, 지금 평가액, 앞 평가액) →
+    (액면분할 비율(2 → 2:1, 0.1 → 1:10 병합) 또는 None, 대가마다 앞 주식 수에 곱해 지금 주식 수와 견줄 배).
+
+    sec — SEC 가 적은 그 회사 발행 주식 수의 배(13F 앞 분기 말 전 → 지금 분기 말 뒤)와 두 분기 말을 다 덮었나.
+    있으면 그것을 믿는다(_sec로). 없으면(여러 종류 주식·ETF·해외 회사는 한 값으로 적지 않는다) 대가들로(_대가들로).
+    한 주 값(평가액 ÷ 주식 수)은 그 분기 말 값이라 누구에게나 같다 — 한 사람만 보면 그 사람이 그 분기에 사고판
+    종목은 분할을 놓치고(달리오 암페놀 2:1 → '축소 -60%', 실은 -80%), 우연히 1/3만 남긴 종목을 병합으로 본다
+    (소로스 아틀라시안). 예전엔 분할이 '추가 +900%' 로 보였다."""
+    쓸것 = [i for i, x in enumerate(짝들) if min(x) > 0]
+    if not 쓸것:
+        return None, [1.0] * len(짝들)
+    지금값 = statistics.median(짝들[i][2] / 짝들[i][0] for i in 쓸것)
+    앞값 = statistics.median(짝들[i][3] / 짝들[i][1] for i in 쓸것)
+    # 바탕 — 분할한 뒤에 공시를 내며 앞 분기 주식 수를 이미 나눈 수로 적은 대가가 있다(아크의 크라우드스트라이크
+    # 2026-06 분: 한 주 값이 남들의 딱 1/4). 한 주 값이 남들과 딱 N배 다르면 그만큼 맞추고 분할의 증거로 센다
+    바탕: dict[int, tuple[float, float]] = {}
+    for i in 쓸것:
+        s, ps, v, pv = 짝들[i]
+        바탕[i] = (_맞는배(앞값 / (pv / ps), _바탕폭) or 1.0, _맞는배(지금값 / (v / s), _바탕폭) or 1.0)
+    r = _sec로(sec, 지금값 / 앞값) if sec else _없음
+    if r is _없음:
+        r = _대가들로([짝들[i][0] / 짝들[i][1] * 바탕[i][0] / 바탕[i][1] for i in 쓸것],
+                    [바탕[i][0] for i in 쓸것 if 바탕[i][0] != 1.0]
+                    + [1.0 / 바탕[i][1] for i in 쓸것 if 바탕[i][1] != 1.0], 지금값 / 앞값)
+    배수 = [r or 1.0] * len(짝들)
+    for i in 쓸것:
+        배수[i] = (r or 1.0) * 바탕[i][1] / 바탕[i][0]
+    return r, 배수
+
+
+def _변화(지금주식: float, 앞주식: float, 배: float = 1.0) -> tuple[str, float]:
+    """(change, change_pct) — 분할이면 앞 분기 주식 수에 그 배를 곱해 견준다"""
+    앞 = 앞주식 * (배 or 1.0)
+    d = (지금주식 - 앞) / 앞
+    return ("same" if abs(d) < 유지폭 else ("add" if d > 0 else "reduce")), round(d * 100, 2)
+
+
 def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None") -> tuple[list[dict], list[dict]]:
     """이번 분기와 앞 분기 → (보유 종목들(평가액 큰 것부터, 비중·변화 포함), 다 판 종목들)
 
-    change: new(새로 삼) · add(늘림) · reduce(줄임) · same(그대로) · None(앞 분기를 모름)"""
+    change: new(새로 삼) · add(늘림) · reduce(줄임) · same(그대로) · None(앞 분기를 모름).
+    분할·병합한 종목은 앞 분기 주식 수를 그 비율로 맞춰 견주고 split 에 비율을 적는다."""
     합 = sum(h["value"] for h in 지금.values()) or 0.0
     보유 = []
     for c, h in 지금.items():
         p = 전.get(c) if 전 is not None else None
         줄 = {**h, "weight": (h["value"] / 합 * 100) if 합 > 0 else 0.0,
-              "prev_shares": p["shares"] if p else None, "change": None, "change_pct": None}
+              "prev_shares": p["shares"] if p else None, "prev_value": p["value"] if p else None,
+              "change": None, "change_pct": None}
         if 전 is not None:
             if not p or p["shares"] <= 0:
                 줄["change"] = "new"
             else:
-                d = (h["shares"] - p["shares"]) / p["shares"]
-                줄["change"] = "same" if abs(d) < 유지폭 else ("add" if d > 0 else "reduce")
-                줄["change_pct"] = round(d * 100, 2)
+                # 이 사람만 보고 정한다 — 대가들을 다 받은 뒤 분할맞추기 가 같은 종목을 가진 사람들·SEC 발행 주식
+                # 수와 함께 다시 본다
+                분할, 배수 = 분할정하기([(h["shares"], p["shares"], h["value"], p["value"])])
+                줄["change"], 줄["change_pct"] = _변화(h["shares"], p["shares"], 배수[0])
+                if 분할:
+                    줄["split"] = 분할
         보유.append(줄)
     보유.sort(key=lambda x: -x["value"])
     판것 = []
@@ -292,6 +435,151 @@ def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None") -> tuple[l
                 판것.append({**p, "prev_weight": (p["value"] / 앞합 * 100) if 앞합 > 0 else 0.0})
         판것.sort(key=lambda x: -x["value"])
     return 보유, 판것
+
+
+def 분할맞추기(d: dict[str, dict], 증거: "dict | None" = None) -> set[str]:
+    """분할·병합을 다시 정한다 — 같은 두 분기에 같은 종목(CUSIP)을 가진 대가들을 함께, SEC 발행 주식 수(증거:
+    {"cusip|앞 분기|이번 분기": [배, 다덮음]}, 없으면 받아 둔 것)와 함께 본다(분할정하기).
+    바뀐 대가는 줄을 새로 만들어 통째로 갈아 끼운다 — 화면을 짓는 쪽이 반쯤 고친 줄을 읽지 않게.
+    바뀐 대가 id 들을 돌려준다."""
+    if 증거 is None:
+        증거 = _분할증거.get("sec") or {}
+    무리: dict[tuple, list[tuple[str, int]]] = {}
+    for gid, v in d.items():
+        if not v or not v.get("prev_period"):
+            continue
+        for i, h in enumerate(v.get("holdings") or []):
+            if h.get("prev_value") is not None and (h.get("prev_shares") or 0) > 0:
+                무리.setdefault((h["cusip"], v["prev_period"], v["period"]), []).append((gid, i))
+    고칠: dict[str, dict[int, dict]] = {}
+    for (c, 앞, 지금), 자리들 in 무리.items():
+        줄들 = [d[gid]["holdings"][i] for gid, i in 자리들]
+        r, 배수 = 분할정하기([(h["shares"], h["prev_shares"], h["value"], h["prev_value"]) for h in 줄들],
+                          증거.get(f"{c}|{앞}|{지금}"))
+        분할 = round(r, 4) if r else None
+        for (gid, i), h, 배 in zip(자리들, 줄들, 배수):
+            변화, 퍼센트 = _변화(h["shares"], h["prev_shares"], 배)
+            if (h.get("change"), h.get("change_pct"), h.get("split")) == (변화, 퍼센트, 분할):
+                continue
+            새 = {k: x for k, x in h.items() if k != "split"}
+            새.update(change=변화, change_pct=퍼센트)
+            if 분할:
+                새["split"] = 분할
+            고칠.setdefault(gid, {})[i] = 새
+    for gid, 새줄 in 고칠.items():
+        v = d[gid]
+        d[gid] = {**v, "holdings": [새줄.get(i, h) for i, h in enumerate(v["holdings"])]}
+    return set(고칠)
+
+
+# ── 분할 증거 — SEC 가 적은 발행 주식 수 ───────────────────────
+# 상장사는 분기 보고서(10-Q·10-K) 표지에 발행 주식 수를 적고, SEC 는 그것을 '분기 하나 → 모든 회사' 로 준다(frames).
+# 13F 앞 분기 말 전 마지막 값과 지금 분기 말 뒤 첫 값이 딱 N배면 그 사이에 N:1 로 나눈 것이다. 대가들의 13F 만으로는
+# 가진 사람이 한 명이고 그 분기에 사고팔았으면 못 알아본다(달리오의 뮬러 인더스트리 2:1 → '추가 +174%', 실은 +37%).
+# 여러 종류 주식(알파벳·버크셔)·ETF·해외 회사는 한 값으로 적지 않아 여기 없다 — 그때는 대가들로 본다.
+_분할증거: dict = {}     # {"key": 그때의 공시들, "at": 받은 때(초), "sec": {"cusip|앞|지금": [배, 다덮음]}}
+
+
+def _분기틀(날: str, 더할: int = 0) -> str:
+    """'2026-06-30' 이 든 달력 분기에서 더할 만큼 옮긴 분기의 시점 틀 이름 — CY2026Q2I"""
+    n = int(날[:4]) * 4 + (int(날[5:7]) - 1) // 3 + 더할
+    return f"CY{n // 4}Q{n % 4 + 1}I"
+
+
+def 발행주식_읽기(j) -> dict[int, list[tuple[str, float]]]:
+    """frames 응답 → {CIK: [(표지 날짜, 발행 주식 수), …]}"""
+    out: dict[int, list[tuple[str, float]]] = {}
+    for p in (j.get("data") if isinstance(j, dict) else None) or []:
+        try:
+            cik, 날, 값 = int(p["cik"]), str(p["end"])[:10], float(p["val"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 값 > 0 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", 날):
+            out.setdefault(cik, []).append((날, 값))
+    return out
+
+
+def 발행주식배(기록: list[tuple[str, float]], 앞: str, 지금: str) -> "tuple[float, bool] | None":
+    """(날짜, 발행 주식 수)들 → (13F 앞 분기 말 전 마지막 값 → 지금 분기 말 뒤 첫 값의 배, 두 분기 말을 다 덮었나).
+    지금 분기 말 뒤 값이 아직 없으면 그 사이 마지막 값과 견준다(다 덮지 못함)"""
+    기록 = sorted(set(기록))
+    전 = [x for x in 기록 if x[0] <= 앞]
+    if not 전:
+        return None
+    뒤 = [x for x in 기록 if x[0] >= 지금]
+    if 뒤:
+        return 뒤[0][1] / 전[-1][1], True
+    사이 = [x for x in 기록 if 앞 < x[0] < 지금]
+    return (사이[-1][1] / 전[-1][1], False) if 사이 else None
+
+
+def 분할증거_받기(d: dict[str, dict], 미국: dict) -> dict:
+    """한 주 값이 크게 움직인 종목(분할일 수 있는 것)마다 SEC 발행 주식 수의 배 → {"cusip|앞|지금": [배, 다덮음]}.
+    그런 종목이 없으면 SEC 에 묻지 않는다. 받다가 막히면 그대로 올린다(받아 둔 것을 쓴다)"""
+    from app.services.fundamentals.sec_frames import TICKERS_URL, 티커표_읽기
+    후보: dict[str, str] = {}
+    for v in d.values():
+        if not v or not v.get("prev_period"):
+            continue
+        for h in v.get("holdings") or []:
+            try:
+                값배 = (h["value"] / h["shares"]) / (h["prev_value"] / h["prev_shares"])
+            except (KeyError, TypeError, ZeroDivisionError):
+                continue
+            if 1 / _sec후보 < 값배 < _sec후보:
+                continue
+            sym = 티커풀기(h, _티커표, 미국) or _ftd티커(h)
+            if sym:
+                후보[f"{h['cusip']}|{v['prev_period']}|{v['period']}"] = sym.upper().replace(".", "-")
+    if not 후보:
+        return {}
+    번호: dict[str, int] = {}
+    for cik, 티커들 in 티커표_읽기(_받기(TICKERS_URL, json으로=True)).items():
+        for t in 티커들:
+            번호.setdefault(t, cik)
+    틀들: set[str] = set()
+    for 열쇠 in 후보:
+        _, 앞, 지금 = 열쇠.split("|")
+        틀들 |= {_분기틀(앞, -1), _분기틀(앞), _분기틀(지금), _분기틀(지금, 1)}
+    기록: dict[int, list[tuple[str, float]]] = {}
+    for 이름 in sorted(틀들):
+        try:
+            j = _받기(SHARES_URL.format(기간=이름), json으로=True)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                continue            # 아직 아무도 내지 않은 분기
+            raise
+        for cik, xs in 발행주식_읽기(j).items():
+            기록.setdefault(cik, []).extend(xs)
+    out: dict[str, list] = {}
+    for 열쇠, t in 후보.items():
+        cik = 번호.get(t)
+        if cik is None or cik not in 기록:
+            continue
+        _, 앞, 지금 = 열쇠.split("|")
+        x = 발행주식배(기록[cik], 앞, 지금)
+        if x:
+            out[열쇠] = [round(x[0], 4), x[1]]
+    return out
+
+
+def _공시지문(d: dict[str, dict]) -> list:
+    return sorted([gid, str(v.get("accession")), v.get("v")] for gid, v in d.items() if v)
+
+
+def _분할증거_새로(d: dict[str, dict]) -> None:
+    """공시가 바뀌었거나 받은 지 증거간격이 지났으면 SEC 발행 주식 수를 다시 받는다. 못 받으면 받아 둔 것을 쓴다"""
+    global _분할증거
+    지문 = _공시지문(d)
+    if 지문 == _분할증거.get("key") and time.time() - float(_분할증거.get("at") or 0) < 증거간격:
+        return
+    try:
+        새 = {"key": 지문, "at": time.time(), "sec": 분할증거_받기(d, _미국표())}
+    except Exception as e:
+        log.warning("분할 증거(SEC 발행 주식 수) 받기 실패: %s", type(e).__name__)
+        return
+    _분할증거 = 새
+    _db_쓰기("splits", 새)
 
 
 def _천단위인가(낸날: str) -> bool:
@@ -369,7 +657,7 @@ def 한사람받기(대가: dict, 전값: "dict | None" = None) -> dict:
         raise ValueError("13F 공시 없음")
     필요 = sorted(f["acc"] for f in 공시들 if f["period"] in 기간들)
     지금때 = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    if 전값 and 전값.get("source") == 필요:
+    if 전값 and 전값.get("source") == 필요 and 전값.get("v") == 자료판:
         return {**전값, "checked_at": 지금때}
     지금 = 분기자료(cik, 기간들[0], 공시들)
     if 지금 is None:
@@ -386,7 +674,7 @@ def 한사람받기(대가: dict, 전값: "dict | None" = None) -> dict:
         "holdings": [_줄이기(h) for h in 보유],
         "sold": [_줄이기(h) for h in 판것],
         "options": 지금["options"], "bonds": 지금["bonds"],
-        "source": 필요, "checked_at": 지금때, "fetched_at": 지금때,
+        "source": 필요, "checked_at": 지금때, "fetched_at": 지금때, "v": 자료판,
     }
 
 
@@ -401,6 +689,9 @@ def _줄이기(h: dict) -> dict:
         out["change"] = h["change"]
         out["change_pct"] = h["change_pct"]
         out["prev_shares"] = round(h["prev_shares"], 4) if h["prev_shares"] is not None else None
+        out["prev_value"] = round(h["prev_value"]) if h.get("prev_value") is not None else None
+    if h.get("split"):
+        out["split"] = round(h["split"], 4)
     return out
 
 
@@ -415,13 +706,24 @@ def ftd_이름들(오늘: date, 개수: int = 10) -> list[str]:
     return out[:개수]
 
 
+#: 결제 불이행 자료 하나를 풀었을 때의 상한 — 실제로는 6~10MB(zip 1.3MB). 작게 와서 크게 풀리는 파일을 막는다
+_FTD풀림최대 = 80 * 1024 * 1024
+
+
 def ftd_읽기(zip본문: bytes, 찾을: set[str]) -> dict[str, list[str]]:
-    """결제 불이행 자료(zip 안의 '|' 로 나눈 글) → {CUSIP: [티커, 설명]} — 찾을 것만"""
+    """결제 불이행 자료(zip 안의 '|' 로 나눈 글) → {CUSIP: [티커, 설명]} — 찾을 것만.
+    푼 크기는 zip 이 적어 둔 값(file_size)만 믿지 않고 읽으면서도 센다 — 적어 둔 값은 거짓일 수 있다"""
     out: dict[str, list[str]] = {}
+    읽음 = 0
     with zipfile.ZipFile(io.BytesIO(zip본문)) as zf:
-        for n in zf.namelist():
-            with zf.open(n) as f:
+        for 정보 in zf.infolist():
+            if 정보.file_size > _FTD풀림최대:
+                raise ValueError("결제 불이행 자료가 너무 큼")
+            with zf.open(정보) as f:
                 for 줄 in io.TextIOWrapper(f, encoding="latin-1", errors="replace"):
+                    읽음 += len(줄)
+                    if 읽음 > _FTD풀림최대:
+                        raise ValueError("결제 불이행 자료가 너무 큼")
                     칸 = 줄.rstrip("\r\n").split("|")
                     if len(칸) < 5:
                         continue
@@ -434,32 +736,52 @@ def ftd_읽기(zip본문: bytes, 찾을: set[str]) -> dict[str, list[str]]:
 
 
 def 티커채우기(cusip들: set[str], 표: dict, 지금: "float | None" = None) -> bool:
-    """표({"ftd": {CUSIP: [티커, 설명]}, "miss": {CUSIP: 못 찾은 때}})에 없는 CUSIP 을 결제 불이행 자료에서
-    찾는다. 바뀌었으면 True."""
+    """표({"ftd": {CUSIP: [티커, 설명]}, "miss": {CUSIP: 못 찾은 때}, "seen": {반달: 훑은 때}})에 없는 CUSIP 을
+    결제 불이행 자료에서 찾는다. 바뀌었으면 True.
+
+    결제 불이행 자료는 한 번 올라오면 바뀌지 않는다 — 다 훑은 반달(seen)은 처음 찾는 CUSIP 이 있을 때만 다시 연다.
+    못 찾았던 것을 이레마다 다시 찾을 때 열두 달 치(31MB)를 또 받지 않고, 그 뒤에 올라온 반달만 본다."""
     지금 = time.time() if 지금 is None else 지금
     알던것, 못찾은것 = 표.setdefault("ftd", {}), 표.setdefault("miss", {})
+    훑은것 = 표.setdefault("seen", {})
+    판바뀜 = 표.get("v") != 티커판
+    if 판바뀜:
+        못찾은것.clear()        # 뒤지는 범위를 넓혔다 — 못 찾았던 것을 이레 기다리지 않고 바로 다시 찾는다
+        훑은것.clear()
+        표["v"] = 티커판
     찾을 = {c for c in cusip들
            if c not in 알던것 and (c not in 못찾은것 or 지금 - float(못찾은것[c] or 0) >= 티커재시도)}
     if not 찾을:
-        return False
+        return 판바뀜
+    처음 = {c for c in 찾을 if c not in 못찾은것}
     찾은: dict[str, list[str]] = {}
     본수 = 0
-    for ym in ftd_이름들(date.today()):
-        if 본수 >= FTD최대 or not (찾을 - 찾은.keys()):
+    for ym in ftd_이름들(date.today(), FTD최대 + 6):     # 아직 안 올라온 반달(404)을 건너뛸 몫까지
+        남은 = 찾을 - 찾은.keys()
+        if 본수 >= FTD최대 or not 남은:
             break
+        if ym in 훑은것:
+            본수 += 1
+            남은 &= 처음                    # 못 찾았던 것은 이 반달에 없었다
+            if not 남은:
+                continue
         try:
             본문 = _받기(FTD_URL.format(ym=ym))
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 continue                     # 아직 안 올라온 반달
             raise
-        본수 += 1
-        찾은.update(ftd_읽기(본문, 찾을 - 찾은.keys()))
+        if ym not in 훑은것:
+            본수 += 1
+        찾은.update(ftd_읽기(본문, 남은))
+        훑은것[ym] = 지금
     if not 본수:
-        return False
+        return 판바뀜
     알던것.update(찾은)
     for c in 찾을 - 찾은.keys():
         못찾은것[c] = 지금
+    for ym in sorted(훑은것)[:-(FTD최대 + 6)]:       # 열두 달보다 오래된 반달 기록은 버린다
+        del 훑은것[ym]
     return True
 
 
@@ -545,23 +867,58 @@ _이름꼬리 = re.compile(r"\s+(?:-\s+)?(?:Class [A-Z] )?(?:Common Stock|Common
                       r"American Depositary Shares).*$", re.I)
 
 
-def 보일이름(sym: str, h: dict, 미국: dict) -> str:
-    """한국어 별칭 → 우리 DB 이름 → 13F 이름(대문자 약어를 첫 글자만 크게)"""
+#: 13F 이름이 운용사 신탁뿐인 펀드 — 'ISHARES TR' · 'SELECT SECTOR SPDR TR' · 'INVESCO EXCH TRADED FD TR II'.
+#  펀드 이름은 결제 불이행 자료의 설명('ISHARES CORE S&P 500 ETF')에 있다. 예전엔 'Ishares Tr' 로만 보였다
+_펀드꼴 = re.compile(r"\b(?:TR|TRUST|FD|FDS|FUND|FUNDS|ETF|ETFS|ETP|PORTFOLIO|SER|SERIES)\b(?:\s+[IVX]{1,4})?\s*$")
+#: 13F 이름 끝의 법인 표시(델라웨어 법인·이름을 이은 새 회사 따위) — 'ONEOK INC NEW' · 'KKR & CO L P DEL'
+_법인꼬리 = frozenset({"DEL", "NEW", "/DE/", "/DE", "/NEW/", "/NEW", "/MD/", "/PA/", "/VA/", "/NY/", "/MN/", "/NJ/"})
+#: 첫 글자만 크게 하면 어색한 낱말
+_고유표기 = {"ISHARES": "iShares", "SPDR": "SPDR", "ETF": "ETF", "ETFS": "ETFs", "ETN": "ETN", "MSCI": "MSCI",
+           "REIT": "REIT", "ADR": "ADR", "USA": "USA", "NASDAQ": "Nasdaq", "VANECK": "VanEck",
+           "PROSHARES": "ProShares", "WISDOMTREE": "WisdomTree", "JPMORGAN": "JPMorgan", "BLACKROCK": "BlackRock"}
+_흔한말 = frozenset({"INC", "COM", "THE", "CO", "LTD", "PLC", "NEW", "DEL", "AND", "OF", "SA", "NV", "AG", "LP",
+                   "LLC", "SE", "TR", "GRP", "HLD", "INTL", "FIN", "ENT"})
+
+
+def _영문다듬기(이름: str) -> str:
+    """대문자 13F 이름을 읽기 좋게 — 'KROGER CO' → 'Kroger Co' · 'CVS HEALTH CORP' → 'CVS Health Corp' ·
+    'ONEOK INC NEW' → 'Oneok Inc' · 'ISHARES CORE S&P 500 ETF' → 'iShares Core S&P 500 ETF'.
+    세 글자 이하 대문자는 약어(CVS·IBM)로 보고 두고, 숫자나 '&' 가 든 낱말(S&P·AT&T·500)도 그대로 둔다"""
+    낱말 = 이름.split()
+    while len(낱말) > 1 and 낱말[-1].upper() in _법인꼬리:
+        낱말.pop()
+    out = []
+    for w in 낱말:
+        큰 = w.upper()
+        if 큰 in _고유표기:
+            out.append(_고유표기[큰])
+        elif "&" in w or any(ch.isdigit() for ch in w) or (len(w) <= 3 and w.isupper() and 큰 not in _흔한말):
+            out.append(w)
+        else:
+            out.append(w.capitalize())
+    return " ".join(out)
+
+
+def _ftd티커(h: dict) -> str:
+    """결제 불이행 자료의 티커 — 우리 DB 에 없어 누를 곳이 없을 때 글로만 보인다(인수돼 상장 폐지된 종목 따위)"""
+    t = ((_티커표.get("ftd") or {}).get(h.get("cusip")) or [""])[0]
+    return t if re.fullmatch(r"[A-Z][A-Z0-9]{0,6}", t or "") else ""
+
+
+def 보일이름(sym: str, h: dict, 미국: dict, 설명: str = "") -> str:
+    """한글 이름(별칭 → 네이버 해외주식) → 우리 DB 이름 → 13F 이름. 13F 이름이 운용사 신탁뿐인 펀드('ISHARES TR')는
+    결제 불이행 자료의 설명(설명)을 쓴다. sym 은 우리 DB 에 없는 티커(글로만 보이는 것)여도 된다"""
     if sym:
-        from app.services.listings.ticker_service import get_display_name
-        한글 = get_display_name(sym, "US", "")
-        if 한글 and 한글 != sym:
+        from app.services.listings.ticker_service import ko_name
+        한글 = ko_name(sym)
+        if 한글:
             return 한글
         if 미국["syms"].get(sym):
             return _이름꼬리.sub("", 미국["syms"][sym].split(" - ")[0]).strip()
     이름 = str(h.get("name") or "").strip()
-    # 'KROGER CO' → 'Kroger Co' · 'CVS HEALTH CORP' → 'CVS Health Corp' — 세 글자 이하는 약어(CVS·IBM)로 보고 둔다
-    return " ".join(w if len(w) <= 3 and w.isupper() and w not in _흔한말 else w.capitalize()
-                    for w in 이름.split()) or h.get("cusip", "")
-
-
-_흔한말 = frozenset({"INC", "COM", "THE", "CO", "LTD", "PLC", "NEW", "DEL", "AND", "OF", "SA", "NV", "AG", "LP",
-                   "LLC", "SE", "TR", "GRP", "HLD", "INTL", "FIN", "ENT"})
+    if 설명 and (not 이름 or _펀드꼴.search(이름.upper())):
+        return _영문다듬기(설명)
+    return _영문다듬기(이름) or h.get("cusip", "")
 
 
 # ── 저장 ──────────────────────────────────────────────────
@@ -577,6 +934,8 @@ _화면캐시: dict = {}
 
 
 def _db_읽기() -> tuple[dict, dict]:
+    """저장한 대가들·CUSIP→티커 표를 읽는다. 분할 증거(splits)는 _분할증거 에 넣는다"""
+    global _분할증거
     자료, 표 = {}, {"ftd": {}, "miss": {}}
     try:
         from app.db.database import SessionLocal
@@ -587,9 +946,12 @@ def _db_읽기() -> tuple[dict, dict]:
                 if not isinstance(줄.data, dict):
                     continue
                 if 줄.key == "tickers":
-                    표 = {"ftd": dict(줄.data.get("ftd") or {}), "miss": dict(줄.data.get("miss") or {})}
+                    표 = {"ftd": dict(줄.data.get("ftd") or {}), "miss": dict(줄.data.get("miss") or {}),
+                         "seen": dict(줄.data.get("seen") or {}), "v": 줄.data.get("v")}
                 elif 줄.key.startswith("guru:") and 줄.key[5:] in _대가:
                     자료[줄.key[5:]] = 줄.data
+                elif 줄.key == "splits":
+                    _분할증거 = dict(줄.data)
         finally:
             db.close()
     except Exception as e:
@@ -624,17 +986,23 @@ def 자료() -> dict[str, dict]:
     if _자료 is None:
         with _자물쇠:
             if _자료 is None:
-                _자료, _티커표 = _db_읽기()
+                읽은, _티커표 = _db_읽기()
+                try:
+                    분할맞추기(읽은)     # 받다가 멈춰 맞춰 보지 못한 채 남은 것까지 — 몇 천 줄이라 금방이다
+                except Exception as e:
+                    log.warning("분할 맞춰 보기 실패: %s", type(e).__name__)
+                _자료 = 읽은
     return _자료
 
 
 def _오래된가(지금: float) -> bool:
-    """다시 받을 대가가 있나 — 확인한 지 갱신간격이 지났거나 아직 없는데, 최근(실패다시)에 받으러 가지 않은 사람"""
+    """다시 받을 대가가 있나 — 확인한 지 갱신간격이 지났거나 아직 없거나 저장 꼴(자료판)이 옛것인데, 최근(실패다시)에
+    받으러 가지 않은 사람"""
     d = 자료()
     for x in 대가들:
         v = d.get(x["id"])
         try:
-            때 = datetime.fromisoformat(str(v.get("checked_at"))).timestamp() if v else 0.0
+            때 = datetime.fromisoformat(str(v.get("checked_at"))).timestamp() if v and v.get("v") == 자료판 else 0.0
         except (TypeError, ValueError):
             때 = 0.0
         if 지금 - 때 >= 갱신간격 and 지금 - _시도한때.get(x["id"], 0.0) >= 실패다시:
@@ -675,6 +1043,16 @@ def 새로받기() -> dict:
             _판[0] += 1
     except Exception as e:
         log.warning("CUSIP→티커 받기 실패: %s", type(e).__name__)
+    _분할증거_새로(d)
+    try:
+        고친대가 = 분할맞추기(d)
+    except Exception as e:      # 맞춰 보지 못해도 한 사람씩 본 것은 그대로 보인다
+        log.warning("분할 맞춰 보기 실패: %s", type(e).__name__)
+        고친대가 = set()
+    for gid in 고친대가:
+        _db_쓰기("guru:" + gid, d[gid])
+    if 고친대가:
+        _판[0] += 1
     _상태.update(reason=사유 if 실패 else "", failed=실패, needs_contact=bool(실패) and 막힘,
                  at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return dict(_상태)
@@ -727,6 +1105,22 @@ def _뒤에서_받기() -> bool:
     return True
 
 
+def 주기_확인() -> bool:
+    """스케줄러가 5분마다 — 받을 사람이 있으면 뒤에서 받기 시작한다. 예전엔 목록·상세를 여는 요청이 받기를 깨워,
+    로그인 안 한 요청도 SEC 받기를 시작하게 했다(쉼 간격이 막아 주긴 했다). 이제 요청은 읽기만 한다"""
+    return _뒤에서_받기()
+
+
+def _받는중() -> bool:
+    """화면에 '받는 중' 으로 알릴지 — 뒤에서 받고 있거나, 아직 없는 사람이 있어 스케줄러가 곧(5분 안에) 받으러 갈 때.
+    화면이 이걸 보고 몇 초마다 다시 물어, 받기 시작하면 이어서 채워진다. 실패해 쉬는 중이면 아니다"""
+    if _갱신중:
+        return True
+    d = 자료()
+    return (any(not d.get(x["id"]) for x in 대가들) and not _상태["failed"]
+            and time.time() - _시도때 >= 실패쉼)
+
+
 # ── 화면 값 ───────────────────────────────────────────────
 def 기준분기(오늘: "date | None" = None) -> str:
     """지금 다 나왔어야 할 가장 최근 분기 말 — 분기 끝나고 45일(마감)이 지난 것. 마감이 주말이면 다음 영업일에
@@ -742,10 +1136,20 @@ def 기준분기(오늘: "date | None" = None) -> str:
 
 
 def _붙이기(h: dict, 미국: dict) -> dict:
+    """저장한 보유 줄 → 화면 줄. 화면이 쓰는 칸만 보낸다(주식 수·종류는 안 쓴다 — 천 종목 가까운 곳도 다 보내니까).
+    symbol: 우리 화면의 티커, 그게 없으면 결제 불이행 자료의 티커(글로만). market: 누를 수 있을 때만 'US'·'ETF'"""
     sym = 티커풀기(h, _티커표, 미국)
     잇기 = bool(sym) and (sym in 미국["syms"] or (not 미국["full"] and bool(_미국꼴.match(sym))))
-    return {**h, "symbol": sym or None, "market": "US" if 잇기 else None,
-            "display": 보일이름(sym, h, 미국), "issuer": h.get("name")}
+    글티커 = sym or _ftd티커(h)
+    설명 = ((_티커표.get("ftd") or {}).get(h.get("cusip")) or ["", ""])
+    out = {"cusip": h["cusip"], "issuer": h.get("name"), "value": h.get("value"),
+           "symbol": 글티커 or None,
+           "market": ("ETF" if sym in 미국["etf"] else "US") if 잇기 else None,
+           "display": 보일이름(글티커, h, 미국, 설명[1] if len(설명) > 1 else "")}
+    for k in ("weight", "prev_weight", "change", "change_pct", "split"):
+        if k in h:
+            out[k] = h[k]
+    return out
 
 
 def _메타(대가: dict) -> dict:
@@ -815,13 +1219,21 @@ def _모두의선택(d: dict[str, dict], 기준: str, 미국: dict) -> dict:
     return {"held": 위(담은), "bought": 위(산), "sold": 위(판)}
 
 
+def _한글판() -> int:
+    try:
+        from app.services.listings.ticker_service import ko_version
+        return ko_version()
+    except Exception:
+        return 0
+
+
 def 목록() -> dict:
-    """대가 목록(요약) + 모두의 선택"""
-    갱신 = _뒤에서_받기() or _갱신중
+    """대가 목록(요약) + 모두의 선택. 읽기만 한다 — 받기는 스케줄러가 맡긴다(주기_확인)"""
+    갱신 = _받는중()
     d = 자료()
     미국 = _미국표()
     기준 = 기준분기()
-    열쇠 = ("list", _판[0], id(미국), 기준)
+    열쇠 = ("list", _판[0], id(미국), 기준, _한글판())
     if _화면캐시.get("list", (None,))[0] != 열쇠:
         값 = {"gurus": [_요약(x, d.get(x["id"]), 기준, 미국) for x in 대가들],
              "consensus": _모두의선택(d, 기준, 미국), "basis_period": 기준}
@@ -832,11 +1244,12 @@ def 목록() -> dict:
 
 
 def 상세(대가id: str) -> "dict | None":
-    """대가 한 명의 보유 종목 전부(평가액 큰 것부터 보낼종목수 까지) · 다 판 종목. 모르는 id 면 None"""
+    """대가 한 명의 보유 종목 전부(평가액 큰 것부터) · 다 판 종목 · 거르기 탭의 수(counts — 전부로 센다).
+    모르는 id 면 None. 같은 판(자료·종목 DB·한글 이름)이면 지어 둔 것을 쓴다"""
     대가 = _대가.get(대가id)
     if not 대가:
         return None
-    갱신 = _뒤에서_받기() or _갱신중
+    갱신 = _받는중()
     v = 자료().get(대가id)
     if not v:
         return {**_메타(대가), "loaded": False, "refreshing": 갱신,
@@ -844,21 +1257,72 @@ def 상세(대가id: str) -> "dict | None":
                 "needs_contact": bool(_상태.get("needs_contact")) and not 갱신}
     미국 = _미국표()
     기준 = 기준분기()
-    보유 = v.get("holdings") or []
-    보낼 = [_붙이기(h, 미국) for h in 보유[:보낼종목수]]
-    나머지 = 보유[보낼종목수:]
-    return {
-        **_메타(대가), "loaded": True, "refreshing": 갱신,
-        "filer": v.get("filer"), "cik": v.get("cik"),
-        "period": v["period"], "filed": v["filed"], "amended": v.get("amended", False),
-        "prev_period": v.get("prev_period"), "prev_total": v.get("prev_total"),
-        "total": v["total"], "count": v["count"], "stale": v["period"] < 기준, "basis_period": 기준,
-        "holdings": 보낼,
-        "rest": {"count": len(나머지), "value": sum(h["value"] for h in 나머지),
-                 "weight": round(sum(h.get("weight") or 0 for h in 나머지), 4)},
-        "sold": [_붙이기(h, 미국) for h in (v.get("sold") or [])[:보낼매도수]],
-        "sold_count": len(v.get("sold") or []),
-        "options": v.get("options") or {"count": 0, "value": 0},
-        "bonds": v.get("bonds") or {"count": 0, "value": 0},
-        "source_url": ARCHIVE_URL.format(cik=v.get("cik"), acc=str(v.get("accession") or "").replace("-", "")),
-    }
+    열쇠 = (_판[0], id(미국), 기준, _한글판())
+    캐시 = _화면캐시.get("detail:" + 대가id)
+    if not 캐시 or 캐시[0] != 열쇠:
+        보유 = v.get("holdings") or []
+        판것 = v.get("sold") or []
+        보낼 = [_붙이기(h, 미국) for h in 보유[:보낼종목수]]
+        나머지 = 보유[보낼종목수:]
+        세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce", "same")}
+        값 = {
+            **_메타(대가), "loaded": True,
+            "filer": v.get("filer"), "cik": v.get("cik"),
+            "period": v["period"], "filed": v["filed"], "amended": v.get("amended", False),
+            "prev_period": v.get("prev_period"), "prev_total": v.get("prev_total"),
+            "total": v["total"], "count": v["count"], "stale": v["period"] < 기준, "basis_period": 기준,
+            "holdings": 보낼,
+            # 예전 화면(배포가 엇갈린 몇 분)이 읽는 칸 — 이제 다 보내 늘 0 이다
+            "rest": {"count": len(나머지), "value": sum(h["value"] for h in 나머지),
+                     "weight": round(sum(h.get("weight") or 0 for h in 나머지), 4)},
+            "sold": [_붙이기(h, 미국) for h in 판것[:보낼매도수]],
+            "sold_count": len(판것),
+            "counts": {"all": len(보유), **세기, "sold": len(판것)},
+            "options": v.get("options") or {"count": 0, "value": 0},
+            "bonds": v.get("bonds") or {"count": 0, "value": 0},
+            "source_url": ARCHIVE_URL.format(cik=v.get("cik"), acc=str(v.get("accession") or "").replace("-", "")),
+        }
+        캐시 = _화면캐시["detail:" + 대가id] = (열쇠, 값)
+    return {**캐시[1], "refreshing": 갱신}
+
+
+#: 종목 기호 꼴 — 프론트(utils/종목주소)·서버(_공용._SYMBOL_PATTERN)와 같다
+_종목꼴 = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,19}$")
+
+
+def 가진대가(symbol: str) -> "dict | None":
+    """종목 상세의 '이 종목을 가진 투자 대가' — 최근 13F 에 이 종목을 담은 대가(비중 큰 순)와 이번 분기에 다 판 대가.
+    같은 회사의 다른 종류(구글 GOOGL·GOOG)는 따로다 — 종목 화면이 종류마다 따로라서. 기호 꼴이 아니면 None"""
+    sym = str(symbol or "").strip().upper()
+    if not _종목꼴.match(sym):
+        return None
+    d = 자료()
+    미국 = _미국표()
+    기준 = 기준분기()
+    열쇠 = (_판[0], id(미국), 기준)
+    if _화면캐시.get("holders", (None,))[0] != 열쇠:
+        가진: dict[str, list[dict]] = {}
+        판: dict[str, list[dict]] = {}
+        for 대가 in 대가들:
+            v = d.get(대가["id"])
+            if not v:
+                continue
+            공통 = {**_메타(대가), "period": v["period"], "stale": v["period"] < 기준}
+            for h in v.get("holdings") or []:
+                s = 티커풀기(h, _티커표, 미국)
+                if s:
+                    가진.setdefault(s, []).append({
+                        **공통, "weight": h.get("weight"), "value": h.get("value"), "change": h.get("change"),
+                        "change_pct": h.get("change_pct"), "split": h.get("split")})
+            for h in v.get("sold") or []:
+                s = 티커풀기(h, _티커표, 미국)
+                if s:
+                    판.setdefault(s, []).append({**공통, "prev_weight": h.get("prev_weight"), "value": h.get("value")})
+        for 줄들 in 가진.values():
+            줄들.sort(key=lambda x: (x["stale"], -(x["weight"] or 0)))
+        for 줄들 in 판.values():
+            줄들.sort(key=lambda x: -(x["prev_weight"] or 0))
+        _화면캐시["holders"] = (열쇠, {"held": 가진, "sold": 판})
+    색인 = _화면캐시["holders"][1]
+    return {"symbol": sym, "holders": 색인["held"].get(sym, []), "sold": 색인["sold"].get(sym, []),
+            "basis_period": 기준, "loaded": any(d.get(x["id"]) for x in 대가들)}

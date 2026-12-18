@@ -737,8 +737,9 @@ class Test라우트:
 
         _KRX_가짜(monkeypatch, 처리)
         j = client.get("/api/v1/stocks/ETF/SCHD/holdings").json()
+        # 이은 미국 종목은 한글 이름(별칭 → 네이버) — 사용자: "해외종목들 회사이름 모두 한국어로". 못 이은 것은 받은 이름
         assert [(h["name"], h["symbol"], h["market"]) for h in j["holdings"]][:2] == [
-            ("Apple Inc.", "", None), ("NVIDIA Corporation", "NVDA", "US")]
+            ("Apple Inc.", "", None), ("엔비디아", "NVDA", "US")]
         assert j["source"] == "네이버 증권" and j["as_of"] == "2026-10-31"
 
     def test_네이버가_못_주면_KRX_로그인_요구를_알아보고_네이버의_이유를(self, client, monkeypatch, caplog):
@@ -796,7 +797,8 @@ class Test라우트:
             "holdings": [{"symbol": "X", "name": "네이버것", "pct": 1.0, "value": 0.0}],
             "sector_weights": [], "source": "네이버 증권"})
         j = client.get("/api/v1/stocks/ETF/SPY/holdings").json()
-        assert [h["name"] for h in j["holdings"]] == ["NVIDIA Corp", "Apple Inc"]
+        # 이은 미국 종목(NVDA)은 한글 이름, 우리 DB 에 없어 못 이은 것(이 시험의 AAPL)은 야후가 준 이름
+        assert [h["name"] for h in j["holdings"]] == ["엔비디아", "Apple Inc"]
         assert [h["pct"] for h in j["holdings"]] == pytest.approx([9.0, 8.0])
         assert j["source"] == "야후 파이낸스"
         assert j["sector_weights"][0] == {"sector": "technology", "pct": pytest.approx(50.0)}

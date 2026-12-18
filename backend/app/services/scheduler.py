@@ -1167,6 +1167,15 @@ async def periodic_refresh():
             except Exception as e:
                 log.debug("스크리닝 원천 맡기기 건너뜀: %s", type(e).__name__)
 
+        # 투자 대가(SEC 13F) — 5분마다 받을 사람이 있나 본다(사람마다 6시간 · 실패면 15분·한 시간 쉰다). 예전엔 목록·
+        # 상세를 여는 요청이 받기를 깨워, 로그인 안 한 요청도 SEC 받기를 시작하게 했다. 서버가 막 뜬 뒤 2분은 비켜 둔다
+        if counter % 30 == 12 and counter >= 12:
+            try:
+                from app.services.market import gurus as 대가
+                await asyncio.get_running_loop().run_in_executor(None, 대가.주기_확인)
+            except Exception as e:
+                log.debug("투자 대가 받기 맡기기 건너뜀: %s", type(e).__name__)
+
         # 미국 환율·금리·국채 (5분)
         if counter % 30 == 0:
             from app.services.market.market_extras import get_us_rates

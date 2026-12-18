@@ -344,7 +344,8 @@ def 배당달력(
             continue                     # 현금에는 배당이 없다
         열쇠 = (it.symbol, it.market)
         칸 = 후보.setdefault(열쇠, {"symbol": it.symbol, "market": it.market,
-                                     "name": it.name or it.symbol, "shares": 0.0})
+                                     "name": get_display_name(it.symbol, it.market, it.name or it.symbol),
+                                     "shares": 0.0})
         # 같은 종목을 한 포트폴리오에 여러 줄로 담았으면 수량을 합친다
         칸["shares"] += float(it.shares or 0)
 
@@ -587,7 +588,9 @@ class 매매요청(BaseModel):
 def _매매줄(t: PortfolioTrade) -> dict:
     return {
         "id": t.id, "portfolioId": t.portfolio_id, "itemId": t.item_id,
-        "symbol": t.symbol, "market": t.market, "name": t.name or t.symbol, "currency": t.currency,
+        "symbol": t.symbol, "market": t.market, "currency": t.currency,
+        # 담을 때 적힌 이름(영문일 수 있다) 대신 지금의 한글 이름 — 해외 종목은 별칭 → 네이버
+        "name": get_display_name(t.symbol, t.market, t.name or t.symbol),
         "side": t.side, "shares": t.shares, "price": t.price, "fx": t.fx, "fee": t.fee or 0,
         "avgCost": t.avg_cost, "avgFx": t.avg_fx, "realized": t.realized,
         "tradeDate": t.trade_date, "note": t.note,

@@ -347,7 +347,7 @@ describe("1) 한 줄로 접힌 설정을 펼치고 접는다", () => {
     await userEvent.click(펼치기);
     expect(펼치기.getAttribute("aria-expanded")).toBe("true");
     const 목록 = document.getElementById(펼치기.getAttribute("aria-controls")!)!;
-    expect(within(목록).getByText("Apple · AAPL")).toBeInTheDocument();
+    expect(within(목록).getByText("애플 · AAPL")).toBeInTheDocument();
     expect(within(목록).getByText("2021.01.04 ~ 2023.12.29")).toBeInTheDocument();
     expect(within(목록).getByText("MA 이동평균(20) ↑ 돌파 EMA 지수이평(20)")).toBeInTheDocument();
     expect(within(목록).getByText("RSI (14) > 70")).toBeInTheDocument();
@@ -396,14 +396,14 @@ describe("3) 결과 화면에서 저장", () => {
     await 단일돌리기();
     await userEvent.click(screen.getByRole("button", { name: "결과 저장" }));
     const 이름 = screen.getByLabelText("이름");
-    expect(이름).toHaveValue("Apple 전략");
+    expect(이름).toHaveValue("애플 전략");
     await userEvent.clear(이름);
     await userEvent.type(이름, "애플 이평{Enter}");
     await waitFor(() => expect(backtestApi.saveStrategy).toHaveBeenCalledTimes(1));
     expect(vi.mocked(backtestApi.saveStrategy).mock.calls[0][0]).toMatchObject({
       name: "애플 이평", market: "US",
       entry_conditions: { logic: "AND" }, exit_conditions: { logic: "OR" },
-      run_settings: { kind: "single", symbol: "AAPL", market: "US", name: "Apple", start_date: "2021-01-04",
+      run_settings: { kind: "single", symbol: "AAPL", market: "US", name: "애플", start_date: "2021-01-04",
                       end_date: "2023-12-29", capital: 10_000_000, position_size: 95, cost_rate: 0 },
     });
     expect(await screen.findByText(/저장했어요/)).toBeInTheDocument();

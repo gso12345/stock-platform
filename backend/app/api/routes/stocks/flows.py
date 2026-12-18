@@ -9,6 +9,7 @@ from fastapi import Path, Query, Request
 
 from app.core.cache import cache
 from app.services.listings.krx_listing import KRX로그인필요
+from app.services.listings.ticker_service import get_display_name
 
 from ._공용 import _run, _SYMBOL_PATTERN, limiter, log, router_새로
 
@@ -280,6 +281,10 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
             result["reason"] = "구성종목을 받지 못했습니다"
 
     result["holdings"] = 보유.잇기(result.get("holdings") or [])
+    for r in result["holdings"]:
+        # 미국 구성 종목은 한글 이름(별칭 → 네이버) — 야후 이름은 영문이다. 국내 ETF 가 담은 미국 주식도
+        if r.get("market") == "US" and r.get("symbol"):
+            r["name"] = get_display_name(r["symbol"], "US", r.get("name") or r["symbol"])
     result.setdefault("sector_weights", [])
     # 데이터가 있으면 1시간, 없으면 5분 캐시 (재시도 빠르게)
     cache.set(ck, result, 3600 if (result["holdings"] or result["sector_weights"]) else 300)

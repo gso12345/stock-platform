@@ -1,28 +1,57 @@
 /**
  * 투자 대가 한 사람 — 최근 13F 의 보유 종목 전부(평가액 큰 것부터)와 앞 분기보다 바뀐 것.
  *
- * 걸러 보기: 전체 · 새로 산 · 늘린 · 줄인 · 다 판. 종목이 많은 곳(브리지워터 · 국민연금은 수백 종목)은
- * 앞의 50개만 그리고 '더 보기' 로 늘린다 — 폰에서 수백 줄을 한 번에 그리면 화면이 굳는다.
+ * 걸러 보기: 전체 · 신규 · 추가 · 축소 · 매도 — 목록 카드의 '이번 분기 신규·추가·축소·매도' 와 같은 말, 같은 수.
+ * 예전엔 서버가 평가액 큰 300종목만 보내고 화면이 그걸로 탭 수를 세서, 국민연금은 카드에 '신규 14' 인데 탭에는
+ * '새로 산 4' 였다. 지금은 서버가 다 보내고 탭 수도 센다(counts).
+ * 종목 찾기(이름·티커)와 정렬(비중·변화·이름). 종목이 많은 곳(브리지워터 · 국민연금은 수백 종목)은 앞의 50개만
+ * 그리고 '더 보기' 로 늘린다 — 폰에서 수백 줄을 한 번에 그리면 화면이 굳는다.
  */
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronLeft, Crown, ExternalLink } from "lucide-react";
+import { AlertTriangle, Crown, ExternalLink, Search, X } from "lucide-react";
 import { gurusApi, type 대가종목 } from "@/api/gurus";
-import { Card, ChipTabs, RowSkeleton, 못불러옴, 빈화면 } from "@/components/ui";
+import { Card, ChipTabs, INPUT_CLASS, RowSkeleton, cn, 못불러옴, 빈화면 } from "@/components/ui";
+import { BackButton } from "@/components/ui/BackButton";
+import { use문서제목 } from "@/hooks/use문서제목";
+import { fmtUSD } from "@/utils/formatters";
 import { 종목주소 } from "@/utils/종목주소";
 import { safeExternalUrl } from "@/utils/url";
 import {
-  공시안내, 달러로, 분기이름, 비중글, 날짜글, 변화표시, 비중막대, 받지못함,
+  공시안내, 분기이름, 비중글, 날짜글, 변화표시, 분할표시, 비중막대, 받지못함,
 } from "@/components/gurus/대가공통";
 
 const 받는중_간격 = 5_000;
 const 한번에 = 50;
 
 type 거름 = "all" | "new" | "add" | "reduce" | "sold";
+type 순서 = "weight" | "change" | "name";
+
+/** 평가액 순은 비중 순과 같다(비중 = 평가액 ÷ 합) — 그래서 따로 두지 않는다 */
+const 순서들: { id: 순서; label: string }[] = [
+  { id: "weight", label: "비중 큰 순" },
+  { id: "change", label: "많이 늘린 순" },
+  { id: "name", label: "이름 순" },
+];
 
 function 없는사람인가(e: unknown): boolean {
   return (e as { response?: { status?: number } } | null)?.response?.status === 404;
+}
+
+/** 많이 늘린 순의 열쇠 — 신규가 맨 위, 그다음 늘린 몫이 큰 것, 유지, 줄인 몫이 작은 것 */
+function 변화열쇠(h: 대가종목): number {
+  if (h.change === "new") return Number.POSITIVE_INFINITY;
+  if (h.change === "add" || h.change === "reduce") return h.change_pct ?? 0;
+  if (h.change === "same") return 0;
+  return Number.NEGATIVE_INFINITY;           // 앞 분기를 모른다
+}
+
+/** 찾는 말 — 띄어쓰기·대소문자는 보지 않는다 */
+function 맞나(h: 대가종목, 말: string): boolean {
+  if (!말) return true;
+  const 글 = `${h.display} ${h.symbol ?? ""} ${h.issuer ?? ""}`.toLowerCase().replace(/\s+/g, "");
+  return 글.includes(말);
 }
 
 export default function GuruDetail() {
@@ -36,20 +65,42 @@ export default function GuruDetail() {
   });
   const [고른것, set고른것] = useState<거름>("all");
   const [보일수, set보일수] = useState(한번에);
+  const [찾기, set찾기] = useState("");
+  const [줄순서, set줄순서] = useState<순서>("weight");
+  const 찾는말 = useDeferredValue(찾기.trim().toLowerCase().replace(/\s+/g, ""));
+  use문서제목(data?.name ? `${data.name} 포트폴리오` : "투자 대가");
 
-  const 뒤로 = (
-    <Link to="/gurus" className="inline-flex items-center gap-0.5 w-fit text-xs text-text-muted hover:text-text-primary">
-      <ChevronLeft size={14} aria-hidden="true" />투자 대가
-    </Link>
+  const 보유 = useMemo(() => data?.holdings ?? [], [data]);
+  const 판것 = useMemo(() => data?.sold ?? [], [data]);
+  const 다팜 = 고른것 === "sold";
+  const 줄들: 대가종목[] = useMemo(() => {
+    const 고른줄 = 다팜 ? 판것 : 고른것 === "all" ? 보유 : 보유.filter((h) => h.change === 고른것);
+    const 걸린 = 찾는말 ? 고른줄.filter((h) => 맞나(h, 찾는말)) : 고른줄;
+    if (줄순서 === "name") return [...걸린].sort((a, b) => a.display.localeCompare(b.display, "ko"));
+    if (줄순서 === "change" && !다팜) return [...걸린].sort((a, b) => 변화열쇠(b) - 변화열쇠(a));
+    return 걸린;                              // 서버가 평가액(비중) 큰 순으로 보낸다
+  }, [다팜, 판것, 보유, 고른것, 찾는말, 줄순서]);
+
+  const 머리 = (제목?: string, 덧?: string) => (
+    <div className="flex items-start gap-3 min-w-0">
+      {/* 종목 상세와 같은 뒤로 단추 — 주소로 바로 열었으면 대가 목록으로 */}
+      <BackButton className="mt-0.5" 갈곳="/gurus" />
+      {제목 && (
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-text-primary leading-tight">{제목}</h1>
+          {덧 && <p className="text-text-muted text-xs mt-0.5 break-keep">{덧}</p>}
+        </div>
+      )}
+    </div>
   );
 
   if (isLoading) {
-    return <div className="flex flex-col gap-4 max-w-4xl mx-auto pb-20">{뒤로}<RowSkeleton rows={6} /></div>;
+    return <div className="flex flex-col gap-4 max-w-4xl mx-auto pb-20">{머리()}<RowSkeleton rows={6} /></div>;
   }
   if (!data) {
     return (
       <div className="flex flex-col gap-4 max-w-4xl mx-auto pb-20">
-        {뒤로}
+        {머리()}
         {없는사람인가(error) ? (
           <빈화면 icon={Crown} title="모르는 투자자예요" hint="주소가 바뀌었을 수 있어요. 목록에서 다시 골라 주세요." />
         ) : (
@@ -59,39 +110,32 @@ export default function GuruDetail() {
     );
   }
 
-  const 보유 = data.holdings ?? [];
-  const 판것 = data.sold ?? [];
   const 수 = {
-    all: 보유.length + (data.rest?.count ?? 0),
-    new: 보유.filter((h) => h.change === "new").length,
-    add: 보유.filter((h) => h.change === "add").length,
-    reduce: 보유.filter((h) => h.change === "reduce").length,
-    sold: data.sold_count ?? 판것.length,
+    all: data.counts?.all ?? 보유.length + (data.rest?.count ?? 0),
+    new: data.counts?.new ?? 보유.filter((h) => h.change === "new").length,
+    add: data.counts?.add ?? 보유.filter((h) => h.change === "add").length,
+    reduce: data.counts?.reduce ?? 보유.filter((h) => h.change === "reduce").length,
+    sold: data.counts?.sold ?? data.sold_count ?? 판것.length,
   };
   const 앞분기있음 = !!data.prev_period;
   const 탭들 = [
     { id: "all", label: "전체", count: 수.all },
     ...(앞분기있음 ? [
-      { id: "new", label: "새로 산", count: 수.new },
-      { id: "add", label: "늘린", count: 수.add },
-      { id: "reduce", label: "줄인", count: 수.reduce },
-      { id: "sold", label: "다 판", count: 수.sold },
+      { id: "new", label: "신규", count: 수.new },
+      { id: "add", label: "추가", count: 수.add },
+      { id: "reduce", label: "축소", count: 수.reduce },
+      { id: "sold", label: "매도", count: 수.sold },
     ] : []),
   ];
-  const 줄들: 대가종목[] = 고른것 === "sold" ? 판것
-    : 고른것 === "all" ? 보유 : 보유.filter((h) => h.change === 고른것);
-  const 최대 = Math.max(0, ...줄들.map((h) => (고른것 === "sold" ? h.prev_weight : h.weight) ?? 0));
+  const 최대 = Math.max(0, ...줄들.map((h) => (다팜 ? h.prev_weight : h.weight) ?? 0));
   const 원문 = safeExternalUrl(data.source_url);
   const 앞합 = data.prev_total ?? null;
   const 증감 = 앞합 && data.total ? (data.total / 앞합 - 1) * 100 : null;
+  const 다시처음 = () => set보일수(한번에);
 
   return (
     <div className="flex flex-col gap-4 max-w-4xl mx-auto pb-20">
-      {뒤로}
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">{data.name}</h1>
-        <p className="text-text-muted text-xs mt-0.5 break-keep">{data.en} · {data.firm} · {data.style}</p>
-      </div>
+      {머리(data.name, `${data.en} · ${data.firm} · ${data.style}`)}
 
       {!data.loaded ? (
         data.failed ? (
@@ -114,7 +158,7 @@ export default function GuruDetail() {
           )}
 
           <Card className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <요약칸 이름="주식 평가액" 값={달러로(data.total)}
+            <요약칸 이름="주식 평가액" 값={fmtUSD(data.total)}
                     덧={증감 != null ? `앞 분기 ${증감 >= 0 ? "+" : ""}${증감.toFixed(1)}%` : undefined} />
             <요약칸 이름="종목 수" 값={`${data.count ?? 0}개`} />
             <요약칸 이름="기준" 값={분기이름(data.period)} 덧={`${분기이름(data.prev_period) || "앞 분기"}와 견줌`} />
@@ -126,21 +170,46 @@ export default function GuruDetail() {
             <div className="flex items-baseline justify-between gap-2 flex-wrap">
               <h2 id="대가-보유" className="text-sm font-bold text-text-primary">보유 종목</h2>
               <span className="text-2xs text-text-dim break-keep">
-                {고른것 === "sold" ? "앞 분기 비중" : "비중"} · 평가액 · 앞 분기보다 주식 수
+                {다팜 ? "앞 분기 비중" : "비중"} · 평가액 · 앞 분기보다 주식 수
               </span>
             </div>
             {탭들.length > 1 && (
               <ChipTabs tabs={탭들} active={고른것} ariaLabel="보유 종목 거르기" idPrefix="대가-거름"
-                        onChange={(t) => { set고른것(t as 거름); set보일수(한번에); }} />
+                        onChange={(t) => { set고른것(t as 거름); 다시처음(); }} />
             )}
+            <div className="flex gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={14} aria-hidden="true"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+                <input type="search" value={찾기} maxLength={40} aria-label="보유 종목에서 찾기"
+                       placeholder="종목 이름·티커로 찾기"
+                       onChange={(e) => { set찾기(e.target.value); 다시처음(); }}
+                       className={cn(INPUT_CLASS, "pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden")} />
+                {찾기 && (
+                  <button type="button" onClick={() => { set찾기(""); 다시처음(); }} aria-label="찾는 말 지우기"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary">
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              <select value={줄순서} aria-label="보유 종목 정렬"
+                      onChange={(e) => { set줄순서(e.target.value as 순서); 다시처음(); }}
+                      className={cn(INPUT_CLASS, "w-auto shrink-0")}>
+                {순서들.filter((o) => !(다팜 && o.id === "change")).map((o) => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </select>
+            </div>
             <div role="tabpanel" id="대가-거름-panel" aria-labelledby={`대가-거름-tab-${고른것}`}>
               <Card className="p-0">
                 {줄들.length === 0 ? (
-                  <p className="px-4 py-6 text-center text-xs text-text-dim">이번 분기에 해당하는 종목이 없어요</p>
+                  <p className="px-4 py-6 text-center text-xs text-text-dim">
+                    {찾는말 ? `‘${찾기.trim()}’에 맞는 종목이 없어요` : "이번 분기에 해당하는 종목이 없어요"}
+                  </p>
                 ) : (
                   <ol className="divide-y divide-border">
                     {줄들.slice(0, 보일수).map((h, i) => (
-                      <보유줄 key={h.cusip} h={h} 순위={i + 1} 최대={최대} 다팜={고른것 === "sold"} />
+                      <보유줄 key={h.cusip} h={h} 순위={i + 1} 최대={최대} 다팜={다팜} />
                     ))}
                   </ol>
                 )}
@@ -153,10 +222,7 @@ export default function GuruDetail() {
               </Card>
             </div>
             <div className="flex flex-col gap-1 text-2xs text-text-dim break-keep">
-              {고른것 === "all" && !!data.rest?.count && (
-                <p>평가액이 작은 {data.rest.count}종목(합쳐서 {비중글(data.rest.weight)})은 줄였어요.</p>
-              )}
-              {고른것 === "sold" && 수.sold > 판것.length && (
+              {다팜 && 수.sold > 판것.length && (
                 <p>앞 분기 비중이 큰 {판것.length}종목만 보여요(모두 {수.sold}종목).</p>
               )}
               {(!!data.options?.count || !!data.bonds?.count) && (
@@ -203,13 +269,15 @@ function 보유줄({ h, 순위, 최대, 다팜 }: { h: 대가종목; 순위: num
           ) : (
             <span className="text-sm font-semibold text-text-primary truncate" title={h.issuer}>{h.display}</span>
           )}
-          <span className="text-2xs text-text-dim shrink-0">{h.symbol ?? h.cls}</span>
+          {/* 우리 종목 DB 에 없는 티커(새 상장·상장 폐지)도 글로는 보인다 — 예전엔 13F 종류('COM')가 그 자리에 나왔다 */}
+          {h.symbol && <span className="text-2xs text-text-dim shrink-0">{h.symbol}</span>}
+          {!다팜 && <분할표시 split={h.split} />}
         </div>
         <비중막대 weight={비중} 최대={최대} />
       </div>
       <div className="text-right shrink-0 w-[5.25rem] sm:w-28">
         <p className="text-sm font-semibold tabular-nums text-text-primary">{비중글(비중)}</p>
-        <p className="text-2xs text-text-muted tabular-nums whitespace-nowrap">{달러로(h.value)}</p>
+        <p className="text-2xs text-text-muted tabular-nums whitespace-nowrap">{fmtUSD(h.value)}</p>
       </div>
       <div className="w-11 sm:w-16 text-right shrink-0">
         <변화표시 change={h.change} pct={h.change_pct} 다팜={다팜} />

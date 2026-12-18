@@ -127,13 +127,9 @@ def _국내기초() -> list[dict]:
 
 
 def 한글이름(sym: str) -> str | None:
-    """미국 종목의 한글 이름 — 네이버 해외 이름 → 코드에 적어 둔 주요 종목(KO_NAME_MAP)"""
-    from app.services.listings.ticker_service import KO_NAME_MAP
-    이름 = (_원천.get("us_ko") or {}).get(sym)
-    if 이름:
-        return 이름
-    별칭 = KO_NAME_MAP.get(sym)
-    return 별칭[0] if 별칭 else None
+    """미국 종목의 한글 이름 — 앱 전체가 같은 이름을 쓰게 한곳(ticker_service.ko_name: 별칭 → 네이버)에 묻는다"""
+    from app.services.listings.ticker_service import ko_name
+    return ko_name(sym) or (_원천.get("us_ko") or {}).get(sym) or None
 
 
 def _미국기초() -> list[dict]:
@@ -224,6 +220,8 @@ def _넣기(칸: str, 값: dict, 때: float) -> None:
     줄들 = 값.get("rows") or {}
     if 칸 == "us_ko":
         _원천[칸] = dict(줄들)
+        from app.services.listings.ticker_service import set_ko_names
+        set_ko_names(_원천[칸])            # 관심종목·검색·종목 상세·투자 대가도 같은 한글 이름을 쓴다
     else:
         if 칸 in 돌아가며:
             _원천[f"{칸}_rows"] = dict(줄들)
