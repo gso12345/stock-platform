@@ -20,17 +20,18 @@ describe("설정 — 불러오기 표시", () => {
     expect(screen.getByRole("radio", { name: /실패만/ }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("저장된 값이 이상하면 기본(실패만)으로", () => {
-    expect(정상불러오기표시("아무거나")).toBe("실패만");
+  it("저장된 값이 이상하면 기본(끄기)으로", () => {
+    expect(정상불러오기표시("아무거나")).toBe("끄기");
     expect(정상불러오기표시("보이기")).toBe("보이기");
-    expect(정상불러오기표시("끄기")).toBe("끄기");
+    expect(정상불러오기표시("실패만")).toBe("실패만");
   });
 });
 
 describe("다시 열어도 유지", () => {
   it("저장해 둔 불러오기 표시를 앱을 다시 열 때 그대로 읽는다", async () => {
     const { vi } = await import("vitest");
-    localStorage.setItem("portfolio_settings", JSON.stringify({ 불러오기표시: "실패만" }));
+    // 앱이 적는 모양 그대로 — 기본값판과 함께(판이 없는 예전 '실패만' 은 '끄기' 로 읽는다: 기본설정.test)
+    localStorage.setItem("portfolio_settings", JSON.stringify({ 불러오기표시: "실패만", 기본값판: 2 }));
     vi.resetModules();
     const { useSettingsStore: 새로 } = await import("@/store/settingsStore");
     expect(새로.getState().불러오기표시).toBe("실패만");

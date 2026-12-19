@@ -12,7 +12,7 @@ import { NotificationToggles } from "@/components/community/NotificationSettings
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
 import { 꺼진스위치 } from "@/utils/디자인모양";
-import { 삼성인터넷인가 } from "@/utils/테마";
+import { 삼성인터넷인가, 삼성덧칠끄는길 } from "@/utils/테마";
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
@@ -62,8 +62,8 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 쓰는 사람이 끄는 길을 알려 준다(사용자: "핸드폰 설정 … 앱설정 … 경우의 수가 4개야. 2개로 줄여줘" — utils/테마.ts) */}
             {삼성인터넷인가() && (
               <p className="mt-2 text-2xs text-text-muted leading-relaxed" data-testid="삼성인터넷안내">
-                휴대폰이 다크 모드일 때 삼성 인터넷이 앱 색을 바꿔 칠하면, 삼성 인터넷 <b className="font-semibold text-text-secondary">설정 → Labs →
-                &lsquo;웹사이트 다크 테마 사용&rsquo;</b>을 켜 주세요. 그러면 여기서 고른 테마 그대로 보여요.
+                휴대폰이 다크 모드일 때 삼성 인터넷이 앱 색을 바꿔 칠하면 — {삼성덧칠끄는길} 그러면 여기서 고른 테마
+                그대로 보여요.
               </p>
             )}
           </div>

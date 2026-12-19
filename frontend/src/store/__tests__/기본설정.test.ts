@@ -11,11 +11,11 @@ async function 새로불러오기() {
 beforeEach(() => localStorage.clear());
 
 describe("기본 설정", () => {
-  it("테마 시스템 · 등락 빨강/파랑 · 불러오기 표시 실패만", async () => {
+  it("테마 시스템 · 등락 빨강/파랑 · 불러오기 표시 끄기", async () => {
     const s = await 새로불러오기();
     expect(s.theme).toBe("system");
     expect(s.colorScheme).toBe("red-blue");
-    expect(s.불러오기표시).toBe("실패만");
+    expect(s.불러오기표시).toBe("끄기");
     //: 나머지는 그대로
     expect([s.fontSize, s.orientation, s.금액가리기, s.공모주증권사, s.알림증권사]).toEqual(["normal", "system", false, [], []]);
   });
@@ -102,7 +102,26 @@ describe("기본 설정", () => {
     localStorage.setItem("portfolio_settings", JSON.stringify({ fontSize: "large" }));
     const s = await 새로불러오기();
     expect([s.fontSize, s.colorScheme, s.불러오기표시, s.theme])
-      .toEqual(["large", "red-blue", "실패만", "system"]);
+      .toEqual(["large", "red-blue", "끄기", "system"]);
+  });
+
+  /* 설정은 하나만 바꿔도 통째로 저장돼, 예전 저장값의 '실패만' 은 대개 그때 기본값이 함께 적힌 것이다
+     (사용자: "불러오기 표시 끄기로 변경") */
+  it("기본값판이 없는 예전 저장값의 '실패만' 은 '끄기' 로 — '보이기' 와 다른 설정은 그대로", async () => {
+    localStorage.setItem("portfolio_settings", JSON.stringify({ theme: "light", 불러오기표시: "실패만" }));
+    let s = await 새로불러오기();
+    expect([s.theme, s.불러오기표시]).toEqual(["light", "끄기"]);
+    localStorage.setItem("portfolio_settings", JSON.stringify({ theme: "light", 불러오기표시: "보이기" }));
+    s = await 새로불러오기();
+    expect([s.theme, s.불러오기표시]).toEqual(["light", "보이기"]);
+  });
+
+  it("옮긴 뒤 '실패만' 을 다시 고르면 판과 함께 저장돼 그대로 간다", async () => {
+    localStorage.setItem("portfolio_settings", JSON.stringify({ 불러오기표시: "실패만" }));
+    const s = await 새로불러오기();
+    s.set불러오기표시("실패만");
+    expect(JSON.parse(localStorage.getItem("portfolio_settings")!)).toMatchObject({ 불러오기표시: "실패만", 기본값판: 2 });
+    expect((await 새로불러오기()).불러오기표시).toBe("실패만");
   });
 });
 

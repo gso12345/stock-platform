@@ -27,18 +27,18 @@ export type 디자인 = "new" | "classic";
  * 설정을 하나라도 바꾸면 저장값에서도 빠진다. */
 
 /** 데이터를 불러올 때 오른쪽 아래 팝업을 띄울까.
- *  보이기  불러오는 과정을 항목별로(기본)
+ *  보이기  불러오는 과정을 항목별로
  *  실패만  평소엔 안 띄우고, 못 불러온 것이 있을 때만 — '다시' 를 누를 수 있게
- *  끄기    아예 안 띄운다 */
+ *  끄기    아예 안 띄운다(기본 — 2026-12, 사용자: "불러오기 표시 끄기로 변경") */
 export type 불러오기표시 = "보이기" | "실패만" | "끄기";
 export function 정상불러오기표시(v: unknown): 불러오기표시 {
-  return v === "보이기" || v === "끄기" ? v : "실패만";
+  return v === "보이기" || v === "실패만" ? v : "끄기";
 }
 
 const KEY = "portfolio_settings";
 
-/** 기본값(2026-09 바꿈): 테마 시스템 · 등락 빨강/파랑 · 불러오기 표시 실패만.
- *  이미 고른 사람의 값은 그대로 둔다 — 저장된 값이 없거나 이상할 때만 쓴다. */
+/** 기본값(2026-09 바꿈): 테마 시스템 · 등락 빨강/파랑. 불러오기 표시는 2026-12 에 실패만 → 끄기.
+ *  이미 고른 사람의 값은 그대로 둔다 — 저장된 값이 없거나 이상할 때만 쓴다(아래 기본값판은 예외 하나). */
 function legacyTheme(): Theme {
   try {
     const legacy = localStorage.getItem("theme");
@@ -72,8 +72,16 @@ export interface 저장값 {
 
 const 기본값: 저장값 = {
   colorScheme: "red-blue", fontSize: "normal", theme: "system",
-  orientation: "system", design: "new", 금액가리기: false, 불러오기표시: "실패만", 공모주증권사: [], 알림증권사: [],
+  orientation: "system", design: "new", 금액가리기: false, 불러오기표시: "끄기", 공모주증권사: [], 알림증권사: [],
 };
+
+/** 저장값이 어느 기본값 때 쓰였나 — 2: 불러오기 표시의 기본이 '끄기' 가 된 뒤(2026-12).
+ *
+ *  설정은 하나만 바꿔도 통째로 저장된다(아래 저장). 그래서 그 전 저장값의 불러오기표시 '실패만' 은 대개 고른 값이
+ *  아니라 그때 기본값이 함께 적힌 것이다 — 그대로 두면 테마 하나라도 바꿔 본 사람은 기본을 바꿔도 계속 팝업을
+ *  봤다(사용자: "불러오기 표시 끄기로 변경"). 판이 없는 저장값의 '실패만' 만 '끄기' 로 읽는다. 그 뒤에 '실패만' 을
+ *  고르면 판 2 와 함께 저장되므로 그대로 간다. '보이기' 는 고른 값이라 언제나 그대로 */
+const 기본값판 = 2;
 
 const 넣거나빼기 = (목록: string[], 이름: string) =>
   목록.includes(이름) ? 목록.filter((x) => x !== 이름) : [...목록, 이름];
@@ -99,7 +107,8 @@ function load(): 저장값 {
         orientation: (["system", "portrait", "landscape"] as Orientation[]).includes(p.orientation) ? p.orientation : "system",
         design: p.design === "classic" ? "classic" : "new",
         금액가리기: p.금액가리기 === true,
-        불러오기표시: 정상불러오기표시(p.불러오기표시),
+        불러오기표시: !(Number(p.기본값판) >= 기본값판) && p.불러오기표시 === "실패만"
+          ? "끄기" : 정상불러오기표시(p.불러오기표시),
         // 예전의 '내증권사' 하나는 둘 다로 옮긴다 — 보던 목록도, 받던 알림도 그대로(다음 저장 때 옛 칸은 빠진다)
         공모주증권사: 정상내증권사(p.공모주증권사 ?? p.내증권사),
         알림증권사: 정상내증권사(p.알림증권사 ?? p.내증권사),
@@ -116,7 +125,7 @@ function load(): 저장값 {
  *  한 곳만 빠뜨려도 그 설정이 조용히 초기화됐다. 조각만 받는다. */
 function 저장(이전: 저장값, 조각: Partial<저장값>) {
   const 다음: 저장값 = { ...이전, ...조각 };
-  try { localStorage.setItem(KEY, JSON.stringify(다음)); } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ ...다음, 기본값판 })); } catch {}
   return 다음;
 }
 

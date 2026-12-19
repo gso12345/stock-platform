@@ -42,6 +42,14 @@ export function 삼성인터넷인가(ua: string = typeof navigator === "undefin
   return /SamsungBrowser\//i.test(ua);
 }
 
+/** 삼성 인터넷의 덧칠을 끄는 길 — 화면 위 안내(layout/삼성다크안내)와 설정 창이 같은 글을 쓴다.
+ *  위의 표시들을 다 넣어도 삼성 인터넷의 기본 다크 모드는 판에 따라 그것들을 무시한다(사용자: 고친 뒤에도 "아직도
+ *  4가지 색임"). 사이트가 끌 길은 없고 그 브라우저의 설정 둘 가운데 하나뿐이다 — 설정 → (웹페이지 보기) 다크 모드의
+ *  'Force dark mode for web content' 끄기, 또는 설정 → Labs → 'Use website dark theme' 켜기(삼성 개발자 포럼·커뮤니티).
+ *  메뉴 이름은 판마다 조금 달라 그렇다고 적어 둔다 */
+export const 삼성덧칠끄는길 =
+  "삼성 인터넷 설정 → 다크 모드에서 '웹 콘텐츠에 다크 모드 강제 적용'을 끄거나, 설정 → Labs → '웹사이트 다크 테마 사용'을 켜 주세요(메뉴 이름은 버전마다 조금 달라요).";
+
 /**
  * 밝기와 디자인을 html·브라우저에 알린다.
  * 예전디자인 — 설정에서 '예전 디자인' 을 골랐는가(store/settingsStore 디자인). html 의 design-classic 클래스가
