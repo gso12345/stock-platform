@@ -1,0 +1,76 @@
+name: 배포 확인(임시) — 남은 기타 종목
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-other2.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          SRV = "https://stock-platform-ksmu.onrender.com"
+
+          def 받기(주소, 몸=None, 시한=120):
+              머리 = {"User-Agent": "deploy-probe"}
+              if 몸 is not None:
+                  머리["Content-Type"] = "application/json"
+              요청 = urllib.request.Request(주소, data=json.dumps(몸).encode() if 몸 is not None else None, headers=머리)
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return 0, str(e).encode()
+
+          for 차례 in range(20):
+              s, b = 받기(SRV + "/health")
+              if s == 200:
+                  break
+              time.sleep(30)
+          print("[서버] /health →", s, flush=True)
+
+          def 표업종(묻기):
+              """스크리닝 표의 sector — 표를 짓는 중이면 기다렸다 다시"""
+              rows = {}
+              for 차례 in range(12):
+                  s2, b2 = 받기(SRV + "/api/v1/screening/rows", {"items": 묻기})
+                  try:
+                      j2 = json.loads(b2)
+                  except Exception:
+                      print("  rows", s2, b2[:120], flush=True); time.sleep(20); continue
+                  rows = j2.get("rows") or {}
+                  if not j2.get("building"):
+                      break
+                  print("  표 짓는 중 — 기다림", len(rows), flush=True)
+                  time.sleep(20)
+              return rows
+
+          for gid in ["gates", "lilu", "gayner", "soros", "cooperman", "burry", "klarman"]:
+              s, b = 받기(SRV + f"/api/v1/gurus/{gid}")
+              try:
+                  j = json.loads(b)
+              except Exception:
+                  print(gid, s, b[:100]); continue
+              h = sorted(j.get("holdings") or [], key=lambda x: -(x.get("weight") or 0))
+              secs = j.get("sectors") or []
+              기타 = sum(x.get("weight") or 0 for x in secs if x.get("name") == "기타")
+              print(f"\n## {gid} 종목 {len(h)} | 기타 {기타:.2f} | " + ", ".join(f"{x.get('name')} {x.get('weight')}" for x in secs), flush=True)
+              묻기 = [{"symbol": x["symbol"], "market": x.get("market") or "US"} for x in h if x.get("symbol")][:200]
+              rows = 표업종(묻기)
+              print(f"  표에서 찾은 줄 {len(rows)} / {len(묻기)}", flush=True)
+              줄 = []
+              for x in h[:60]:
+                  sym = x.get("symbol")
+                  r = rows.get(f"{x.get('market') or 'US'}:{sym}") if sym else None
+                  줄.append(f"{sym}({x.get('market')}) {x.get('weight')} [{(r or {}).get('sector')}|{(r or {}).get('industry')}] "
+                           f"{(x.get('display') or '')[:12]} / {(x.get('issuer') or '')[:28]}")
+              for z in 줄:
+                  print("   ", z, flush=True)
+              time.sleep(2)
