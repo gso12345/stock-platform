@@ -1637,9 +1637,20 @@ def _보유업종(h: dict, sym: str, 분류: dict, 미국: dict) -> str | None:
     return None
 
 
+#: 이름이 ETF 인 것 — 우리 종목 DB 의 ETF 목록에 없는 상장지수상품(현물 비트코인 ETF 따위)
+_ETF이름 = re.compile(r"\b(?:ETF|ETFS|ETP|ETN)\b")
+
+
+def _ETF같음(h: dict) -> bool:
+    """우리 종목 DB 에 없는 ETF — 13F 이름이나 결제 불이행 자료의 설명에 ETF 가 들었다(우드의 'ARK 21Shares Bitcoin
+    ETF' 가 업종 원에서 '기타' 였다)"""
+    설명 = (_티커표.get("ftd") or {}).get(h.get("cusip")) or []
+    return bool(_ETF이름.search(f"{h.get('name') or ''} {설명[1] if len(설명) > 1 else ''}".upper()))
+
+
 def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
     """업종별 비중(%) — 나스닥 분류(우리 종목 DB 가 쓰는 것)로 묶는다. ETF 는 'ETF', 모르는 것은 '기타'.
-    나스닥이 비워 둔 것은 같은 회사의 다른 종목·보충표로 채운다(_보유업종).
+    나스닥이 비워 둔 것은 같은 회사의 다른 종목·보충표로 채운다(_보유업종). 업종을 끝내 모르는데 이름이 ETF 면 'ETF'.
     분류를 아직 못 받았으면(서버가 막 떴다) 빈 목록 — 다 '기타' 로 보이지 않게"""
     from app.services.screening.table import 업종_한글
     if not 분류:
@@ -1650,7 +1661,7 @@ def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
         if sym and sym in 미국["etf"]:
             이름 = "ETF"
         else:
-            이름 = 업종_한글(_보유업종(h, sym, 분류, 미국)) or "기타"
+            이름 = 업종_한글(_보유업종(h, sym, 분류, 미국)) or ("ETF" if _ETF같음(h) else "기타")
         합[이름] = 합.get(이름, 0.0) + float(h.get("weight") or 0.0)
     줄 = sorted(합.items(), key=lambda x: (x[0] == "기타", -x[1]))
     return [{"name": k, "weight": round(w, 2)} for k, w in 줄 if w > 0]

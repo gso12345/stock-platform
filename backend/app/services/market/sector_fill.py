@@ -1,8 +1,8 @@
 """종목의 업종(나스닥 영문 이름) 찾기 — 투자 대가의 업종별 비중과 미국 ETF 상위 종목의 섹터 묶음이 같이 쓴다.
 
 사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아". 앱의 업종 분류(나스닥 종목 목록 — 스크리닝이 쓰는 것)는
-해외 회사(캐나다·중국·유럽 ADR …)와 새로 상장한 회사의 업종을 비워 둔다. 2026-12-19 운영 서버에서 게이츠 재단의
-23%(커네디언 내셔널 레일웨이 CNI 20.6%), 클라먼·펠츠의 7%(퍼거슨 FERG), 파브라이의 5%(카스피 KSPI), 버리의
+해외 회사(캐나다·중국·유럽 ADR …)와 새로 상장한 회사, 버크셔 A·B 의 업종을 비워 둔다. 2026-12-19 운영 서버에서
+게이츠 재단의 21%·리루의 15%(버크셔 B), 클라먼·펠츠의 7%(퍼거슨 FERG), 파브라이의 5%(카스피 KSPI), 버리의
 19%(브루커 우선주 BRKRP — 우리 종목 DB 에 없는 우선주)가 그래서 '기타(분류 없음)' 였다.
 
 차례대로 본다.
@@ -15,6 +15,18 @@ from __future__ import annotations
 #: 나스닥이 업종을 비워 둔 회사 — 나스닥 업종 이름으로 적는다(업종_한글 이 한글로 바꾼다). 분류표에 업종이 있으면
 #: 그것이 먼저다(여기는 빈칸을 채울 뿐). 새 대가 보유에서 '기타' 가 크게 보이면 여기에 더한다
 보충표: dict[str, str] = {
+    # 미국 — 나스닥 목록에 업종이 없다. 버크셔 B 가 게이츠 재단의 20.7%·리루의 14.6% 였고 게이너는 A·B 합쳐 12.4%
+    "BRK-A": "Finance", "BRK-B": "Finance", "BF-A": "Consumer Staples", "BF-B": "Consumer Staples",
+    "DDS": "Consumer Discretionary", "PSUS": "Finance",
+    # 에너지 트랜스퍼 — 쿠퍼먼의 8%. 나스닥은 같은 꼴(송유관 유한 파트너십)인 엔터프라이즈 프로덕츠 EPD 를 유틸리티로 둔다
+    "ET": "Utilities",
+    # 분기 말 뒤에 인수·합병으로 상장 폐지돼 나스닥 목록에도 우리 종목 DB 에도 없는 회사 — 13F 는 분기 말 보유라 아직
+    # 담겨 있다(소로스의 9%, 달리오·드러켄밀러의 0.7~1.6%)
+    "ACA": "Industrials", "ATKR": "Industrials", "KVUE": "Consumer Staples", "WBD": "Telecommunications",
+    "IRDM": "Telecommunications", "AES": "Utilities", "BKH": "Utilities", "NWE": "Utilities", "VAL": "Energy",
+    "OGN": "Health Care", "BLFS": "Health Care", "PSNL": "Health Care", "TECH": "Health Care", "ITGR": "Health Care",
+    "ACVA": "Consumer Discretionary", "HZO": "Consumer Discretionary", "CCO": "Consumer Discretionary",
+    "ROKU": "Technology", "QRVO": "Technology", "DV": "Technology", "RAMP": "Technology", "CORZ": "Technology",
     # 캐나다
     "CNI": "Industrials", "CP": "Industrials", "WCN": "Industrials", "GFL": "Industrials", "TFII": "Industrials",
     "RBA": "Industrials", "TD": "Finance", "RY": "Finance", "BMO": "Finance", "BNS": "Finance", "CM": "Finance",
@@ -58,12 +70,14 @@ _모름 = frozenset({"", "Miscellaneous"})
 
 
 def 기호꼴들(sym: str) -> list[str]:
-    """같은 종목의 여러 꼴 — BRK-B · BRK.B · BRK/B, 거래소 꼬리가 남은 NVDA.O → NVDA"""
+    """같은 종목의 여러 꼴 — BRK-B · BRK.B · BRK/B, 거래소 꼬리가 남은 NVDA.O → NVDA. 맨 끝은 같은 회사의 다른
+    종류·우선주가 붙인 꼬리를 뗀 것(HEI-A → HEI, BAC-L → BAC — 나스닥은 종류주의 업종을 자주 비워 둔다)"""
     s = str(sym or "").strip().upper()
     if not s:
         return []
-    return list(dict.fromkeys((s, s.replace(".", "-"), s.replace("-", "."), s.replace("/", "-"), s.replace("-", "/"),
-                               s.replace(".", "/"), s.split(".")[0])))
+    꼴들 = (s, s.replace(".", "-"), s.replace("-", "."), s.replace("/", "-"), s.replace("-", "/"), s.replace(".", "/"),
+           s.split(".")[0], s.replace(".", "-").replace("/", "-").split("-")[0])
+    return [k for k in dict.fromkeys(꼴들) if k]
 
 
 def 분류업종(sym: str, 분류: dict) -> str | None:
