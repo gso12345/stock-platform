@@ -1,0 +1,77 @@
+name: 배포 확인(임시) — 대가 기타 후보
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-other5.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          SRV = "https://stock-platform-ksmu.onrender.com"
+
+          def 받기(주소, 몸=None, 시한=120):
+              머리 = {"User-Agent": "deploy-probe"}
+              if 몸 is not None:
+                  머리["Content-Type"] = "application/json"
+              요청 = urllib.request.Request(주소, data=json.dumps(몸).encode() if 몸 is not None else None, headers=머리)
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return 0, str(e).encode()
+
+          for 차례 in range(20):
+              s, b = 받기(SRV + "/health")
+              if s == 200:
+                  break
+              time.sleep(30)
+
+          def 표줄(묻기):
+              rows = {}
+              for 차례 in range(15):
+                  s2, b2 = 받기(SRV + "/api/v1/screening/rows", {"items": 묻기})
+                  try:
+                      j2 = json.loads(b2)
+                  except Exception:
+                      time.sleep(20); continue
+                  rows = j2.get("rows") or {}
+                  if not j2.get("building"):
+                      break
+                  time.sleep(20)
+              return rows
+
+          for gid in ["soros", "dalio", "wood", "greenblatt", "druckenmiller", "cohen", "ackman", "tepper", "gayner", "nps"]:
+              s, b = 받기(SRV + f"/api/v1/gurus/{gid}")
+              time.sleep(1.5)
+              try:
+                  j = json.loads(b)
+              except Exception:
+                  print(gid, s, b[:100]); continue
+              h = sorted(j.get("holdings") or [], key=lambda x: -(x.get("weight") or 0))
+              secs = j.get("sectors") or []
+              기타 = sum(x.get("weight") or 0 for x in secs if x.get("name") == "기타")
+              없음 = [x for x in h if not x.get("market")]
+              print(f"\n## {gid} 종목 {len(h)} | 서버 기타 {기타:.2f} | DB 에 없는 종목 합 {sum(x.get('weight') or 0 for x in 없음):.2f} | "
+                    + ", ".join(f"{x.get('name')} {x.get('weight')}" for x in secs), flush=True)
+              for x in 없음[:14]:
+                  print(f"    없음 {x.get('symbol') or '-'} {x.get('weight')} | {(x.get('issuer') or '')[:34]}", flush=True)
+              묻기 = [{"symbol": x["symbol"], "market": "US"} for x in h if x.get("market") == "US" and x.get("symbol")][:200]
+              rows = 표줄(묻기)
+              빈 = [x for x in h if x.get("market") == "US" and f"US:{x.get('symbol')}" in rows
+                   and not rows[f"US:{x.get('symbol')}"].get("sector")]
+              못찾음 = [x for x in h if x.get("market") == "US" and f"US:{x.get('symbol')}" not in rows]
+              print(f"  표 {len(rows)}/{len(묻기)} — 표에 있는데 업종 빈 것 {sum(x.get('weight') or 0 for x in 빈):.2f}, 표에 없는 것 {sum(x.get('weight') or 0 for x in 못찾음):.2f}", flush=True)
+              for x in 빈[:12]:
+                  print(f"    빈업종 {x.get('symbol')} {x.get('weight')} | {(x.get('issuer') or '')[:34]}", flush=True)
+              for x in 못찾음[:12]:
+                  print(f"    표없음 {x.get('symbol')} {x.get('weight')} | {(x.get('issuer') or '')[:34]}", flush=True)
+              time.sleep(2)
