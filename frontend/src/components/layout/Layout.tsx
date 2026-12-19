@@ -176,12 +176,12 @@ export default function Layout() {
   const 대화방 = 대화방인가(location.pathname);
   const 아래탭숨김 = 아래탭숨길곳.includes(location.pathname) || 대화방;
 
-  /* 새 디자인(A. 맑음) — 지금 화면은 파란 테두리 상자 대신 옅은 회색 알약 + 굵은 진한 글자. 색은 '오름·내림·눌러라'
-     에만 남겨 두고, 메뉴처럼 늘 있는 것은 무채색으로 조용히. classic: 은 설정에서 예전 디자인을 고른 사람의 모양
-     (파란 테두리 상자, 흐린 회색 글자 — utils/디자인모양.ts) */
+  /* 새 디자인(A. 맑음) — 지금 화면은 파란 테두리 상자 대신 알약 + 굵은 글자. 밝은 화면은 옅은 회색 알약·먹색 글자로
+     조용히, 다크는 파랗게 물든 알약·파란 글자(사용자: "다크모드에서는 색깔이 너무 없어서 좀 이상한거 같아" — index.css
+     --select-*). classic: 은 설정에서 예전 디자인을 고른 사람의 모양(파란 테두리 상자, 흐린 회색 글자 — utils/디자인모양.ts) */
   const navItemCls = (isActive: boolean) =>
     `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
-      isActive ? "bg-bg-hover text-text-primary font-semibold classic:bg-accent-blue/15 classic:text-accent-blue classic:border classic:border-accent-blue/20 classic:shadow-card classic:font-medium"
+      isActive ? "bg-select-nav text-select-ink font-semibold classic:bg-accent-blue/15 classic:text-accent-blue classic:border classic:border-accent-blue/20 classic:shadow-card classic:font-medium"
                : "font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated classic:text-text-muted classic:hover:text-text-secondary"}`;
   const 메뉴단추 = "flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors duration-150 classic:text-text-muted classic:hover:text-text-secondary";
   /* 왼쪽 메뉴 아이콘 16px — 예전 디자인은 14px */
@@ -359,11 +359,12 @@ export default function Layout() {
                  "관심종목" 이라고 하는데 아래는 아무 데도 안 켜진다. */
               const 켜짐 = isActive ||
                 (to === "/portfolio" && 내자산_경로.some((p) => location.pathname === p));
-              /* 새 디자인(A. 맑음) — 켜진 탭은 진한 글자·굵게, 나머지는 회색. 파란 점·커지는 아이콘은 뺐다.
+              /* 새 디자인(A. 맑음) — 켜진 탭은 굵게(밝은 화면은 먹색, 다크는 파랑 — index.css --select-ink), 나머지는
+                 회색. 파란 점·커지는 아이콘은 뺐다.
                  예전 디자인(classic:)은 파란 글자 + 위의 파란 점 + 조금 커지는 아이콘 */
               return (
               <div className={`relative flex flex-col items-center justify-center gap-0.5 h-14 text-2xs transition-colors duration-200 ${
-                켜짐 ? "text-text-primary font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
+                켜짐 ? "text-select-ink font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
                 {켜짐 && <span className={아래탭점} />}
                 <Icon size={22} strokeWidth={켜짐 ? 2.4 : 2} className={아래탭아이콘(켜짐)} />
                 {label}
@@ -375,7 +376,7 @@ export default function Layout() {
         <NavLink to="/more" className="flex-1 active:scale-95 transition-transform"
           onClick={(e) => { if (location.pathname === "/more") { e.preventDefault(); 맨위로(본문.current); } }}>
           <div className={`relative flex flex-col items-center justify-center gap-0.5 h-14 text-2xs transition-colors duration-200 ${
-            isMoreActive ? "text-text-primary font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
+            isMoreActive ? "text-select-ink font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
             {isMoreActive && <span className={아래탭점} />}
             <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.4 : 2} className={아래탭아이콘(isMoreActive)} />
             더보기

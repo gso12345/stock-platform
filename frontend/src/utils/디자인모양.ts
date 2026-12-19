@@ -19,6 +19,7 @@ export const 머리배지자리 = "absolute top-0.5 right-0.5 classic:-top-1 cla
 /** 켜고 끄는 스위치의 꺼진 바탕 — 새: 회색으로 채움 · 예전: 옅은 바탕에 테두리 */
 export const 꺼진스위치 = "bg-text-dim/50 border border-transparent classic:bg-bg-elevated classic:border-border";
 
-/** 두세 개 중 하나를 고르는 작은 구획(원화/외화 · 표/카드 · 기간)의 칸 — 새: 회색 홈 위 흰 알약 · 예전: 파란 칸 */
-export const 구획고름 = "bg-bg-raised text-text-primary shadow-card classic:bg-accent-blue classic:text-white classic:shadow-none";
+/** 두세 개 중 하나를 고르는 작은 구획(원화/외화 · 표/카드 · 기간 · 정렬)의 칸 — 새: 회색 홈 위 흰 알약(다크는 파랗게
+ *  물든 알약 — index.css --select-*) · 예전: 파란 칸 */
+export const 구획고름 = "bg-select-pill text-select-ink shadow-card classic:bg-accent-blue classic:text-white classic:shadow-none";
 export const 구획안고름 = "text-text-secondary hover:text-text-primary classic:text-text-muted";

@@ -21,7 +21,7 @@ vi.mock("@/utils/한가할때", () => ({ 한가할때: () => () => {}, 아껴쓰
 
 import Layout from "../layout/Layout";
 import { useSettingsStore } from "@/store/settingsStore";
-import { 상태줄색 } from "@/utils/테마";
+import { 상태줄색, 메타색모드 } from "@/utils/테마";
 
 /** 기기 설정 흉내 — 라이트인가, 그리고 바뀜을 알릴 수 있게 듣는 쪽을 모아 둔다 */
 let 기기라이트 = false;
@@ -51,13 +51,14 @@ const 지금 = () => ({
   색모드: document.querySelector('meta[name="color-scheme"]')!.getAttribute("content"),
   상태줄: document.querySelector('meta[name="theme-color"]')!.getAttribute("content"),
 });
-const 다크 = { 클래스: "dark", 색모드: "dark", 상태줄: 상태줄색.dark };
-const 라이트 = { 클래스: "light", 색모드: "only light", 상태줄: 상태줄색.light };
+/* 메타 색 모드는 늘 '둘 다'(삼성 인터넷이 덧칠을 멈추게 — utils/테마.ts). 그리는 색 모드는 CSS 가 클래스를 따라 정한다 */
+const 다크 = { 클래스: "dark", 색모드: 메타색모드, 상태줄: 상태줄색.dark };
+const 라이트 = { 클래스: "light", 색모드: 메타색모드, 상태줄: 상태줄색.light };
 
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.className = "dark";
-  document.head.innerHTML = '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f1117">';
+  document.head.innerHTML = '<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#101114">';
   기기라이트 = false;
   듣는쪽.length = 0;
   window.matchMedia = ((q: string) => ({
@@ -121,10 +122,10 @@ describe("디자인(새 디자인 · 예전 디자인)도 같이 알린다", () 
     expect(예전인가()).toBe(true);
     expect(지금()).toEqual({ ...라이트, 상태줄: 상태줄색.예전light });
 
-    // 테마를 바꿔도 디자인은 그대로
+    // 테마를 바꿔도 디자인은 그대로 — 예전 다크는 예전 남색 머리 줄 색
     await act(async () => { useSettingsStore.getState().setTheme("dark"); });
     expect(예전인가()).toBe(true);
-    expect(지금()).toEqual(다크);
+    expect(지금()).toEqual({ ...다크, 상태줄: 상태줄색.예전dark });
 
     await act(async () => { useSettingsStore.getState().setDesign("new"); });
     expect(예전인가()).toBe(false);

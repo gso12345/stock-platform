@@ -74,12 +74,13 @@ describe("Tabs", () => {
     const 새 = (c: string) => c.split(/\s+/).filter((t) => t && !t.startsWith("classic:"));
     const 예전 = (c: string) => c.split(/\s+/).filter((t) => t.startsWith("classic:")).map((t) => t.slice("classic:".length));
 
-    /* 새 디자인(A. 맑음) — 고른 칸은 둘 다 파랗게 채우지 않고 흰 알약(bg-raised)으로 떠오른다. 주된 구획(solid)만
-       그림자를 두고, 홈 색도 한 단계 진하다 */
+    /* 새 디자인(A. 맑음) — 고른 칸은 둘 다 파랗게 꽉 채우지 않고 '고른 것' 색(bg-select-pill)의 알약으로 떠오른다 —
+       밝은 화면은 흰 알약, 다크는 파랗게 물든 반투명 알약(index.css --select-*, 사용자: "다크모드에서는 색깔이 너무
+       없어서"). 글자도 고른 것 색(밝은 화면 먹색 · 다크 파랑). 주된 구획(solid)만 그림자를 두고, 홈 색도 한 단계 진하다 */
     expect(새(solid)).not.toContain("bg-accent-blue");
     expect(새(sub)).not.toContain("bg-accent-blue");
-    expect(새(solid)).toContain("bg-bg-raised");
-    expect(새(sub)).toContain("bg-bg-raised");
+    expect(새(solid)).toEqual(expect.arrayContaining(["bg-select-pill", "text-select-ink"]));
+    expect(새(sub)).toEqual(expect.arrayContaining(["bg-select-pill", "text-select-ink"]));
     expect(새(solid)).toContain("shadow-card");
     expect(새(sub)).not.toContain("shadow-card");
     // 담는 줄(트랙)도 달라야 한다 — 주된 구획은 한 단계 진한 홈(bg-hover), 보조 필터는 옅은 홈(bg-elevated)

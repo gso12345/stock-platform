@@ -9,7 +9,7 @@ import {
 import { 구름시리즈 } from "./CloudSeries";
 import type { ChartType } from "./candles";
 import { useSettingsStore, type ColorScheme } from "@/store/settingsStore";
-import { use밝은테마 } from "@/hooks/use밝은테마";
+import { use밝은테마, use예전디자인 } from "@/hooks/use밝은테마";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 
 /* ── 내보내기 ───────────────────────────────────────────
@@ -111,17 +111,26 @@ function hexToRgba(hex: string, alpha: number) {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+/** 캔버스 차트의 판 색 — 캔버스는 CSS 변수를 못 써서 index.css 의 카드·테두리·버금 글자 값을 여기 옮겨 적는다
+ *  (같은지는 StockChart.테마 시험이 index.css 와 맞대 본다). 다크는 두 디자인이 다르다 — 새 디자인 먹색 · 예전 남색 */
+export const 차트판 = {
+  light:   { card: "#ffffff", border: "#cbd5e1", text: "#475569" },
+  dark:    { card: "#1b1d22", border: "#2a2c32", text: "#aab0ba" },
+  예전dark: { card: "#1a1f2e", border: "#232840", text: "#94a3b8" },
+} as const;
+
 /** 밝음 — 지금 화면이 라이트인가(use밝은테마). 예전엔 여기서 클래스를 한 번 읽어, 차트가 떠 있는 동안 테마가 바뀌면
- *  옛 색이 남았다 */
-export function getThemeColors(colorScheme: ColorScheme, isLight: boolean) {
+ *  옛 색이 남았다. 예전디자인 — 설정에서 예전 디자인을 골랐는가(use예전디자인) */
+export function getThemeColors(colorScheme: ColorScheme, isLight: boolean, 예전디자인 = false) {
   /* 상승/하락 색 — 설정의 색상 테마(빨강/파랑 vs 초록/빨강)를 손익 색과 같은 자리(오름색·내림색)에서 가져온다.
      여기에 값을 따로 적어 두면 한쪽만 고쳐져, 같은 화면 안에서 빨강이 한 번은 오름이고 한 번은 내림이 된다 */
   const up   = 오름색(colorScheme);
   const down = 내림색(colorScheme);
-  const text = isLight ? "#475569" : "#94a3b8";
+  const 판 = isLight ? 차트판.light : 예전디자인 ? 차트판.예전dark : 차트판.dark;
+  const text = 판.text;
   return {
-    card:   isLight ? "#ffffff" : "#1a1f2e",
-    border: isLight ? "#cbd5e1" : "#232840",
+    card:   판.card,
+    border: 판.border,
     up, down,
     text,
     blue:   "#3b82f6",
@@ -546,6 +555,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
   const { gain: 오름클래스, loss: 내림클래스 } = usePnlColors(colorScheme);
   /* 테마가 바뀌면 차트를 새 색으로 다시 그린다 — 예전엔 만들 때 한 번만 읽어, 떠 있는 동안 바뀌면 옛 색이 남았다 */
   const 밝음 = use밝은테마();
+  const 예전디자인 = use예전디자인();
   const mainRef = useRef<HTMLDivElement>(null);
   const rsiRef  = useRef<HTMLDivElement>(null);
   const macdRef = useRef<HTMLDivElement>(null);
@@ -690,7 +700,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
   const 자료있음 = data.length > 0;
   useEffect(() => {
     if (!mainRef.current || !자료있음) return;
-    const C = getThemeColors(colorScheme, 밝음);
+    const C = getThemeColors(colorScheme, 밝음, 예전디자인);
     const s = settingsRef.current;
 
     /** 값 축의 너비를 모든 칸에서 **같게** 맞춘다.
@@ -1243,7 +1253,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
       subRefs.current.clear();
       overlayRef.current.clear();
     };
-  }, [자료있음, chartType, isKR, 포인트, colorScheme, indicatorToggles, 밝음]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [자료있음, chartType, isKR, 포인트, colorScheme, indicatorToggles, 밝음, 예전디자인]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 자료만 바뀌었을 때 ──
      차트를 부수지 않고 값만 갈아 끼운다(채우기). 분봉은 15초마다 새로 오고, 왼쪽 끝에 닿으면 옛 봉이 앞에

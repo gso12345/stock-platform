@@ -72,21 +72,22 @@ function 글꼴규칙(곳) {
   return 담기(400, "Regular") + 담기(700, "Bold");
 }
 
-/** 앱 속 시작 화면의 끝 모습 — 값은 그 화면의 Tailwind 클래스를 뿌리 글자 14px(휴대폰)로 푼 것 */
+/** 앱 속 시작 화면의 끝 모습 — 값은 그 화면의 Tailwind 클래스를 뿌리 글자 14px(휴대폰)로 푼 것.
+ *  색은 새 디자인 다크(index.css 의 :root)의 --bg-base·--text-primary·--text-muted 와 같다 */
 function 시작화면(글꼴) {
   const 막대 = [[7, 40, 14, "rgba(255,255,255,0.30)"], [19, 32, 22, "rgba(255,255,255,0.55)"],
     [31, 24, 30, "rgba(255,255,255,0.80)"], [43, 16, 38, "url(#a)"]]
     .map(([x, y, h, f]) => `<rect x="${x}" y="${y}" width="8" height="${h}" rx="2.5" fill="${f}"/>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><style>${글꼴}
     html { font-family: "Pretendard"; font-size: 14px; -webkit-font-smoothing: antialiased; }
-    body { margin: 0; background: #0b0e17; }
+    body { margin: 0; background: #101114; }
     .판 { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
     .빛 { position: absolute; left: 50%; top: 50%; width: 16rem; height: 16rem; transform: translate(-50%, -50%);
           border-radius: 9999px; background: rgb(59 130 246 / 0.2); filter: blur(64px); opacity: 0.45; }
     .로고 { position: relative; filter: drop-shadow(0 0 24px rgba(59,130,246,0.35)); }
     .글 { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.375rem; text-align: center; }
-    .이름 { margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 700; letter-spacing: -0.025em; color: #e2e8f0; }
-    .설명 { margin: 0; font-size: 0.6875rem; line-height: 0.9375rem; color: #64748b; }
+    .이름 { margin: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 700; letter-spacing: -0.025em; color: #eceef1; }
+    .설명 { margin: 0; font-size: 0.6875rem; line-height: 0.9375rem; color: #868c97; }
     .점들 { display: flex; gap: 0.375rem; margin-top: 0.375rem; }
     .점 { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: #3b82f6; opacity: 0.25; transform: scale(0.8); }
   </style></head><body><div class="판">

@@ -39,7 +39,9 @@ describe("테마 색", () => {
     const 가 = getThemeColors("green-red", false).기준선;
     const 나 = getThemeColors("red-blue", false).기준선;
     expect(가).toBe(나);
-    expect(가).toMatch(/^rgba\(148,163,184,0\.45\)$/);
+    // 다크 판의 버금 글자색(새 디자인 #aab0ba)을 옅게 — 예전 디자인은 예전 버금 글자색(#94a3b8)
+    expect(가).toMatch(/^rgba\(170,176,186,0\.45\)$/);
+    expect(getThemeColors("red-blue", false, true).기준선).toMatch(/^rgba\(148,163,184,0\.45\)$/);
   });
 });
 

@@ -256,6 +256,13 @@ describe("고르는 칸이 **고르는 칸처럼 보이는가**", () => {
       expect(i, "밝은 화면의 --text-muted 가 다른데 화살표를 따로 안 그렸다").toBeGreaterThan(-1);
       expect(s.slice(i, s.indexOf("}", i)).toLowerCase()).toContain(밝음.replace("#", "%23"));
     }
+    // 예전 디자인 — 밝은 화면·다크(남색) 둘 다 제 회색으로
+    for (const 테마 of ["html.light.design-classic", "html.design-classic:not(.light)"]) {
+      const 회색 = 블록값(`${테마} {`);
+      const i = s.indexOf(`${테마} select:not([multiple])`);
+      expect(i, `${테마} 의 화살표를 따로 안 그렸다`).toBeGreaterThan(-1);
+      expect(s.slice(i, s.indexOf("}", i)).toLowerCase(), 테마).toContain(회색.replace("#", "%23"));
+    }
   });
 });
 

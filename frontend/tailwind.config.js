@@ -37,7 +37,8 @@ export default {
           card:      변수색("--bg-card"),
           elevated:  변수색("--bg-elevated"),
           hover:     변수색("--bg-hover"),
-          /* 트랙(bg-hover) 위에서 고른 알약 — 밝은 화면은 흰색, 다크는 트랙보다 한 단계 밝게(index.css) */
+          /* 트랙(bg-hover) 위로 떠오르는 알약 — 밝은 화면은 흰색, 다크는 트랙보다 한 단계 밝게(index.css).
+             고른 칸은 아래 select 색을 쓴다 */
           raised:    변수색("--bg-raised"),
         },
         border: {
@@ -71,6 +72,13 @@ export default {
              값은 노랑과 같다 — 쓰는 쪽이 원래 그 색을
              뜻했다. 아래 DesignTokens 검사가 없는 이름을 잡는다. */
           amber:  변수색("--accent-amber"),
+        },
+        /* 고른 것(탭·구획의 고른 칸 · 왼쪽 메뉴·아래 탭의 지금 화면) — 밝은 화면은 흰 알약·먹색 글자,
+           다크는 파랑(index.css 의 --select-*). 예전 디자인은 그 전 값 */
+        select: {
+          pill: 변수색("--select-pill"),
+          nav:  변수색("--select-nav"),
+          ink:  변수색("--select-ink"),
         },
         /* 좋음·주의 — 지표가 좋은지 나쁜지. 오름·내림 색과 따로(index.css 설명) */
         good: 변수색("--good"),

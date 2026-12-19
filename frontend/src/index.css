@@ -2,25 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── CSS 변수 (다크 기본) ─────────────────────────────── */
+/* ── CSS 변수 (다크 기본) — 새 디자인 'A. 맑음' 의 다크(2026-12) ─────────────────
+   사용자: "다크 화면의 색도 수정해줘". 밝은 화면(아래 html.light)과 같은 짜임을 어둡게 옮겼다 — 남색 기운을 빼고
+   아주 옅게 푸른 먹색. 바닥 위에 한 단계 밝은 카드를 올리고(카드는 바닥과의 밝기 차이로 선다), 머리 줄·본문 바닥이
+   같은 색(휴대폰 상태 표시줄도 같은 색 — utils/테마.ts), 카드 안의 입력칸·칩은 카드보다 한 단계 밝게 채운다.
+   글자 대비(카드 바탕): 먹색 14.5:1 · 버금 7.7:1 · 흐림 5.0:1 — 밝은 화면과 비슷하게.
+   예전 디자인의 다크(남색)는 아래 html.design-classic:not(.light) 가 되살린다 */
 :root {
-  --bg-base:      #0b0e17;
-  --bg-primary:   #0f1117;
-  --bg-secondary: #141824;
-  --bg-card:      #1a1f2e;
-  --bg-elevated:  #1e2438;
-  --bg-hover:     #232840;
+  --bg-base:      #101114;
+  --bg-primary:   #101114;
+  --bg-secondary: #16171b;
+  --bg-card:      #1b1d22;
+  --bg-elevated:  #24262c;
+  --bg-hover:     #2a2c33;
 
-  --border-default: #232840;
-  --border-light:   #2d3352;
-  --border-subtle:  #1a1f2e;
+  --border-default: #2a2c32;
+  --border-light:   #33353d;
+  --border-subtle:  #1f2126;
 
-  --text-primary:   #e2e8f0;
-  --text-secondary: #94a3b8;
-  --text-muted:     #64748b;
-  --text-dim:       #475569;
+  --text-primary:   #eceef1;
+  --text-secondary: #aab0ba;
+  --text-muted:     #868c97;
+  --text-dim:       #60656f;
 
-  --scrollbar-thumb: #1e2235;
+  --scrollbar-thumb: #2e3037;
+
+  /* ── 고른 것의 색 — 탭·구획(원화/외화·기간·정렬)의 고른 칸, 왼쪽 메뉴·아래 탭의 지금 화면 ──
+     사용자: "PC 왼쪽 메뉴, 휴대폰 아래 탭, 화면을 나누는 탭 … 색깔이 너무 없어서 다크모드에서는 좀 이상한거 같아".
+     다크는 파랑으로 물들인다(알약 바탕은 파랑을 비친 반투명 — 홈 색 위에 얹힌다, 글자 5.3:1 이상).
+     밝은 화면은 흰 알약·먹색 글자 그대로(html.light), 예전 디자인은 제 모양(html.design-classic) */
+  --select-pill: color-mix(in srgb, var(--accent-blue) 24%, transparent);
+  --select-nav:  color-mix(in srgb, var(--accent-blue) 16%, transparent);
+  --select-ink:  #8fbfff;
 
   /* 키보드 초점 테두리. 어두운 바탕에서는 밝은 파랑이 잘 보인다 */
   --accent-focus: #60a5fa;
@@ -47,7 +60,8 @@
   --warn: #fbbf24;
 
   /* ── 그래프 계열 색 — 어느 선·막대·조각이 무엇인지 가르는 색(범주) ──
-     dataviz 기준 팔레트를 이 앱의 바탕(어두운 카드 #1a1f2e · 밝은 카드 #ffffff)에서 검사했다 — 밝기 띠 · 채도 ·
+     dataviz 기준 팔레트를 이 앱의 바탕(어두운 카드 #1a1f2e · 밝은 카드 #ffffff)에서 검사했다(지금 다크 카드 #1b1d22 는
+     밝기가 거의 같아 바탕 대비가 조금씩 더 높다 — 4.5~6.1:1) — 밝기 띠 · 채도 ·
      색맹(적록) 이웃 ΔE ≥ 8 · 보통 눈 이웃 ΔE ≥ 15 · 바탕 대비 3:1(밝은 바탕의 옅은 넷은 범례·표로 보완).
      예전엔 화면마다 색을 손으로 적어(70곳 남짓) 매출이 어디선 파랑·어디선 하늘색이었고, 하늘색·노랑은 어두운 바탕의
      밝기 띠를 벗어났다. **차례가 곧 색맹 안전장치라 바꾸지 않는다** — 1번부터 차례로 쓰고, 여덟을 넘으면 '기타'
@@ -66,8 +80,8 @@
      예전 보라는 파랑과 거의 같은 색으로 보여(ΔE 1.3) 점선 모양으로만 갈렸다(utils/chartTheme 견줌색) */
   --chart-bench: var(--chart-2);
 
-  /* 고른 알약(구획 탭)의 바탕 — 트랙(bg-hover) 위로 떠오르는 색. 다크는 트랙보다 한 단계 밝게 */
-  --bg-raised: #2d3352;
+  /* 홈(bg-hover) 위로 떠오르는 알약의 바탕 — 다크는 홈보다 한 단계 밝게. 고른 칸은 위 --select-pill 을 쓴다 */
+  --bg-raised: #3a3d46;
 
   /* 그림자 세 층(tailwind boxShadow 가 이 변수를 쓴다) — 다크는 예전 값 그대로. 밝은 화면은 아래에서 옅게 */
   --shadow-card:  0 2px 8px rgba(0,0,0,0.4);
@@ -110,6 +124,11 @@ html.light {
 
   --scrollbar-thumb: #d3d8de;
 
+  /* 고른 것 — 밝은 화면은 회색 홈 위 흰 알약 · 메뉴는 회색 칠 · 글자는 먹색(파랗게 채우지 않는다, 위 :root 설명) */
+  --select-pill: var(--bg-raised);
+  --select-nav:  var(--bg-hover);
+  --select-ink:  var(--text-primary);
+
   /* 밝은 바탕에서는 같은 파랑이 흐리게 보인다 — 한 단계 진하게 */
   --accent-focus: #2563eb;
 
@@ -147,8 +166,9 @@ html.light {
 
 /* ── 예전 디자인 — 설정 → 디자인에서 '예전 디자인' 을 고른 사람(html 의 design-classic 클래스) ──────────
    사용자: "설정에서 전에 버전이랑 이번버전이랑 설정할 수 있도록 만들어주고". 새 디자인 A 전의 값을 그대로 둔다.
-   · 다크의 색·면은 두 디자인이 같다(:root). 밝은 화면만 예전 값 — 푸른빛 도는 회색 바닥, 진한 테두리, 강조색은
-     다크와 같은 값(예전 밝은 화면엔 강조색 변수가 따로 없었다), 그림자도 다크와 같은 값.
+   · 밝은 화면은 예전 값 — 푸른빛 도는 회색 바닥, 진한 테두리, 강조색은 다크와 같은 값(예전 밝은 화면엔 강조색
+     변수가 따로 없었다), 그림자도 다크와 같은 값. 다크는 예전 남색(아래 html.design-classic:not(.light)).
+   · 고른 것의 색(--select-*)은 새 디자인 전의 값 — 파란 칸·점 같은 예전 모양은 classic: 클래스가 그린다.
    · 글꼴은 영문·숫자가 고정폭(JetBrains Mono, index.html 이 받아 온다)인 예전 글꼴.
    · 모양(테두리·대문자 라벨·파란 알약 탭·아래 메뉴의 점 등)은 화면 조각마다 붙은 classic: 클래스가 되살린다
      (tailwind.config.js 의 classic 변형 — 이 클래스가 html 에 있을 때만 먹는다) */
@@ -185,7 +205,32 @@ html.light.design-classic {
   --shadow-float: 0 8px 24px rgba(0,0,0,0.5);
   --shadow-modal: 0 20px 60px rgba(0,0,0,0.6);
 }
+/* 예전 디자인의 다크 — 새 디자인 A 의 다크(2026-12) 전 남색 그대로. 강조색·그림자·그래프 색은 :root 와 같아 안 적는다 */
+html.design-classic:not(.light) {
+  --bg-base:      #0b0e17;
+  --bg-primary:   #0f1117;
+  --bg-secondary: #141824;
+  --bg-card:      #1a1f2e;
+  --bg-elevated:  #1e2438;
+  --bg-hover:     #232840;
+  --bg-raised:    #2d3352;
+
+  --border-default: #232840;
+  --border-light:   #2d3352;
+  --border-subtle:  #1a1f2e;
+
+  --text-primary:   #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted:     #64748b;
+  --text-dim:       #475569;
+
+  --scrollbar-thumb: #1e2235;
+}
 html.design-classic {
+  --select-pill: var(--bg-raised);
+  --select-nav:  var(--bg-hover);
+  --select-ink:  var(--text-primary);
+
   --font-num:  "JetBrains Mono", "Fira Code", monospace;
   --font-sans: "Pretendard Variable", "Pretendard", system-ui, sans-serif;
   font-family: "JetBrains Mono", "Pretendard Variable", "Pretendard", -apple-system, system-ui, sans-serif;
@@ -201,10 +246,15 @@ html.design-classic {
 
 /* ── 브라우저가 그리는 것도 앱 설정을 따른다 ──
    스크롤바·고르기 목록·날짜 달력·체크박스·자동 채움은 브라우저가 그리고, 그 색은 이 값이 정한다. 비워 두면
-   기기 설정을 따라 '앱은 다크인데 달력은 하얀' 화면이 됐다. 라이트는 'only' 를 붙인다 — 그래야 크롬 '웹사이트
-   어둡게'·삼성 인터넷 다크 모드가 앱 라이트 위에 제 다크 처리를 덧칠하지 않는다(utils/테마.ts). */
-html { color-scheme: dark; }
-html.light { color-scheme: only light; }
+   기기 설정을 따라 '앱은 다크인데 달력은 하얀' 화면이 됐다.
+   'only' 는 브라우저에게 제 다크 처리를 덧칠하지 말라는 표시다(크롬 '웹사이트 어둡게'·삼성 인터넷 다크 모드) — 앱
+   라이트뿐 아니라 앱 다크에도 붙인다(삼성 인터넷은 앱 다크도 제 회색으로 다시 칠했다 — 사용자가 보낸 화면이 남색이
+   아니라 회색이었다). 'only' 를 모르는 브라우저는 그 줄을 통째로 버리므로 'only' 없는 줄을 먼저 적어 둔다.
+   아래 @media 는 같은 값을 다시 적을 뿐이라 화면은 기기 설정과 상관없다 — 삼성 인터넷에는 이런 규칙이 있는 사이트를
+   '제 다크 화면이 있는 사이트' 로 보고 덧칠을 멈추는 판이 있다(utils/테마.ts) */
+html { color-scheme: dark; color-scheme: only dark; }
+html.light { color-scheme: light; color-scheme: only light; }
+@media (prefers-color-scheme: dark) { html { color-scheme: dark; color-scheme: only dark; } html.light { color-scheme: light; color-scheme: only light; } }
 
 @layer base {
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -318,14 +368,14 @@ html.light { color-scheme: only light; }
    * 한 군데에서 그리므로 통화·주기·벤치마크·데이터기준 등 앱의
    * 모든 고르기 칸이 같이 고쳐진다.
    *
-   * 색은 그 테마의 --text-muted 로 그린다. 예전엔 두 테마가 같은 값이라
-   * 한 벌이었는데, 새 디자인(A. 맑음)에서 밝은 화면의 회색이 달라져
-   * 아래에 밝은 화면용 한 벌을 따로 둔다. */
+   * 색은 그 테마의 --text-muted 로 그린다. 여기 값은 새 디자인 다크(:root)의
+   * 것이고, 회색이 다른 밝은 화면과 예전 디자인 다크(남색)는 아래에 따로
+   * 한 벌씩 둔다(모양·자리는 이 규칙 그대로). */
   select:not([multiple]) {
     -webkit-appearance: none;
     appearance: none;
     cursor: pointer;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868c97' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
     background-repeat: no-repeat;
     background-position: right 0.45rem center;
     background-size: 0.65rem 0.65rem;
@@ -344,8 +394,9 @@ html.light { color-scheme: only light; }
   html.light select:not([multiple]) {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626c7b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
   }
-  /* 예전 디자인의 밝은 화면 — 그 테마의 --text-muted(다크와 같은 값)로 */
-  html.light.design-classic select:not([multiple]) {
+  /* 예전 디자인 — 밝은 화면·다크(남색) 모두 그 테마의 --text-muted(둘이 같은 값)로 */
+  html.light.design-classic select:not([multiple]),
+  html.design-classic:not(.light) select:not([multiple]) {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
   }
 

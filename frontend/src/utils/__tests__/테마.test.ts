@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import { 테마적용, 상태줄색, 색모드, 상태줄 } from "@/utils/테마";
+import { 테마적용, 상태줄색, 메타색모드, 상태줄, 삼성인터넷인가 } from "@/utils/테마";
 
 const 뿌리 = resolve(__dirname, "../../..");
 const indexHtml = readFileSync(resolve(뿌리, "index.html"), "utf8");
@@ -21,7 +21,7 @@ const 매니페스트 = JSON.parse(readFileSync(resolve(뿌리, "public/manifest
 function 처음문서() {
   const html = document.documentElement;
   html.className = "dark";
-  document.head.innerHTML = '<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f1117">';
+  document.head.innerHTML = '<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#101114">';
 }
 const 지금 = () => ({
   클래스: [...document.documentElement.classList].filter((c) => c === "light" || c === "dark").sort().join(" "),
@@ -32,31 +32,31 @@ const 지금 = () => ({
 
 beforeEach(() => { localStorage.clear(); 처음문서(); });
 
-describe("테마적용 — 클래스·색 모드·상태 표시줄을 한꺼번에", () => {
+describe("테마적용 — 클래스·상태 표시줄을 한꺼번에(메타 색 모드는 늘 '둘 다')", () => {
   it("다크", () => {
     테마적용(false);
-    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: false, 색모드: "dark", 상태줄: 상태줄색.dark });
+    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: false, 색모드: 메타색모드, 상태줄: 상태줄색.dark });
   });
 
-  it("라이트 — 'only' 가 있어야 브라우저가 어둡게 덧칠하지 않는다", () => {
+  it("라이트 — 메타 색 모드는 그대로 둔다(그리는 색 모드는 CSS 가 클래스를 따라 정한다)", () => {
     테마적용(true);
-    expect(지금()).toEqual({ 클래스: "light", 예전디자인: false, 색모드: "only light", 상태줄: 상태줄색.light });
+    expect(지금()).toEqual({ 클래스: "light", 예전디자인: false, 색모드: 메타색모드, 상태줄: 상태줄색.light });
     expect(document.documentElement.classList.contains("dark"), "라이트인데 dark 클래스가 남았다").toBe(false);
   });
 
   it("오가도 남는 것이 없다", () => {
     테마적용(true); 테마적용(false);
-    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: false, 색모드: "dark", 상태줄: 상태줄색.dark });
+    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: false, 색모드: 메타색모드, 상태줄: 상태줄색.dark });
   });
 
-  it("예전 디자인 — design-classic 을 붙이고, 밝은 화면의 상태 표시줄은 예전 머리 줄 색", () => {
+  it("예전 디자인 — design-classic 을 붙이고, 상태 표시줄은 예전 머리 줄 색(밝은 화면·다크 둘 다)", () => {
     테마적용(true, true);
-    expect(지금()).toEqual({ 클래스: "light", 예전디자인: true, 색모드: "only light", 상태줄: 상태줄색.예전light });
+    expect(지금()).toEqual({ 클래스: "light", 예전디자인: true, 색모드: 메타색모드, 상태줄: 상태줄색.예전light });
     테마적용(false, true);
-    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: true, 색모드: "dark", 상태줄: 상태줄색.dark });
+    expect(지금()).toEqual({ 클래스: "dark", 예전디자인: true, 색모드: 메타색모드, 상태줄: 상태줄색.예전dark });
     // 새 디자인으로 돌아오면 클래스가 남지 않는다
     테마적용(true, false);
-    expect(지금()).toEqual({ 클래스: "light", 예전디자인: false, 색모드: "only light", 상태줄: 상태줄색.light });
+    expect(지금()).toEqual({ 클래스: "light", 예전디자인: false, 색모드: 메타색모드, 상태줄: 상태줄색.light });
   });
 
   it("메타가 없어도 터지지 않는다", () => {
@@ -107,11 +107,9 @@ describe("화면을 그리기 전(index.html 첫 스크립트)도 같은 규칙"
     expect(돌리기(null, true)).toEqual(기대(true));
   });
 
-  it("색 모드 글자가 테마적용 과 같다", () => {
-    for (const 밝음 of [true, false]) expect(시작스크립트).toContain(`"${색모드(밝음)}"`);
-    expect(시작스크립트).toContain(`"${상태줄색.light}"`);
-    expect(시작스크립트).toContain(`"${상태줄색.dark}"`);
-    expect(시작스크립트).toContain(`"${상태줄색.예전light}"`);
+  it("상태 표시줄 색 글자가 테마적용 과 같다 — 메타 색 모드는 건드리지 않는다", () => {
+    for (const 색 of Object.values(상태줄색)) expect(시작스크립트).toContain(`"${색}"`);
+    expect(시작스크립트, "스크립트가 메타 색 모드를 바꾼다 — '둘 다' 로 둬야 삼성 인터넷이 덧칠을 멈춘다").not.toMatch(/name="color-scheme"/);
   });
 
   it("메타가 스크립트보다 먼저 있다 — 나중에 있으면 스크립트가 못 바꾼다", () => {
@@ -121,18 +119,48 @@ describe("화면을 그리기 전(index.html 첫 스크립트)도 같은 규칙"
     expect(indexHtml.indexOf('<meta name="theme-color"')).toBeLessThan(indexHtml.indexOf("<script>"));
   });
 
-  it("'둘 다 된다'(dark light)로 알리지 않는다 — 그러면 브라우저가 기기 설정을 본다", () => {
-    expect(indexHtml).not.toMatch(/color-scheme"\s+content="dark light"/);
+  it("메타 색 모드는 '둘 다 있다'(light dark) 하나 — 삼성 인터넷 다크 모드가 이걸 보고 덧칠을 멈춘다", () => {
+    expect(indexHtml).toContain(`<meta name="color-scheme" content="${메타색모드}" />`);
     expect(indexHtml.match(/<meta name="color-scheme"/g)).toHaveLength(1);
     expect(indexHtml.match(/<meta name="theme-color"/g)).toHaveLength(1);
+    expect(indexHtml, "처음 상태 표시줄 색은 새 디자인 다크").toContain(`<meta name="theme-color" content="${상태줄색.dark}" />`);
   });
 });
 
 describe("CSS — 브라우저가 그리는 부품도 앱 설정을 따른다", () => {
-  it("html 에 다크, html.light 에 only light", () => {
-    expect(css).toMatch(/html\s*\{\s*color-scheme:\s*dark;\s*\}/);
-    expect(css).toMatch(/html\.light\s*\{\s*color-scheme:\s*only light;\s*\}/);
-    expect(css, "기기 설정으로 갈리는 규칙이 생겼다").not.toMatch(/prefers-color-scheme/);
+  const 다크줄 = /html\s*\{\s*color-scheme:\s*dark;\s*color-scheme:\s*only dark;\s*\}/;
+  const 라이트줄 = /html\.light\s*\{\s*color-scheme:\s*light;\s*color-scheme:\s*only light;\s*\}/;
+
+  it("html 에 only dark, html.light 에 only light — 'only' 를 모르는 브라우저용 줄이 먼저", () => {
+    expect(css).toMatch(다크줄);
+    expect(css).toMatch(라이트줄);
+  });
+
+  it("기기 설정 규칙(prefers-color-scheme)은 하나뿐이고, 같은 값을 다시 적을 뿐이다 — 화면이 기기 설정으로 갈리지 않는다", () => {
+    const 규칙들 = css.match(/@media[^{]*prefers-color-scheme[^{]*\{/g) ?? [];
+    expect(규칙들).toHaveLength(1);
+    const 머리 = 규칙들[0]!;
+    const 시작 = css.indexOf(머리) + 머리.length;
+    // 바깥 } 까지(괄호 짝으로 센다 — 한 줄로 적든 여러 줄로 적든) — 안쪽 규칙 두 개
+    let 깊이 = 1;
+    let 끝 = 시작;
+    for (; 끝 < css.length && 깊이 > 0; 끝++) {
+      if (css[끝] === "{") 깊이++;
+      else if (css[끝] === "}") 깊이--;
+    }
+    expect(깊이, "@media 의 괄호가 안 닫혔다").toBe(0);
+    const 안 = css.slice(시작, 끝 - 1);
+    expect(안).toMatch(다크줄);
+    expect(안).toMatch(라이트줄);
+    expect(안.replace(다크줄, "").replace(라이트줄, "").trim(), "기기 설정에 따라 다른 값을 칠하는 규칙이 생겼다").toBe("");
+  });
+});
+
+describe("삼성인터넷인가 — 설정 창이 덧칠 끄는 길을 알려 줄 사람", () => {
+  it("삼성 인터넷(설치한 앱 포함)만", () => {
+    expect(삼성인터넷인가("Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36")).toBe(true);
+    expect(삼성인터넷인가("Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")).toBe(false);
+    expect(삼성인터넷인가("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")).toBe(false);
   });
 });
 
@@ -146,10 +174,11 @@ describe("상태 표시줄 색 = 바로 아래 머리 줄(bg-primary)", () => {
     expect(상태줄색.light).toBe(값(라이트, "--bg-primary"));
   });
 
-  it("예전 디자인의 밝은 화면도 그 머리 줄 색(다크는 두 디자인이 같은 색)", () => {
-    const 예전라이트 = css.slice(css.indexOf("html.light.design-classic {"), css.indexOf("}", css.indexOf("html.light.design-classic {")));
-    expect(상태줄(true, true)).toBe(값(예전라이트, "--bg-primary"));
-    expect(상태줄(false, true)).toBe(값(다크, "--bg-primary"));
+  it("예전 디자인도 그 머리 줄 색 — 밝은 화면·다크(남색) 모두", () => {
+    const 덩어리 = (선택자: string) => css.slice(css.indexOf(`${선택자} {`), css.indexOf("}", css.indexOf(`${선택자} {`)));
+    expect(상태줄(true, true)).toBe(값(덩어리("html.light.design-classic"), "--bg-primary"));
+    expect(상태줄(false, true)).toBe(값(덩어리("html.design-classic:not(.light)"), "--bg-primary"));
+    expect(상태줄(false, true), "예전 다크는 예전 남색 그대로").toBe("#0f1117");
   });
 
   it("설치한 앱의 처음 색도 다크 머리 줄 색", () => {

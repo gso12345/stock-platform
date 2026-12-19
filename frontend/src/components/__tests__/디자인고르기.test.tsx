@@ -89,6 +89,39 @@ describe("예전 디자인의 색·글꼴 — 새 디자인 전의 값 그대로
     });
   });
 
+  it("다크 — 예전 남색 그대로(새 디자인의 다크는 먹색으로 바뀌었다)", () => {
+    const d = 덩어리("html.design-classic:not(.light) {");
+    expect({
+      base: 값(d, "--bg-base"), primary: 값(d, "--bg-primary"), secondary: 값(d, "--bg-secondary"), card: 값(d, "--bg-card"),
+      elevated: 값(d, "--bg-elevated"), hover: 값(d, "--bg-hover"), raised: 값(d, "--bg-raised"),
+      border: 값(d, "--border-default"), light: 값(d, "--border-light"), subtle: 값(d, "--border-subtle"),
+      text: 값(d, "--text-primary"), secondary글자: 값(d, "--text-secondary"), muted: 값(d, "--text-muted"), dim: 값(d, "--text-dim"),
+      scrollbar: 값(d, "--scrollbar-thumb"),
+    }).toEqual({
+      base: "#0b0e17", primary: "#0f1117", secondary: "#141824", card: "#1a1f2e",
+      elevated: "#1e2438", hover: "#232840", raised: "#2d3352",
+      border: "#232840", light: "#2d3352", subtle: "#1a1f2e",
+      text: "#e2e8f0", secondary글자: "#94a3b8", muted: "#64748b", dim: "#475569",
+      scrollbar: "#1e2235",
+    });
+    // 새 디자인의 다크는 남색이 아니다
+    expect(값(덩어리(":root {"), "--bg-card")).not.toBe("#1a1f2e");
+  });
+
+  it("고른 것의 색 — 새 디자인 다크만 파랑, 밝은 화면·예전 디자인은 그 전 값(흰 알약·회색 칠·먹색 글자)", () => {
+    const 다크 = 덩어리(":root {");
+    expect(값(다크, "--select-pill")).toContain("var(--accent-blue)");
+    expect(값(다크, "--select-nav")).toContain("var(--accent-blue)");
+    expect(값(다크, "--select-ink")).toMatch(/^#[0-9a-f]{6}$/);
+    const 그전 = { pill: "var(--bg-raised)", nav: "var(--bg-hover)", ink: "var(--text-primary)" };
+    for (const 머리 of ["html.light {", "html.design-classic {"]) {
+      const d = 덩어리(머리);
+      expect({ pill: 값(d, "--select-pill"), nav: 값(d, "--select-nav"), ink: 값(d, "--select-ink") }, 머리).toEqual(그전);
+    }
+    // 예전 디자인 덩어리가 밝은 화면 덩어리보다 뒤 — 우선순위가 같아 뒤에 있는 쪽이 이긴다
+    expect(css.indexOf("html.design-classic {")).toBeGreaterThan(css.indexOf("html.light {"));
+  });
+
   it("밝은 화면의 강조색·그림자는 다크(:root)와 같은 값 — 예전엔 밝은 화면에 따로 두지 않았다", () => {
     const d = 덩어리("html.light.design-classic {");
     const 다크 = 덩어리(":root {");
