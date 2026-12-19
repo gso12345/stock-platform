@@ -1,0 +1,95 @@
+name: 배포 확인(임시) — 다크 색
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-dark.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 읽기만
+        shell: python
+        run: |
+          import re, time, urllib.request, urllib.error
+          from urllib.parse import quote
+          WEB = "https://stock-platform-one.vercel.app"
+          SRV = "https://stock-platform-ksmu.onrender.com"
+          머리 = {"User-Agent": "deploy-probe"}
+
+          def 받기(주소, 시한=90):
+              요청 = urllib.request.Request(주소, headers=머리)
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, dict(r.headers), r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read()
+
+          찾을것 = {
+              "메타 light dark": '<meta name="color-scheme" content="light dark"',
+              "첫 상태줄 먹색": 'content="#101114"',
+              "CSS 고른 것 색": "--select-pill",
+              "CSS 기기 설정 규칙": "@media(prefers-color-scheme:dark){html{color-scheme:dark;color-scheme:only dark}",
+              "CSS 화살표 새 회색": "%23868c97",
+              "CSS 예전 다크 남색": "html.design-classic:not(.light)",
+              "삼성 안내": "삼성인터넷안내",
+              "업데이트 내역": "홈 화면에 둔 앱의 시작 화면도 같이",
+          }
+          for 차례 in range(30):
+              try:
+                  _, _, html = 받기(WEB + "/")
+                  html = html.decode("utf-8", "replace")
+              except Exception as e:
+                  print("첫 화면 못 받음", e, flush=True); time.sleep(30); continue
+              남은 = re.findall(r'(?:src|href)="(/assets/[^"]+\.(?:js|css))"', html)
+              본것, 모은 = set(), html
+              while 남은 and len(본것) < 300:
+                  길 = 남은.pop()
+                  if 길 in 본것:
+                      continue
+                  본것.add(길)
+                  try:
+                      _, _, 본문 = 받기(WEB + quote(길))
+                  except Exception:
+                      continue
+                  본문 = 본문.decode("utf-8", "replace")
+                  모은 += 본문
+                  for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문) + re.findall(r'"/?assets/([^"/]+\.(?:js|css))"', 본문):
+                      if "/assets/" + 이름 not in 본것:
+                          남은.append("/assets/" + 이름)
+              결과 = {k: (v in 모은) for k, v in 찾을것.items()}
+              print(f"[화면 {차례}] 조각 {len(본것)} —", 결과, flush=True)
+              if all(결과.values()):
+                  break
+              time.sleep(30)
+
+          for 길 in ("/", "/portfolio", "/news"):
+              s, h, _ = 받기(WEB + 길)
+              h = {k.lower(): v for k, v in h.items()}
+              csp = h.get("content-security-policy", "")
+              print(f"[머리 {길}] {s}",
+                    "새 첫 스크립트 해시:", "sha256-rrCvzC6/jVIVwtMMns5jFi4ZfikmOEcGA0wgKMbXMko=" in csp,
+                    "글꼴 스크립트 해시:", "sha256-fYd5xA/TLxcoxVZEFktXai8mlC8c8ysniWEEKr3Oyu4=" in csp,
+                    "옛 해시 남음:", "sha256-cAXtDMiUbo76GbMr/mnoO0FLf4iIujaFna9jxOcDE+s=" in csp, flush=True)
+
+          import json, zlib
+          s, _, 몸 = 받기(WEB + "/manifest.json")
+          m = json.loads(몸)
+          print("[매니페스트]", s, "theme_color:", m.get("theme_color"), "background_color:", m.get("background_color"), flush=True)
+          s, _, b = 받기(WEB + "/splash/iphone-1179x2556.png")
+          덩이, i = [], 8
+          while i < len(b):
+              길이 = int.from_bytes(b[i:i + 4], "big")
+              if b[i + 4:i + 8] == b"IDAT":
+                  덩이.append(b[i + 8:i + 8 + 길이])
+              i += 12 + 길이
+          날 = zlib.decompress(b"".join(덩이))
+          print("[아이폰 시작 그림]", s, "크기", len(b), "첫 점", "#%02x%02x%02x" % (날[1], 날[2], 날[3]), flush=True)
+
+          s, _, _ = 받기(SRV + "/health")
+          print("서버 health:", s)
