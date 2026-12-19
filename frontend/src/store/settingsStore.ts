@@ -16,6 +16,10 @@ export type ColorScheme = "green-red" | "red-blue";
 export type FontSize = "small" | "normal" | "large" | "xl";
 export type Theme = "light" | "dark" | "system";
 export type Orientation = "system" | "portrait" | "landscape";
+/** 디자인 — 새 디자인(A. 맑음, 2026-12)과 그 전 디자인 가운데 고른다. 사용자: "설정에서 전에 버전이랑 이번버전이랑
+ *  설정할 수 있도록 만들어주고". 기능은 같고 겉모습(색·글꼴·모양)만 다르다 — html 에 design-classic 클래스를
+ *  붙였다 뗐다 한다(utils/테마.ts 테마적용, index.html 첫 스크립트). 기본은 새 디자인 */
+export type 디자인 = "new" | "classic";
 
 /* 화면 모양(내 자산·종목상세를 '기본' 과 '앱처럼' 가운데 고르던 것)은 없앴다 — 늘 '앱처럼'
  * (큰 가격 → 곧바로 차트 → 그 아래 통계). 사용자: "설정에서 앱처럼을 기본으로 해주고 기본설정은
@@ -49,6 +53,7 @@ export interface 저장값 {
   fontSize: FontSize;
   theme: Theme;
   orientation: Orientation;
+  design: 디자인;
   /** 금액을 •••• 로 가린다. 지하철에서 내 자산을 열 때 옆자리가 본다.
    *  가리는 것은 '금액' 뿐이다 — 수익률·비중·현재가는 그대로 둔다.
    *  퍼센트는 내가 얼마를 가졌는지 말해 주지 않고, 현재가는 남들도 아는 값이다. */
@@ -67,7 +72,7 @@ export interface 저장값 {
 
 const 기본값: 저장값 = {
   colorScheme: "red-blue", fontSize: "normal", theme: "system",
-  orientation: "system", 금액가리기: false, 불러오기표시: "실패만", 공모주증권사: [], 알림증권사: [],
+  orientation: "system", design: "new", 금액가리기: false, 불러오기표시: "실패만", 공모주증권사: [], 알림증권사: [],
 };
 
 const 넣거나빼기 = (목록: string[], 이름: string) =>
@@ -92,6 +97,7 @@ function load(): 저장값 {
         fontSize: (["small", "normal", "large", "xl"] as FontSize[]).includes(p.fontSize) ? p.fontSize : "normal",
         theme: (["light", "dark", "system"] as Theme[]).includes(p.theme) ? p.theme : legacyTheme(),
         orientation: (["system", "portrait", "landscape"] as Orientation[]).includes(p.orientation) ? p.orientation : "system",
+        design: p.design === "classic" ? "classic" : "new",
         금액가리기: p.금액가리기 === true,
         불러오기표시: 정상불러오기표시(p.불러오기표시),
         // 예전의 '내증권사' 하나는 둘 다로 옮긴다 — 보던 목록도, 받던 알림도 그대로(다음 저장 때 옛 칸은 빠진다)
@@ -119,6 +125,7 @@ interface SettingsStore extends 저장값 {
   setFontSize: (s: FontSize) => void;
   setTheme: (t: Theme) => void;
   setOrientation: (o: Orientation) => void;
+  setDesign: (d: 디자인) => void;
   set금액가리기: (v: boolean) => void;
   토글금액가리기: () => void;
   set불러오기표시: (v: 불러오기표시) => void;
@@ -138,6 +145,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
     setFontSize:    (fontSize)    => 바꾸기({ fontSize }),
     setTheme:       (theme)       => 바꾸기({ theme }),
     setOrientation: (orientation) => 바꾸기({ orientation }),
+    setDesign:      (design)      => 바꾸기({ design: design === "classic" ? "classic" : "new" }),
     set금액가리기:  (금액가리기)   => 바꾸기({ 금액가리기 }),
     토글금액가리기: ()            => 바꾸기({ 금액가리기: !get().금액가리기 }),
     set불러오기표시: (불러오기표시) => 바꾸기({ 불러오기표시 }),

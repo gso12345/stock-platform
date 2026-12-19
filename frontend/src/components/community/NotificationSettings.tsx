@@ -11,6 +11,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellRing, ChevronDown } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { KIND_META, NOTIFICATION_KINDS, type NotificationKind } from "@/constants/notifications";
+import { 꺼진스위치 } from "@/utils/디자인모양";
 
 type Settings = Record<NotificationKind, boolean>;
 
@@ -81,7 +82,7 @@ export function NotificationToggles() {
               disabled={잠금}
               onClick={() => save.mutate({ ...settings, [kind]: !on })}
               className={`relative w-10 h-6 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
-                on ? "bg-accent-blue" : "bg-text-dim/50 border border-transparent"
+                on ? "bg-accent-blue" : 꺼진스위치
               }`}
             >
               <span

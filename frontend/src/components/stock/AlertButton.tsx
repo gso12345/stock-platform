@@ -39,6 +39,7 @@ import { alertsApi, type 가격알림 } from "@/api/stocks";
 /* 목록 조회 실패는 사람말로, 걸기·켜기·고치기·지우기 실패는 바꾸기실패말 — 서버가 준 까닭('30개까지')을 살린다 */
 import { 사람말로, 바꾸기실패말 } from "@/api/queryError";
 import { use휴대폰알림켜짐 } from "@/hooks/useWebPush";
+import { 꺼진스위치 } from "@/utils/디자인모양";
 
 /** 알림 목록은 종목마다 따로 안 받는다 — 이 열쇠 하나를 온 화면이 같이 쓴다 */
 export const 알림열쇠 = ["price-alerts", "all"] as const;
@@ -327,7 +328,7 @@ export default function AlertButton({
                   onClick={() => 켜고끄기.mutate(a.id)}
                   aria-label={`${돈(a.target)} ${a.direction === "above" ? "이상" : "이하"} 알림`}
                   className={`relative w-10 h-6 shrink-0 rounded-full transition-colors ${
-                    a.is_active ? "bg-accent-orange" : "bg-text-dim/50 border border-transparent"
+                    a.is_active ? "bg-accent-orange" : 꺼진스위치
                   }`}
                 >
                   <span className={`absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white shadow transition-all ${

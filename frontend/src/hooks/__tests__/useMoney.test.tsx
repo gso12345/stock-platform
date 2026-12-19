@@ -45,6 +45,7 @@ const 기본값과_전부_다른_설정: 저장값 = {
   fontSize: "xl",              // 기본 normal
   theme: "light",              // 기본 dark
   orientation: "landscape",    // 기본 system
+  design: "classic",           // 기본 new
   금액가리기: true,             // 기본 false
   불러오기표시: "끄기",         // 기본 보이기
   공모주증권사: ["KB증권"],     // 기본 []
@@ -229,6 +230,7 @@ describe("settingsStore 금액가리기", () => {
     s.setFontSize("xl");
     s.setTheme("light");
     s.setOrientation("landscape");
+    s.setDesign("classic");
     s.set불러오기표시("끄기");
     s.set공모주증권사(["KB증권"]);
     s.set알림증권사(["삼성증권"]);
@@ -243,6 +245,7 @@ describe("settingsStore 금액가리기", () => {
     s.setFontSize("xl");
     s.setTheme("light");
     s.setOrientation("landscape");
+    s.setDesign("classic");
     s.set불러오기표시("끄기");
     s.set공모주증권사(["KB증권"]);
     s.set알림증권사(["삼성증권"]);

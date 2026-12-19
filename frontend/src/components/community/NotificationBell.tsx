@@ -16,6 +16,7 @@ import { Bell, CheckCheck, X, Settings } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import NotificationList, { 모두읽음, type NotificationItem } from "@/components/community/NotificationList";
+import { 머리아이콘단추, 머리아이콘, 머리배지자리 } from "@/utils/디자인모양";
 
 /** 이 폭 미만이면 시트로 연다 — Tailwind의 lg 기준과 맞춘다 */
 const SHEET_BELOW = 1024;
@@ -103,8 +104,8 @@ export default function NotificationBell() {
   if (!isLoggedIn) {
     return (
       <Link to="/notifications" aria-label="알림" title="알림 — 로그인하면 볼 수 있어요"
-        className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
-        <Bell size={20} />
+        className={머리아이콘단추}>
+        <Bell size={20} className={머리아이콘} />
       </Link>
     );
   }
@@ -167,11 +168,11 @@ export default function NotificationBell() {
         aria-label={count > 0 ? `알림 ${badge}개` : "알림"}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors"
+        className={머리아이콘단추}
       >
-        <Bell size={20} />
+        <Bell size={20} className={머리아이콘} />
         {count > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
+          <span className={`${머리배지자리} min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none`}>
             {badge}
           </span>
         )}

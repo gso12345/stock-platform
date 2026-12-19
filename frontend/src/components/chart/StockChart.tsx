@@ -239,7 +239,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
     <div className="border-t border-border bg-bg-secondary flex flex-col max-h-[70vh] overflow-y-auto">
       {/* 헤더 */}
       <div className="flex items-center justify-between px-4 pt-3 pb-2 flex-shrink-0">
-        <span className="text-xs font-bold text-text-primary">지표 설정</span>
+        <span className="text-xs font-bold text-text-primary classic:uppercase classic:tracking-widest">지표 설정</span>
         <button aria-label="닫기" onClick={onClose} className="text-text-muted hover:text-text-primary"><X size={14}/></button>
       </div>
 
@@ -271,13 +271,13 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
           <>
             {/* 거래량 */}
             <div className="flex flex-col gap-2">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">거래량</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">거래량</span>
               <Toggle label="거래량" checked={settings.volume} onToggle={() => set({ volume: !settings.volume })} color="#3b82f6"/>
             </div>
 
             {/* MA */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">이동평균선 (MA)</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">이동평균선 (MA)</span>
               <div className="flex items-center justify-end">
                 <button onClick={addMA} className="flex items-center gap-1 text-2xs text-accent-blue hover:text-accent-blue">
                   <Plus size={11}/>추가
@@ -298,7 +298,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
 
             {/* EMA */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">지수이동평균 (EMA)</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">지수이동평균 (EMA)</span>
               <div className="flex items-center justify-end">
                 <button onClick={addEMA} className="flex items-center gap-1 text-2xs text-accent-blue hover:text-accent-blue">
                   <Plus size={11}/>추가
@@ -319,7 +319,7 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
 
             {/* 볼린저밴드 */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">볼린저밴드</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">볼린저밴드</span>
               <Toggle label="볼린저밴드" checked={settings.bb} onToggle={() => set({ bb: !settings.bb })} color="#94a3b8"/>
               {settings.bb && (
                 <div className="pl-2 flex flex-col gap-1">
@@ -334,20 +334,20 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
                 없었다. 다섯 선이 한꺼번에 지지·저항·추세·시점을 말한다.
                 피보나치는 '어디까지 밀릴까' 를 보는 가장 흔한 자다. */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">추세 도구</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">추세 도구</span>
               <Toggle label="일목균형표" checked={settings.ichimoku} onToggle={() => set({ ichimoku: !settings.ichimoku })} color="#8b5cf6"/>
               <Toggle label="피보나치 되돌림" checked={settings.fib} onToggle={() => set({ fib: !settings.fib })} color="#f59e0b"/>
             </div>
 
             {/* VWAP */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">VWAP</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">VWAP</span>
               <Toggle label="VWAP" checked={settings.vwap} onToggle={() => set({ vwap: !settings.vwap })} color={계열[6]}/>
             </div>
 
             {/* Parabolic SAR */}
             <div className="flex flex-col gap-1.5">
-              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1">Parabolic SAR</span>
+              <span className="text-2xs font-semibold text-text-muted border-b border-border pb-1 classic:uppercase classic:tracking-wide">Parabolic SAR</span>
               <Toggle label="SAR" checked={settings.sar} onToggle={() => set({ sar: !settings.sar })} color={계열[4]}/>
               {settings.sar && (
                 <div className="pl-2 flex flex-col gap-1">

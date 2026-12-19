@@ -11,7 +11,9 @@
          라이트 모드 기기에서 앱이 뜨는 순간 다크로 번쩍한다(Layout 이 붙기 전).
          Layout.tsx 와 같은 규칙: 저장값 → 옛 'theme' 키 → 기기 설정.
          칠하는 것도 utils/테마.ts 의 테마적용 과 같다 — 클래스·색 모드·상태 표시줄 색을 한꺼번에(여기서는 그 파일을
-         못 불러 같은 일을 다시 적었다. 둘이 같은지는 utils/__tests__/테마.test.ts 가 돌려 본다) -->
+         못 불러 같은 일을 다시 적었다. 둘이 같은지는 utils/__tests__/테마.test.ts 가 돌려 본다).
+         설정에서 '예전 디자인' 을 고른 사람은 design-classic 클래스도 여기서 붙인다 — 안 그러면 열 때마다 새 디자인이
+         잠깐 보였다가 바뀐다. 이 스크립트를 고치면 vercel.json(두 곳)의 script-src 해시도 같이 고친다 -->
     <script>
       (function () {
         try {
@@ -23,13 +25,15 @@
           }
           var light = t === "light" || (t === "system" && window.matchMedia &&
                       window.matchMedia("(prefers-color-scheme: light)").matches);
+          var classic = !!(s && s.design === "classic");
           var html = document.documentElement;
           html.classList.toggle("light", !!light);
           html.classList.toggle("dark", !light);
+          html.classList.toggle("design-classic", classic);
           var cs = document.querySelector('meta[name="color-scheme"]');
           if (cs) cs.setAttribute("content", light ? "only light" : "dark");
           var tc = document.querySelector('meta[name="theme-color"]');
-          if (tc) tc.setAttribute("content", light ? "#f2f4f7" : "#0f1117");
+          if (tc) tc.setAttribute("content", light ? (classic ? "#f8fafc" : "#f2f4f7") : "#0f1117");
         } catch (e) {}
       })();
     </script>

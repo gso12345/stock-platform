@@ -24,6 +24,7 @@ import { use당겨서새로고침 } from "@/hooks/usePullToRefresh";
 import { use화면넘김 } from "@/hooks/usePageTransition";
 import { use인터넷 } from "@/hooks/useOnline";
 import { 지금화면자료 } from "@/utils/지금화면자료";
+import { 머리아이콘단추, 머리아이콘 } from "@/utils/디자인모양";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
 
@@ -59,6 +60,11 @@ function 미리받기(주소: string) {
   return { onPointerEnter: 받기, onPointerDown: 받기, onFocus: 받기 };
 }
 
+/* 아래 탭 — 예전 디자인에서만 보이는 켜진 탭 위의 파란 점, 예전 크기(20px)·굵기·커지는 아이콘 */
+const 아래탭점 = "hidden classic:block absolute top-1.5 w-1 h-1 rounded-full bg-accent-blue fade-in";
+const 아래탭아이콘 = (켜짐: boolean) =>
+  `classic:w-[20px] classic:h-[20px] classic:stroke-2 transition-transform duration-200${켜짐 ? " classic:scale-110" : ""}`;
+
 /* 머리의 메시지 아이콘(안 읽은 수·푸시 듣기·메시지 API)은 따로 받는다 — 모든 화면이 처음에 반드시 받는 앱 틀을
    키우지 않게(src/__tests__/bundle.test.ts 의 첫 진입 한도). 받는 동안은 배지 없는 같은 아이콘을 그려 자리가
    흔들리지 않는다. 배지는 어차피 서버에 묻고 나서야 뜬다 */
@@ -66,8 +72,8 @@ const 메시지아이콘 = lazy(() => import("@/components/dm/메시지아이콘
 function 메시지아이콘자리() {
   return (
     <Link to="/messages" aria-label="메시지"
-      className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
-      <MessageCircle size={20} />
+      className={머리아이콘단추}>
+      <MessageCircle size={20} className={머리아이콘} />
     </Link>
   );
 }
@@ -118,7 +124,9 @@ export default function Layout() {
   /* 앱이 고른 밝기를 브라우저에도 알린다 — 클래스·색 모드(color-scheme)·상태 표시줄 색을 한꺼번에. 색 모드를
      기기 설정에 맡겨 두었더니 브라우저 부품과 '웹사이트 어둡게' 덧칠이 기기 설정을 따라, 같은 다크모드인데 색이
      달랐다(utils/테마.ts) */
-  useEffect(() => { 테마적용(isLight); }, [isLight]);
+  /* 디자인도 같이 — 설정에서 '예전 디자인' 을 고르면 html 에 design-classic(utils/테마.ts) */
+  const 예전디자인 = useSettingsStore((s) => s.design) === "classic";
+  useEffect(() => { 테마적용(isLight, 예전디자인); }, [isLight, 예전디자인]);
 
   /* 글씨 크기 클래스 적용 */
   useEffect(() => {
@@ -169,12 +177,15 @@ export default function Layout() {
   const 아래탭숨김 = 아래탭숨길곳.includes(location.pathname) || 대화방;
 
   /* 새 디자인(A. 맑음) — 지금 화면은 파란 테두리 상자 대신 옅은 회색 알약 + 굵은 진한 글자. 색은 '오름·내림·눌러라'
-     에만 남겨 두고, 메뉴처럼 늘 있는 것은 무채색으로 조용히 */
+     에만 남겨 두고, 메뉴처럼 늘 있는 것은 무채색으로 조용히. classic: 은 설정에서 예전 디자인을 고른 사람의 모양
+     (파란 테두리 상자, 흐린 회색 글자 — utils/디자인모양.ts) */
   const navItemCls = (isActive: boolean) =>
     `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
-      isActive ? "bg-bg-hover text-text-primary font-semibold"
-               : "font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated"}`;
-  const 메뉴단추 = "flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors duration-150";
+      isActive ? "bg-bg-hover text-text-primary font-semibold classic:bg-accent-blue/15 classic:text-accent-blue classic:border classic:border-accent-blue/20 classic:shadow-card classic:font-medium"
+               : "font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated classic:text-text-muted classic:hover:text-text-secondary"}`;
+  const 메뉴단추 = "flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors duration-150 classic:text-text-muted classic:hover:text-text-secondary";
+  /* 왼쪽 메뉴 아이콘 16px — 예전 디자인은 14px */
+  const 메뉴아이콘 = "flex-shrink-0 classic:w-[14px] classic:h-[14px]";
 
   return (
     <div className="flex h-screen bg-bg-base overflow-hidden"
@@ -203,7 +214,7 @@ export default function Layout() {
             <NavLink key={to} to={to} end={end} {...미리받기(to)}
               className={({ isActive }) => navItemCls(isActive)}
             >
-              <Icon size={16} className="flex-shrink-0" />{label}
+              <Icon size={16} className={메뉴아이콘} />{label}
             </NavLink>
           ))}
         </nav>
@@ -215,11 +226,11 @@ export default function Layout() {
           <NavLink to="/mypage"
             className={({ isActive }) => navItemCls(isActive)}
           >
-            <User size={16} className="flex-shrink-0" />내 프로필
+            <User size={16} className={메뉴아이콘} />내 프로필
           </NavLink>
           {isAdmin && (
             <NavLink to="/admin" className={({ isActive }) => navItemCls(isActive)}>
-              <ShieldCheck size={16} className="flex-shrink-0" />관리자
+              <ShieldCheck size={16} className={메뉴아이콘} />관리자
             </NavLink>
           )}
           <InstallAppButton className={메뉴단추} />
@@ -227,14 +238,14 @@ export default function Layout() {
             onClick={() => setSettingsOpen(true)}
             className={메뉴단추}
           >
-            <Settings size={16} className="flex-shrink-0" />설정
+            <Settings size={16} className={메뉴아이콘} />설정
           </button>
           {isLoggedIn && (
             <button
               onClick={handleLogout}
-              className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-accent-red hover:bg-bg-elevated transition-colors duration-150"
+              className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-accent-red hover:bg-bg-elevated transition-colors duration-150 classic:text-text-muted"
             >
-              <LogOut size={16} className="flex-shrink-0" />로그아웃
+              <LogOut size={16} className={메뉴아이콘} />로그아웃
             </button>
           )}
         </div>
@@ -263,7 +274,7 @@ export default function Layout() {
           <div aria-hidden data-notch-space="" className="lg:hidden flex-shrink-0 bg-bg-card" style={{ height: "env(safe-area-inset-top)" }} />
         )}
         {/* 머리 줄은 바닥색과 한 몸 — 밝은 화면은 구분선이 바닥색과 같아 안 보이고(border-subtle), 다크는 옅게 남는다 */}
-        <header className={`${대화방 ? "hidden lg:flex" : "flex"} flex-shrink-0 items-center px-3 md:px-6 gap-3 bg-bg-primary border-b border-border-subtle`}
+        <header className={`${대화방 ? "hidden lg:flex" : "flex"} flex-shrink-0 items-center px-3 md:px-6 gap-3 bg-bg-primary border-b border-border-subtle classic:border-border`}
           style={{ height: "calc(52px + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
           <SearchBar />
           <div className="flex-1" />
@@ -280,9 +291,11 @@ export default function Layout() {
               {!isLoggedIn && (
                 <Link
                   to="/login"
-                  className="flex items-center gap-1 h-9 px-3 rounded-full hover:bg-bg-hover text-accent-blue font-semibold transition-colors whitespace-nowrap"
+                  className="flex items-center gap-1 h-9 px-3 rounded-full hover:bg-bg-hover text-accent-blue font-semibold transition-colors whitespace-nowrap
+                    classic:h-auto classic:px-2 classic:py-1.5 classic:rounded-lg classic:border classic:border-border classic:font-normal
+                    classic:text-text-muted classic:hover:text-accent-blue classic:hover:bg-bg-elevated"
                 >
-                  <LogIn size={14} />
+                  <LogIn size={14} className="classic:w-[13px] classic:h-[13px]" />
                   <span className="text-xs">로그인</span>
                 </Link>
               )}
@@ -317,7 +330,7 @@ export default function Layout() {
             <RefreshCw size={16} className={새로받는중 ? "animate-spin" : ""} />
           </div>
           {새로받는중 && <span role="status" className="sr-only">새로 받는 중</span>}
-          <div ref={화면틀} className="px-4 py-3 md:p-5 max-w-[114rem] mx-auto">
+          <div ref={화면틀} className="px-4 py-3 md:p-5 classic:px-3 max-w-[114rem] mx-auto">
             {/* 화면 코드를 받는 동안 **내용 자리만** 기다린다. 이게 없으면
                 바깥(main.tsx)의 대기 화면까지 올라가, 처음 여는 화면마다
                 머리·하단 탭까지 통째로 사라졌다가 다시 나타났다 */}
@@ -346,11 +359,13 @@ export default function Layout() {
                  "관심종목" 이라고 하는데 아래는 아무 데도 안 켜진다. */
               const 켜짐 = isActive ||
                 (to === "/portfolio" && 내자산_경로.some((p) => location.pathname === p));
-              /* 새 디자인(A. 맑음) — 켜진 탭은 진한 글자·굵게, 나머지는 회색. 파란 점·커지는 아이콘은 뺐다 */
+              /* 새 디자인(A. 맑음) — 켜진 탭은 진한 글자·굵게, 나머지는 회색. 파란 점·커지는 아이콘은 뺐다.
+                 예전 디자인(classic:)은 파란 글자 + 위의 파란 점 + 조금 커지는 아이콘 */
               return (
               <div className={`relative flex flex-col items-center justify-center gap-0.5 h-14 text-2xs transition-colors duration-200 ${
-                켜짐 ? "text-text-primary font-bold" : "text-text-muted font-medium"}`}>
-                <Icon size={22} strokeWidth={켜짐 ? 2.4 : 2} />
+                켜짐 ? "text-text-primary font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
+                {켜짐 && <span className={아래탭점} />}
+                <Icon size={22} strokeWidth={켜짐 ? 2.4 : 2} className={아래탭아이콘(켜짐)} />
                 {label}
               </div>
               );
@@ -360,8 +375,9 @@ export default function Layout() {
         <NavLink to="/more" className="flex-1 active:scale-95 transition-transform"
           onClick={(e) => { if (location.pathname === "/more") { e.preventDefault(); 맨위로(본문.current); } }}>
           <div className={`relative flex flex-col items-center justify-center gap-0.5 h-14 text-2xs transition-colors duration-200 ${
-            isMoreActive ? "text-text-primary font-bold" : "text-text-muted font-medium"}`}>
-            <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.4 : 2} />
+            isMoreActive ? "text-text-primary font-bold classic:text-accent-blue classic:font-medium" : "text-text-muted font-medium"}`}>
+            {isMoreActive && <span className={아래탭점} />}
+            <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.4 : 2} className={아래탭아이콘(isMoreActive)} />
             더보기
           </div>
         </NavLink>
