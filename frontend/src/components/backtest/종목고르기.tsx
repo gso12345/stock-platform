@@ -36,7 +36,7 @@ export default function 종목고르기({ 고른것, 고르기, 이름표 = "테
     return (
       <button type="button" onClick={() => set찾기(true)} aria-label={`${이름표} ${고른것.name} 바꾸기`}
         className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border bg-bg-elevated text-left hover:border-accent-blue/50 transition-colors">
-        <MarketBadge market={고른것.market} />
+        <MarketBadge market={고른것.market} name={고른것.name} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-text-primary truncate">{고른것.name}</span>
           <span className="block text-2xs text-text-dim num">{고른것.symbol}</span>
@@ -69,7 +69,7 @@ export default function 종목고르기({ 고른것, 고르기, 이름표 = "테
               <button type="button" aria-label={`${x.name || x.symbol} 고르기`}
                 onClick={() => { 고르기({ symbol: x.symbol, market: 시장으로(x.market), name: x.name || x.symbol }); 닫기(); }}
                 className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-bg-elevated transition-colors">
-                <MarketBadge market={시장으로(x.market)} />
+                <MarketBadge market={시장으로(x.market)} name={x.name} />
                 <span className="text-sm text-text-primary truncate flex-1">{x.name || x.symbol}</span>
                 <span className="text-2xs text-text-dim flex-shrink-0 num">{x.symbol}</span>
               </button>

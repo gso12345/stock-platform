@@ -334,7 +334,7 @@ export function DashboardTab({ qc, stats: statsProp }: { qc: QueryClient; stats?
                     <span className={`w-5 text-center text-xs font-bold font-mono shrink-0 ${idx < 3 ? "text-accent-yellow" : "text-text-muted/50"}`}>
                       {idx + 1}
                     </span>
-                    {t.market && <MarketBadge market={t.market} />}
+                    {t.market && <MarketBadge market={t.market} name={t.name} />}
                     <span className="flex-1 min-w-0 flex items-baseline gap-1.5 truncate">
                       <span className="text-sm text-text-primary font-medium truncate">{t.name || t.symbol}</span>
                       {t.name && <span className="text-xs font-mono text-text-dim shrink-0">{t.symbol}</span>}

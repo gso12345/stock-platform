@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import api from "@/api/client";
 import { watchlistApi, watchlistFolderApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
+import { 시장글 } from "@/utils/etf";
 
 interface SR {
   symbol: string;
@@ -236,8 +237,8 @@ export default function SearchBar() {
                       onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                       onMouseEnter={() => setCursor(i)}
                     >
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                        {item.market === "ETF" ? "ETF" : item.market}
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                        {시장글(item.market, item.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         {/* 이름이 먼저 — 검색은 특히 그렇다. 이름을 쳐서 찾은
@@ -308,8 +309,8 @@ export default function SearchBar() {
                       className="flex items-center gap-3 px-3 py-2.5 hover:bg-bg-hover cursor-pointer border-b border-border last:border-0 transition-colors"
                       onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                     >
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                        {item.market === "ETF" ? "E" : item.market}
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                        {시장글(item.market, item.name) === "ETF" ? "E" : item.market}
                       </div>
                       <div className="flex-1 min-w-0">
                         <span className="font-mono font-bold text-sm text-text-primary">{dispSym(item.symbol)}</span>
@@ -337,8 +338,8 @@ export default function SearchBar() {
                     onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                     onMouseEnter={() => setCursor(i)}
                   >
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                      {item.market === "ETF" ? "E" : item.market}
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                      {시장글(item.market, item.name) === "ETF" ? "E" : item.market}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">

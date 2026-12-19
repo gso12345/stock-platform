@@ -32,8 +32,11 @@ export interface 비중조각 {
 }
 
 /** 목록에 따로 없는 나머지 — 몫(value)과 몇 개인지(모르면 비운다). 이름을 주면 목록의 끝줄을 그 이름으로
- *  ('분류 없음' 처럼 뜻이 있는 나머지). 원에서는 늘 회색 '기타' 조각에 든다 */
-export interface 남은비중 { value: number; 개수?: number; 이름?: string }
+ *  ('분류 없음' 처럼 뜻이 있는 나머지). 원에서는 늘 회색 '기타' 조각에 든다.
+ *  개수모름 — 나머지가 여럿인데 몇 개인지 원천이 알려 주지 않는다(QQQ 는 상위 10종목만 온다). 이때 '그 밖' 에
+ *  개수를 달지 않는다: 접힌 줄만 세면 '그 밖 3종목' 이 되는데, 실제로는 90종목 넘게 더 있다
+ *  (사용자: "QQQ … 기타에 종목이 더 많을텐데 3종목이라고 나와") */
+export interface 남은비중 { value: number; 개수?: number; 이름?: string; 개수모름?: boolean }
 
 export interface 원의조각 { id: string; name: string; value: number; 묶음?: number; 색: string }
 
@@ -50,7 +53,14 @@ export interface 접은비중<T extends 비중조각 = 비중조각> {
   합: number;
   남은값: number;
   남은개수: number;
+  /** 나머지가 몇 개인지 모른다 — '그 밖' 에 개수를 달지 않는다 */
+  개수모름: boolean;
   남은이름?: string;
+}
+
+/** '그 밖 N종목' — 개수를 모르면 개수 없이 '그 밖' */
+export function 그밖글(개수: number, 단위: string, 개수모름 = false): string {
+  return `그 밖${!개수모름 && 개수 > 0 ? ` ${개수.toLocaleString("ko-KR")}${단위}` : ""}`;
 }
 
 /** 큰 차례로 일곱 + 기타로 접는다. 아홉 이상이면 접고(원조각접기와 같은 규칙), 목록에 없는 나머지가 있으면
@@ -61,6 +71,7 @@ export function 비중접기<T extends 비중조각>(조각들: T[], 남은것?:
     .sort((a, b) => b.value - a.value);
   const 남은값 = 남은것 && Number.isFinite(남은것.value) && 남은것.value > 0 ? 남은것.value : 0;
   const 남은개수 = 남은값 > 0 ? Math.max(0, Math.round(남은것?.개수 ?? 0)) : 0;
+  const 개수모름 = 남은값 > 0 && !!남은것?.개수모름;
   const n = 차례.length;
   const k = 남은값 > 0 || n > 최대 + 1 ? Math.min(n, 최대) : n;
   const 조각: 원의조각[] = 차례.slice(0, k).map((x, i) => ({
@@ -69,11 +80,11 @@ export function 비중접기<T extends 비중조각>(조각들: T[], 남은것?:
   const 접힌값 = 차례.slice(k).reduce((s, x) => s + x.value, 0) + 남은값;
   if (접힌값 > 0) {
     const 묶음 = n - k + 남은개수;
-    조각.push({ id: "__기타", name: "기타", value: 접힌값, ...(묶음 > 0 ? { 묶음 } : {}), 색: 기타색 });
+    조각.push({ id: "__기타", name: "기타", value: 접힌값, ...(묶음 > 0 && !개수모름 ? { 묶음 } : {}), 색: 기타색 });
   }
   const 합 = 차례.reduce((s, x) => s + x.value, 0) + 남은값;
   return {
-    차례, 조각, 색: (i) => (i < k ? 계열(i) : 기타색), 색칠수: k, 합, 남은값, 남은개수,
+    차례, 조각, 색: (i) => (i < k ? 계열(i) : 기타색), 색칠수: k, 합, 남은값, 남은개수, 개수모름,
     ...(남은값 > 0 && 남은것?.이름 ? { 남은이름: 남은것.이름 } : {}),
   };
 }
@@ -162,7 +173,7 @@ export function 비중목록({ 접은, 값글, 목록최대 = 원조각최대, �
   단위?: string;
   이름: string;
 }) {
-  const { 차례, 합, 색, 색칠수, 남은값, 남은개수, 남은이름 } = 접은;
+  const { 차례, 합, 색, 색칠수, 남은값, 남은개수, 개수모름, 남은이름 } = 접은;
   const 몫 = (v: number) => (합 > 0 ? (v / 합) * 100 : 0);
   /* 제 색을 받은 조각은 다 적는다 — 여덟 개가 다 색을 받았는데 일곱만 적으면 여덟째가 '그 밖' 회색으로 어긋난다 */
   const 줄수 = Math.max(목록최대, 색칠수);
@@ -178,7 +189,7 @@ export function 비중목록({ 접은, 값글, 목록최대 = 원조각최대, �
       ))}
       {뒤값 > 0 && (
         <비중줄 색={기타색}
-              이름={남은이름 && !뒤.length ? 남은이름 : `그 밖${뒤개수 > 0 ? ` ${개수글(뒤개수)}${단위}` : ""}`}
+              이름={남은이름 && !뒤.length ? 남은이름 : 그밖글(뒤개수, 단위, 개수모름)}
               몫={몫(뒤값)} 값={값글?.(뒤값)} 흐림 />
       )}
     </ul>
@@ -256,13 +267,15 @@ export default function 비중원그래프({ 보기들, 제목, 처음, 제목�
 
 /* ── 작은 원 — 카드 귀퉁이용(그래프 묶음 없이 SVG) ─────────────────────────── */
 
-/** 원 위의 한 점(12시에서 시계 방향) */
+/** 원 위의 한 점 — 3시에서 반시계 방향. 큰 원(recharts 의 Pie: 0° 가 3시, 각이 늘면 반시계)과 같은 차례로
+ *  쌓는다. 예전엔 12시에서 시계 방향이라 카드의 작은 원만 거꾸로 쌓였다(사용자: "반시계방향으로 … 모두 통일해줘") */
 function 점(cx: number, cy: number, r: number, 각: number): [number, number] {
-  const 라 = ((각 - 90) * Math.PI) / 180;
-  return [cx + r * Math.cos(라), cy + r * Math.sin(라)];
+  const 라 = (각 * Math.PI) / 180;
+  return [cx + r * Math.cos(라), cy - r * Math.sin(라)];
 }
 
-/** 도넛 조각 하나의 길 — 바깥 호 → 안쪽 호. 한 조각이 다 차면(360°) 두 반쪽으로 나눠 그린다 */
+/** 도넛 조각 하나의 길 — 바깥 호(반시계, sweep 0) → 안쪽 호(되돌아 시계, sweep 1).
+ *  한 조각이 다 차면(360°) 두 반쪽으로 나눠 그린다 — 시작과 끝이 같은 호는 SVG 가 안 그린다 */
 export function 조각길(cx: number, cy: number, 바깥: number, 안: number, 시작: number, 끝: number): string {
   if (끝 - 시작 >= 359.999) {
     return 조각길(cx, cy, 바깥, 안, 시작, 시작 + 180) + " " + 조각길(cx, cy, 바깥, 안, 시작 + 180, 끝);
@@ -273,8 +286,8 @@ export function 조각길(cx: number, cy: number, 바깥: number, 안: number, �
   const [x3, y3] = 점(cx, cy, 안, 끝);
   const [x4, y4] = 점(cx, cy, 안, 시작);
   const f = (v: number) => Number(v.toFixed(3));
-  return `M${f(x1)} ${f(y1)} A${바깥} ${바깥} 0 ${큰호} 1 ${f(x2)} ${f(y2)} `
-    + `L${f(x3)} ${f(y3)} A${안} ${안} 0 ${큰호} 0 ${f(x4)} ${f(y4)} Z`;
+  return `M${f(x1)} ${f(y1)} A${바깥} ${바깥} 0 ${큰호} 0 ${f(x2)} ${f(y2)} `
+    + `L${f(x3)} ${f(y3)} A${안} ${안} 0 ${큰호} 1 ${f(x4)} ${f(y4)} Z`;
 }
 
 /** 작은 도넛 — 카드 귀퉁이(자산배분 전략 · 투자 대가 카드). 색·차례·틈은 큰 원과 같다. 뜻은 옆 목록이 말하므로
@@ -318,14 +331,14 @@ export function 작은비중<T extends 비중조각>({ 접은, 이름, 몫글: �
   /** 카드 전체가 링크면 목록 글이 이미 링크 이름으로 읽힌다 — 원의 설명은 겹치니 뺀다 */
   링크안?: boolean;
 }) {
-  const { 차례, 합, 색, 색칠수, 남은값, 남은개수 } = 접은;
+  const { 차례, 합, 색, 색칠수, 남은값, 남은개수, 개수모름 } = 접은;
   if (!(합 > 0) || !차례.length) return null;
   const 몫 = (v: number) => (값이몫 ? v : (v / 합) * 100);
   const 보일 = 차례.slice(0, 색칠수);
   const 뒤 = 차례.slice(색칠수);
   const 뒤값 = 뒤.reduce((s, x) => s + x.value, 0) + 남은값;
   const 뒤개수 = 뒤.length + 남은개수;
-  const 그밖 = `그 밖${뒤개수 > 0 ? ` ${개수글(뒤개수)}${단위}` : ""}`;
+  const 그밖 = 그밖글(뒤개수, 단위, 개수모름);
   const 설명 = `${이름} 원 그래프 — `
     + 보일.map((x) => `${x.name} ${글(몫(x.value))}`).join(", ")
     + (뒤값 > 0 ? `, ${그밖} ${글(몫(뒤값))}` : "");

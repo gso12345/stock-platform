@@ -203,24 +203,106 @@ class Test전체구성_덧:
         assert 보유.전체구성_덧(응답) == {}
 
 
+#: etfAnalysis 의 섹터 비중 — 2026-12-19 GitHub 일꾼에서 받은 KODEX 200(069500) 응답의 모양 그대로
+섹터응답 = {"sectorPortfolioTotalWeight": 99.08, "sectorPortfolioList": [
+    {"detailTypeCode": "IT", "weight": 61.09}, {"detailTypeCode": "INDUSTRIALS", "weight": 14.21},
+    {"detailTypeCode": "FINANCIALS", "weight": 8.3}, {"detailTypeCode": "CONSUMER_DISCRETIONARY", "weight": 4.88},
+    {"detailTypeCode": "COMMUNICATION", "weight": 2.6}, {"detailTypeCode": "HEALTHCARE", "weight": 2.38},
+    {"detailTypeCode": "MATERIALS", "weight": 2.2}, {"detailTypeCode": "CONSUMER_STAPLES", "weight": 1.78},
+    {"detailTypeCode": "ENERGY", "weight": 0.65}, {"detailTypeCode": "UNCLASSIFIED", "weight": 0.62},
+    {"detailTypeCode": "UTILITIES", "weight": 0.37}, {"detailTypeCode": "REAL_ESTATE", "weight": 0.0}]}
+
+
+class Test국내_섹터_읽기:
+    """사용자: "ETF 종목상세탭 섹터별 비중이 안나와" — 국내 ETF 는 섹터 비중을 늘 빈 채로 보냈다"""
+
+    def test_실제_응답을_앱의_업종_이름으로(self):
+        out = 보유.국내_섹터_읽기(섹터응답)
+        assert out[:3] == [{"sector": "기술", "pct": 61.09}, {"sector": "산업재", "pct": 14.21},
+                           {"sector": "금융", "pct": 8.3}]
+        assert [x["sector"] for x in out][3:] == ["경기소비재", "통신서비스", "헬스케어", "소재", "필수소비재",
+                                                   "에너지", "분류 없음", "유틸리티"]
+        assert "부동산" not in [x["sector"] for x in out], "0 인 섹터는 뺀다"
+
+    def test_앱의_업종_이름과_같은_말을_쓴다(self):
+        """스크리닝·투자 대가의 업종 이름(나스닥업종_한글)과 같은 말 — 화면마다 다르면 다른 것으로 읽힌다"""
+        from app.services.screening.table import 나스닥업종_한글
+        assert set(보유.국내섹터_한글.values()) - {"분류 없음"} <= set(나스닥업종_한글.values())
+
+    def test_모르는_코드는_그대로_같은_이름은_더한다(self):
+        out = 보유.국내_섹터_읽기({"sectorPortfolioList": [
+            {"detailTypeCode": "SPACE", "weight": "3.5"}, {"detailTypeCode": "IT", "weight": 2},
+            {"detailTypeCode": "it", "weight": 1}]})
+        assert out == [{"sector": "SPACE", "pct": 3.5}, {"sector": "기술", "pct": 3.0}]
+
+    def test_합이_100을_넘으면_버린다(self):
+        assert 보유.국내_섹터_읽기({"sectorPortfolioList": [
+            {"detailTypeCode": "IT", "weight": 80}, {"detailTypeCode": "ENERGY", "weight": 40}]}) == []
+
+    @pytest.mark.parametrize("응답", [None, [], {}, {"sectorPortfolioList": None},
+                                      {"sectorPortfolioList": ["x", {"weight": 3}, {"detailTypeCode": "IT"}]}])
+    def test_모양이_달라도_죽지_않는다(self, 응답):
+        assert 보유.국내_섹터_읽기(응답) == []
+
+
+class Test보유로_섹터:
+    """미국 ETF — 섹터 비중을 주는 곳이 없을 때 받은 구성종목을 앱의 업종 분류로 묶는다(ETF 전체가 아니다)"""
+    분류 = {"AAPL": ("Technology", "", ""), "MSFT": ("Technology", "", ""), "AMZN": ("Consumer Discretionary", "", ""),
+            "BRK.B": ("Finance", "", ""), "XX": ("Miscellaneous", "", "")}
+
+    def test_업종으로_묶고_모르는_것은_나머지로(self):
+        줄 = [{"symbol": "AAPL", "pct": 9}, {"symbol": "MSFT", "pct": 8}, {"symbol": "AMZN", "pct": 5},
+             {"symbol": "BRK-B", "pct": 2}, {"symbol": "ZZZ", "pct": 4}, {"symbol": "XX", "pct": 1},
+             {"symbol": "", "pct": 3}, {"symbol": "AAPL", "pct": None}]
+        assert 보유.보유로_섹터(줄, self.분류) == [
+            {"sector": "기술", "pct": 17.0}, {"sector": "경기소비재", "pct": 5.0}, {"sector": "금융", "pct": 2.0}]
+
+    def test_거래소_꼬리가_남은_티커도(self):
+        assert 보유.보유로_섹터([{"symbol": "AAPL.O", "pct": 20}], self.분류) == [{"sector": "기술", "pct": 20.0}]
+
+    def test_묶은_것이_너무_적거나_분류가_없으면_비운다(self):
+        """채권 ETF 의 상위 종목(국채)은 업종이 없다 — 3% 만 묶어 원을 그리면 거짓말이다"""
+        assert 보유.보유로_섹터([{"symbol": "AAPL", "pct": 3}, {"symbol": "T 4.5 2034", "pct": 40}], self.분류) == []
+        assert 보유.보유로_섹터([{"symbol": "AAPL", "pct": 30}], {}) == []
+
+
 class Test네이버_국내:
-    def test_전체_구성을_먼저_묻는다(self):
+    def test_전체_구성을_먼저_묻고_섹터는_분석에서(self):
         받은 = []
 
         def 처리(req: httpx.Request):
             받은.append(req)
-            return httpx.Response(200, json=미국담은국내)
+            return httpx.Response(200, json=미국담은국내 if "ETFComponent" in req.url.path else 섹터응답)
 
         out = 보유.네이버_국내("360750", client=_가짜(처리))
-        assert len(받은) == 1, "전체 구성이 있으면 상위 10종목은 묻지 않는다"
+        assert len(받은) == 2, "전체 구성 + 섹터 비중(etfAnalysis)"
         assert 받은[0].url.copy_with(query=None) == httpx.URL(
             "https://stock.naver.com/api/domestic/detail/360750/ETFComponent")
         assert dict(받은[0].url.params) == {"startIdx": "0", "pageSize": str(보유.전체구성쪽)}
         assert 받은[0].headers["Referer"] == "https://stock.naver.com/"
         assert "Mozilla" in 받은[0].headers["User-Agent"]
+        assert str(받은[1].url) == "https://m.stock.naver.com/api/stock/360750/etfAnalysis"
         assert out["source"] == "네이버 증권" and "reason" not in out
-        assert [r["name"] for r in out["holdings"]] == ["엔비디아", "애플", "마이크로소프트"]
-        assert (out["total"], out["as_of"], out["sector_weights"]) == (504, "2026-11-05", [])
+        assert [r["name"] for r in out["holdings"]] == ["엔비디아", "애플", "마이크로소프트"], \
+            "전체 구성이 있으면 상위 10종목으로 바꾸지 않는다"
+        assert (out["total"], out["as_of"]) == (504, "2026-11-05")
+        assert out["sector_weights"][0] == {"sector": "기술", "pct": 61.09} and len(out["sector_weights"]) == 11
+
+    def test_섹터를_못_받아도_구성은_그대로(self):
+        def 처리(req):
+            if "ETFComponent" in req.url.path:
+                return httpx.Response(200, json=미국담은국내)
+            raise httpx.ConnectError("끊김")
+        out = 보유.네이버_국내("360750", client=_가짜(처리))
+        assert len(out["holdings"]) == 3 and out["sector_weights"] == [] and out["total"] == 504
+
+    def test_구성은_못_받아도_섹터는_보인다(self):
+        def 처리(req):
+            if "ETFComponent" in req.url.path:
+                return httpx.Response(503, text="점검")
+            return httpx.Response(200, json=섹터응답)
+        out = 보유.네이버_국내("069500", client=_가짜(처리))
+        assert out["holdings"] == [] and out["sector_weights"][0]["sector"] == "기술" and "reason" not in out
 
     def test_화면에는_25줄까지(self):
         많이 = [_구성줄("069500", f"S{i}", str(40 - i), 국내=f"{i:06d}") for i in range(40)]
@@ -713,13 +795,16 @@ class Test라우트:
         cache.delete("etf_holdings:360750")
         줄들 = [*미국담은국내, _구성줄("360750", "KODEX 200", "1.0", 국내="069500", isin="KR7069500007")]
         물음 = _KRX_가짜(monkeypatch, lambda r: httpx.Response(200, json=줄들) if "ETFComponent" in r.url.path
-                         else pytest.fail(f"전체 구성이 있는데 또 물었다: {r.url}"))
+                         else httpx.Response(200, json=섹터응답) if r.url.path.endswith("/etfAnalysis")
+                         else pytest.fail(f"엉뚱한 곳에 물었다: {r.url}"))
         j = client.get("/api/v1/stocks/ETF/360750/holdings").json()
         assert [(h["name"], h["symbol"], h["market"]) for h in j["holdings"]] == [
             ("엔비디아", "NVDA", "US"), ("애플", "", None), ("마이크로소프트", "", None),
             ("KODEX 200", "069500", "KR")]
         assert (j["total"], j["as_of"], j["source"]) == (504, "2026-11-05", "네이버 증권")
-        assert len(물음) == 1
+        # 섹터 비중도 화면까지 — 사용자: "ETF 종목상세탭 섹터별 비중이 안나와"
+        assert j["sector_weights"][:2] == [{"sector": "기술", "pct": 61.09}, {"sector": "산업재", "pct": 14.21}]
+        assert len(물음) == 2
 
     def test_미국_뉴욕아카_ETF_도_네이버_코드로_받아_티커까지(self, client, monkeypatch):
         """SCHD·ARKK 가 비던 것 — 네이버 코드가 'SCHD.K' 다. 자동완성으로 알아내 묻고, 티커는 meta 에서 읽는다"""
@@ -741,6 +826,30 @@ class Test라우트:
         assert [(h["name"], h["symbol"], h["market"]) for h in j["holdings"]][:2] == [
             ("Apple Inc.", "", None), ("엔비디아", "NVDA", "US")]
         assert j["source"] == "네이버 증권" and j["as_of"] == "2026-10-31"
+
+    def test_미국_ETF_섹터는_받은_종목을_업종으로_묶고_그렇다고_알린다(self, client, monkeypatch):
+        """사용자: "ETF 종목상세탭 섹터별 비중이 안나와" — 운영에서는 야후가 막혀 미국 ETF 섹터가 늘 비었다"""
+        _가짜야후(monkeypatch, 막힘=True)
+        from app.core.cache import cache
+        from app.services.market import ranking_service
+        cache.delete("etf_holdings:SCHD")
+        monkeypatch.setattr(보유, "_거래소", lambda s: "NYSE ARCA")
+        monkeypatch.setattr(ranking_service, "나스닥_분류", lambda: {"NVDA": ("Technology", "반도체", "United States")})
+        # 이 가짜 응답에서 이어지는 종목은 엔비디아(7.58%)뿐 — 문턱(15%)을 낮춰 길만 본다
+        monkeypatch.setattr(보유, "보유섹터최소", 5.0)
+
+        def 처리(r):
+            if r.url.host == "ac.stock.naver.com":
+                return httpx.Response(200, json=_자동완성(_항목("SCHD", "SCHD.K")))
+            if r.url.path.endswith("/SCHD.K/composition"):
+                return httpx.Response(200, json=해외실제)
+            return httpx.Response(404, json={})
+
+        _KRX_가짜(monkeypatch, 처리)
+        j = client.get("/api/v1/stocks/ETF/SCHD/holdings").json()
+        엔비디아 = next(h["pct"] for h in j["holdings"] if h["symbol"] == "NVDA")
+        assert j["sector_weights"] == [{"sector": "기술", "pct": round(엔비디아, 2)}]
+        assert j["sector_basis"] == "holdings"
 
     def test_네이버가_못_주면_KRX_로그인_요구를_알아보고_네이버의_이유를(self, client, monkeypatch, caplog):
         monkeypatch.setattr(보유, "네이버_국내",

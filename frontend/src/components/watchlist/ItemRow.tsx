@@ -57,12 +57,12 @@ export function 간단관심줄({ market, symbol, name, price, change, change_ra
       onClick={onNavigate}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate(); } }}
     >
-      <span className="lg:hidden flex-shrink-0"><MarketBadge market={market} /></span>
+      <span className="lg:hidden flex-shrink-0"><MarketBadge market={market} name={name} /></span>
       <div className="flex-1 min-w-0">
         {/* 이름이 먼저다. 사람은 "삼성전자" 로 찾지 "005930" 으로 찾지 않는다 */}
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="text-base font-semibold text-text-primary truncate">{name}</span>
-          <span className="hidden lg:inline-flex flex-shrink-0"><MarketBadge market={market} /></span>
+          <span className="hidden lg:inline-flex flex-shrink-0"><MarketBadge market={market} name={name} /></span>
         </div>
         <div className="font-mono text-xs text-text-muted">{normalizeSymbol(symbol)}</div>
       </div>
@@ -227,7 +227,7 @@ export const ItemRow = memo(function ItemRow({ item, livePrice, 지표, onRemove
               {item.name || p.name || normalizeSymbol(item.symbol ?? "")}
             </span>
             {livePrice && <span className="w-1.5 h-1.5 rounded-full bg-accent-green animate-pulse flex-shrink-0"/>}
-            <MarketBadge market={item.market} />
+            <MarketBadge market={item.market} name={item.name || p.name} />
           </div>
           <div className="font-mono text-xs text-text-muted">{normalizeSymbol(item.symbol ?? "")}</div>
           {item.memo && <div className="text-2xs text-text-muted/60 italic mt-0.5">{item.memo}</div>}

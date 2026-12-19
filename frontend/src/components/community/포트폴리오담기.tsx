@@ -42,7 +42,8 @@ export function 새포트폴리오이름(작성자: string): string {
   return (이름 ? `${이름}님 포트폴리오` : "공유받은 포트폴리오").slice(0, 100);
 }
 
-const 단추모양 =
+/** 담기 단추 — 피드 글·투자 대가 화면이 같이 쓴다 */
+export const 단추모양 =
   "flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border " +
   "text-xs font-semibold text-text-secondary hover:border-accent-blue/50 hover:text-accent-blue transition-colors";
 
@@ -212,7 +213,7 @@ function 담기창({ 곳, items, 작성자, 닫기 }: {
                   <label className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-bg-elevated cursor-pointer">
                     <input type="checkbox" checked={고름.has(x.symbol)} onChange={() => 바꾸기(x.symbol)}
                       className="accent-accent-blue w-4 h-4 shrink-0" aria-label={`${x.name || x.symbol} 담기`} />
-                    <MarketBadge market={x.market} />
+                    <MarketBadge market={x.market} name={x.name} />
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm text-text-primary truncate">{x.name || x.symbol}</span>
                       <span className="block text-2xs text-text-muted font-mono truncate">

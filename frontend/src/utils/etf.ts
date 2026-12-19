@@ -31,6 +31,10 @@ const 브랜드 = [
   "마이다스", "파워", "FOCUS", "KTOP", "TREX", "마이티", "네비게이터",
   "에셋플러스", "UNICORN", "다banking", "삼성", "미래에셋", "한국투자",
   "신한", "키움", "메리츠", "NH", "하나", "대신", "IBK", "교보",
+  /* 새 브랜드(2024~) — KOSEF → KIWOOM, TIMEFOLIO → TIME, WOORI → WON, 하나 1Q, 삼성액티브 KoAct,
+     트러스톤 TRUSTON, 대신 DAISHIN343, 한국투자밸류 VITA, 흥국 HK, ITF. 빠져 있으면 그 ETF 가
+     일반 국내 종목('KR')으로 보였다(사용자: "한국 ETF는 KR로 나와") */
+  "KIWOOM", "TIME", "WON", "1Q", "KoAct", "TRUSTON", "DAISHIN343", "VITA", "HK", "ITF",
 ] as const;
 
 /* 브랜드 이름만으로는 부족한 경우가 있다 — '삼성전자' 는 브랜드 '삼성' 으로
@@ -70,4 +74,12 @@ export function isETFStock(market: string, name: string | null | undefined): boo
   if (애매한브랜드.has(앞)) return 낱말.test(이름);
 
   return true;
+}
+
+/** 시장 배지의 글 — 국내 ETF 는 'KR' 대신 'ETF'. 국내 ETF 는 국내 시장(KR)으로 열고 담지만(값·차트를 국내에서 받는다)
+ *  배지만은 ETF 로 보인다(사용자: "한국 ETF는 KR로 나와 이거 ETF로 고쳐줘"). 미국은 담은 시장 그대로(ETF 로 담은 것은 'ETF') */
+export function 시장글(market: string, name?: string | null): string {
+  const m = (market || "").toUpperCase();
+  if (m === "KR" && isETFStock(m, name)) return "ETF";
+  return market;
 }

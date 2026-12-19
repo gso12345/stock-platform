@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길 } from "@/components/chart/비중원";
+import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길, 그밖글 } from "@/components/chart/비중원";
 import { 계열, 기타색 } from "@/utils/chartTheme";
 
 const 조각 = (name: string, value: number) => ({ name, value });
@@ -65,6 +65,26 @@ describe("비중목록 — 줄 하나가 조각 하나", () => {
     const 점들 = screen.getAllByTestId("비중점").map((x) => x.getAttribute("style"));
     expect(점들[0]).toContain(계열(0));
     expect(점들[2]).toContain(기타색);
+  });
+
+  it("나머지가 몇 개인지 모르면 '그 밖' 에 개수를 달지 않는다 — 접힌 줄만 세면 틀린 수가 된다", () => {
+    /* 사용자: "QQQ종목상세탭 기타에 종목이 더 많은텐데 3종목이라고 나와" — 상위 10종목만 오는데, 접힌 3줄만 셌다 */
+    const 접은 = 비중접기(Array.from({ length: 10 }, (_, i) => 조각(`s${i}`, 8 - i * 0.5)), { value: 54, 개수모름: true });
+    expect(접은.개수모름).toBe(true);
+    const 기타 = 접은.조각[접은.조각.length - 1];
+    expect(기타).toMatchObject({ name: "기타" });
+    expect(기타).not.toHaveProperty("묶음");          // 툴팁에도 '(3개)' 를 달지 않는다
+    그리기(접은, { 단위: "종목" });
+    const 줄들 = screen.getAllByRole("listitem");
+    expect(줄들[줄들.length - 1].textContent).toMatch(/^그 밖\d/);
+    expect(screen.queryByText(/그 밖 \d/)).toBeNull();
+  });
+
+  it("그밖글 — 개수를 알면 개수, 모르거나 0 이면 '그 밖' 만", () => {
+    expect(그밖글(501, "종목")).toBe("그 밖 501종목");
+    expect(그밖글(1234, "개")).toBe("그 밖 1,234개");
+    expect(그밖글(3, "종목", true)).toBe("그 밖");
+    expect(그밖글(0, "종목")).toBe("그 밖");
   });
 
   it("여덟 다 제 색이면 여덟 줄 다 — 일곱만 적고 여덟째를 '그 밖' 으로 돌리지 않는다", () => {
@@ -128,6 +148,15 @@ describe("작은 원 — 카드 귀퉁이(SVG)", () => {
     expect(길들).toHaveLength(2);
     expect(길들[0].getAttribute("fill")).toBe(계열(0));
     expect(길들[1].getAttribute("fill")).toBe(계열(1));
+  });
+
+  it("큰 원(recharts)과 같은 차례 — 3시에서 시작해 반시계 방향으로 쌓는다", () => {
+    // 첫 4분의 1 조각: 3시(55,28)에서 반시계(sweep 0)로 12시(28,1)까지 → 안쪽은 되돌아(sweep 1)
+    expect(조각길(28, 28, 27, 12, 0, 90)).toBe("M55 28 A27 27 0 0 0 28 1 L28 16 A12 12 0 0 1 40 28 Z");
+    // 둘째 조각은 12시에서 9시 쪽(왼쪽 위)으로 — 예전(12시에서 시계)엔 오른쪽 아래로 갔다
+    const 둘째 = 조각길(28, 28, 27, 12, 90, 180);
+    expect(둘째.startsWith("M28 1 ")).toBe(true);
+    expect(둘째).toContain(" 1 28 L");                          // 9시(1,28)에서 끝난다
   });
 
   it("한 조각이 다 차도(100%) 그려진다 — 시작과 끝이 같은 호는 SVG 가 안 그린다", () => {

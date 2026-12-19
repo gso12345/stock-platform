@@ -128,6 +128,69 @@ def 국내_구성_읽기(j, 자기코드: str = "") -> list[dict]:
     return rows
 
 
+#: etfAnalysis 의 섹터 코드 → 앱의 업종 이름(screening.table 의 나스닥업종_한글 과 같은 말)
+국내섹터_한글 = {
+    "IT": "기술", "COMMUNICATION": "통신서비스", "HEALTHCARE": "헬스케어", "FINANCIALS": "금융",
+    "REAL_ESTATE": "부동산", "CONSUMER_DISCRETIONARY": "경기소비재", "CONSUMER_STAPLES": "필수소비재",
+    "INDUSTRIALS": "산업재", "MATERIALS": "소재", "ENERGY": "에너지", "UTILITIES": "유틸리티",
+    "UNCLASSIFIED": "분류 없음",
+}
+
+
+def 국내_섹터_읽기(j) -> list[dict]:
+    """etfAnalysis 의 sectorPortfolioList → [{"sector": "기술", "pct": 61.09}, ...](비중 큰 순).
+
+    사용자: "ETF 종목상세탭 섹터별 비중이 안나와". 국내 ETF 는 섹터 비중을 늘 빈 채로 보냈다 — 같은 응답에
+    섹터 비중이 있었는데 읽지 않았다(2026-12-19 GitHub 일꾼에서 확인: KODEX 200 은 IT 61.09·INDUSTRIALS 14.21 …,
+    TIGER 미국S&P500 도 온다). 0 인 섹터는 뺀다. 합이 100 을 넘으면(엉뚱한 칸) 버린다 — 원이 거짓말이 된다"""
+    목록 = j.get("sectorPortfolioList") if isinstance(j, dict) else None
+    합: dict[str, float] = {}
+    for it in 목록 if isinstance(목록, list) else []:
+        if not isinstance(it, dict):
+            continue
+        코드 = str(it.get("detailTypeCode") or "").strip().upper()
+        비중 = 비중값(it.get("weight"))
+        if not 코드 or 비중 is None or 비중 <= 0:
+            continue
+        이름 = 국내섹터_한글.get(코드, 코드)
+        합[이름] = 합.get(이름, 0.0) + 비중
+    if sum(합.values()) > 100.5:
+        log.warning("네이버 국내 ETF 섹터 비중 합이 100 을 넘는다(%.1f) — 버린다", sum(합.values()))
+        return []
+    return sorted(({"sector": k, "pct": round(v, 2)} for k, v in 합.items()), key=lambda x: -x["pct"])
+
+
+#: 받은 구성종목으로 묶은 섹터가 ETF 의 이만큼(%)도 안 되면 보이지 않는다 — 채권·원자재 ETF 의 상위 종목은 업종이 없다
+보유섹터최소 = 15.0
+
+
+def 보유로_섹터(rows: list[dict], 분류: dict) -> list[dict]:
+    """미국 ETF — 섹터 비중을 주는 곳이 없을 때 받은 구성종목을 앱의 업종 분류(나스닥 — 스크리닝·투자 대가와 같은 것)로 묶는다.
+
+    사용자: "ETF 종목상세탭 섹터별 비중이 안나와". 미국 ETF 섹터 비중은 야후 상세에만 있는데 운영 서버에서는 막혀 있고,
+    네이버 해외 ETF 응답에는 나라·자산·통화 비중만 있다(exposures — 2026-12-19 GitHub 일꾼에서 QQQ·SPY·SCHD 로 확인).
+    그래서 받은 종목(네이버는 상위 10종목)만으로 묶는다 — ETF 전체가 아니다. 라우트가 sector_basis 로 그렇다고 알리고,
+    화면은 나머지를 '목록 밖 종목' 으로 그린다. 업종을 모르는 종목은 나머지에 남는다(지어내지 않는다)"""
+    from app.services.screening.table import 업종_한글
+    if not 분류:
+        return []
+    합: dict[str, float] = {}
+    for r in rows:
+        sym = str(r.get("symbol") or "").strip().upper()
+        pct = r.get("pct")
+        if not sym or not isinstance(pct, (int, float)) or not math.isfinite(pct) or pct <= 0:
+            continue
+        # 분류표의 꼴이 다를 수 있다 — BRK-B · BRK.B · BRK/B, 거래소 꼬리가 남은 NVDA.O
+        찾음 = next((분류[k] for k in dict.fromkeys((sym, sym.replace("-", "."), sym.replace("-", "/"),
+                                                     sym.replace(".", "/"), sym.split(".")[0])) if k in 분류), None)
+        업종 = 업종_한글((찾음 or (None,))[0])
+        if 업종 and 업종 != "기타":
+            합[업종] = 합.get(업종, 0.0) + float(pct)
+    if sum(합.values()) < 보유섹터최소 or sum(합.values()) > 100.5:
+        return []
+    return sorted(({"sector": k, "pct": round(v, 2)} for k, v in 합.items()), key=lambda x: -x["pct"])
+
+
 def 금액값(v) -> float:
     """'1517716000' → 1517716000.0. 못 읽으면 0 — 평가액은 덤이다"""
     f = 비중값(v)
@@ -179,9 +242,13 @@ def 네이버_국내(코드: str, client: httpx.Client | None = None) -> dict:
     전체 구성(ETFComponent)을 먼저 — 비중이 다 있다. 못 받거나 비면 상위 10종목(etfAnalysis). 해외주식·채권
     ETF 는 상위 10종목의 비중이 '-' 라 전체 구성이 아니면 비어 버린다(머리말).
 
-    둘 다 비면 이유를 가른다 — 전체 구성이 '없다' 고 답했으면 '공개된 것이 없다', 묻지도 못했으면 '받지 못했다'"""
+    둘 다 비면 이유를 가른다 — 전체 구성이 '없다' 고 답했으면 '공개된 것이 없다', 묻지도 못했으면 '받지 못했다'.
+
+    섹터 비중은 etfAnalysis 에만 있어서 그것은 늘 묻는다(국내_섹터_읽기) — 못 받으면 섹터만 빈다"""
     전체실패 = False
     rows: list[dict] = []
+    덧: dict = {}
+    섹터: list[dict] = []
     try:
         with _클라이언트(client) as c:
             try:
@@ -191,10 +258,10 @@ def 네이버_국내(코드: str, client: httpx.Client | None = None) -> dict:
                 j = r.json()
                 rows = 국내_전체구성_읽기(j, 코드)
                 if rows:
+                    덧 = 전체구성_덧(j)
                     log.info("네이버 국내 ETF 전체 구성 %s: %d개", 코드, len(rows))
-                    return {"holdings": rows[:보일수], "sector_weights": [], "source": "네이버 증권",
-                            **전체구성_덧(j)}
-                log.info("네이버 국내 ETF 전체 구성 없음 %s — 상위 10종목을 본다", 코드)
+                else:
+                    log.info("네이버 국내 ETF 전체 구성 없음 %s — 상위 10종목을 본다", 코드)
             except Exception as e:
                 # 예외 이름은 로그에만 — 화면에는 사람이 읽는 한 문장만 간다
                 전체실패 = True
@@ -202,15 +269,21 @@ def 네이버_국내(코드: str, client: httpx.Client | None = None) -> dict:
             try:
                 r = c.get(국내주소.format(코드=코드), headers=_국내머리, timeout=시한)
                 r.raise_for_status()
-                rows = 국내_구성_읽기(r.json(), 코드)
+                분석 = r.json()
+                섹터 = 국내_섹터_읽기(분석)
+                if not rows:
+                    rows = 국내_구성_읽기(분석, 코드)
             except Exception as e:
-                log.warning("네이버 국내 ETF 구성 실패 %s: %s", 코드, type(e).__name__)
+                log.warning("네이버 국내 ETF 분석(상위 10종목·섹터) 실패 %s: %s", 코드, type(e).__name__)
     except Exception as e:
         전체실패 = True
         log.warning("네이버 국내 ETF 구성 실패 %s: %s", 코드, type(e).__name__)
     if rows:
-        log.info("네이버 국내 ETF 구성 %s: %d개", 코드, len(rows))
-        return {"holdings": rows, "sector_weights": [], "source": "네이버 증권"}
+        log.info("네이버 국내 ETF 구성 %s: %d개 · 섹터 %d개", 코드, len(rows), len(섹터))
+        return {"holdings": rows[:보일수], "sector_weights": 섹터, "source": "네이버 증권", **덧}
+    if 섹터:
+        # 구성은 못 받았어도 섹터는 보인다 — 라우트가 KRX 를 한 번 더 본다
+        return {"holdings": [], "sector_weights": 섹터, "source": "네이버 증권"}
     if 전체실패:
         return _빈것("네이버 증권에서 구성종목을 받지 못했습니다")
     log.info("네이버 국내 ETF 구성 없음 %s", 코드)

@@ -7,7 +7,7 @@
  * 종목 찾기(이름·티커)와 정렬(비중·변화·이름). 종목이 많은 곳(브리지워터 · 국민연금은 수백 종목)은 앞의 50개만
  * 그리고 '더 보기' 로 늘린다 — 폰에서 수백 줄을 한 번에 그리면 화면이 굳는다.
  */
-import { useDeferredValue, useMemo, useState } from "react";
+import { Suspense, lazy, useDeferredValue, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Crown, ExternalLink, Search, X } from "lucide-react";
@@ -25,6 +25,9 @@ import {
 import {
   겹치는종목칸, 공시뒤수익률칸, 기호꼴, 대가비중칸, 분기흐름칸, 원화어림글, 팔로우단추, use내해외보유,
 } from "@/components/gurus/대가더보기";
+
+/* 담기 창(관심종목·내 포트폴리오)은 누를 때만 쓰인다 — 피드 글의 포트폴리오 담기처럼 따로 받는다 */
+const 대가담기 = lazy(() => import("@/components/gurus/대가담기"));
 
 const 받는중_간격 = 5_000;
 const 한번에 = 50;
@@ -185,6 +188,9 @@ export default function GuruDetail() {
             <요약칸 이름="공시" 값={날짜글(data.filed).replace(/^\d{4}년 /, "")}
                     덧={data.amended ? "고친 공시까지 반영" : 날짜글(data.filed).slice(0, 5)} />
           </Card>
+
+          {/* 사용자: "투자 대가의 포트폴리오를 관심종목이나 내 포트폴리오에 추가하는 기능" */}
+          <Suspense fallback={null}><대가담기 이름={data.name} 보유={보유} /></Suspense>
 
           {(data.returns || (내것 && 내것.size > 0)) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

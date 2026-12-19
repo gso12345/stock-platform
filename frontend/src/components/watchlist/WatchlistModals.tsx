@@ -74,7 +74,7 @@ export function AddModal({ folders, defaultFolderId, onClose, onAdd }: {
             className="w-full flex items-center gap-3 px-4 py-3 border-b border-border/30 hover:bg-bg-hover text-left transition-colors"
             onClick={() => handleSelect(item)}
           >
-            <MarketBadge market={item.market} />
+            <MarketBadge market={item.market} name={item.name} />
             <div className="flex-1 min-w-0">
               <div className="font-mono font-bold text-sm text-text-primary">{item.symbol}</div>
               <div className="text-xs text-text-muted truncate">{item.name}</div>
@@ -336,7 +336,7 @@ export function AddToPortfolioModal({
 
       {/* 종목 정보 */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-bg-elevated/50">
-        <MarketBadge market={item.market} />
+        <MarketBadge market={item.market} name={item.name} />
         <div className="flex-1 min-w-0">
           <div className="font-mono font-bold text-sm text-text-primary">{normalizeSymbol(item.symbol ?? "")}</div>
           <div className="text-xs text-text-muted truncate">{item.name}</div>

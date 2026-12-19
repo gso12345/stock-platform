@@ -10,6 +10,7 @@ import { 사람말로 } from "@/api/queryError";
 import { use좁은화면 } from "@/hooks/useWideScreen";
 import { use끌어닫기, use자판높이 } from "@/hooks/useSheet";
 import { use끝흐림 } from "@/hooks/useEdgeFade";
+import { 시장글 } from "@/utils/etf";
 
 export function cn(...i: ClassValue[]) { return twMerge(clsx(i)); }
 
@@ -195,12 +196,14 @@ export function Modal({ children, maxWidth = "max-w-md", align = "center", padTo
 
 /* ── 시장 배지 (KR / US / ETF) ──
    내 자산은 이 컴포넌트를, 관심종목은 Badge + 별도 색상표를 쓰던 것을 하나로 합쳤다. */
-export function MarketBadge({ market }: { market: string }) {
+/** 시장 배지 — 이름을 주면 국내 ETF 는 'KR' 대신 'ETF'(utils/etf 의 시장글) */
+export function MarketBadge({ market, name }: { market: string; name?: string | null }) {
+  const 글 = 시장글(market, name);
   const cls =
-    market === "KR"  ? "border-accent-blue/30 text-accent-blue bg-accent-blue/15" :
-    market === "ETF" ? "border-accent-purple/30 text-accent-purple bg-accent-purple/15" :
-                       "border-accent-green/30 text-accent-green bg-accent-green/15";
-  return <span className={`text-2xs px-1.5 py-0.5 rounded border font-bold ${cls}`}>{market}</span>;
+    글 === "KR"  ? "border-accent-blue/30 text-accent-blue bg-accent-blue/15" :
+    글 === "ETF" ? "border-accent-purple/30 text-accent-purple bg-accent-purple/15" :
+                   "border-accent-green/30 text-accent-green bg-accent-green/15";
+  return <span className={`text-2xs px-1.5 py-0.5 rounded border font-bold ${cls}`}>{글}</span>;
 }
 
 /* ── 묶음 제목 ─────────────────────────────────────────── */
