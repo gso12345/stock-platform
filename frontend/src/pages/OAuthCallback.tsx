@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 interface ExchangeResponse {
   access_token: string;
@@ -11,6 +12,7 @@ interface ExchangeResponse {
 }
 
 export default function OAuthCallback() {
+  use문서제목("로그인 중");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const login = useAuthStore((s) => s.login);

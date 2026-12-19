@@ -4,14 +4,16 @@
  * 종(NotificationBell)과 설정 화면이 같은 목록·같은 문구를 쓰도록 한곳에 모은다.
  * 따로 두면 한쪽에만 종류를 추가했을 때 설정에서 끌 수 없는 알림이 생긴다.
  */
-import { Heart, MessageSquare, CornerDownRight, UserPlus, Bell, Send } from "lucide-react";
+import { Heart, MessageSquare, CornerDownRight, UserPlus, Bell, Send, Crown } from "lucide-react";
 
 export type NotificationKind =
   | "comment" | "reply" | "post_like" | "comment_like" | "follow"
   /** 1:1 메시지 — 알림 목록에는 안 쌓이고(메시지 아이콘이 따로 센다) 휴대폰 알림만 간다 */
   | "dm"
   /** 걸어 둔 가격에 닿았을 때. 사람이 한 일이 아니라 actor 가 없다 */
-  | "price_alert";
+  | "price_alert"
+  /** 팔로우한 투자 대가의 새 13F 공시 — symbol 이 대가 id(market 'GURU'). actor 가 없다 */
+  | "guru_filing";
 
 export interface KindMeta {
   /** 알림 목록에 쓰는 문구 — 앞에 보낸 사람 이름이 붙는다 */
@@ -69,6 +71,13 @@ export const KIND_META: Record<NotificationKind, KindMeta> = {
     desc: "걸어 둔 가격에 닿았을 때",
     Icon: Bell, cls: "text-accent-orange",
   },
+  guru_filing: {
+    /* 가격 알림처럼 사람이 한 일이 아니다 — 이름 없이 '투자 대가 새 공시' 와 내용(누가·몇 분기·사고판 수)만 */
+    text: "",
+    label: "투자 대가 새 공시",
+    desc: "팔로우한 투자 대가가 새 13F 공시를 냈을 때",
+    Icon: Crown, cls: "text-accent-yellow",
+  },
 };
 
 /** 설정 화면에 보여줄 순서 */
@@ -77,7 +86,7 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
 ];
 /* 가격 알림은 설정 목록에 안 넣는다 — 끄고 켜는 것이 알림마다 따로
    있어서(종목 상세의 알림 버튼), 여기서 통째로 끄면 어느 쪽이 이기는지
-   헷갈린다. */
+   헷갈린다. 투자 대가 새 공시도 같다 — 대가 화면의 알림 단추로 켜고 끈다. */
 
 /** 알림이 가리키는 화면 — 목록과 설정이 같은 규칙을 쓰도록 여기에 둔다 */
 export function notificationHref(n: {
@@ -86,6 +95,7 @@ export function notificationHref(n: {
   if (n.kind === "price_alert") {
     return n.symbol && n.market ? `/stocks/${n.market}/${encodeURIComponent(n.symbol)}` : null;
   }
+  if (n.kind === "guru_filing") return n.symbol ? `/gurus/${encodeURIComponent(n.symbol)}` : "/gurus";
   if (n.kind === "follow") return n.actor_id ? `/profile/${n.actor_id}` : null;
   return n.post_id ? `/post/${n.post_id}` : null;
 }

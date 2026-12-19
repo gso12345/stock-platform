@@ -144,6 +144,25 @@ def test_종목_상세는_한글_이름_영문은_name_en(네이버, monkeypatch
     assert j["name"] == "Zzq Corp" and "name_en" not in j
 
 
+def test_점_꼴_기호도_줄표_꼴과_같은_한글_이름(네이버, monkeypatch):
+    """주소를 BRK.B(점)로 열면 영문으로 나왔다(운영 확인 2026-12-19) — 우리 DB·별칭은 BRK-B(줄표)라서"""
+    assert ts.ko_name("BRK.B") == ts.ko_name("brk/b") == ts.ko_name("BRK-B") == "버크셔해서웨이"
+    assert ts.ko_name("BRK.A") == ts.ko_name("BRK-A")
+    ts.set_ko_names({"KHC": "크래프트 하인즈", "XYZ.A": "엑스와이 A"})     # 네이버가 점 꼴로 준 이름도
+    assert ts.ko_name("XYZ-A") == ts.ko_name("xyz.a") == "엑스와이 A"
+    assert ts.ko_search_names("XYZ-A") == ("엑스와이a",)
+    assert ts.ko_name(".") is None and ts.ko_name("-") is None
+
+    from app.api.routes.stocks import price as P
+
+    async def 상세(market, symbol):
+        return {"symbol": symbol, "name": "Berkshire Hathaway Inc", "price": 500.0}
+    monkeypatch.setattr(P, "_상세", 상세)
+    monkeypatch.setattr(P, "_상세_바깥필요", lambda m, s: False)
+    j = TestClient(app).get("/api/v1/stocks/US/BRK.B/detail").json()
+    assert (j["name"], j["name_en"]) == ("버크셔해서웨이", "Berkshire Hathaway Inc")
+
+
 def test_담아_둔_영문_이름도_읽을_때_한글로(네이버):
     from app.api.routes import admin, community, portfolio
     t = NS(id=1, portfolio_id=1, item_id=1, symbol="KHC", market="US", name="Kraft Heinz Co", currency="USD",

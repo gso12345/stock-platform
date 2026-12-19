@@ -43,6 +43,7 @@ import {
   대화줄들, 메시지합치기, 바뀐것있나, 말풍선시각, 안읽은첫번호, type 대화줄, type 표시메시지,
 } from "@/utils/대화시각";
 import { 초안읽기, 초안쓰기 } from "@/utils/대화초안";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /** 새 메시지를 묻는 간격 — 오가는 중이면 자주, 조용하면 차츰 늘린다. 실패하면 더 늘린다 */
 export const 묻기간격 = { 처음: 3_000, 최대: 10_000, 실패최대: 30_000 } as const;
@@ -95,6 +96,8 @@ function 대화방화면({ 방번호 }: { 방번호: number }) {
   });
   const 방 = 방질의.data;
   const 상대: 대화상대 | undefined = 방?.other;
+  /* 탭 제목 — 아래의 로그인·없는 방 갈림보다 먼저(훅은 늘 같은 차례로) */
+  use문서제목(상대 ? `${상대.name}님과의 메시지` : "메시지");
 
   const [메시지들, set메시지들] = useState<표시메시지[]>([]);
   const [더있음, set더있음] = useState(false);

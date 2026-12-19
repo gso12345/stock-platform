@@ -164,6 +164,21 @@ def _해외_한글이름_되돌리기():
 
 
 @pytest.fixture(autouse=True)
+def _대가_야후분할_끄기():
+    """투자 대가 분할 증거의 야후 묻기(야후분할)는 검사에서 하지 않는다 — 바깥에 나갈 수 있는 곳(CI)에서는 받기를
+    부르는 검사마다 야후에 몇 십 번씩 묻는다. 묻는 일을 보는 검사는 가짜를 직접 넣는다"""
+    try:
+        from app.services.market import gurus as G
+    except Exception:
+        yield
+        return
+    원래 = G.야후분할
+    G.야후분할 = lambda *a, **k: None
+    yield
+    G.야후분할 = 원래
+
+
+@pytest.fixture(autouse=True)
 def _국내분기_받기_끄기():
     """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
     바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는

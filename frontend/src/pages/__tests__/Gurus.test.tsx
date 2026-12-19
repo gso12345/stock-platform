@@ -9,6 +9,8 @@
  *      액면분할 표시, 많은 종목은 나눠 그리기
  *   5) 메뉴(PC·더보기)와 주소에 있다 · 브라우저 탭 제목
  *   6) 종목 상세의 '투자 대가 보유' 카드
+ *   7) 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 분기별 흐름 · 업종 비중 · 내 자산과 겹치는 종목 ·
+ *      증권 번호가 바뀐 종목
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -25,10 +27,21 @@ import type { 대가목록, 대가상세, 대가종목 } from "@/api/gurus";
 const list = vi.fn();
 const detail = vi.fn();
 const holders = vi.fn();
+const follows = vi.fn();
+const follow = vi.fn();
+const unfollow = vi.fn();
 vi.mock("@/api/gurus", () => ({
   gurusApi: {
     list: (...a: any[]) => list(...a), detail: (...a: any[]) => detail(...a), holders: (...a: any[]) => holders(...a),
+    follows: (...a: any[]) => follows(...a), follow: (...a: any[]) => follow(...a),
+    unfollow: (...a: any[]) => unfollow(...a),
   },
+}));
+vi.mock("@/hooks/useExchangeRate", () => ({ useExchangeRate: () => 1400 }));
+/** 내 자산(보유 목록) — 로그인했을 때만 */
+let 내보유: { symbol: string; market: string }[] = [];
+vi.mock("@/hooks/usePortfolioItems", () => ({
+  use보유목록: (켜짐: boolean) => ({ data: 켜짐 ? 내보유 : undefined }),
 }));
 
 import Gurus from "../Gurus";
@@ -97,6 +110,7 @@ function 그리기(주소: string) {
           <Route path="/gurus/:id" element={<GuruDetail />} />
           <Route path="/stocks/:market/:symbol" element={<p>종목 화면</p>} />
           <Route path="/admin" element={<관리자자리 />} />
+          <Route path="/login" element={<p>로그인 화면</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -105,10 +119,14 @@ function 그리기(주소: string) {
 
 beforeEach(() => {
   useSettingsStore.getState().setColorScheme("red-blue");
-  useAuthStore.setState({ isAdmin: false });
+  useAuthStore.setState({ isAdmin: false, isLoggedIn: false });
   list.mockReset();
   detail.mockReset();
   holders.mockReset();
+  follows.mockReset();
+  follow.mockReset();
+  unfollow.mockReset();
+  내보유 = [];
 });
 
 describe("SEC 연락 이메일이 없어 막혔을 때", () => {
@@ -398,5 +416,130 @@ describe("메뉴와 주소", () => {
     expect(Layout원문).toMatch(/to: "\/gurus",\s+icon: Crown,\s+label: "투자 대가"/);
     expect(main원문).toMatch(/<Route path="gurus" element=\{<Gurus \/>\} \/>/);
     expect(main원문).toMatch(/<Route path="gurus\/:id" element=\{<GuruDetail \/>\} \/>/);
+  });
+});
+
+describe("더한 것", () => {
+  const 흐름상세: 대가상세 = {
+    ...상세,
+    holdings: [
+      ...상세.holdings!,
+      종목(5, { display: "퍼거슨", symbol: "FERG", change: "reduce", change_pct: -21.3, from_name: "Ferguson Plc" }),
+    ],
+    returns: { since: "2026-11-14", asof: "2026-12-18", ret: 3.33, cover: 85, spy: 5 },
+    sectors: [{ name: "기술", weight: 60 }, { name: "ETF", weight: 10 }, { name: "기타", weight: 5 }],
+    flow: {
+      periods: ["2026-03-31", "2026-06-30", "2026-09-30"], totals: [250e9, 280e9, 304e9], counts: [40, 35, 30],
+      rows: [{ cusip: "C1", symbol: "AAPL", market: "US", display: "애플", weights: [null, 20.5, 24.95] }],
+    },
+  };
+
+  it("원화 어림 · 공시 뒤 수익률(S&P 500 과 견줌) — 목록 카드와 한 사람 화면", async () => {
+    list.mockResolvedValue({
+      ...목록, gurus: 목록.gurus.map((g) => (g.id === "buffett" ? { ...g, returns: 흐름상세.returns } : g)),
+    });
+    const { unmount } = 그리기("/gurus");
+    expect(await screen.findByText("약 426조 원")).toBeInTheDocument();
+    expect(screen.getByText("+3.3%")).toBeInTheDocument();
+    expect(screen.getByText(/S&P 500/)).toBeInTheDocument();
+    unmount();
+
+    detail.mockResolvedValue(흐름상세);
+    그리기("/gurus/buffett");
+    expect(await screen.findByText("공시 뒤 수익률")).toBeInTheDocument();
+    expect(screen.getByText("약 426조 원")).toBeInTheDocument();
+    expect(screen.getByText("1.7%p 뒤짐")).toBeInTheDocument();
+    expect(screen.getByText(/비중 큰 종목 85% 기준/)).toBeInTheDocument();
+  });
+
+  it("분기별 흐름 · 업종 비중은 탭으로 — 없는 탭은 안 보인다", async () => {
+    detail.mockResolvedValue(흐름상세);
+    const { unmount } = 그리기("/gurus/buffett");
+    await userEvent.click(await screen.findByRole("tab", { name: "분기별 흐름" }));
+    expect(screen.getByText("분기별 주식 평가액")).toBeInTheDocument();
+    expect(screen.getByText("$304B")).toBeInTheDocument();
+    const 줄 = screen.getByRole("row", { name: /애플/ });
+    expect(within(줄).getByText("–")).toBeInTheDocument();
+    expect(within(줄).getByText("24.9%")).toBeInTheDocument();
+    expect(within(줄).getByRole("link", { name: "애플" })).toHaveAttribute("href", "/stocks/US/AAPL");
+    await userEvent.click(screen.getByRole("tab", { name: "업종 비중" }));
+    expect(screen.getByText("기술")).toBeInTheDocument();
+    expect(screen.getByText("60.0%")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "보유 종목" }));
+    expect(screen.getByText("앞 분기 ‘Ferguson Plc’에서 이어짐")).toBeInTheDocument();
+    unmount();
+
+    detail.mockResolvedValue({ ...상세, flow: null, sectors: [] });
+    그리기("/gurus/buffett");
+    expect(await screen.findByText("애플")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "분기별 흐름" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "업종 비중" })).toBeNull();
+    expect(screen.queryByText("공시 뒤 수익률")).toBeNull();
+  });
+
+  it("새 공시 알림 — 로그인 안 했으면 로그인 화면, 했으면 켜고 끈다 · 목록 카드에 종", async () => {
+    detail.mockResolvedValue(상세);
+    const { unmount } = 그리기("/gurus/buffett");
+    await userEvent.click(await screen.findByRole("button", { name: "새 공시 알림" }));
+    expect(await screen.findByText("로그인 화면")).toBeInTheDocument();
+    expect(follows).not.toHaveBeenCalled();
+    unmount();
+
+    useAuthStore.setState({ isLoggedIn: true });
+    follows.mockResolvedValue([]);
+    follow.mockResolvedValue(["buffett"]);
+    unfollow.mockResolvedValue([]);
+    const 두번째 = 그리기("/gurus/buffett");
+    await userEvent.click(await screen.findByRole("button", { name: "새 공시 알림" }));
+    expect(follow).toHaveBeenCalledWith("buffett");
+    const 켜진 = await screen.findByRole("button", { name: "알림 받는 중" });
+    expect(켜진).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(켜진);
+    expect(unfollow).toHaveBeenCalledWith("buffett");
+    expect(await screen.findByRole("button", { name: "새 공시 알림" })).toHaveAttribute("aria-pressed", "false");
+    두번째.unmount();
+
+    follows.mockResolvedValue(["buffett"]);
+    list.mockResolvedValue(목록);
+    그리기("/gurus");
+    expect(await screen.findByLabelText("새 공시 알림 받는 중")).toBeInTheDocument();
+  });
+
+  it("못 바꾸면 되돌리고 다시 눌러 달라고", async () => {
+    useAuthStore.setState({ isLoggedIn: true });
+    follows.mockResolvedValue([]);
+    follow.mockRejectedValue(new Error("x"));
+    detail.mockResolvedValue(상세);
+    그리기("/gurus/buffett");
+    await userEvent.click(await screen.findByRole("button", { name: "새 공시 알림" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("잠시 뒤 다시 눌러 주세요");
+    expect(screen.getByRole("button", { name: "새 공시 알림" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("내 자산과 겹치는 종목 — 로그인하고 해외 종목이 있을 때만 · 줄에는 '내 보유'", async () => {
+    detail.mockResolvedValue(상세);
+    const { unmount } = 그리기("/gurus/buffett");
+    expect(await screen.findByText("애플")).toBeInTheDocument();
+    expect(screen.queryByText("내 자산과 겹치는 종목")).toBeNull();
+    unmount();
+
+    useAuthStore.setState({ isLoggedIn: true });
+    follows.mockResolvedValue([]);
+    내보유 = [{ symbol: "AAPL", market: "US" }, { symbol: "nflx", market: "US" }, { symbol: "005930", market: "KR" }];
+    그리기("/gurus/buffett");
+    const 칸 = (await screen.findByText("내 자산과 겹치는 종목")).closest("div")!.parentElement!;
+    expect(within(칸).getByText("2종목")).toBeInTheDocument();
+    expect(within(칸).getByRole("link", { name: /애플/ })).toHaveAttribute("href", "/stocks/US/AAPL");
+    expect(screen.getAllByText("내 보유")).toHaveLength(2);
+  });
+});
+
+describe("알림 — 투자 대가 새 공시", () => {
+  it("누르면 그 대가 화면으로 · 설정 목록에는 없다(대가 화면에서 켜고 끈다)", async () => {
+    const { notificationHref, KIND_META, NOTIFICATION_KINDS } = await import("@/constants/notifications");
+    expect(notificationHref({ kind: "guru_filing", post_id: null, actor_id: null, symbol: "buffett", market: "GURU" }))
+      .toBe("/gurus/buffett");
+    expect(KIND_META.guru_filing.label).toBe("투자 대가 새 공시");
+    expect(NOTIFICATION_KINDS).not.toContain("guru_filing");
   });
 });

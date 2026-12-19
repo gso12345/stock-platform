@@ -21,6 +21,7 @@ import 새대화창 from "@/components/dm/새대화창";
 import { RowSkeleton, 못불러옴, 빈화면, cn } from "@/components/ui";
 import { 목록시각 } from "@/utils/대화시각";
 import { 초안읽기 } from "@/utils/대화초안";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /** 방 하나의 안 읽은 수 — 서버가 99 에서 세기를 멈춘다 */
 export function 안읽음글(n: number): string {
@@ -67,6 +68,7 @@ function 방줄({ t }: { t: 대화방줄 }) {
 }
 
 export default function Messages() {
+  use문서제목("메시지");
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
   const navigate = useNavigate();
   const [차단보기, set차단보기] = useState(false);

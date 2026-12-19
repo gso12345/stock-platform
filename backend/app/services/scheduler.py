@@ -1173,6 +1173,8 @@ async def periodic_refresh():
             try:
                 from app.services.market import gurus as 대가
                 await asyncio.get_running_loop().run_in_executor(None, 대가.주기_확인)
+                # 공시 뒤 수익률(야후 일별 종가) — 12시간에 한 번, 새 분기가 들어오면 바로. 뒤에서 잰다
+                await asyncio.get_running_loop().run_in_executor(None, 대가.수익률_확인)
             except Exception as e:
                 log.debug("투자 대가 받기 맡기기 건너뜀: %s", type(e).__name__)
 

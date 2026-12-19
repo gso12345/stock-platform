@@ -34,6 +34,7 @@ import { Button, 못불러옴, cn } from "@/components/ui";
 import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
    예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
@@ -422,6 +423,9 @@ export default function PostDetail() {
   // post 로컬 상태 (낙관적 업데이트용)
   const [localPost, setLocalPost] = useState<any>(null);
   const activePost = localPost ?? post;
+  /* 탭 제목 — 글 제목(없으면 본문 앞부분). 지운 글·못 받은 글은 '글' */
+  use문서제목(activePost ? (String(activePost.title || "").trim()
+    || String(activePost.content || "").replace(/\s+/g, " ").trim().slice(0, 30) || "글") : null);
 
   const handleLike = async () => {
     if (!isLoggedIn) { navigate("/login"); return; }

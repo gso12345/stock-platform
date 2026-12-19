@@ -15,6 +15,7 @@ import { fmtKRWFull, fmtUSDFull } from "@/utils/formatters";
 import { 시세갱신주기 } from "@/hooks/useLivePrices";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록 } from "@/hooks/useWatchlistItems";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const FACTOR_LABEL_KO: Record<QuantFactorKey, string> = {
   value: "가치", quality: "품질", momentum: "모멘텀", growth: "성장", risk: "안정성",
@@ -30,6 +31,7 @@ const MARKET_TABS = [
 type SortKey = "total" | QuantFactorKey;
 
 export default function Quant() {
+  use문서제목("퀀트");
   const navigate = useNavigate();
   const { isLoggedIn } = useAuthStore();
   const [marketTab, setMarketTab] = useState("전체");

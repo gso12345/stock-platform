@@ -28,6 +28,7 @@ import type { PortfolioMeta } from "@/types/portfolio";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록, 관심씨앗시세열쇠 } from "@/hooks/useWatchlistItems";
 import { 시세열쇠 } from "@/constants/portfolioQuery";
+import { use문서제목 } from "@/hooks/use문서제목";
 /* 시세를 조회할 수 있는 심볼 형식 — 서버의 검사와 같은 기준.
    '현금'·'금' 같은 자산은 시세가 없으므로 조회 대상이 아니다. */
 const PRICEABLE_SYMBOL = /^[A-Za-z0-9.\-]{1,20}$/;
@@ -46,6 +47,7 @@ const MARKET_TABS: TabItem[] = [
 
 /* ── 메인 ────────────────────────────────────────────────── */
 export default function Watchlist() {
+  use문서제목("관심종목");
   const qc       = useQueryClient();
   /* 누른 즉시 화면을 고치고 서버는 뒤따라가게 하는 공용 도구 */
   const { 미리, 되돌리기 } = use낙관();

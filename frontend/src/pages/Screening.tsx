@@ -39,6 +39,7 @@ import {
 } from "@/components/common/StockTable";
 import { 관심별 } from "@/components/watchlist/WatchlistStar";
 import { timeAgo } from "@/utils/formatters";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 // 시험·다른 화면이 이 파일에서 가져다 쓴다
 export { SECTORS, 보낼조건, 스크리닝CSV } from "@/components/screening/screeningDefs";
@@ -111,6 +112,7 @@ export function 새상장표({ 상장해, 올해 = new Date().getFullYear() }: {
 }
 
 export default function Screening() {
+  use문서제목("스크리닝");
   const qc = useQueryClient();
   const [도구줄, 도구줄흐림] = use끝흐림<HTMLDivElement>();   // 도구 단추 줄 — 넘치면 더 있는 쪽 끝을 흐린다
   const navigate = useNavigate();

@@ -24,6 +24,7 @@ import { 공모주구독단추 } from "@/components/ipo/IpoCalendar";
 import { 청약일순 } from "@/components/ipo/ipoSchedule";
 import { 증권사들, 내증권사공모주 } from "@/components/ipo/ipoBrokers";
 import { useSettingsStore } from "@/store/settingsStore";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /** '2026-10-09T14:30:12+09:00' → '10.9 14:30' (서버가 한국 시각으로 준다) */
 function 기준시각(iso: string | null): string | null {
@@ -77,6 +78,7 @@ export function 다시묻기간격(data: 공모주한눈에 | undefined): number
 }
 
 export default function Ipo() {
+  use문서제목("공모주");
   const { data, error, isLoading, refetch } = useQuery({
     queryKey: ["ipo"],
     queryFn: ipoApi.overview,

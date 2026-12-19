@@ -341,7 +341,7 @@ def test_뒤에서_받기는_한번에_하나(monkeypatch):
 def test_처음_셋이_다_막히면_더_묻지_않는다(monkeypatch):
     물음 = []
 
-    def 막힘(대가, 전값=None):
+    def 막힘(대가, 전값=None, 흐름=None):
         물음.append(대가["id"])
         요청 = httpx.Request("GET", "https://data.sec.gov/x")
         raise httpx.HTTPStatusError("403", request=요청, response=httpx.Response(403, request=요청, text="denied"))
@@ -489,7 +489,7 @@ class Test분할:
         새것 = self._저장꼴({"032095101": self.암페놀})
         받은 = []
 
-        def 받기(대가, 전값=None):
+        def 받기(대가, 전값=None, 흐름=None):
             if 대가["id"] not in 새것:
                 raise ValueError("13F 공시 없음")
             받은.append(대가["id"])

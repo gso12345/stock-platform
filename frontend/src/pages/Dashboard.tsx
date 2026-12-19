@@ -16,6 +16,7 @@ import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
 import { TrendingUp, TrendingDown, Minus, Newspaper, Globe, Flag, ExternalLink, ChevronRight, RefreshCw, Trophy } from "lucide-react";
 import { fmtNewsDateTime, fmtKRWFull, fmtUSDFull, fmtKRW, fmtUSD, fmtVolume } from "@/utils/formatters";
 import { 한가할때, 아껴쓰는중 } from "@/utils/한가할때";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /* ── 넓은 화면 배치 ─────────────────────────────────────────
    휴대폰에 맞춰 짠 화면이라 PC 에서 세 가지가 어색했다.
@@ -876,6 +877,7 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
 export const 실시간_버림_ms = 45_000;
 
 export default function Dashboard() {
+  use문서제목("대시보드");
   const navigate = useNavigate();
   /* 국내·해외는 주소에 둔다 — 종목을 열었다 '뒤로' 오면 국내로 돌아가 있었다(점검) */
   const [주소, set주소] = useSearchParams();

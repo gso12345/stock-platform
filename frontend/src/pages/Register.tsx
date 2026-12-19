@@ -6,6 +6,7 @@ import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
 import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import type { AxiosError } from "axios";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 interface RegisterResponse {
   access_token: string;
@@ -15,6 +16,7 @@ interface RegisterResponse {
 }
 
 export default function Register() {
+  use문서제목("회원가입");
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
 

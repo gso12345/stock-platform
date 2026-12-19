@@ -157,22 +157,40 @@ def _ko_불러오기() -> None:
             _ko_읽음[0] = True        # 못 읽었어도 한 번만 — 이름을 물을 때마다 DB 를 두드리지 않게
 
 
-def ko_name(symbol: str) -> str | None:
-    """미국·ETF 종목의 한글 이름 — 별칭(KO_NAME_MAP) → 네이버 해외주식 이름. 모르면 None"""
+def _기호꼴들(symbol: str) -> tuple[str, ...]:
+    """같은 종목의 기호 꼴들 — 우리 DB 는 'BRK-B', 주소·핀허브·네이버는 'BRK.B'·'BRK/B' 로도 쓴다.
+    예전엔 꼴이 다르면 한글 이름을 못 찾아 '/stocks/US/BRK.B' 가 영문(Berkshire Hathaway Inc)으로 나왔다"""
     s = str(symbol or "").strip().upper()
     if not s:
+        return ()
+    줄표 = s.replace(".", "-").replace("/", "-")
+    return tuple(dict.fromkeys((s, 줄표, 줄표.replace("-", "."))))
+
+
+def ko_name(symbol: str) -> str | None:
+    """미국·ETF 종목의 한글 이름 — 별칭(KO_NAME_MAP) → 네이버 해외주식 이름. 모르면 None.
+    'BRK.B' · 'BRK/B' 도 'BRK-B' 와 같게 본다(_기호꼴들)"""
+    꼴들 = _기호꼴들(symbol)
+    for s in 꼴들:
+        별칭 = KO_NAME_MAP.get(s)
+        if 별칭:
+            return 별칭[0]
+    if not 꼴들:
         return None
-    별칭 = KO_NAME_MAP.get(s)
-    if 별칭:
-        return 별칭[0]
     _ko_불러오기()
-    return _ko_names.get(s) or None
+    for s in 꼴들:
+        if _ko_names.get(s):
+            return _ko_names[s]
+    return None
 
 
 def ko_search_names(symbol: str) -> tuple[str, ...]:
     """검색에 맞춰 볼 한글 이름들(소문자·띄어쓰기 뺀 것)"""
     _ko_불러오기()
-    return _ko_검색.get(symbol, ())
+    for s in _기호꼴들(symbol):
+        if s in _ko_검색:
+            return _ko_검색[s]
+    return ()
 
 
 def ko_version() -> int:

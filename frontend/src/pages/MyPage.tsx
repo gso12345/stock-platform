@@ -13,6 +13,7 @@ import { 못불러옴 } from "@/components/ui";
 import 회원탈퇴 from "@/components/account/AccountWithdraw";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const AVATAR_COLORS_DISPLAY = [
   { label: "파랑", dot: "bg-accent-blue",    ring: "bg-accent-blue/20 text-accent-blue border-accent-blue/30"    },
@@ -25,6 +26,7 @@ const AVATAR_COLORS_DISPLAY = [
 
 
 export default function MyPage() {
+  use문서제목("마이페이지");
   const { isLoggedIn, username, userId } = useAuthStore();
   const navigate = useNavigate();
   const qc = useQueryClient();

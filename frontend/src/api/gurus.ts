@@ -26,6 +26,36 @@ export interface 대가종목 {
   market: string | null;
   /** 보일 이름(한글 이름 → 종목 DB 이름 → 펀드는 결제 불이행 자료의 이름 → 13F 이름을 다듬은 것) */
   display: string;
+  /** 증권 번호가 바뀐 종목(본사 이전·회사를 다시 세움) — 앞 분기에 적혀 있던 이름. 그 주식 수와 견줬다 */
+  from_name?: string;
+}
+
+/** 공시 뒤 수익률 — 공시한 날 종가에 그 비중대로 샀다면 지금까지(주가만, 배당 빼고) */
+export interface 공시뒤수익률 {
+  /** 공시한 날 */
+  since: string;
+  /** 마지막 종가의 날 */
+  asof: string;
+  /** 수익률(%) — 잰 종목들의 비중으로 나눈 값 */
+  ret: number;
+  /** 잰 종목들의 비중 합(%) — 비중 큰 종목부터 80% 언저리까지 잰다 */
+  cover: number;
+  /** 같은 동안 S&P 500(SPY) 수익률(%) */
+  spy: number | null;
+}
+
+/** 분기별 흐름 — 오래된 분기부터. weights 는 periods 와 같은 차례(그 분기 상위 200종목 밖이면 null) */
+export interface 분기흐름 {
+  periods: string[];
+  totals: (number | null)[];
+  counts: (number | null)[];
+  rows: { cusip: string; symbol: string | null; market: string | null; display: string; weights: (number | null)[] }[];
+}
+
+/** 업종별 비중(%) — ETF 는 'ETF', 모르는 것은 '기타'(맨 뒤) */
+export interface 업종비중 {
+  name: string;
+  weight: number;
 }
 
 /** 탭마다 몇 종목인가 — 서버가 보유 전부로 센다(목록 카드의 신규·추가·축소·매도와 같은 수) */
@@ -66,6 +96,7 @@ export interface 대가요약 {
   reduce?: number;
   sold?: number;
   top?: 대가요약종목[];
+  returns?: 공시뒤수익률 | null;
 }
 
 /** 여럿이 함께 고른 종목 — who 는 대가 id */
@@ -123,6 +154,10 @@ export interface 대가상세 {
   bonds?: { count: number; value: number };
   /** SEC 원문 폴더 */
   source_url?: string;
+  /** 지난 분기들(최대 8)의 평가액·종목 수와 지금 상위 10종목의 분기별 비중 — 두 분기가 안 되면 null */
+  flow?: 분기흐름 | null;
+  sectors?: 업종비중[];
+  returns?: 공시뒤수익률 | null;
 }
 
 /** 이 종목을 가진 대가 한 사람 — weight 는 그 사람 포트폴리오에서 이 종목의 몫(%) */
@@ -172,4 +207,10 @@ export const gurusApi = {
   detail: (id: string) => api.get<대가상세>(`/gurus/${encodeURIComponent(id)}`).then((r) => r.data),
   holders: (symbol: string) =>
     api.get<이종목대가>(`/gurus/holders/${encodeURIComponent(symbol)}`).then((r) => r.data),
+  /** 내가 팔로우한 대가 id — 새 13F 공시가 나오면 알림을 받는다(로그인해야) */
+  follows: () => api.get<{ follows: string[] }>("/gurus/follows").then((r) => r.data.follows),
+  follow: (id: string) =>
+    api.put<{ follows: string[] }>(`/gurus/${encodeURIComponent(id)}/follow`).then((r) => r.data.follows),
+  unfollow: (id: string) =>
+    api.delete<{ follows: string[] }>(`/gurus/${encodeURIComponent(id)}/follow`).then((r) => r.data.follows),
 };

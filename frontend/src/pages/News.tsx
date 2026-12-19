@@ -7,6 +7,7 @@ import type { 뉴스항목 } from "@/types";
 import { Card, Tabs, 빈화면, 못불러옴 } from "@/components/ui";
 import { fmtNewsDateTime } from "@/utils/formatters";
 import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 type MarketTab = "kr" | "us";
 type SortTab = "latest" | "popular";
@@ -103,6 +104,7 @@ function NewsSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export default function News() {
+  use문서제목("뉴스");
   const [market, setMarket] = useState<MarketTab>("kr");
   const [sort, setSort] = useState<SortTab>("latest");
   const [shownCount, setShownCount] = useState(PAGE_SIZE);

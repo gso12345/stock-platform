@@ -5,10 +5,15 @@
 """
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from slowapi import Limiter
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
+from app.core.deps import require_user
 from app.core.제한열쇠 import 제한열쇠
+from app.db.database import get_db
+from app.models.stock import GuruFollow
 from app.services.market import gurus as guru_service
 
 router = APIRouter(prefix="/gurus", tags=["투자 대가"])
@@ -35,6 +40,48 @@ async def guru_holders(request: Request, symbol: str):
     if 값 is None:
         raise HTTPException(status_code=404, detail="모르는 종목이에요")
     return 값
+
+
+def _팔로우목록(db: Session, uid: int) -> list[str]:
+    """내가 팔로우한 대가 id — 목록에서 빠진 대가(예전 id)는 뺀다"""
+    return [g for (g,) in db.query(GuruFollow.guru_id).filter(GuruFollow.user_id == uid)
+            .order_by(GuruFollow.id).all() if g in guru_service._대가]
+
+
+# '/follows' 는 '/{guru_id}' 보다 위에 — 아니면 'follows' 라는 대가를 찾는다
+@router.get("/follows")
+@limiter.limit("60/minute")
+def guru_follows(request: Request, db: Session = Depends(get_db), current_user=Depends(require_user)):
+    """내가 팔로우한 대가들 — 새 13F 공시가 나오면 알림을 받는다"""
+    return {"follows": _팔로우목록(db, current_user.id)}
+
+
+@router.put("/{guru_id}/follow")
+@limiter.limit("30/minute")
+def guru_follow(request: Request, guru_id: str, db: Session = Depends(get_db), current_user=Depends(require_user)):
+    """대가 팔로우 — 이미 했으면 그대로(몇 번 눌러도 하나)"""
+    if guru_id not in guru_service._대가:
+        raise HTTPException(status_code=404, detail="모르는 투자자예요")
+    있음 = db.query(GuruFollow.id).filter(GuruFollow.user_id == current_user.id,
+                                         GuruFollow.guru_id == guru_id).first()
+    if not 있음:
+        db.add(GuruFollow(user_id=current_user.id, guru_id=guru_id))
+        try:
+            db.commit()
+        except IntegrityError:      # 두 번 빠르게 눌러 함께 들어왔다 — 하나는 이미 들어갔다
+            db.rollback()
+    return {"follows": _팔로우목록(db, current_user.id)}
+
+
+@router.delete("/{guru_id}/follow")
+@limiter.limit("30/minute")
+def guru_unfollow(request: Request, guru_id: str, db: Session = Depends(get_db), current_user=Depends(require_user)):
+    """대가 팔로우 끊기 — 안 했어도 그대로"""
+    if len(guru_id) > 40:
+        raise HTTPException(status_code=404, detail="모르는 투자자예요")
+    db.query(GuruFollow).filter(GuruFollow.user_id == current_user.id, GuruFollow.guru_id == guru_id).delete()
+    db.commit()
+    return {"follows": _팔로우목록(db, current_user.id)}
 
 
 @router.get("/{guru_id}")

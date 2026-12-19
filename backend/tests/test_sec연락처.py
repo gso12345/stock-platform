@@ -186,7 +186,7 @@ class Test관리자API:
 
 class Test투자대가:
     def test_연락처로_막히면_알린다(self, 깨끗, monkeypatch):
-        def 막힘(대가, 전값=None):
+        def 막힘(대가, 전값=None, 흐름=None):
             raise _막는응답()
         monkeypatch.setattr(g, "_자료", {})
         monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}})
@@ -202,7 +202,7 @@ class Test투자대가:
         assert g.받기상태()["needs_contact"] is True and g.받기상태()["loaded"] == 0
 
     def test_다른_까닭이면_연락처_탓이_아니다(self, 깨끗, monkeypatch):
-        def 막힘(대가, 전값=None):
+        def 막힘(대가, 전값=None, 흐름=None):
             raise _막는응답("Request Rate Threshold Exceeded")
         monkeypatch.setattr(g, "_자료", {})
         monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}})

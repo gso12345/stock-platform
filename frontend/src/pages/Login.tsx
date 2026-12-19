@@ -8,6 +8,7 @@ import Logo from "@/components/layout/Logo";
 import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import { 탈퇴완료표시 } from "@/components/account/AccountWithdraw";
 import type { AxiosError } from "axios";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 interface LoginResponse {
   access_token: string;
@@ -30,6 +31,7 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function Login() {
+  use문서제목("로그인");
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const [searchParams] = useSearchParams();

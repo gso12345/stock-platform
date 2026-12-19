@@ -18,6 +18,9 @@ import { Badge, Card, ChipTabs, RowSkeleton, 못불러옴 } from "@/components/u
 import { 화면들 } from "@/routes/pages";
 import { 종목주소 } from "@/utils/종목주소";
 import { 공시안내, 분기이름, 비중글, 날짜글, use사고판색, 받지못함 } from "@/components/gurus/대가공통";
+import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/대가더보기";
+import { useExchangeRate } from "@/hooks/useExchangeRate";
+import { BellRing } from "lucide-react";
 
 /** 여럿이 고른 종목은 처음에 이만큼만 — 대가 카드가 이 메뉴의 주인공이다 */
 const 처음줄수 = 5;
@@ -64,9 +67,7 @@ export default function Gurus() {
                 <span className="text-2xs text-text-dim" role="status">SEC 에서 새 공시를 받는 중이에요</span>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {data.gurus.map((g) => <대가카드 key={g.id} g={g} />)}
-            </div>
+            <대가카드들 gurus={data.gurus} />
           </section>
           <모두의선택 data={data} />
           <공시안내 />
@@ -153,7 +154,18 @@ function 모두줄({ x, 순위, 이름, 색 }: { x: 모두의종목; 순위: num
   );
 }
 
-function 대가카드({ g }: { g: 대가요약 }) {
+/** 카드 묶음 — 팔로우(새 공시 알림)·환율을 한 번만 묻고 카드마다 나눠 준다 */
+function 대가카드들({ gurus }: { gurus: 대가요약[] }) {
+  const 팔로우 = use팔로우();
+  const 환율 = useExchangeRate();
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {gurus.map((g) => <대가카드 key={g.id} g={g} 알림={팔로우.includes(g.id)} 환율={환율} />)}
+    </div>
+  );
+}
+
+function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean; 환율: number }) {
   const qc = useQueryClient();
   const { 산색, 판색 } = use사고판색();
   const 미리 = () => {
@@ -166,7 +178,10 @@ function 대가카드({ g }: { g: 대가요약 }) {
                      transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue/60">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-text-primary truncate">{g.name}</p>
+          <p className="text-sm font-bold text-text-primary truncate flex items-center gap-1">
+            <span className="truncate">{g.name}</span>
+            {알림 && <BellRing size={12} className="text-accent-yellow shrink-0" aria-label="새 공시 알림 받는 중" />}
+          </p>
           <p className="text-2xs text-text-muted truncate">{g.firm}</p>
         </div>
         {/* 세 칸으로 놓이는 PC 에서 '거시경제·분산' 이 두 줄로 꺾였다 — 배지는 줄지도 꺾이지도 않게 */}
@@ -184,6 +199,7 @@ function 대가카드({ g }: { g: 대가요약 }) {
         <>
           <div className="flex items-baseline gap-1.5 flex-wrap">
             <span className="text-base font-bold text-text-primary tabular-nums">{fmtUSD(g.total)}</span>
+            {원화어림글(g.total, 환율) && <span className="text-2xs text-text-dim">{원화어림글(g.total, 환율)}</span>}
             <span className="text-2xs text-text-muted">{g.count}종목 · {분기이름(g.period)}</span>
           </div>
           <ul className="flex flex-col gap-1">
@@ -211,6 +227,7 @@ function 대가카드({ g }: { g: 대가요약 }) {
               <span className={g.sold ? 판색 : undefined}>매도 {g.sold ?? 0}</span>
             </p>
           )}
+          {g.returns && <수익률한줄 r={g.returns} />}
         </>
       )}
     </Link>
