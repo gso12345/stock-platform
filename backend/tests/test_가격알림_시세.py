@@ -160,6 +160,8 @@ class Test받기:
         """60초마다 받는데 수명이 그보다 짧으면 사이사이 캐시가 비어 '시세 없음' 으로 넘어간다"""
         _, 쓴것 = 캐시
         쓴것 += ["price:AAPL"]
+        # 앞 검사(다른 파일)가 막 담아 둔 애플 시세가 남아 있으면 '아직 싱싱하다' 며 안 받는다 — 전체로 돌릴 때만 깨졌다
+        cache.delete("price:AAPL")
         장(False, True)
         수명 = {}
         monkeypatch.setattr(S.cache, "set", lambda k, v, ttl=60: 수명.__setitem__(k, ttl))

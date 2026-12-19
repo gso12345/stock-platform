@@ -360,18 +360,26 @@ def _sec로(sec, 값배: float):
     return n if abs(math.log(n * 값배)) < abs(math.log(값배)) else None
 
 
-def _야후로(배, 값배: float):
+#: 야후가 적는 분할 비율 중 믿는 것 — 정수 분할(2:1 … 100:1)·병합과 작은 정수끼리의 비(3:2 · 5:4 · 2:3 …).
+#  야후는 회사를 쪼개 내보낸 것(분사)도 분할 칸에 1.243 같은 조정 비율로 적는다(미들비 2026년 3분기) — 그건 가진
+#  사람의 주식 수가 바뀐 게 아니다
+_야후비율 = sorted({*_배후보, *(p / q for p in range(1, 11) for q in range(1, 11))})
+
+
+def _야후로(배, 값배: float, 여럿: bool = False):
     """야후가 적은 두 분기 말 사이 액면분할(비율의 곱, 없으면 1) → 분할 비율 · None(분할 없음) · _없음(모른다).
-    야후는 3:2(1.5) 같은 비율도 적는다 — 1/100~100 이면 믿는다. 그래도 한 주 값이 분할 쪽으로 움직였을 때만"""
+    믿는 비율(_야후비율 의 0.1% 안)이고 한 주 값이 분할 쪽으로 움직였을 때만 분할로 본다. '분할 없음' 은 가진 사람이
+    하나일 때만 믿는다 — 여럿이면 그들의 주식 수가 더 센 증거다(티커가 엇갈려 다른 종목을 물었을 수 있다)"""
     try:
         배 = float(배)
     except (TypeError, ValueError):
         return _없음
-    if not 0.01 <= 배 <= 100:
-        return _없음
     if abs(배 - 1) < 1e-6:
-        return None
-    return 배 if abs(math.log(배 * 값배)) < abs(math.log(값배)) else _없음
+        return _없음 if 여럿 else None
+    맞음 = next((r for r in _야후비율 if abs(배 / r - 1) <= 0.001), None)
+    if 맞음 is None or abs(맞음 - 1) < 1e-9:
+        return _없음
+    return 맞음 if abs(math.log(맞음 * 값배)) < abs(math.log(값배)) else _없음
 
 
 def _대가들로(배들: list[float], 바탕증거: list[float], 값배: float) -> "float | None":
@@ -423,7 +431,7 @@ def 분할정하기(짝들: "list[tuple[float, float, float, float]]", sec=None,
         바탕[i] = (_맞는배(앞값 / (pv / ps), _바탕폭) or 1.0, _맞는배(지금값 / (v / s), _바탕폭) or 1.0)
     r = _sec로(sec, 지금값 / 앞값) if sec else _없음
     if r is _없음 and 야후 is not None:
-        r = _야후로(야후, 지금값 / 앞값)
+        r = _야후로(야후, 지금값 / 앞값, 여럿=len(쓸것) >= 2)
     if r is _없음:
         r = _대가들로([짝들[i][0] / 짝들[i][1] * 바탕[i][0] / 바탕[i][1] for i in 쓸것],
                     [바탕[i][0] for i in 쓸것 if 바탕[i][0] != 1.0]
@@ -1609,8 +1617,11 @@ def _흐름보기(gid: str, 보유: list[dict], 보낼: list[dict]) -> "dict | N
 
 
 def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
-    """업종별 비중(%) — 나스닥 분류(우리 종목 DB 가 쓰는 것)로 묶는다. ETF 는 'ETF', 모르는 것은 '기타'"""
+    """업종별 비중(%) — 나스닥 분류(우리 종목 DB 가 쓰는 것)로 묶는다. ETF 는 'ETF', 모르는 것은 '기타'.
+    분류를 아직 못 받았으면(서버가 막 떴다) 빈 목록 — 다 '기타' 로 보이지 않게"""
     from app.services.screening.table import 업종_한글
+    if not 분류:
+        return []
     합: dict[str, float] = {}
     for h in 보유:
         sym = 티커풀기(h, _티커표, 미국)
@@ -1623,12 +1634,17 @@ def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
     return [{"name": k, "weight": round(w, 2)} for k, w in 줄 if w > 0]
 
 
+_빈분류: dict = {}
+
+
 def _나스닥분류() -> dict:
+    """{심볼: (업종, 산업, 국가)}. 상세의 캐시 열쇠가 이것의 id 를 쓰므로, 비었을 때도 늘 같은 빈 dict 를
+    돌려준다(부를 때마다 새 {} 면 열쇠가 매번 달라 지어 둔 상세를 못 쓴다)"""
     try:
         from app.services.market.ranking_service import 나스닥_분류
-        return 나스닥_분류() or {}
+        return 나스닥_분류() or _빈분류
     except Exception:
-        return {}
+        return _빈분류
 
 
 def _요약(대가: dict, v: "dict | None", 기준: str, 미국: dict) -> dict:

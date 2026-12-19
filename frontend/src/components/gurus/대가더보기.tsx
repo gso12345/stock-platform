@@ -1,5 +1,5 @@
-/** 투자 대가 화면에 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 업종 비중 · 분기별 흐름 ·
- *  내 자산과 겹치는 종목. 목록(Gurus)과 한 사람(GuruDetail)이 함께 쓴다 */
+/** 투자 대가 화면에 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 비중 원그래프(종목별·업종별) ·
+ *  분기별 흐름 · 내 자산과 겹치는 종목. 목록(Gurus)과 한 사람(GuruDetail)이 함께 쓴다 */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,11 +8,12 @@ import {
   gurusApi, type 공시뒤수익률, type 대가종목, type 분기흐름, type 업종비중,
 } from "@/api/gurus";
 import { Card, cn } from "@/components/ui";
+import 비중원그래프, { type 비중보기 } from "@/components/chart/비중원";
 import { useAuthStore } from "@/store/authStore";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { fmtUSD } from "@/utils/formatters";
 import { 종목주소 } from "@/utils/종목주소";
-import { 분기이름, 비중글, 비중막대, 날짜글, use사고판색 } from "./대가공통";
+import { 분기이름, 비중글, 날짜글, use사고판색 } from "./대가공통";
 
 /** 내가 팔로우한 대가 id 들의 이름표 — 목록 카드의 종 표시와 한 사람 화면의 단추가 함께 쓴다 */
 export const 팔로우열쇠 = ["guru-follows"] as const;
@@ -133,25 +134,51 @@ export function 공시뒤수익률칸({ r }: { r: 공시뒤수익률 }) {
   );
 }
 
-/** 업종 비중 — 나스닥 분류. 한 가지 색 막대(가장 큰 업종이 꽉 찬 길이) */
-export function 업종비중칸({ sectors }: { sectors: 업종비중[] }) {
-  const 최대 = Math.max(0, ...sectors.map((s) => s.weight));
-  return (
-    <div className="flex flex-col gap-2">
-      <ol className="flex flex-col gap-2" aria-label="업종별 비중">
-        {sectors.map((s) => (
-          <li key={s.name} className="flex items-center gap-3">
-            <span className="w-20 shrink-0 text-xs text-text-secondary truncate" title={s.name}>{s.name}</span>
-            <div className="flex-1 min-w-0"><비중막대 weight={s.weight} 최대={최대} /></div>
-            <span className="w-14 shrink-0 text-right text-xs font-semibold tabular-nums text-text-primary">
-              {비중글(s.weight)}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="text-2xs text-text-dim break-keep">업종은 나스닥 분류예요. ETF 는 따로 모았고, 분류가 없는 종목은 기타예요.</p>
-    </div>
-  );
+/** 원 그래프 목록의 금액 — '$75.9B' 처럼 짧게(좁은 값 칸) */
+function 목록달러(v: number): string {
+  return 짧은달러(v) || fmtUSD(v);
+}
+
+/** 비중 — 종목별(평가액 큰 일곱 + 기타) · 업종별. 내 자산 '비중' 과 같은 원그래프(비중원그래프).
+ *  사용자: "대가 포트폴리오도 … 원그래프가 없어서 보기 불편한거 같아 — 다른 메뉴와 통일된 그래프로".
+ *  종목별의 기타에는 화면에 다 보내지 않은 나머지 종목(rest)까지 든다. 업종의 '기타'(분류 없음)는 회색 기타 조각으로 —
+ *  계열 색을 받은 '기타' 조각이 회색 '기타' 와 따로 있으면 무엇이 무엇인지 헷갈린다 */
+export function 대가비중칸({ 보유, 나머지, sectors, total }: {
+  보유: 대가종목[];
+  나머지?: { count: number; value: number } | null;
+  sectors?: 업종비중[] | null;
+  total: number;
+}) {
+  const 업종들 = (sectors ?? []).filter((s) => s.name !== "기타");
+  const 분류없음 = (sectors ?? []).find((s) => s.name === "기타");
+  const 보기들: 비중보기[] = [
+    {
+      id: "holdings",
+      label: "종목별",
+      단위: "종목",
+      값글: 목록달러,
+      조각들: 보유.map((h) => ({
+        id: h.cusip, name: h.display, value: h.value, 덧: h.symbol, 주소: 종목주소(h.market, h.symbol),
+      })),
+      남은것: 나머지 && 나머지.value > 0 ? { value: 나머지.value, 개수: 나머지.count } : null,
+    },
+  ];
+  if (업종들.length && total > 0) {
+    보기들.push({
+      id: "sectors",
+      label: "업종별",
+      목록최대: 12,
+      값글: 목록달러,
+      조각들: 업종들.map((s) => ({ name: s.name, value: (s.weight / 100) * total })),
+      남은것: 분류없음 ? { value: (분류없음.weight / 100) * total, 이름: "기타(분류 없음)" } : null,
+      아래: (
+        <p className="text-2xs text-text-dim break-keep">
+          업종은 나스닥 분류예요. ETF 는 따로 모았고, 분류가 없는 종목은 기타예요.
+        </p>
+      ),
+    });
+  }
+  return <비중원그래프 보기들={보기들} />;
 }
 
 /** '2026-09-30' → '26.3Q' — 좁은 칸의 분기 이름 */
@@ -176,11 +203,18 @@ function 칸바탕(w: number | null, 최대: number): React.CSSProperties | unde
   return { backgroundColor: `color-mix(in srgb, var(--accent-blue) ${Math.round(8 + 37 * 몫)}%, transparent)` };
 }
 
+/** 비중 표의 첫 칸(종목) — 옆으로 밀어도 붙어 있다. 표를 감싼 상자의 왼쪽 여백(1rem)으로
+ *  밀려난 숫자가 비쳐 보이지 않게, 그만큼 왼쪽을 카드 바탕색 그림자로 덮는다 */
+const 붙는칸 = "sticky left-0 z-10 bg-bg-card shadow-[-1rem_0_0_var(--bg-card)] text-left pr-2";
+
 /** 분기별 흐름 — 위: 분기마다 주식 평가액(막대) · 종목 수. 아래: 지금 상위 10종목의 분기별 비중(진할수록 큼) */
 export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
   const 최대합 = Math.max(0, ...flow.totals.map((t) => t ?? 0));
   const 최대비중 = Math.max(0, ...flow.rows.flatMap((r) => r.weights.map((w) => w ?? 0)));
   const 막대높이 = 72;
+  // 같은 회사의 다른 종류(구글 GOOGL·GOOG)는 이름이 같아 — 그때만 티커를 곁들인다
+  const 이름수 = new Map<string, number>();
+  for (const r of flow.rows) 이름수.set(r.display, (이름수.get(r.display) ?? 0) + 1);
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -213,7 +247,7 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
           <table className="w-full min-w-[36rem] text-xs border-separate border-spacing-y-0.5">
             <thead>
               <tr className="text-2xs text-text-dim">
-                <th scope="col" className="sticky left-0 z-10 bg-bg-card text-left font-medium pr-2 pb-1">종목</th>
+                <th scope="col" className={cn(붙는칸, "font-medium pb-1")}>종목</th>
                 {flow.periods.map((p) => (
                   <th key={p} scope="col" className="font-medium text-right px-1 pb-1 whitespace-nowrap">{분기짧게(p)}</th>
                 ))}
@@ -222,13 +256,21 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
             <tbody>
               {flow.rows.map((r) => {
                 const 주소 = 종목주소(r.market, r.symbol);
+                const 이름 = (
+                  <>
+                    {r.display}
+                    {r.symbol && (이름수.get(r.display) ?? 0) > 1 && (
+                      <>{" "}<span className="text-2xs font-normal text-text-dim">{r.symbol}</span></>
+                    )}
+                  </>
+                );
                 return (
                   <tr key={r.cusip}>
-                    <th scope="row" className="sticky left-0 z-10 bg-bg-card text-left font-semibold pr-2 max-w-[9rem]">
+                    <th scope="row" className={cn(붙는칸, "font-semibold max-w-[9rem]")}>
                       {주소 ? (
-                        <Link to={주소} className="block truncate text-text-primary hover:underline">{r.display}</Link>
+                        <Link to={주소} className="block truncate text-text-primary hover:underline">{이름}</Link>
                       ) : (
-                        <span className="block truncate text-text-primary">{r.display}</span>
+                        <span className="block truncate text-text-primary">{이름}</span>
                       )}
                     </th>
                     {r.weights.map((w, i) => (

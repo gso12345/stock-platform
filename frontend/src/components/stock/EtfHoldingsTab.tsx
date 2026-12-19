@@ -11,6 +11,7 @@ import { BarChart2, FileText } from "lucide-react";
 import api from "@/api/client";
 import { stocksApi, type ETF구성종목 } from "@/api/stocks";
 import { RowSkeleton, 못불러옴 } from "@/components/ui";
+import 비중원그래프, { type 비중보기 } from "@/components/chart/비중원";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtDate } from "@/utils/formatters";
 import { 종목주소 } from "@/utils/종목주소";
@@ -39,8 +40,58 @@ const SECTOR_KO: Record<string, string> = {
   energy: "에너지",
   basic_materials: "소재",
   real_estate: "부동산",
+  /* 야후(yfinance funds_data.sector_weightings)는 밑줄 없이 'realestate' 로 준다 — 영어 그대로 나왔다 */
+  realestate: "부동산",
   utilities: "유틸리티",
 };
+
+/** 원으로 그려도 되는 비중인가 — 음수(공매도)가 있거나 합이 100% 를 넘으면(레버리지·스왑) 원은 거짓말이 된다.
+ *  반올림으로 조금 넘는 것(100.4%)은 괜찮다 */
+export function 원으로될비중(몫들: number[]): boolean {
+  const 합 = 몫들.reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0);
+  return 몫들.length > 0 && 몫들.every((v) => Number.isFinite(v) && v >= 0) && 합 > 0 && 합 <= 101;
+}
+
+/** 구성 비중 원 — 종목별(상위 N개 + 목록에 없는 나머지는 기타로) · 섹터별. 원으로 그릴 수 없는 기준은 뺀다 */
+export function ETF비중보기들(
+  holdings: ETF구성종목[], sectors: { sector: string; pct: number }[], total: number | undefined,
+  갈곳: (h: ETF구성종목) => string | null,
+): 비중보기[] {
+  const 보기들: 비중보기[] = [];
+  const 몫들 = holdings.map((h) => h.pct ?? 0);
+  if (원으로될비중(몫들)) {
+    const 합 = 몫들.reduce((s, v) => s + v, 0);
+    /* 상위 25개만 알려 주는 ETF(S&P500 은 504개)는 나머지가 크다 — 그것을 빼면 상위 종목이 실제보다 커 보인다.
+       반올림 찌꺼기(0.3%p 아래)는 버린다 */
+    const 남은 = 100 - 합;
+    const 더있음 = !!total && total > holdings.length;
+    보기들.push({
+      id: "holdings",
+      label: "종목별",
+      단위: "종목",
+      조각들: holdings.map((h, i) => ({
+        id: `${h.symbol || h.name}-${i}`,
+        name: h.name || h.symbol,
+        value: h.pct ?? 0,
+        덧: h.name && h.symbol ? h.symbol : null,
+        주소: 갈곳(h),
+      })),
+      남은것: 남은 >= 0.3 ? { value: 남은, 개수: 더있음 ? total! - holdings.length : undefined } : null,
+    });
+  }
+  if (원으로될비중(sectors.map((s) => s.pct))) {
+    const 남은 = 100 - sectors.reduce((s, x) => s + x.pct, 0);
+    보기들.push({
+      id: "sectors",
+      label: "섹터별",
+      목록최대: 12,
+      조각들: sectors.map((s) => ({ name: SECTOR_KO[s.sector] ?? s.sector, value: s.pct })),
+      /* 현금·채권처럼 섹터가 없는 몫 — 빼면 섹터가 실제보다 커 보인다 */
+      남은것: 남은 >= 0.3 ? { value: 남은 } : null,
+    });
+  }
+  return 보기들;
+}
 
 export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Market }) {
   const navigate = useNavigate();
@@ -102,17 +153,26 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
   );
 
   const maxPct = holdings.length ? Math.max(...holdings.map(h => h.pct ?? 0)) || 1 : 1;
+  /* 원그래프 — 내 자산 비중과 같은 모양(사용자: "ETF 보유비중 … 원그래프가 없어서 보기 불편") */
+  const 원보기들 = ETF비중보기들(holdings, sectors, data?.total, 갈곳);
+  const 섹터원있음 = 원보기들.some((v) => v.id === "sectors");
 
   return (
     <div className="flex flex-col gap-4">
+      {원보기들.length > 0 && (
+        <비중원그래프 보기들={원보기들} 제목글="구성 비중"
+          제목={data?.as_of ? `${기준일(data.as_of)} 기준` : undefined} />
+      )}
+
       {/* 상위 보유종목 */}
       {holdings.length > 0 && (
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <h2 className="text-base font-semibold text-text-primary">상위 보유종목</h2>
+          <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
+            {/* 휴대폰에서 오른쪽 글이 길면 제목이 '상위 보유종 / 목' 으로 꺾였다 — 제목은 줄지 않고 오른쪽 글이 꺾인다 */}
+            <h2 className="text-base font-semibold text-text-primary shrink-0">상위 보유종목</h2>
             {/* 출처·기준일도 같이. 전체가 더 많으면(S&P500 은 504개) 비중 큰 것만 보인다고 알린다 —
                 '25종목' 만 적으면 ETF 가 25종목만 담은 줄 안다 */}
-            <span className="text-xs text-text-muted text-right">
+            <span className="text-xs text-text-muted text-right min-w-0 break-keep">
               {data?.total && data.total > holdings.length
                 ? `전체 ${data.total.toLocaleString("ko-KR")}개 중 ${holdings.length}개`
                 : `${holdings.length}종목`}
@@ -173,8 +233,8 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
         </div>
       )}
 
-      {/* 섹터 비중 */}
-      {sectors.length > 0 && (
+      {/* 섹터 비중 — 원(섹터별)으로 그렸으면 같은 것을 막대로 또 적지 않는다. 원으로 못 그릴 때만 막대로 */}
+      {sectors.length > 0 && !섹터원있음 && (
         <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
           <div className="px-4 py-3 border-b border-border">
             <h2 className="text-base font-semibold text-text-primary">섹터 비중</h2>
