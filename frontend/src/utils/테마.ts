@@ -9,22 +9,37 @@
  *   · 스크롤바·고르기 목록·날짜 달력·체크박스 같은 브라우저 부품이 기기 설정을 따른다(앱 다크인데 하얀 달력)
  *   · 크롬 '웹사이트 어둡게'·삼성 인터넷 다크 모드가 앱이 칠한 색 위에 제 다크 처리를 덧칠한다 —
  *     앱 라이트가 새까만 '가짜 다크' 가 되고, 앱 다크도 테두리가 하얗게 바뀌었다(같은 다크인데 색이 다르다)
- * 그래서 앱이 고른 밝기를 그대로 알린다: 다크는 `dark`, 라이트는 `only light`('only' 가 있어야 브라우저가 어둡게
- * 덧칠하지 않는다). 휴대폰 상태 표시줄 색도 같이 — 바로 아래 머리 줄(bg-primary)과 같은 색이라야 경계가 안 보인다.
+ * 그래서 브라우저 부품의 색 모드는 CSS 가 앱 설정대로 정한다(index.css — html 의 color-scheme: only dark / only light).
+ * 'only' 는 '덧칠하지 말라' 는 표시다.
+ *
+ * 그래도 삼성 인터넷은 덧칠했다(사용자: "핸드폰 설정(화이트, 다크) 앱설정(화이트,다크) 경우의 수가 4개야. 2개로 줄여줘"
+ * — 보낸 화면의 색을 재 보니 앱 다크의 남색 카드(#1a1f2e)가 회색(#1f1f1f)으로 바뀌어 있었다). 삼성 인터넷의 다크 모드는
+ * 크롬과 다른 제 방식이라, 판(버전)·설정에 따라 사이트의 표시를 보기도 하고 안 보기도 한다. 알려진 신호를 다 준다 —
+ *   · 메타 color-scheme 은 'light dark'(둘 다 있다) 하나로 둔다 — 삼성 인터넷의 '맞춰 어둡게(Adaptive Force Dark)' 는
+ *     이 메타에 dark 가 있어야 손을 뗀다고 한다. 예전처럼 'dark'·'only light' 로 바꿔 끼우면 앱 라이트 쪽에는 dark 가 없다.
+ *     크롬에서는 CSS 의 'only' 가 정하므로 그대로다(강제 다크를 켠 크로뮴에서 찍어 확인 — 예전 값과 결과가 같다).
+ *   · CSS 에 prefers-color-scheme 규칙을 둔다(같은 값을 다시 적을 뿐) — '제 다크 화면이 있는 사이트' 로 보게.
+ *   · 그래도 덧칠하는 판(사이트가 끌 수 없는 판)을 쓰는 사람에게는 설정 창이 끄는 길을 알려 준다(삼성인터넷인가).
+ * 휴대폰 상태 표시줄 색은 앱이 고른 밝기·디자인대로 — 바로 아래 머리 줄(bg-primary)과 같은 색이라야 경계가 안 보인다.
  *
  * 화면이 그려지기 전에는 index.html 의 첫 스크립트가 같은 일을 한다(여기를 못 부른다) — 둘이 같은지는
  * utils/__tests__/테마.test.ts 가 실제로 돌려 본다.
  */
-export const 상태줄색 = { light: "#f2f4f7", dark: "#0f1117", 예전light: "#f8fafc" } as const;
+export const 상태줄색 = { light: "#f2f4f7", dark: "#101114", 예전light: "#f8fafc", 예전dark: "#0f1117" } as const;
 
-/** 브라우저에 알릴 색 모드 — 라이트는 'only' 를 붙여야 브라우저가 어둡게 덧칠하지 않는다 */
-export function 색모드(밝음: boolean): string {
-  return 밝음 ? "only light" : "dark";
+/** 메타로 알리는 색 모드 — 늘 '둘 다 있다'. 실제로 그리는 색 모드는 CSS 가 앱 설정대로 정한다(위 설명) */
+export const 메타색모드 = "light dark";
+
+/** 휴대폰 상태 표시줄 색 — 머리 줄(bg-primary)과 같은 색. 예전 디자인은 머리 줄 색이 달라 따로 */
+export function 상태줄(밝음: boolean, 예전디자인 = false): string {
+  if (예전디자인) return 밝음 ? 상태줄색.예전light : 상태줄색.예전dark;
+  return 밝음 ? 상태줄색.light : 상태줄색.dark;
 }
 
-/** 휴대폰 상태 표시줄 색 — 머리 줄(bg-primary)과 같은 색. 예전 디자인의 밝은 화면은 머리 줄 색이 달라 따로 */
-export function 상태줄(밝음: boolean, 예전디자인 = false): string {
-  return !밝음 ? 상태줄색.dark : 예전디자인 ? 상태줄색.예전light : 상태줄색.light;
+/** 삼성 인터넷인가 — 휴대폰이 다크면 사이트 색을 제 색으로 덧칠하는 판이 있어, 설정 창이 끄는 길을 알려 준다.
+ *  홈 화면에 깔아 쓰는 앱(삼성 인터넷으로 설치)도 같은 글자가 붙는다 */
+export function 삼성인터넷인가(ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return /SamsungBrowser\//i.test(ua);
 }
 
 /**
@@ -37,6 +52,6 @@ export function 테마적용(밝음: boolean, 예전디자인 = false, 문서: D
   html.classList.toggle("light", 밝음);
   html.classList.toggle("dark", !밝음);
   html.classList.toggle("design-classic", 예전디자인);
-  문서.querySelector('meta[name="color-scheme"]')?.setAttribute("content", 색모드(밝음));
+  // 메타 color-scheme 은 건드리지 않는다 — 늘 '둘 다 있다'(index.html). 그리는 색 모드는 클래스를 따라 CSS 가 정한다
   문서.querySelector('meta[name="theme-color"]')?.setAttribute("content", 상태줄(밝음, 예전디자인));
 }

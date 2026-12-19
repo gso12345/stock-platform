@@ -425,7 +425,8 @@ export function Tabs({
                  넓어져 모바일에서 가로 스크롤이 길어진다 */
               size === "md" ? "text-sm" : size === "xs" ? "text-2xs" : "text-xs",
               fill && "flex-1",
-              on ? cn("bg-bg-raised text-text-primary", subtle ? "classic:bg-bg-card classic:shadow-card"
+              /* 고른 칸 — 밝은 화면은 흰 알약·먹색 글자, 다크는 파랗게 물든 알약(index.css --select-*) */
+              on ? cn("bg-select-pill text-select-ink", subtle ? "classic:bg-bg-card classic:shadow-card"
                                                               : "shadow-card classic:bg-accent-blue classic:text-white classic:shadow")
                  : "text-text-secondary hover:text-text-primary classic:text-text-muted",
             )}
@@ -475,7 +476,8 @@ export function UnderlineTabs({ tabs, active, onChange, className, ariaLabel, on
             onMouseEnter={onHover ? () => onHover(t.id) : undefined}
             className={cn(
               "flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap pt-1 pb-2.5 text-md font-bold border-b-2 -mb-px transition-colors",
-              on ? "border-accent-blue text-text-primary"
+              /* 고른 탭 글자 — 밝은 화면은 먹색, 다크는 파랑(--select-ink) */
+              on ? "border-accent-blue text-select-ink"
                  : "border-transparent text-text-muted hover:text-text-secondary",
             )}
           >

@@ -941,7 +941,7 @@ export default function PostDetail() {
                 {(["latest", "popular"] as const).map(s => (
                   <button key={s} onClick={() => setCommentSort(s)} aria-pressed={commentSort === s}
                     className={`text-2xs px-2.5 py-1 rounded-lg transition-all font-medium ${
-                      commentSort === s ? "bg-bg-card text-text-primary shadow-card" : "text-text-dim hover:text-text-secondary"
+                      commentSort === s ? "bg-select-pill text-select-ink shadow-card classic:bg-bg-card" : "text-text-dim hover:text-text-secondary"
                     }`}>
                     {s === "latest" ? "최신순" : "인기순"}
                   </button>

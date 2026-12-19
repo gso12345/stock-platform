@@ -33,7 +33,8 @@ describe("화면 탭(UnderlineTabs) — 글자와 밑줄만", () => {
     for (const 없을것 of ["bg-bg-card", "rounded-t-xl"]) expect(반(줄)).not.toContain(없을것);
     const 켜짐 = screen.getByRole("tab", { name: /KB/ });
     expect(켜짐.getAttribute("aria-selected")).toBe("true");
-    expect(반(켜짐)).toEqual(expect.arrayContaining(["border-accent-blue", "text-text-primary", "border-b-2"]));
+    // 글자색은 '고른 것' 색 — 밝은 화면·예전 디자인은 진한 글자(--text-primary), 새 디자인 다크만 파란 기
+    expect(반(켜짐)).toEqual(expect.arrayContaining(["border-accent-blue", "text-select-ink", "border-b-2"]));
     expect(켜짐.className).not.toMatch(/\bbg-/);
     const 꺼짐 = screen.getByRole("tab", { name: /신한/ });
     expect(반(꺼짐)).toEqual(expect.arrayContaining(["border-transparent", "text-text-muted"]));

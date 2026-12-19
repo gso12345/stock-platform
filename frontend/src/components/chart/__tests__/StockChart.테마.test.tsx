@@ -31,8 +31,18 @@ vi.mock("lightweight-charts", () => {
   };
 });
 
-import StockChart, { getThemeColors } from "@/components/chart/StockChart";
+import { readFileSync } from "fs";
+import { resolve } from "path";
+import StockChart, { getThemeColors, 차트판 } from "@/components/chart/StockChart";
 import { useSettingsStore } from "@/store/settingsStore";
+
+const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");
+/** index.css 의 한 덩어리(선택자 { … })에서 변수 값 */
+const 값 = (선택자: string, 이름: string) => {
+  const 시작 = css.indexOf(`${선택자} {`);
+  const 덩어리 = css.slice(시작, css.indexOf("}", 시작));
+  return 덩어리.match(new RegExp(`${이름}:\\s*(#[0-9a-fA-F]{6})`))![1].toLowerCase();
+};
 
 const 봉들 = Array.from({ length: 40 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 0, 2 + i)).toISOString().slice(0, 10);
@@ -55,7 +65,7 @@ describe("종목 차트 색", () => {
   it("테마마다 카드·글자·선 색이 다르다 — 등락 색은 설정을 따른다", () => {
     const 다크 = getThemeColors("red-blue", false);
     const 라이트 = getThemeColors("red-blue", true);
-    expect(다크.card).toBe("#1a1f2e");
+    expect(다크.card).toBe(차트판.dark.card);
     expect(라이트.card).toBe("#ffffff");
     expect(라이트.text).not.toBe(다크.text);
     expect(라이트.border).not.toBe(다크.border);
@@ -65,11 +75,29 @@ describe("종목 차트 색", () => {
 
   it("떠 있는 동안 테마가 바뀌면 새 색으로 다시 그린다 — 오가도", async () => {
     render(<StockChart data={봉들 as never} height={300} />);
-    expect(바탕()).toBe("#1a1f2e");
+    expect(바탕()).toBe(차트판.dark.card);
     await act(async () => { document.documentElement.classList.replace("dark", "light"); });
     expect(바탕(), "라이트로 바꿨는데 차트가 다크 판 그대로다").toBe("#ffffff");
     await act(async () => { document.documentElement.classList.replace("light", "dark"); });
-    expect(바탕()).toBe("#1a1f2e");
+    expect(바탕()).toBe(차트판.dark.card);
+  });
+
+  it("판 색이 화면 카드 색과 같다 — 다크는 디자인마다(새 먹색 · 예전 남색)", () => {
+    expect(차트판.dark.card).toBe(값(":root", "--bg-card"));
+    expect(차트판.dark.border).toBe(값(":root", "--border-default"));
+    expect(차트판.dark.text).toBe(값(":root", "--text-secondary"));
+    expect(차트판.예전dark.card).toBe(값("html.design-classic:not(.light)", "--bg-card"));
+    expect(차트판.예전dark.border).toBe(값("html.design-classic:not(.light)", "--border-default"));
+    expect(차트판.예전dark.text).toBe(값("html.design-classic:not(.light)", "--text-secondary"));
+    expect(getThemeColors("red-blue", false, true).card).toBe(차트판.예전dark.card);
+    expect(getThemeColors("red-blue", true, true).card, "밝은 화면은 두 디자인 모두 흰 판").toBe("#ffffff");
+  });
+
+  it("떠 있는 동안 디자인을 바꿔도 다시 그린다", async () => {
+    render(<StockChart data={봉들 as never} height={300} />);
+    expect(바탕()).toBe(차트판.dark.card);
+    await act(async () => { document.documentElement.classList.add("design-classic"); });
+    expect(바탕(), "예전 디자인으로 바꿨는데 새 디자인 판 그대로다").toBe(차트판.예전dark.card);
   });
 
   it("라이트로 열면 처음부터 라이트 판 — 다크로 한 번 그렸다 다시 그리지 않는다", () => {

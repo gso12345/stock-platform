@@ -12,6 +12,7 @@ import { NotificationToggles } from "@/components/community/NotificationSettings
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
 import { 꺼진스위치 } from "@/utils/디자인모양";
+import { 삼성인터넷인가 } from "@/utils/테마";
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
@@ -57,6 +58,14 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 </button>
               ))}
             </div>
+            {/* 삼성 인터넷은 휴대폰이 다크면 앱 색 위에 제 다크 처리를 덧칠하는 판이 있다 — 사이트가 끌 수 없는 판이라
+                쓰는 사람이 끄는 길을 알려 준다(사용자: "핸드폰 설정 … 앱설정 … 경우의 수가 4개야. 2개로 줄여줘" — utils/테마.ts) */}
+            {삼성인터넷인가() && (
+              <p className="mt-2 text-2xs text-text-muted leading-relaxed" data-testid="삼성인터넷안내">
+                휴대폰이 다크 모드일 때 삼성 인터넷이 앱 색을 바꿔 칠하면, 삼성 인터넷 <b className="font-semibold text-text-secondary">설정 → Labs →
+                &lsquo;웹사이트 다크 테마 사용&rsquo;</b>을 켜 주세요. 그러면 여기서 고른 테마 그대로 보여요.
+              </p>
+            )}
           </div>
 
           {/* 디자인 — 새 디자인(A. 맑음)과 그 전 디자인 가운데(사용자: "설정에서 전에 버전이랑 이번버전이랑 설정할 수
@@ -277,13 +286,13 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 디자인 칸의 작은 견본 — 화면을 나누는 탭 하나로 두 디자인을 보인다(새: 회색 홈 위 흰 알약 · 예전: 테두리 상자 위
- *  파란 칸, 고정폭 숫자). 일부러 classic: 을 붙이지 않는다 — 지금 어느 디자인을 쓰든 견본은 제 모양 그대로 */
+/** 디자인 칸의 작은 견본 — 화면을 나누는 탭 하나로 두 디자인을 보인다(새: 회색 홈 위 흰 알약, 다크는 파랗게 물든 알약 ·
+ *  예전: 테두리 상자 위 파란 칸, 고정폭 숫자). 일부러 classic: 을 붙이지 않는다 — 지금 어느 디자인을 쓰든 견본은 제 모양 그대로 */
 function 디자인견본({ 종류 }: { 종류: 디자인 }) {
   if (종류 === "new") {
     return (
       <span aria-hidden className="flex items-center gap-0.5 p-0.5 rounded-lg bg-bg-hover font-sans">
-        <span className="px-2 py-0.5 rounded-lg bg-bg-raised shadow-card text-2xs font-bold text-text-primary">국내</span>
+        <span className="px-2 py-0.5 rounded-lg bg-select-pill shadow-card text-2xs font-bold text-select-ink">국내</span>
         <span className="px-2 py-0.5 text-2xs font-semibold text-text-secondary">12.5</span>
       </span>
     );

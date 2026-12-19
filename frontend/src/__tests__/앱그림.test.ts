@@ -75,11 +75,17 @@ describe("12번 — 아이폰 시작 화면", () => {
     }
   });
 
-  it("바탕은 앱·안드로이드 시작 화면과 같은 색이고, 그림은 가볍다", () => {
-    expect(매니페스트.background_color).toBe("#0b0e17");
+  it("바탕은 앱(새 디자인 다크의 --bg-base)·안드로이드 시작 화면과 같은 색이고, 그림은 가볍다", () => {
+    // 앱 속 시작 화면은 bg-bg-base — 처음 뜨는 다크(:root)의 그 값과 같아야 이어받을 때 색이 튀지 않는다
+    const css = readFileSync(resolve(앞단, "src/index.css"), "utf-8");
+    const 다크 = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
+    const 바탕 = 다크.match(/--bg-base:\s*(#[0-9a-f]{6});/i)?.[1]?.toLowerCase();
+    expect(바탕).toMatch(/^#[0-9a-f]{6}$/);
+    expect(매니페스트.background_color).toBe(바탕);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(바탕!.slice(i, i + 2), 16));
     for (const { href } of 시작그림) {
       const 그림 = png(resolve(공개, href.slice(1)));
-      expect(그림.첫점, href).toEqual({ r: 0x0b, g: 0x0e, b: 0x17, a: 255 });
+      expect(그림.첫점, href).toEqual({ r, g, b, a: 255 });
       expect(그림.바이트, href).toBeLessThan(300_000);
     }
   });

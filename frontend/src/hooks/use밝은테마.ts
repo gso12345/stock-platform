@@ -12,15 +12,26 @@ import { useEffect, useState } from "react";
  * 보면 아직 옛 클래스인 채로 차트를 다시 그린다 — 클래스가 바뀐 뒤에 알려 주는 쪽이 맞다.
  */
 export function use밝은테마(): boolean {
-  const [밝음, set밝음] = useState(
-    () => typeof document !== "undefined" && document.documentElement.classList.contains("light"));
+  return useHtml클래스("light");
+}
+
+/** 지금 화면이 예전 디자인인가 — html 의 design-classic 클래스(설정 → 디자인). 캔버스 차트의 다크 판 색이 두 디자인에서
+ *  다르다(새 디자인 먹색 · 예전 남색) */
+export function use예전디자인(): boolean {
+  return useHtml클래스("design-classic");
+}
+
+/** html 에 그 클래스가 있는가 — 바뀌면 다시 그린다 */
+function useHtml클래스(이름: string): boolean {
+  const [있음, set있음] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains(이름));
   useEffect(() => {
     const html = document.documentElement;
-    const 보기 = () => set밝음(html.classList.contains("light"));
+    const 보기 = () => set있음(html.classList.contains(이름));
     보기();
     const 지켜보기 = new MutationObserver(보기);
     지켜보기.observe(html, { attributes: true, attributeFilter: ["class"] });
     return () => 지켜보기.disconnect();
-  }, []);
-  return 밝음;
+  }, [이름]);
+  return 있음;
 }
