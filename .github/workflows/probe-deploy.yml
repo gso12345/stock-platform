@@ -1,0 +1,148 @@
+name: 배포 확인(임시) — 투자 대가 더하기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-deploy.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error
+          from urllib.parse import quote
+          WEB = "https://stock-platform-one.vercel.app"
+          SRV = "https://stock-platform-ksmu.onrender.com"
+
+          def 받기(주소, 시한=120, 방법="GET"):
+              요청 = urllib.request.Request(주소, headers={"User-Agent": "deploy-probe"}, method=방법)
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return 0, str(e).encode()
+
+          def 제이슨(주소):
+              s, b = 받기(주소)
+              try:
+                  return s, json.loads(b)
+              except Exception:
+                  return s, b[:200]
+
+          def 줄(h, *키):
+              return {k: h.get(k) for k in 키 if h.get(k) not in (None, "", [], {})}
+
+          # ── 화면(버셀) — 이번 빌드의 조각이 올라왔나 ──
+          찾을것 = {
+              "분기별 흐름": "분기별 흐름",
+              "새 공시 알림": "새 공시 알림",
+              "공시 뒤 수익률": "공시 뒤 수익률",
+              "업종 비중": "업종 비중",
+              "겹치는 종목": "내 자산과 겹치는",
+              "알림 종류": "투자 대가 새 공시",
+              "업데이트 내역": "모든 화면의 탭 제목",
+          }
+          for 차례 in range(30):
+              s, html = 받기(WEB + "/")
+              html = html.decode("utf-8", "replace")
+              남은 = re.findall(r'(?:src|href)="(/assets/[^"]+\.(?:js|css))"', html)
+              본것, 모은 = set(), ""
+              while 남은 and len(본것) < 300:
+                  길 = 남은.pop()
+                  if 길 in 본것:
+                      continue
+                  본것.add(길)
+                  _, 본문 = 받기(WEB + quote(길))
+                  본문 = 본문.decode("utf-8", "replace")
+                  모은 += 본문
+                  for 이름 in re.findall(r'"\./([^"/]+\.js)"', 본문) + re.findall(r'"/?assets/([^"/]+\.(?:js|css))"', 본문):
+                      if "/assets/" + 이름 not in 본것:
+                          남은.append("/assets/" + 이름)
+              결과 = {k: (v in 모은) for k, v in 찾을것.items()}
+              print(f"[화면 {차례}] {s} 조각 {len(본것)} —", 결과, flush=True)
+              if all(결과.values()):
+                  break
+              time.sleep(30)
+
+          # ── 서버(렌더) — 새 코드가 떴나: /gurus/follows 가 401(로그인 필요)이면 새 코드(옛 코드는 404) ──
+          새서버 = False
+          for 차례 in range(40):
+              s, b = 받기(SRV + "/api/v1/gurus/follows")
+              print(f"[서버 {차례}] /gurus/follows → {s}", flush=True)
+              if s == 401:
+                  새서버 = True
+                  break
+              time.sleep(30)
+          print("health:", 받기(SRV + "/health")[0])
+          if not 새서버:
+              raise SystemExit("새 서버가 안 떴어요")
+          print("로그인 없이 팔로우 켜기 →", 받기(SRV + "/api/v1/gurus/buffett/follow", 방법="PUT")[0],
+                "| 끄기 →", 받기(SRV + "/api/v1/gurus/buffett/follow", 방법="DELETE")[0])
+
+          # ── 분기별 흐름이 채워질 때까지(자료판이 바뀌어 한 번 새로 받는다) ──
+          for 차례 in range(50):
+              s, v = 제이슨(SRV + "/api/v1/gurus")
+              s2, d = 제이슨(SRV + "/api/v1/gurus/buffett")
+              흐름 = d.get("flow") if isinstance(d, dict) else None
+              받은 = len([g for g in v.get("gurus", []) if g.get("loaded")]) if isinstance(v, dict) else None
+              print(f"[흐름 {차례}] 목록 {s} 받은 {받은} refreshing {v.get('refreshing') if isinstance(v, dict) else '-'}"
+                    f" | 버핏 {s2} 흐름 분기 {len(흐름['periods']) if 흐름 else 0}", flush=True)
+              if 흐름 and len(흐름["periods"]) >= 4 and isinstance(v, dict) and not v.get("refreshing"):
+                  break
+              time.sleep(30)
+
+          s, v = 제이슨(SRV + "/api/v1/gurus")
+          if isinstance(v, dict):
+              print("대가 수:", len(v.get("gurus", [])), "| 받은", len([g for g in v["gurus"] if g.get("loaded")]),
+                    "| failed", v.get("failed"), "| basis", v.get("basis_period"))
+              print("새로 넣은 6명:", [(g["id"], g.get("loaded"), g.get("period"), g.get("count")) for g in v["gurus"]
+                                   if g["id"] in ("greenblatt", "hohn", "laffont", "miller", "cohen", "cooperman")])
+
+          s, d = 제이슨(SRV + "/api/v1/gurus/buffett")
+          if isinstance(d, dict):
+              f = d.get("flow") or {}
+              print("버핏 흐름 분기:", f.get("periods"))
+              print("버핏 흐름 합계(B):", [round(t / 1e9, 1) if t else t for t in f.get("totals") or []], "| 종목 수", f.get("counts"))
+              for r in f.get("rows") or []:
+                  print("   ", r.get("symbol"), r.get("display"), r.get("weights"))
+              print("버핏 업종 비중:", d.get("sectors"))
+              print("버핏 공시 뒤 수익률:", d.get("returns"))
+
+          for gid, 낱말 in (("peltz", "Ferguson"), ("gayner", "Berkshire"), ("watsa", "Berkshire"), ("nps", "Occidental"),
+                            ("dalio", "Middleby"), ("greenblatt", "Middleby")):
+              s, d = 제이슨(f"{SRV}/api/v1/gurus/{gid}")
+              if not isinstance(d, dict):
+                  print(gid, s, d); continue
+              맞은 = [줄(h, "symbol", "display", "name", "change", "change_pct", "from_name", "split", "weight")
+                     for h in d.get("holdings") or [] if 낱말.lower() in json.dumps(h, ensure_ascii=False).lower()]
+              판것 = [줄(h, "symbol", "display", "name") for h in d.get("sold") or []
+                     if 낱말.lower() in json.dumps(h, ensure_ascii=False).lower()]
+              print(f"{gid} '{낱말}':", s, 맞은, "| 매도 칸:", 판것)
+              if gid == "peltz":
+                  print("  펠츠 업종:", d.get("sectors"))
+
+          for 종목 in ("BRK.B", "BRK-B"):
+              s, d = 제이슨(f"{SRV}/api/v1/stocks/US/{quote(종목)}/detail")
+              print(f"상세 {종목}:", s, 줄(d, "name", "name_en", "symbol") if isinstance(d, dict) else d)
+              s, d = 제이슨(f"{SRV}/api/v1/gurus/holders/{quote(종목)}")
+              print(f"가진 대가 {종목}:", s, [(x.get("id"), x.get("weight")) for x in (d.get("holders") or [])] if isinstance(d, dict) else d)
+
+          # ── 공시 뒤 수익률 — 시작하고 12분 뒤부터 잰다 ──
+          for 차례 in range(30):
+              s, v = 제이슨(SRV + "/api/v1/gurus")
+              있음 = [(g["id"], g["returns"].get("ret"), g["returns"].get("spy")) for g in (v.get("gurus") or [])
+                     if g.get("returns")] if isinstance(v, dict) else []
+              print(f"[수익률 {차례}] {s} 잰 대가 {len(있음)}", flush=True)
+              if 있음:
+                  print("   ", 있음)
+                  break
+              time.sleep(60)
+          s, d = 제이슨(SRV + "/api/v1/gurus/buffett")
+          if isinstance(d, dict):
+              print("버핏 공시 뒤 수익률:", d.get("returns"))
