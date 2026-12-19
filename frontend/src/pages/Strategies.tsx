@@ -141,15 +141,15 @@ export default function Strategies() {
                 이미 보이는데, 자산배분이 섞이면서 '내가 무엇을 몇 개
                 저장했나' 가 더 알고 싶은 수가 됐다. */}
             <Card className="flex flex-col items-center gap-1 py-4">
-              <div className="text-xs font-medium text-text-muted uppercase tracking-wide">전체</div>
+              <div className="text-xs font-medium text-text-muted">전체</div>
               <div className="text-2xl font-bold font-mono text-text-primary">{totalCount}</div>
             </Card>
             <Card className="flex flex-col items-center gap-1 py-4">
-              <div className="text-xs font-medium text-text-muted uppercase tracking-wide">매매 신호</div>
+              <div className="text-xs font-medium text-text-muted">매매 신호</div>
               <div className="text-2xl font-bold font-mono text-accent-blue">{신호수}</div>
             </Card>
             <Card className="flex flex-col items-center gap-1 py-4">
-              <div className="text-xs font-medium text-text-muted uppercase tracking-wide">자산배분</div>
+              <div className="text-xs font-medium text-text-muted">자산배분</div>
               <div className="text-2xl font-bold font-mono text-accent-purple">{배분수}</div>
             </Card>
           </div>

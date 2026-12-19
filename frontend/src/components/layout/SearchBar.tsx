@@ -186,10 +186,11 @@ export default function SearchBar() {
   return (
     <div ref={containerRef} className="relative w-full max-w-xs md:max-w-sm">
       {/* 검색 입력창 */}
+      {/* 새 디자인(A. 맑음) — 테두리 없이 머리 줄(바닥색) 위의 흰 칸. 펼치면 파란 테두리와 그림자 */}
       <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-all ${
-        open ? "border-accent-blue/60 bg-bg-card shadow-float" : "border-border bg-bg-elevated hover:border-border-light"
+        open ? "border-accent-blue/60 bg-bg-card shadow-float" : "border-transparent bg-bg-card hover:border-border-light"
       }`}>
-        <Search size={13} className="text-text-muted flex-shrink-0" />
+        <Search size={16} className="text-text-muted flex-shrink-0" />
         <input
           ref={inputRef}
           className="flex-1 bg-transparent text-sm text-text-primary placeholder-text-muted focus:outline-none min-w-0"
@@ -299,7 +300,7 @@ export default function SearchBar() {
                   <div className="px-3 pt-3 pb-1.5 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Clock size={11} className="text-text-dim"/>
-                      <span className="text-2xs font-semibold text-text-dim uppercase tracking-widest">최근 검색</span>
+                      <span className="text-2xs font-semibold text-text-dim">최근 검색</span>
                     </div>
                     <button onMouseDown={(e) => { e.preventDefault(); localStorage.removeItem(RECENT_KEY); setRecent([]); }}
                       className="text-2xs text-text-dim hover:text-text-muted transition-colors">전체 삭제</button>
@@ -327,7 +328,7 @@ export default function SearchBar() {
               <div className="px-3 pt-3 pb-1.5">
                 <div className="flex items-center gap-1.5">
                   <TrendingUp size={11} className="text-text-dim"/>
-                  <span className="text-2xs font-semibold text-text-dim uppercase tracking-widest">인기 종목</span>
+                  <span className="text-2xs font-semibold text-text-dim">인기 종목</span>
                 </div>
               </div>
               {POPULAR.map((item, i) => {

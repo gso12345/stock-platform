@@ -561,7 +561,7 @@ describe("구역 제목", () => {
     const 셋 = screen.getByRole("heading", { level: 3, name: "보유" });
     rerender(<SectionTitle as="h2" className="mb-0">보유</SectionTitle>);
     const 둘 = screen.getByRole("heading", { level: 2, name: "보유" });
-    expect(둘.className).toContain("uppercase");
+    expect(둘.className).toContain("text-text-primary");
     expect(둘.className).toContain("mb-0");
     expect(둘.className).not.toContain("mb-2");
     expect(셋.tagName).toBe("H3");

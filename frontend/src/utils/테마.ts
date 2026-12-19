@@ -15,7 +15,7 @@
  * 화면이 그려지기 전에는 index.html 의 첫 스크립트가 같은 일을 한다(여기를 못 부른다) — 둘이 같은지는
  * utils/__tests__/테마.test.ts 가 실제로 돌려 본다.
  */
-export const 상태줄색 = { light: "#f8fafc", dark: "#0f1117" } as const;
+export const 상태줄색 = { light: "#f2f4f7", dark: "#0f1117" } as const;
 
 /** 브라우저에 알릴 색 모드 — 라이트는 'only' 를 붙여야 브라우저가 어둡게 덧칠하지 않는다 */
 export function 색모드(밝음: boolean): string {

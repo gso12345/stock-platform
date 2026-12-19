@@ -65,8 +65,9 @@ describe("없는 토큰을 쓰지 않는다", () => {
 
      그래서 '쓰는 이름' 과 '있는 이름' 을 맞춰 본다. */
   const 설정 = fs.readFileSync(path.resolve(뿌리, "../tailwind.config.js"), "utf-8");
+  /* 강조색은 예전엔 hex 글자("#3b82f6"), 지금은 테마별 CSS 변수(변수색("--accent-blue")) — 둘 다 '있는 이름' 이다 */
   const 있는색 = new Set(
-    (설정.slice(설정.indexOf("accent: {")).match(/^\s*([a-z]+):\s*"#/gm) ?? [])
+    (설정.slice(설정.indexOf("accent: {")).match(/^\s*([a-z]+):\s*(?:"#|변수색\("--accent-)/gm) ?? [])
       .map((l) => l.trim().split(":")[0]),
   );
 
@@ -180,14 +181,21 @@ describe("그림자는 세 층으로", () => {
     }
   });
 
-  it("세 층이 서로 다른 값이다", () => {
+  it("세 층이 서로 다른 값이다 — 두 테마 모두", () => {
+    /* 설정은 var(--shadow-*) 를 가리키기만 하고, 실제 값은 index.css 에 테마별로 있다
+       (다크의 짙은 그림자를 흰 화면에 그대로 깔면 지저분했다). 그래서 값은 CSS 쪽에서 본다 */
     const cfg = fs.readFileSync(path.resolve(뿌리, "../tailwind.config.js"), "utf-8");
-    const 값 = ["card", "float", "modal"].map((k) => {
-      const m = cfg.match(new RegExp(`${k}:\\s*"([^"]+)"`));
-      return m?.[1];
-    });
-    expect(값.every(Boolean)).toBe(true);
-    expect(new Set(값).size).toBe(3);
+    for (const k of ["card", "float", "modal"]) {
+      expect(cfg, `${k} 그림자가 변수를 안 가리킨다`).toMatch(new RegExp(`${k}:\\s*"var\\(--shadow-${k}\\)"`));
+    }
+    const css = fs.readFileSync(path.join(뿌리, "index.css"), "utf-8");
+    for (const 머리 of [":root {", "html.light {"]) {
+      const i = css.indexOf(머리);
+      const 덩이 = css.slice(i, css.indexOf("}", i));
+      const 값 = ["card", "float", "modal"].map((k) => 덩이.match(new RegExp(`--shadow-${k}:\\s*([^;]+);`))?.[1]?.trim());
+      expect(값.every(Boolean), `${머리} 에 그림자 세 층이 다 없다`).toBe(true);
+      expect(new Set(값).size, `${머리} 의 그림자 층이 겹친다`).toBe(3);
+    }
   });
 });
 
@@ -464,35 +472,43 @@ describe("글자 크기", () => {
   });
 });
 
-describe("강조색이 두 군데에 있다 — 어긋나면 안 된다", () => {
+describe("강조색은 CSS 변수 한 곳에 — 클래스와 차트가 같은 값을 쓴다", () => {
   /* Tailwind 설정의 accent 는 `bg-accent-blue` 같은 클래스가 쓰고,
      index.css 의 --accent-* 는 **차트가** 쓴다. recharts 는 클래스를
      못 받고 색 글자만 받으므로 var() 가 필요하다.
 
-     지금까지 index.css 쪽이 **아예 없었다.** 그래서 차트에 적어 둔
-     var(--accent-blue) 가 빈 값으로 풀렸고, 선 색이 브라우저 기본으로
-     나오고 있었다(실제로 네 개 전부 빈 값인 것을 확인했다).
-
-     한쪽만 고치면 또 어긋나므로 둘을 맞대 본다. */
+     예전엔 index.css 쪽이 **아예 없어서** 차트에 적어 둔 var(--accent-blue)
+     가 빈 값으로 풀렸고, 그 뒤로는 두 군데에 같은 hex 를 적고 맞대 봤다.
+     새 디자인(A. 맑음)에서 밝은 화면의 강조색을 한 단계 진하게 하면서
+     설정 쪽은 변수를 가리키기만 하게 바꿨다 — 값은 index.css 한 곳에,
+     테마마다 하나씩. 그래서 이제는 '설정이 제 이름의 변수를 가리키는가' 와
+     '그 변수가 두 테마 모두에 있는가' 를 본다. */
   const 씨에스에스 = fs.readFileSync(path.join(뿌리, "index.css"), "utf-8");
   const 설정글 = fs.readFileSync(
     path.resolve(__dirname, "../../../tailwind.config.js"), "utf-8");
 
   function 설정의accent(): Record<string, string> {
-    const 덩어리 = 설정글.slice(설정글.indexOf("accent: {"));
+    // 여는 줄("accent: {") 다음부터 — 안 그러면 그 줄이 'accent' 라는 색으로 읽힌다
+    const 덩어리 = 설정글.slice(설정글.indexOf("accent: {") + "accent: {".length);
     const 끝 = 덩어리.indexOf("},");
     const 안 = 덩어리.slice(0, 끝);
     const out: Record<string, string> = {};
-    for (const m of 안.matchAll(/^\s*([a-z]+):\s*"(#[0-9a-fA-F]{6})"/gm)) out[m[1]] = m[2].toLowerCase();
+    for (const m of 안.matchAll(/^\s*([a-z]+):\s*(.+?),?\s*$/gm)) out[m[1]] = m[2];
     return out;
   }
 
-  function 씨에스에스의accent(): Record<string, string> {
+  /** 한 테마 블록(:root 또는 html.light)의 --accent-* */
+  function 블록의accent(머리: string): Record<string, string> {
+    const i = 씨에스에스.indexOf(머리);
+    const 덩이 = 씨에스에스.slice(i, 씨에스에스.indexOf("}", i));
     const out: Record<string, string> = {};
-    for (const m of 씨에스에스.matchAll(/--accent-([a-z]+):\s*(#[0-9a-fA-F]{6})/g)) {
-      out[m[1]] = m[2].toLowerCase();
-    }
+    for (const m of 덩이.matchAll(/--accent-([a-z]+):\s*(#[0-9a-fA-F]{6})/g)) out[m[1]] = m[2].toLowerCase();
     return out;
+  }
+
+  /** 어느 테마에든 정의된 --accent-* (차트가 쓰는 이름이 있는지 볼 때) */
+  function 씨에스에스의accent(): Record<string, string> {
+    return { ...블록의accent(":root {"), ...블록의accent("html.light {") };
   }
 
   it("차트가 쓸 수 있게 CSS 변수로도 있다", () => {
@@ -503,14 +519,51 @@ describe("강조색이 두 군데에 있다 — 어긋나면 안 된다", () => 
     }
   });
 
-  it("두 군데 값이 같다", () => {
+  it("설정의 강조색은 모두 제 이름의 CSS 변수를 가리킨다", () => {
+    /* hex 를 다시 적어 넣으면 밝은 화면에서만 연한 예전 색이 되살아난다 — 한쪽만 고치는 사고를 막는다 */
     const 설정 = 설정의accent();
-    const 변수 = 씨에스에스의accent();
-    const 어긋남: string[] = [];
-    for (const [이름, 색] of Object.entries(설정)) {
-      if (변수[이름] && 변수[이름] !== 색) 어긋남.push(`${이름}: 설정 ${색} ≠ 변수 ${변수[이름]}`);
+    expect(Object.keys(설정).length).toBeGreaterThan(3);
+    const 어긋남 = Object.entries(설정)
+      .filter(([이름, 값]) => 값 !== `변수색("--accent-${이름}")`)
+      .map(([이름, 값]) => `${이름}: ${값}`);
+    expect(어긋남).toEqual([]);
+  });
+
+  it("가리키는 변수가 다크·밝은 화면 두 테마 모두에 있다", () => {
+    /* 한 테마에만 있으면 다른 테마에서 그 색이 통째로 빠진다(오류 없이) */
+    const 다크 = 블록의accent(":root {");
+    const 밝음 = 블록의accent("html.light {");
+    const 빠짐: string[] = [];
+    for (const 이름 of Object.keys(설정의accent())) {
+      if (!다크[이름]) 빠짐.push(`다크 --accent-${이름}`);
+      if (!밝음[이름]) 빠짐.push(`밝은 화면 --accent-${이름}`);
     }
-    expect(어긋남, `강조색이 두 군데에서 다르다 — ${어긋남.join(", ")}`).toEqual([]);
+    expect(빠짐).toEqual([]);
+  });
+
+  it("노랑과 호박색은 같은 색이다(같은 뜻으로 쓰인다) — 두 테마 모두", () => {
+    for (const 덩이 of [블록의accent(":root {"), 블록의accent("html.light {")]) {
+      expect(덩이.amber).toBe(덩이.yellow);
+    }
+  });
+
+  it("밝은 화면의 강조색은 흰 카드 위 글자로 읽힌다(대비 4.5 이상)", () => {
+    /* 밝은 화면에 다크용 연한 색(#10b981 초록 2.5:1, #f59e0b 노랑 2.1:1)을 그대로 쓰던 것을 고친 자리 */
+    const 휘도 = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const 대비 = (a: string, b: string) => {
+      const [x, y] = [휘도(a), 휘도(b)].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const 밝음 = 블록의accent("html.light {");
+    const 모자람 = Object.entries(밝음)
+      .filter(([이름]) => 이름 !== "focus")
+      .filter(([, 색]) => 대비(색, "#ffffff") < 4.5)
+      .map(([이름, 색]) => `${이름} ${색} ${대비(색, "#ffffff").toFixed(2)}:1`);
+    expect(모자람).toEqual([]);
   });
 
   it("차트가 쓰는 var(--accent-*) 가 전부 정의돼 있다", () => {
