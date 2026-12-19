@@ -1,4 +1,4 @@
-name: 배포 확인(임시) — ETF 자료 모양
+name: 배포 확인(임시) — ETF 섹터 출처
 on:
   push:
     branches: [claude/initial-load-performance-2RJGW]
@@ -14,52 +14,43 @@ jobs:
         shell: python
         run: |
           import json, urllib.request, urllib.error
-          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-          def 받기(주소, 참조="https://stock.naver.com/"):
-              요청 = urllib.request.Request(주소, headers={"User-Agent": UA, "Referer": 참조, "Accept": "application/json, text/plain, */*"})
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          NH = {"User-Agent": UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+                "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
+          def 받기(주소, 머리):
               try:
-                  r = urllib.request.urlopen(요청, timeout=30)
-                  return r.status, json.loads(r.read())
+                  r = urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=30)
+                  b = r.read()
+                  try:
+                      return r.status, json.loads(b)
+                  except Exception:
+                      return r.status, b[:300]
               except urllib.error.HTTPError as e:
                   return e.code, e.read()[:200]
               except Exception as e:
                   return 0, str(e)[:200]
-          def 줄여(x, n=2500):
+          def 줄여(x, n=1500):
               return json.dumps(x, ensure_ascii=False)[:n]
-          for 코드 in ["QQQ.O", "SPY", "SCHD.K"]:
-              s, j = 받기(f"https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{코드}/composition")
-              print(f"\n=== 해외 {코드} {s}")
-              if isinstance(j, dict):
-                  print("윗칸:", list(j))
-                  h = j.get("holdings")
-                  if isinstance(h, dict):
-                      print("holdings 칸:", {k: (len(v) if isinstance(v, list) else v) for k, v in h.items()})
-                      목록 = h.get("holdings") or []
-                      if 목록: print("첫 줄:", 줄여(목록[0], 600))
-                  print("exposures:", 줄여(j.get("exposures"), 3000))
-                  for k, v in j.items():
-                      if k not in ("holdings", "exposures"): print(k, ":", 줄여(v, 600))
-              else:
-                  print(j)
-          s, j = 받기("https://stock.naver.com/api/domestic/detail/069500/ETFComponent?startIdx=0&pageSize=3")
-          print("\n=== 국내 전체구성 069500", s, "첫 줄:", 줄여(j[0] if isinstance(j, list) and j else j, 1200))
-          s, j = 받기("https://m.stock.naver.com/api/stock/069500/etfAnalysis", "https://m.stock.naver.com/")
-          print("\n=== 국내 etfAnalysis 069500", s)
-          if isinstance(j, dict):
-              print("윗칸:", list(j))
-              for k, v in j.items():
-                  if any(w in k.lower() for w in ("sector", "industry", "ratio", "upjong", "asset", "compos")):
-                      print(k, ":", 줄여(v, 1500))
-          s, j = 받기("https://m.stock.naver.com/api/stock/360750/etfAnalysis", "https://m.stock.naver.com/")
-          print("\n=== 국내 etfAnalysis 360750", s, list(j) if isinstance(j, dict) else j)
-          if isinstance(j, dict):
-              for k, v in j.items():
-                  if any(w in k.lower() for w in ("sector", "industry", "ratio", "upjong")):
-                      print(k, ":", 줄여(v, 1500))
-          for 길 in ["/api/v1/stocks/ETF/QQQ/holdings", "/api/v1/stocks/ETF/069500/holdings"]:
-              s, j = 받기("https://stock-platform-ksmu.onrender.com" + 길)
-              if isinstance(j, dict):
-                  print(f"\n=== 운영 {길} {s}", {k: (len(v) if isinstance(v, list) else v) for k, v in j.items()})
-                  print("합:", round(sum(h.get("pct") or 0 for h in j.get("holdings") or []), 2))
-              else:
-                  print(f"\n=== 운영 {길} {s}", j)
+          for T in ["QQQ", "SPY", "SCHD", "VTI", "AGG", "ARKK"]:
+              for 끝 in ["holdings", "info", "summary"]:
+                  s, j = 받기(f"https://api.nasdaq.com/api/quote/{T}/{끝}?assetclass=etf", NH)
+                  print(f"\n=== 나스닥 {T} {끝} {s}")
+                  if isinstance(j, dict):
+                      d = j.get("data")
+                      print("윗칸:", list(j), "data 칸:", list(d) if isinstance(d, dict) else type(d).__name__)
+                      if 끝 == "holdings" and isinstance(d, dict):
+                          for k, v in d.items():
+                              if isinstance(v, dict):
+                                  print(" ", k, "→", {kk: (len(vv) if isinstance(vv, list) else (list(vv) if isinstance(vv, dict) else vv)) for kk, vv in v.items()})
+                                  rows = v.get("rows") if isinstance(v.get("rows"), list) else None
+                                  if rows: print("   첫 줄:", 줄여(rows[0], 500), "/ 끝 줄:", 줄여(rows[-1], 300))
+                              else:
+                                  print(" ", k, "→", 줄여(v, 400))
+                      elif 끝 == "summary" and isinstance(d, dict):
+                          print(줄여(d, 1200))
+                  else:
+                      print(j)
+          NV = {"User-Agent": UA, "Referer": "https://stock.naver.com/", "Accept": "application/json, text/plain, */*"}
+          for 끝 in ["overview", "basic", "analysis", "sector", "sectors", "sectorExposure", "exposures", "integration", "summary", "profile", "portfolio"]:
+              s, j = 받기(f"https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/QQQ.O/{끝}", NV)
+              print(f"\n=== 네이버 해외 QQQ.O/{끝} {s}", list(j) if isinstance(j, dict) else str(j)[:120])
