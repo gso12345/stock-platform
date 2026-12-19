@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길, 그밖글 } from "@/components/chart/비중원";
+import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길, 그밖글, 처음기준, 기타몫 } from "@/components/chart/비중원";
 import { 계열, 기타색 } from "@/utils/chartTheme";
 
 const 조각 = (name: string, value: number) => ({ name, value });
@@ -30,13 +30,24 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.조각.every((x) => x.색 !== 기타색)).toBe(true);
   });
 
-  it("아홉 이상이면 일곱 + 기타(회색, 묶인 개수)", () => {
+  it("아홉 이상이면 여덟 + 기타(회색, 묶인 개수) — 계열 색 여덟을 다 쓴다", () => {
     const 접은 = 비중접기(Array.from({ length: 12 }, (_, i) => 조각(`s${i}`, 20 - i)));
-    expect(접은.조각).toHaveLength(8);
-    expect(접은.조각[7]).toMatchObject({ name: "기타", 묶음: 5, 색: 기타색 });
-    expect(접은.조각[7].value).toBe(13 + 12 + 11 + 10 + 9);
-    expect(접은.색(6)).toBe(계열(6));
-    expect(접은.색(7)).toBe(기타색);
+    expect(접은.조각).toHaveLength(9);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 4, 색: 기타색 });
+    expect(접은.조각[8].value).toBe(12 + 11 + 10 + 9);
+    expect(접은.색(7)).toBe(계열(7));
+    expect(접은.색(8)).toBe(기타색);
+  });
+
+  it("아홉이면 여덟 + 기타 1개 — 아홉째 색은 없다", () => {
+    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)));
+    expect(접은.색칠수).toBe(8);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 1, value: 2, 색: 기타색 });
+  });
+
+  it("카드의 작은 원(최대 다섯)은 여섯까지 다 제 색 — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
+    expect(비중접기(Array.from({ length: 6 }, (_, i) => 조각(`s${i}`, 10 - i)), null, 5).색칠수).toBe(6);
+    expect(비중접기(Array.from({ length: 7 }, (_, i) => 조각(`s${i}`, 10 - i)), null, 5).색칠수).toBe(5);
   });
 
   it("목록에 없는 나머지는 기타에 든다 — 개수까지(ETF 상위 25개 + 남은 479종목)", () => {
@@ -46,10 +57,10 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.합).toBe(100);
   });
 
-  it("나머지가 있으면 여덟째부터 기타 — 기타 조각이 어차피 생기므로", () => {
-    const 접은 = 비중접기(Array.from({ length: 8 }, (_, i) => 조각(`s${i}`, 10 - i)), { value: 5 });
-    expect(접은.색칠수).toBe(7);
-    expect(접은.조각[7]).toMatchObject({ name: "기타", value: 3 + 5, 묶음: 1 });
+  it("나머지가 있으면 아홉째부터 기타 — 기타 조각이 어차피 생기므로", () => {
+    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)), { value: 5 });
+    expect(접은.색칠수).toBe(8);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", value: 2 + 5, 묶음: 1 });
   });
 });
 
@@ -132,6 +143,38 @@ describe("비중원그래프 — 카드", () => {
     await userEvent.click(screen.getByRole("button", { name: "업종별" }));
     expect(screen.getByRole("button", { name: "업종별" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("list", { name: "업종별 비중 목록" })).toHaveTextContent("기술100.0%");
+  });
+
+  it("처음에는 회색 기타가 절반을 넘지 않는 기준 — 1,900종목 대가는 업종별, 몇 종목에 몰린 대가는 종목별", async () => {
+    /* 사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아" — 종목별 원의 90%가 회색 기타였다 */
+    const 많은종목 = Array.from({ length: 40 }, (_, i) => 조각(`종목${i}`, 1));
+    const 업종 = [조각("기술", 25), 조각("경기소비재", 20), 조각("산업재", 15), 조각("헬스케어", 11)];
+    render(
+      <MemoryRouter>
+        <비중원그래프 보기들={[
+          { id: "a", label: "종목별", 조각들: 많은종목, 남은것: { value: 60, 개수: 1876 } },
+          { id: "b", label: "업종별", 조각들: 업종, 남은것: { value: 29, 이름: "기타(분류 없음)" } },
+        ]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "업종별" })).toHaveAttribute("aria-pressed", "true");
+    // 고르면 그대로 — 다시 종목별로 갈 수 있다
+    await userEvent.click(screen.getByRole("button", { name: "종목별" }));
+    expect(screen.getByRole("button", { name: "종목별" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("몇 종목에 몰려 있으면 처음은 종목별 그대로 · 둘 다 기타가 크면 첫 기준", () => {
+    const 몰린 = [조각("애플", 40), 조각("은행", 30), 조각("콜라", 10), 조각("석유", 5)];
+    expect(처음기준([
+      { id: "a", label: "종목별", 조각들: 몰린, 남은것: { value: 15, 개수: 26 } },
+      { id: "b", label: "업종별", 조각들: [조각("기술", 50), 조각("금융", 50)] },
+    ])?.id).toBe("a");
+    expect(처음기준([
+      { id: "a", label: "구성 종목", 조각들: [조각("엔비디아", 9), 조각("애플", 8)], 남은것: { value: 83, 개수모름: true } },
+      { id: "b", label: "섹터", 조각들: [조각("기술", 30)], 남은것: { value: 70, 이름: "나머지 종목" } },
+    ])?.id).toBe("a");
+    expect(기타몫(비중접기([조각("a", 1)], { value: 3 }))).toBe(0.75);
+    expect(기타몫(비중접기([조각("a", 1)]))).toBe(0);
   });
 
   it("그릴 비중이 하나도 없으면 카드를 그리지 않는다", () => {

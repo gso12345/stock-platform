@@ -28,6 +28,7 @@ import type { PortfolioMeta } from "@/types/portfolio";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록, 관심씨앗시세열쇠 } from "@/hooks/useWatchlistItems";
 import { 시세열쇠 } from "@/constants/portfolioQuery";
+import { 시장글 } from "@/utils/etf";
 import { use문서제목 } from "@/hooks/use문서제목";
 /* 시세를 조회할 수 있는 심볼 형식 — 서버의 검사와 같은 기준.
    '현금'·'금' 같은 자산은 시세가 없으므로 조회 대상이 아니다. */
@@ -133,10 +134,12 @@ export default function Watchlist() {
      정의는 한 벌만 — hooks/useWatchlistItems */
   const { data: allItems = [], isLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = use관심목록(true);
 
-  // 탭 전환 시 API 재호출 없이 클라이언트 필터링
+  // 탭 전환 시 API 재호출 없이 클라이언트 필터링.
+  // 국내 ETF 는 시장이 'KR' 로 담겨 있어(값·차트를 국내에서 받으므로) 시장만 보면 '국내' 탭에 섞였다.
+  // 배지와 같은 기준(시장글)으로 갈라 'ETF' 탭에 넣는다 (사용자: "관심종목에서 분류할 때 아직도 ETF 국내표시로 처리되고 있어")
   const items = useMemo(() => {
     if (marketTab === "전체") return allItems;
-    return allItems.filter((i) => i.market === marketTab);
+    return allItems.filter((i) => 시장글(i.market, i.name) === marketTab);
   }, [allItems, marketTab]);
 
   /* 가격 조회는 관심종목 + 보유종목을 합친 기준 — 탭 전환해도 캐시 유지.
@@ -904,7 +907,7 @@ export default function Watchlist() {
             <>
               <관심표머리 간단 />
               {pfTabDeduped
-                .filter((i) => marketTab === "전체" || i.market === marketTab)
+                .filter((i) => marketTab === "전체" || 시장글(i.market, i.name) === marketTab)
                 .map((item) => {
                   // 관심종목과 같은 실시간 시세 맵을 본다 — 탭을 누른 순간
                   // 이미 값이 있고, WebSocket 으로 함께 갱신된다
@@ -926,7 +929,7 @@ export default function Watchlist() {
           )}
         </Card>
       ) : isPreview ? (() => {
-        const mktFiltered = marketTab === "전체" ? previewWatchlistLive : previewWatchlistLive.filter(i => i.market === marketTab);
+        const mktFiltered = marketTab === "전체" ? previewWatchlistLive : previewWatchlistLive.filter(i => 시장글(i.market, i.name) === marketTab);
         const shown = folderTab === "all" ? mktFiltered : mktFiltered.filter(i => i.folderId === folderTab);
         /* 본문 폴더 순서도 탭 줄과 같아야 한다. 탭에서 순서를 바꿔 놓고
            아래 목록은 그대로면, 바꾼 것이 안 먹은 줄 안다 */

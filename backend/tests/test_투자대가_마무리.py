@@ -218,6 +218,30 @@ def test_업종_비중은_나스닥_분류로_묶고_ETF_와_모르는_것은_�
     assert g.상세("buffett")["sectors"] == []
 
 
+def test_나스닥이_비워_둔_업종은_같은_회사의_다른_종목과_보충표로(monkeypatch):
+    """사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아" — 나스닥 목록은 해외 회사(CNI)·우리 종목 DB 에 없는
+    우선주(BRKRP)·꼴이 다른 기호(BRK.B)의 업종을 모른다. 운영에서 게이츠 재단의 23%, 버리의 19% 가 '기타' 였다"""
+    h = [{**_줄("136375102", "CANADIAN NATL RY CO", 40, 1), "weight": 40.0},           # 나스닥 업종이 빈 해외 회사
+         {**_줄("116794207", "BRUKER CORP", 30, 1, "PFD CONV SER A"), "weight": 30.0},  # DB 에 없는 우선주
+         {**_줄("084670702", "BERKSHIRE HATHAWAY INC DEL", 20, 1, "CL B NEW"), "weight": 20.0},
+         {**_줄("999999999", "MYSTERY CO", 10, 1), "weight": 10.0}]
+    v = {"id": "gates", "cik": 1166559, "period": "2026-09-30", "filed": "2026-11-14", "prev_period": None,
+         "total": 100, "count": 4, "holdings": h, "sold": []}
+    monkeypatch.setattr(g, "_자료", {"gates": v})
+    monkeypatch.setattr(g, "_티커표", {"ftd": {"136375102": ["CNI", ""], "116794207": ["BRKRP", ""],
+                                              "084670702": ["BRK-B", ""]}, "miss": {}})
+    monkeypatch.setattr(g, "_미국표", lambda: _미국({"CNI": "Canadian National Railway Company Common Stock",
+                                                   "BRKR": "Bruker Corporation Common Stock",
+                                                   "BRK-B": "Berkshire Hathaway Inc. Class B"}))
+    monkeypatch.setattr(g, "_나스닥분류", lambda: {"CNI": ("", "", "Canada"),              # 업종이 비었다
+                                                 "BRKR": ("Industrials", "Industrial Machinery", "United States"),
+                                                 "BRK.B": ("Finance", "Property-Casualty Insurers", "United States")})
+    monkeypatch.setattr(g, "기준분기", lambda 오늘=None: "2026-09-30")
+    g._화면캐시.clear()
+    assert g.상세("gates")["sectors"] == [{"name": "산업재", "weight": 70.0}, {"name": "금융", "weight": 20.0},
+                                         {"name": "기타", "weight": 10.0}]
+
+
 def test_분류가_비어도_늘_같은_빈_dict_라_지어_둔_상세를_쓴다(monkeypatch):
     """상세의 캐시 열쇠가 분류의 id 를 쓴다 — 비었을 때 부를 때마다 새 {} 를 주면 열쇠가 매번 달라져
     지어 둔 상세를 못 쓴다(CI 에서 test_지어_둔_상세는_자료가_바뀌면_새로_짓는다 가 가끔 깨지던 까닭)"""

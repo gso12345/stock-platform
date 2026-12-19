@@ -1616,8 +1616,30 @@ def _흐름보기(gid: str, 보유: list[dict], 보낼: list[dict]) -> "dict | N
             "counts": [분기들[p].get("count") for p in ps], "rows": 줄들}
 
 
+def _보유업종(h: dict, sym: str, 분류: dict, 미국: dict) -> str | None:
+    """보유 줄의 업종(나스닥 영문 이름) — 모르면 None. 사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아".
+      1) 화면 티커와 결제 불이행 자료의 티커(우리 종목 DB 에 없는 우선주 BRKRP 도 여기엔 있다) — 꼴만 다른 것까지
+      2) 같은 발행사의 다른 종목(13F 발행사 이름이 같은 것 — 버크셔 A·B, 브루커 우선주 → 브루커 보통주). 같은 회사라
+         업종이 같다
+      3) 나스닥이 업종을 비워 둔 해외 회사의 보충표(CNI·FERG·KSPI …) — sector_fill"""
+    from app.services.market.sector_fill import 분류업종, 보충업종
+    원 = ((_티커표.get("ftd") or {}).get(h.get("cusip")) or [""])[0]
+    기호들 = [s for s in dict.fromkeys((sym, 원)) if s]
+    for s in 기호들:
+        if 업종 := 분류업종(s, 분류):
+            return 업종
+    for s in 미국.get("names", {}).get(이름열쇠(h.get("name"))) or []:
+        if 업종 := 분류업종(s, 분류):
+            return 업종
+    for s in 기호들:
+        if 업종 := 보충업종(s):
+            return 업종
+    return None
+
+
 def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
     """업종별 비중(%) — 나스닥 분류(우리 종목 DB 가 쓰는 것)로 묶는다. ETF 는 'ETF', 모르는 것은 '기타'.
+    나스닥이 비워 둔 것은 같은 회사의 다른 종목·보충표로 채운다(_보유업종).
     분류를 아직 못 받았으면(서버가 막 떴다) 빈 목록 — 다 '기타' 로 보이지 않게"""
     from app.services.screening.table import 업종_한글
     if not 분류:
@@ -1628,7 +1650,7 @@ def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
         if sym and sym in 미국["etf"]:
             이름 = "ETF"
         else:
-            이름 = (업종_한글((분류.get(sym) or (None,))[0]) if sym else None) or "기타"
+            이름 = 업종_한글(_보유업종(h, sym, 분류, 미국)) or "기타"
         합[이름] = 합.get(이름, 0.0) + float(h.get("weight") or 0.0)
     줄 = sorted(합.items(), key=lambda x: (x[0] == "기타", -x[1]))
     return [{"name": k, "weight": round(w, 2)} for k, w in 줄 if w > 0]

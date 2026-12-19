@@ -172,6 +172,7 @@ def 보유로_섹터(rows: list[dict], 분류: dict) -> list[dict]:
     그래서 받은 종목(네이버는 상위 10종목)만으로 묶는다 — ETF 전체가 아니다. 라우트가 sector_basis 로 그렇다고 알리고,
     화면은 나머지를 '목록 밖 종목' 으로 그린다. 업종을 모르는 종목은 나머지에 남는다(지어내지 않는다)"""
     from app.services.screening.table import 업종_한글
+    from app.services.market.sector_fill import 업종찾기
     if not 분류:
         return []
     합: dict[str, float] = {}
@@ -180,10 +181,9 @@ def 보유로_섹터(rows: list[dict], 분류: dict) -> list[dict]:
         pct = r.get("pct")
         if not sym or not isinstance(pct, (int, float)) or not math.isfinite(pct) or pct <= 0:
             continue
-        # 분류표의 꼴이 다를 수 있다 — BRK-B · BRK.B · BRK/B, 거래소 꼬리가 남은 NVDA.O
-        찾음 = next((분류[k] for k in dict.fromkeys((sym, sym.replace("-", "."), sym.replace("-", "/"),
-                                                     sym.replace(".", "/"), sym.split(".")[0])) if k in 분류), None)
-        업종 = 업종_한글((찾음 or (None,))[0])
+        # 분류표의 꼴이 다를 수 있다(BRK-B · BRK.B · BRK/B, 거래소 꼬리가 남은 NVDA.O) — 나스닥이 비워 둔 해외 회사
+        # (TSM·ASML …)는 보충표로(sector_fill — 투자 대가 업종과 같은 것)
+        업종 = 업종_한글(업종찾기(sym, 분류))
         if 업종 and 업종 != "기타":
             합[업종] = 합.get(업종, 0.0) + float(pct)
     if sum(합.values()) < 보유섹터최소 or sum(합.values()) > 100.5:

@@ -257,6 +257,12 @@ class Test보유로_섹터:
         assert 보유.보유로_섹터(줄, self.분류) == [
             {"sector": "기술", "pct": 17.0}, {"sector": "경기소비재", "pct": 5.0}, {"sector": "금융", "pct": 2.0}]
 
+    def test_나스닥이_업종을_비워_둔_해외_회사는_보충표로(self):
+        """TSM·ASML 처럼 나스닥이 업종을 비워 둔 해외 회사 — 투자 대가 업종과 같은 보충표(sector_fill)"""
+        분류 = {**self.분류, "TSM": ("", "", "Taiwan")}
+        assert 보유.보유로_섹터([{"symbol": "TSM", "pct": 10}, {"symbol": "ASML.O", "pct": 6}, {"symbol": "AAPL", "pct": 4}],
+                              분류) == [{"sector": "기술", "pct": 20.0}]
+
     def test_거래소_꼬리가_남은_티커도(self):
         assert 보유.보유로_섹터([{"symbol": "AAPL.O", "pct": 20}], self.분류) == [{"sector": "기술", "pct": 20.0}]
 
