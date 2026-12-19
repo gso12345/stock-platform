@@ -23,15 +23,15 @@ import {
   공시안내, 분기이름, 비중글, 날짜글, 변화표시, 분할표시, 비중막대, 받지못함,
 } from "@/components/gurus/대가공통";
 import {
-  겹치는종목칸, 공시뒤수익률칸, 기호꼴, 분기흐름칸, 업종비중칸, 원화어림글, 팔로우단추, use내해외보유,
+  겹치는종목칸, 공시뒤수익률칸, 기호꼴, 대가비중칸, 분기흐름칸, 원화어림글, 팔로우단추, use내해외보유,
 } from "@/components/gurus/대가더보기";
 
 const 받는중_간격 = 5_000;
 const 한번에 = 50;
 
 type 거름 = "all" | "new" | "add" | "reduce" | "sold";
-/** 보유 종목 아래의 큰 탭 — 보유 종목(거르기·찾기) · 분기별 흐름 · 업종 비중 */
-type 보기 = "holdings" | "flow" | "sectors";
+/** 보유 종목 아래의 큰 탭 — 보유 종목(거르기·찾기) · 비중(원그래프 — 종목별·업종별) · 분기별 흐름 */
+type 보기 = "holdings" | "weights" | "flow";
 type 순서 = "weight" | "change" | "name";
 
 /** 평가액 순은 비중 순과 같다(비중 = 평가액 ÷ 합) — 그래서 따로 두지 않는다 */
@@ -144,11 +144,12 @@ export default function GuruDetail() {
   const 다시처음 = () => set보일수(한번에);
   const 원화 = 원화어림글(data.total, 환율);
   const 흐름있음 = !!data.flow && data.flow.periods.length >= 2;
-  const 업종있음 = !!data.sectors?.length;
+  /* 비중 — 내 자산 '비중' 과 같은 원그래프(종목별 · 업종별). 업종을 못 받았으면 종목별만 */
+  const 비중있음 = 보유.some((h) => h.value > 0);
   const 큰탭들 = [
     { id: "holdings", label: "보유 종목" },
+    ...(비중있음 ? [{ id: "weights", label: "비중" }] : []),
     ...(흐름있음 ? [{ id: "flow", label: "분기별 흐름" }] : []),
-    ...(업종있음 ? [{ id: "sectors", label: "업종 비중" }] : []),
   ];
   const 지금보기: 보기 = 큰탭들.some((t) => t.id === 볼것) ? 볼것 : "holdings";
 
@@ -202,9 +203,9 @@ export default function GuruDetail() {
               <Card><분기흐름칸 flow={data.flow} /></Card>
             </section>
           )}
-          {지금보기 === "sectors" && data.sectors && (
-            <section role="tabpanel" id="대가-보기-panel" aria-labelledby="대가-보기-tab-sectors">
-              <Card><업종비중칸 sectors={data.sectors} /></Card>
+          {지금보기 === "weights" && (
+            <section role="tabpanel" id="대가-보기-panel" aria-labelledby="대가-보기-tab-weights">
+              <대가비중칸 보유={보유} 나머지={data.rest} sectors={data.sectors} total={data.total ?? 0} />
             </section>
           )}
 

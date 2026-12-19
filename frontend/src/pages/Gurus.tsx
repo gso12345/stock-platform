@@ -21,6 +21,7 @@ import { 공시안내, 분기이름, 비중글, 날짜글, use사고판색, 받�
 import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/대가더보기";
 import { useExchangeRate } from "@/hooks/useExchangeRate";
 import { BellRing } from "lucide-react";
+import { 비중접기, 작은비중 } from "@/components/chart/비중원";
 
 /** 여럿이 고른 종목은 처음에 이만큼만 — 대가 카드가 이 메뉴의 주인공이다 */
 const 처음줄수 = 5;
@@ -165,6 +166,22 @@ function 대가카드들({ gurus }: { gurus: 대가요약[] }) {
   );
 }
 
+/** 카드의 상위 다섯 종목 + 작은 원 — 다섯이 전체의 얼마인지('그 밖' 회색 조각)가 한눈에 보인다(몰아 담았나,
+ *  넓게 나눴나). 원·색은 내 자산 비중 원과 같다(사용자: "대가 포트폴리오도 … 원그래프가 없어서 보기 불편").
+ *  같은 회사의 두 종류(버크셔 A·B, 구글 A·C)는 이름이 같다 — 이름 옆 티커로 가른다 */
+function 상위비중({ g, 산색 }: { g: 대가요약; 산색: string }) {
+  const 상위 = (g.top ?? []).map((t, i) => ({
+    id: `${t.symbol ?? t.display}-${i}`, name: t.display, 덧: t.symbol, value: t.weight, change: t.change,
+  }));
+  const 남은 = 100 - 상위.reduce((s, x) => s + (Number.isFinite(x.value) && x.value > 0 ? x.value : 0), 0);
+  /* 반올림 찌꺼기(99.98)는 나머지로 치지 않는다 */
+  const 접은 = 비중접기(상위, 남은 > 0.05 ? { value: 남은, 개수: Math.max(0, (g.count ?? 0) - 상위.length) } : null, 5);
+  return (
+    <작은비중 접은={접은} 이름="보유 비중" 몫글={비중글} 값이몫 단위="종목" 링크안
+      줄끝={(x) => x.change === "new" ? <span className={`text-2xs font-semibold ${산색}`}>신규</span> : null} />
+  );
+}
+
 function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean; 환율: number }) {
   const qc = useQueryClient();
   const { 산색, 판색 } = use사고판색();
@@ -202,18 +219,7 @@ function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean;
             {원화어림글(g.total, 환율) && <span className="text-2xs text-text-dim">{원화어림글(g.total, 환율)}</span>}
             <span className="text-2xs text-text-muted">{g.count}종목 · {분기이름(g.period)}</span>
           </div>
-          <ul className="flex flex-col gap-1">
-            {(g.top ?? []).map((t, i) => (
-              <li key={(t.symbol ?? t.display) + i} className="flex items-center gap-2 text-xs">
-                {/* 같은 회사의 두 종류(버크셔 A·B, 구글 A·C)는 이름이 같다 — 티커로 가른다 */}
-                <span className="min-w-0 flex-1 truncate text-text-secondary">
-                  {t.display}{t.symbol && <span className="ml-1 text-2xs text-text-dim">{t.symbol}</span>}
-                </span>
-                {t.change === "new" && <span className={`text-2xs font-semibold ${산색}`}>신규</span>}
-                <span className="tabular-nums text-text-primary font-semibold shrink-0">{비중글(t.weight)}</span>
-              </li>
-            ))}
-          </ul>
+          <상위비중 g={g} 산색={산색} />
           {g.stale ? (
             <p className="text-2xs text-accent-yellow break-keep">
               {분기이름(g.period)} 뒤로 공시가 없어요 · {날짜글(g.filed)} 공시

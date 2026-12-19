@@ -91,11 +91,21 @@ describe("두 종류가 다 나온다", () => {
     expect(within(배분카드 as HTMLElement).getByText("자산배분")).toBeInTheDocument();
   });
 
-  it("무엇을 담았는지 이름으로 보여 준다", async () => {
-    /* '자산 2개' 만으로는 어떤 조합인지 알 수 없어 열어 봐야 한다 */
+  it("무엇을 어떤 비율로 담았는지 작은 원과 목록으로 보여 준다", async () => {
+    /* '자산 2개' 만으로는 어떤 조합인지 알 수 없어 열어 봐야 한다. 이름만 'A · B' 로 적던 것을
+       내 자산 비중 원과 같은 작은 원 + 목록으로(사용자: "원그래프를 추가하기 적절한데는 모두 추가해줘") */
     상태.실험들 = [실험];
     그리기();
-    expect(await screen.findByText(/금 · 현금/)).toBeInTheDocument();
+    const 목록 = await screen.findByRole("list", { name: "자산 비중 목록" });
+    expect(within(목록).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["금60%", "현금40%"]);
+    expect(screen.getByRole("img", { name: "자산 비중 원 그래프 — 금 60%, 현금 40%" })).toBeInTheDocument();
+  });
+
+  it("'같은 비중' 으로 저장한 것은 적힌 비중이 아니라 똑같이 — 서버가 굴린 대로", async () => {
+    상태.실험들 = [{ ...실험, equal_weight: true }];
+    그리기();
+    const 목록 = await screen.findByRole("list", { name: "자산 비중 목록" });
+    expect(within(목록).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["금50%", "현금50%"]);
   });
 
   it("개수를 종류별로 센다", async () => {

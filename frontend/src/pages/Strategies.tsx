@@ -9,6 +9,7 @@ import {
   LogIn, TrendingUp, Plus, Trash2, BarChart2, PieChart,
 } from "lucide-react";
 import { use문서제목 } from "@/hooks/use문서제목";
+import 배분비중 from "@/components/backtest/배분비중";
 
 type MarketFilter = "전체" | "KR" | "US";
 
@@ -257,13 +258,9 @@ export default function Strategies() {
                       {x.contribution_period !== "none" && <Badge variant="green">적립식</Badge>}
                       {!!x.cost_rate && <Badge variant="red">수수료 {x.cost_rate}%</Badge>}
                     </div>
-                    {/* 무엇을 담았는지 이름으로 보여 준다 — 배지의 '자산 5개'
-                        만으로는 어떤 조합인지 알 수 없어 열어 봐야 한다. */}
-                    {!!x.assets?.length && (
-                      <p className="text-xs text-text-secondary line-clamp-2 break-keep">
-                        {x.assets.map((a: any) => a.name || a.symbol).join(" · ")}
-                      </p>
-                    )}
+                    {/* 무엇을 어떤 비율로 담았는지 — 배지의 '자산 5개' 만으로는 어떤 조합인지 알 수 없어
+                        열어 봐야 했다. 작은 원 + 큰 네 자산(내 자산·백테스트 원과 같은 색) */}
+                    {!!x.assets?.length && <배분비중 자산들={x.assets} 같은비중={x.equal_weight} />}
                   </div>
 
                   <div className="px-4 pb-4 pt-2 flex gap-2 border-t border-border/60 mt-1">
