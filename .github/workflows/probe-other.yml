@@ -1,0 +1,86 @@
+name: 배포 확인(임시) — 기타 비중
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-other.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          SRV = "https://stock-platform-ksmu.onrender.com"
+
+          def 받기(주소, 몸=None, 시한=120):
+              머리 = {"User-Agent": "deploy-probe"}
+              if 몸 is not None:
+                  머리["Content-Type"] = "application/json"
+              요청 = urllib.request.Request(주소, data=json.dumps(몸).encode() if 몸 is not None else None, headers=머리)
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return 0, str(e).encode()
+
+          for 차례 in range(20):
+              s, b = 받기(SRV + "/health")
+              if s == 200:
+                  break
+              time.sleep(30)
+          print("[서버] /health →", s, flush=True)
+
+          s, b = 받기(SRV + "/api/v1/gurus")
+          gs = (json.loads(b).get("gurus") or []) if s == 200 else []
+          print("대가", len(gs), flush=True)
+          for g in gs:
+              gid = g.get("id")
+              s, b = 받기(SRV + f"/api/v1/gurus/{gid}")
+              try:
+                  j = json.loads(b)
+              except Exception:
+                  print(gid, s, b[:100]); continue
+              h = sorted(j.get("holdings") or [], key=lambda x: -(x.get("weight") or 0))
+              w = [x.get("weight") or 0 for x in h]
+              secs = j.get("sectors") or []
+              기타 = sum(x.get("weight") or 0 for x in secs if x.get("name") == "기타")
+              print(f"\n## {gid} 종목 {j.get('count')} 받은 {len(h)} 상위7 {sum(w[:7]):.1f} 상위8 {sum(w[:8]):.1f} | 업종 기타 {기타:.1f} | "
+                    + ", ".join(f"{x.get('name')} {x.get('weight')}" for x in secs[:12]), flush=True)
+              if 기타 >= 3:
+                  묻기 = [{"symbol": x["symbol"], "market": x.get("market") or "US"} for x in h if x.get("symbol")][:200]
+                  s2, b2 = 받기(SRV + "/api/v1/screening/rows", {"items": 묻기})
+                  try:
+                      rows = json.loads(b2).get("rows") or {}
+                  except Exception:
+                      rows = {}
+                  의심 = []
+                  for x in h:
+                      if (x.get("weight") or 0) < 0.2:
+                          continue
+                      sym = x.get("symbol")
+                      r = rows.get(f"{x.get('market') or 'US'}:{sym}") if sym else None
+                      sec = (r or {}).get("sector")
+                      if x.get("market") == "ETF":
+                          continue
+                      if not sym or not sec or sec in ("기타", "Miscellaneous"):
+                          의심.append(f"{sym or '-'}({x.get('market')}) {(x.get('display') or '')[:14]} {x.get('weight')} 표:{sec}")
+                  print("   의심:", " | ".join(의심[:25]), flush=True)
+                  time.sleep(2)
+
+          for sym in ["QQQ", "SPY", "VOO", "SCHD", "JEPI", "ARKK", "TLT", "IWM", "069500", "360750", "133690", "305720",
+                      "148070", "132030", "458730", "381170", "379800", "102110"]:
+              s, b = 받기(SRV + f"/api/v1/stocks/ETF/{sym}/holdings")
+              try:
+                  j = json.loads(b)
+                  hs = sorted(j.get("holdings") or [], key=lambda x: -(x.get("pct") or 0))
+                  p = [x.get("pct") or 0 for x in hs]
+                  print(f"[ETF] {sym} {s} 구성 {len(hs)} total {j.get('total')} 합 {sum(p):.1f} 상위7 {sum(p[:7]):.1f} 상위8 {sum(p[:8]):.1f} "
+                        f"기준 {j.get('sector_basis')} 섹터 " + ", ".join(f"{x.get('name')} {x.get('weight')}" for x in (j.get('sector_weights') or [])[:12]), flush=True)
+              except Exception:
+                  print(f"[ETF] {sym} {s} {b[:150]}", flush=True)
