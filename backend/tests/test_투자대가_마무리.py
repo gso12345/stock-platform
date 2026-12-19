@@ -218,6 +218,20 @@ def test_업종_비중은_나스닥_분류로_묶고_ETF_와_모르는_것은_�
     assert g.상세("buffett")["sectors"] == []
 
 
+def test_분류가_비어도_늘_같은_빈_dict_라_지어_둔_상세를_쓴다(monkeypatch):
+    """상세의 캐시 열쇠가 분류의 id 를 쓴다 — 비었을 때 부를 때마다 새 {} 를 주면 열쇠가 매번 달라져
+    지어 둔 상세를 못 쓴다(CI 에서 test_지어_둔_상세는_자료가_바뀌면_새로_짓는다 가 가끔 깨지던 까닭)"""
+    from app.services.market import ranking_service as R
+    monkeypatch.setattr(R, "나스닥_분류", lambda: {})
+    assert g._나스닥분류() is g._나스닥분류()
+
+    def 터짐():
+        raise RuntimeError("분류 못 읽음")
+    monkeypatch.setattr(R, "나스닥_분류", 터짐)
+    assert g._나스닥분류() is g._나스닥분류()
+    assert g._나스닥분류() == {}
+
+
 # ── 공시 뒤 수익률 ─────────────────────────────────────────
 def _초(날: str) -> int:
     return int(datetime.fromisoformat(날 + "T14:30:00+00:00").timestamp())

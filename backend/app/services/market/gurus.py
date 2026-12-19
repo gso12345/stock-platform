@@ -1634,12 +1634,17 @@ def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
     return [{"name": k, "weight": round(w, 2)} for k, w in 줄 if w > 0]
 
 
+_빈분류: dict = {}
+
+
 def _나스닥분류() -> dict:
+    """{심볼: (업종, 산업, 국가)}. 상세의 캐시 열쇠가 이것의 id 를 쓰므로, 비었을 때도 늘 같은 빈 dict 를
+    돌려준다(부를 때마다 새 {} 면 열쇠가 매번 달라 지어 둔 상세를 못 쓴다)"""
     try:
         from app.services.market.ranking_service import 나스닥_분류
-        return 나스닥_분류() or {}
+        return 나스닥_분류() or _빈분류
     except Exception:
-        return {}
+        return _빈분류
 
 
 def _요약(대가: dict, v: "dict | None", 기준: str, 미국: dict) -> dict:
