@@ -17,7 +17,7 @@ export function StatCell({ label, value, color, sub }: { label: string; value: R
       {/* 이 한 자리가 PER·PBR·ROE 등 스물다섯 가지 이름을 다 그린다.
           용어힌트는 사전에 없는 이름이면 물음표 없이 글자만 내보내므로,
           어떤 이름이 와도 그냥 통과한다 */}
-      <span className="text-xs text-text-muted font-medium uppercase tracking-wide">
+      <span className="text-xs text-text-muted font-medium">
         <용어힌트 이름={label} />
       </span>
       <span className={`text-base font-mono font-semibold truncate ${color ?? "text-text-primary"}`}>{value ?? "—"}</span>

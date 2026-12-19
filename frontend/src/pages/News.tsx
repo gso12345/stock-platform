@@ -177,13 +177,13 @@ export default function News() {
               </span>
             )}
           </div>
-          <div className="flex gap-1 flex-shrink-0">
+          <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover flex-shrink-0">
             {(["latest", "popular"] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => switchSort(s)}
-                className={`px-2 py-0.5 text-2xs rounded font-semibold transition-all ${
-                  sort === s ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
+                className={`px-2 py-0.5 text-2xs rounded-lg font-semibold transition-all ${
+                  sort === s ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
                 }`}
               >
                 {s === "latest" ? "최신순" : "인기순"}

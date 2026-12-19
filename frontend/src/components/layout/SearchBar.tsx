@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import api from "@/api/client";
 import { watchlistApi, watchlistFolderApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
+import { 시장글 } from "@/utils/etf";
 
 interface SR {
   symbol: string;
@@ -185,10 +186,11 @@ export default function SearchBar() {
   return (
     <div ref={containerRef} className="relative w-full max-w-xs md:max-w-sm">
       {/* 검색 입력창 */}
+      {/* 새 디자인(A. 맑음) — 테두리 없이 머리 줄(바닥색) 위의 흰 칸. 펼치면 파란 테두리와 그림자 */}
       <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-all ${
-        open ? "border-accent-blue/60 bg-bg-card shadow-float" : "border-border bg-bg-elevated hover:border-border-light"
+        open ? "border-accent-blue/60 bg-bg-card shadow-float" : "border-transparent bg-bg-card hover:border-border-light"
       }`}>
-        <Search size={13} className="text-text-muted flex-shrink-0" />
+        <Search size={16} className="text-text-muted flex-shrink-0" />
         <input
           ref={inputRef}
           className="flex-1 bg-transparent text-sm text-text-primary placeholder-text-muted focus:outline-none min-w-0"
@@ -236,8 +238,8 @@ export default function SearchBar() {
                       onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                       onMouseEnter={() => setCursor(i)}
                     >
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                        {item.market === "ETF" ? "ETF" : item.market}
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                        {시장글(item.market, item.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         {/* 이름이 먼저 — 검색은 특히 그렇다. 이름을 쳐서 찾은
@@ -298,7 +300,7 @@ export default function SearchBar() {
                   <div className="px-3 pt-3 pb-1.5 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Clock size={11} className="text-text-dim"/>
-                      <span className="text-2xs font-semibold text-text-dim uppercase tracking-widest">최근 검색</span>
+                      <span className="text-2xs font-semibold text-text-dim">최근 검색</span>
                     </div>
                     <button onMouseDown={(e) => { e.preventDefault(); localStorage.removeItem(RECENT_KEY); setRecent([]); }}
                       className="text-2xs text-text-dim hover:text-text-muted transition-colors">전체 삭제</button>
@@ -308,8 +310,8 @@ export default function SearchBar() {
                       className="flex items-center gap-3 px-3 py-2.5 hover:bg-bg-hover cursor-pointer border-b border-border last:border-0 transition-colors"
                       onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                     >
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                        {item.market === "ETF" ? "E" : item.market}
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                        {시장글(item.market, item.name) === "ETF" ? "E" : item.market}
                       </div>
                       <div className="flex-1 min-w-0">
                         <span className="font-mono font-bold text-sm text-text-primary">{dispSym(item.symbol)}</span>
@@ -326,7 +328,7 @@ export default function SearchBar() {
               <div className="px-3 pt-3 pb-1.5">
                 <div className="flex items-center gap-1.5">
                   <TrendingUp size={11} className="text-text-dim"/>
-                  <span className="text-2xs font-semibold text-text-dim uppercase tracking-widest">인기 종목</span>
+                  <span className="text-2xs font-semibold text-text-dim">인기 종목</span>
                 </div>
               </div>
               {POPULAR.map((item, i) => {
@@ -337,8 +339,8 @@ export default function SearchBar() {
                     onMouseDown={(e) => { e.preventDefault(); goTo(item); }}
                     onMouseEnter={() => setCursor(i)}
                   >
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[item.market] ?? MARKET_STYLE.US}`}>
-                      {item.market === "ETF" ? "E" : item.market}
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-2xs font-black border ${MARKET_STYLE[시장글(item.market, item.name)] ?? MARKET_STYLE.US}`}>
+                      {시장글(item.market, item.name) === "ETF" ? "E" : item.market}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">

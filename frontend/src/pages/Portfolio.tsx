@@ -1472,7 +1472,7 @@ export default function Portfolio() {
                 파이는 종목이 예닐곱 개를 넘으면 조각이 얇아져 못 읽는다.
                 그래서 열한 번째부터 '기타' 로 뭉쳐 두고 있었는데, 스무
                 종목을 가진 사람에게는 절반이 '기타' 인 그림이 된다. */}
-            <div className="flex gap-0.5 p-0.5 mb-1.5 rounded-lg border border-border bg-bg-primary shrink-0 self-center">
+            <div className="flex gap-0.5 p-0.5 mb-1.5 rounded-lg bg-bg-hover shrink-0 self-center">
               {([
                 { id: "파이", icon: PieIcon,  label: "원그래프로 보기" },
                 { id: "지도", icon: Grid2x2,  label: "지도로 보기" },
@@ -1480,7 +1480,7 @@ export default function Portfolio() {
                 <button key={v.id} onClick={() => set구성모양(v.id)}
                   aria-pressed={구성모양 === v.id} aria-label={v.label} title={v.label}
                   className={`p-1.5 rounded-lg transition-all ${
-                    구성모양 === v.id ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
+                    구성모양 === v.id ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <v.icon size={13} />
@@ -1610,11 +1610,11 @@ export default function Portfolio() {
           <div className="flex items-center gap-2 flex-wrap">
             {/* 원화/외화 표시 모드 토글 (해외 보유종목이 있을 때만) — 둘 중 하나만 표시 */}
             {hasForexHoldings && (
-              <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary flex-shrink-0" title="해외 보유종목의 가격 표시 기준 통화" aria-label="해외 보유종목의 가격 표시 기준 통화">
+              <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover flex-shrink-0" title="해외 보유종목의 가격 표시 기준 통화" aria-label="해외 보유종목의 가격 표시 기준 통화">
                 <button
                   onClick={() => setCurrencyMode("krw")}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-2xs font-semibold transition-all whitespace-nowrap ${
-                    currencyMode === "krw" ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
+                    currencyMode === "krw" ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <DollarSign size={11} className="flex-shrink-0" />원화
@@ -1622,7 +1622,7 @@ export default function Portfolio() {
                 <button
                   onClick={() => setCurrencyMode("native")}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-2xs font-semibold transition-all whitespace-nowrap ${
-                    currencyMode === "native" ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"
+                    currencyMode === "native" ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <DollarSign size={11} className="flex-shrink-0" />외화
@@ -1630,17 +1630,17 @@ export default function Portfolio() {
               </div>
             )}
             {/* 표/카드 보기 토글 */}
-            <div className="flex gap-0.5 p-0.5 rounded-lg border border-border bg-bg-primary flex-shrink-0">
+            <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover flex-shrink-0">
               <button
                 onClick={() => setViewMode("table")}
-                className={`p-1.5 rounded-lg transition-all ${viewMode === "table" ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+                className={`p-1.5 rounded-lg transition-all ${viewMode === "table" ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"}`}
                 title="표로 보기"
               >
                 <Table2 size={13} />
               </button>
               <button
                 onClick={() => setViewMode("card")}
-                className={`p-1.5 rounded-lg transition-all ${viewMode === "card" ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary"}`}
+                className={`p-1.5 rounded-lg transition-all ${viewMode === "card" ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"}`}
                 title="카드로 보기"
               >
                 <LayoutGrid size={13} />

@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길 } from "@/components/chart/비중원";
+import 비중원그래프, { 비중접기, 비중목록, 작은비중원, 작은비중, 조각길, 그밖글, 처음기준, 기타몫 } from "@/components/chart/비중원";
 import { 계열, 기타색 } from "@/utils/chartTheme";
 
 const 조각 = (name: string, value: number) => ({ name, value });
@@ -30,13 +30,24 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.조각.every((x) => x.색 !== 기타색)).toBe(true);
   });
 
-  it("아홉 이상이면 일곱 + 기타(회색, 묶인 개수)", () => {
+  it("아홉 이상이면 여덟 + 기타(회색, 묶인 개수) — 계열 색 여덟을 다 쓴다", () => {
     const 접은 = 비중접기(Array.from({ length: 12 }, (_, i) => 조각(`s${i}`, 20 - i)));
-    expect(접은.조각).toHaveLength(8);
-    expect(접은.조각[7]).toMatchObject({ name: "기타", 묶음: 5, 색: 기타색 });
-    expect(접은.조각[7].value).toBe(13 + 12 + 11 + 10 + 9);
-    expect(접은.색(6)).toBe(계열(6));
-    expect(접은.색(7)).toBe(기타색);
+    expect(접은.조각).toHaveLength(9);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 4, 색: 기타색 });
+    expect(접은.조각[8].value).toBe(12 + 11 + 10 + 9);
+    expect(접은.색(7)).toBe(계열(7));
+    expect(접은.색(8)).toBe(기타색);
+  });
+
+  it("아홉이면 여덟 + 기타 1개 — 아홉째 색은 없다", () => {
+    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)));
+    expect(접은.색칠수).toBe(8);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 1, value: 2, 색: 기타색 });
+  });
+
+  it("카드의 작은 원(최대 다섯)은 여섯까지 다 제 색 — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
+    expect(비중접기(Array.from({ length: 6 }, (_, i) => 조각(`s${i}`, 10 - i)), null, 5).색칠수).toBe(6);
+    expect(비중접기(Array.from({ length: 7 }, (_, i) => 조각(`s${i}`, 10 - i)), null, 5).색칠수).toBe(5);
   });
 
   it("목록에 없는 나머지는 기타에 든다 — 개수까지(ETF 상위 25개 + 남은 479종목)", () => {
@@ -46,10 +57,10 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.합).toBe(100);
   });
 
-  it("나머지가 있으면 여덟째부터 기타 — 기타 조각이 어차피 생기므로", () => {
-    const 접은 = 비중접기(Array.from({ length: 8 }, (_, i) => 조각(`s${i}`, 10 - i)), { value: 5 });
-    expect(접은.색칠수).toBe(7);
-    expect(접은.조각[7]).toMatchObject({ name: "기타", value: 3 + 5, 묶음: 1 });
+  it("나머지가 있으면 아홉째부터 기타 — 기타 조각이 어차피 생기므로", () => {
+    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)), { value: 5 });
+    expect(접은.색칠수).toBe(8);
+    expect(접은.조각[8]).toMatchObject({ name: "기타", value: 2 + 5, 묶음: 1 });
   });
 });
 
@@ -65,6 +76,26 @@ describe("비중목록 — 줄 하나가 조각 하나", () => {
     const 점들 = screen.getAllByTestId("비중점").map((x) => x.getAttribute("style"));
     expect(점들[0]).toContain(계열(0));
     expect(점들[2]).toContain(기타색);
+  });
+
+  it("나머지가 몇 개인지 모르면 '그 밖' 에 개수를 달지 않는다 — 접힌 줄만 세면 틀린 수가 된다", () => {
+    /* 사용자: "QQQ종목상세탭 기타에 종목이 더 많은텐데 3종목이라고 나와" — 상위 10종목만 오는데, 접힌 3줄만 셌다 */
+    const 접은 = 비중접기(Array.from({ length: 10 }, (_, i) => 조각(`s${i}`, 8 - i * 0.5)), { value: 54, 개수모름: true });
+    expect(접은.개수모름).toBe(true);
+    const 기타 = 접은.조각[접은.조각.length - 1];
+    expect(기타).toMatchObject({ name: "기타" });
+    expect(기타).not.toHaveProperty("묶음");          // 툴팁에도 '(3개)' 를 달지 않는다
+    그리기(접은, { 단위: "종목" });
+    const 줄들 = screen.getAllByRole("listitem");
+    expect(줄들[줄들.length - 1].textContent).toMatch(/^그 밖\d/);
+    expect(screen.queryByText(/그 밖 \d/)).toBeNull();
+  });
+
+  it("그밖글 — 개수를 알면 개수, 모르거나 0 이면 '그 밖' 만", () => {
+    expect(그밖글(501, "종목")).toBe("그 밖 501종목");
+    expect(그밖글(1234, "개")).toBe("그 밖 1,234개");
+    expect(그밖글(3, "종목", true)).toBe("그 밖");
+    expect(그밖글(0, "종목")).toBe("그 밖");
   });
 
   it("여덟 다 제 색이면 여덟 줄 다 — 일곱만 적고 여덟째를 '그 밖' 으로 돌리지 않는다", () => {
@@ -114,6 +145,38 @@ describe("비중원그래프 — 카드", () => {
     expect(screen.getByRole("list", { name: "업종별 비중 목록" })).toHaveTextContent("기술100.0%");
   });
 
+  it("처음에는 회색 기타가 절반을 넘지 않는 기준 — 1,900종목 대가는 업종별, 몇 종목에 몰린 대가는 종목별", async () => {
+    /* 사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아" — 종목별 원의 90%가 회색 기타였다 */
+    const 많은종목 = Array.from({ length: 40 }, (_, i) => 조각(`종목${i}`, 1));
+    const 업종 = [조각("기술", 25), 조각("경기소비재", 20), 조각("산업재", 15), 조각("헬스케어", 11)];
+    render(
+      <MemoryRouter>
+        <비중원그래프 보기들={[
+          { id: "a", label: "종목별", 조각들: 많은종목, 남은것: { value: 60, 개수: 1876 } },
+          { id: "b", label: "업종별", 조각들: 업종, 남은것: { value: 29, 이름: "기타(분류 없음)" } },
+        ]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "업종별" })).toHaveAttribute("aria-pressed", "true");
+    // 고르면 그대로 — 다시 종목별로 갈 수 있다
+    await userEvent.click(screen.getByRole("button", { name: "종목별" }));
+    expect(screen.getByRole("button", { name: "종목별" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("몇 종목에 몰려 있으면 처음은 종목별 그대로 · 둘 다 기타가 크면 첫 기준", () => {
+    const 몰린 = [조각("애플", 40), 조각("은행", 30), 조각("콜라", 10), 조각("석유", 5)];
+    expect(처음기준([
+      { id: "a", label: "종목별", 조각들: 몰린, 남은것: { value: 15, 개수: 26 } },
+      { id: "b", label: "업종별", 조각들: [조각("기술", 50), 조각("금융", 50)] },
+    ])?.id).toBe("a");
+    expect(처음기준([
+      { id: "a", label: "구성 종목", 조각들: [조각("엔비디아", 9), 조각("애플", 8)], 남은것: { value: 83, 개수모름: true } },
+      { id: "b", label: "섹터", 조각들: [조각("기술", 30)], 남은것: { value: 70, 이름: "나머지 종목" } },
+    ])?.id).toBe("a");
+    expect(기타몫(비중접기([조각("a", 1)], { value: 3 }))).toBe(0.75);
+    expect(기타몫(비중접기([조각("a", 1)]))).toBe(0);
+  });
+
   it("그릴 비중이 하나도 없으면 카드를 그리지 않는다", () => {
     const { container } = render(<MemoryRouter><비중원그래프 보기들={[{ id: "a", label: "종목별", 조각들: [] }]} /></MemoryRouter>);
     expect(container).toBeEmptyDOMElement();
@@ -128,6 +191,15 @@ describe("작은 원 — 카드 귀퉁이(SVG)", () => {
     expect(길들).toHaveLength(2);
     expect(길들[0].getAttribute("fill")).toBe(계열(0));
     expect(길들[1].getAttribute("fill")).toBe(계열(1));
+  });
+
+  it("큰 원(recharts)과 같은 차례 — 3시에서 시작해 반시계 방향으로 쌓는다", () => {
+    // 첫 4분의 1 조각: 3시(55,28)에서 반시계(sweep 0)로 12시(28,1)까지 → 안쪽은 되돌아(sweep 1)
+    expect(조각길(28, 28, 27, 12, 0, 90)).toBe("M55 28 A27 27 0 0 0 28 1 L28 16 A12 12 0 0 1 40 28 Z");
+    // 둘째 조각은 12시에서 9시 쪽(왼쪽 위)으로 — 예전(12시에서 시계)엔 오른쪽 아래로 갔다
+    const 둘째 = 조각길(28, 28, 27, 12, 90, 180);
+    expect(둘째.startsWith("M28 1 ")).toBe(true);
+    expect(둘째).toContain(" 1 28 L");                          // 9시(1,28)에서 끝난다
   });
 
   it("한 조각이 다 차도(100%) 그려진다 — 시작과 끝이 같은 호는 SVG 가 안 그린다", () => {

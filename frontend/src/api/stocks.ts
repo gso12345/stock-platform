@@ -26,6 +26,8 @@ export interface EtfHoldings {
   total?: number;
   /** 구성 기준일 'YYYY-MM-DD' — 해외 구성은 달마다 올라와서 한 달 전 것일 수 있다 */
   as_of?: string;
+  /** 'holdings' — 섹터 비중을 주는 곳이 없어(미국 ETF) 받은 구성종목(상위 10종목)을 업종으로 묶은 것. ETF 전체가 아니다 */
+  sector_basis?: "holdings";
 }
 
 /** 투자자별 수급 하루치. 값은 순매수 '거래대금'(원)이고 음수면 순매도다. */

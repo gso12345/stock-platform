@@ -272,6 +272,16 @@ describe("투자 대가 한 사람", () => {
     expect(screen.getByRole("link", { name: /SEC 원문 보기/ })).toHaveAttribute("href", 상세.source_url);
   });
 
+  it("대가 포트폴리오를 관심종목·내 포트폴리오에 담는 단추 — 로그인 안 했으면 로그인 화면으로", async () => {
+    /* 사용자: "투자 대가의 포트폴리오를 관심종목이나 내 포트폴리오에 추가하는 기능 만들어줘" */
+    detail.mockResolvedValue(상세);
+    그리기("/gurus/buffett");
+    const 묶음 = await screen.findByRole("group", { name: "워런 버핏 포트폴리오 담기" });
+    expect(within(묶음).getByRole("button", { name: /내 포트폴리오에 담기/ })).toBeInTheDocument();
+    await userEvent.click(within(묶음).getByRole("button", { name: /관심종목에 담기/ }));
+    expect(screen.getByText("로그인 화면")).toBeInTheDocument();
+  });
+
   it("걸러 보기 — 신규만 · 매도는 앞 분기 비중과 '매도'", async () => {
     detail.mockResolvedValue(상세);
     그리기("/gurus/buffett");

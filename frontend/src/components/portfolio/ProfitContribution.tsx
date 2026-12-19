@@ -104,14 +104,14 @@ export default function 수익기여({
             {돈.원부호(합계)}
           </span>
         </div>
-        <div className="flex rounded-lg border border-border overflow-hidden shrink-0" role="group" aria-label="기여 기간">
+        <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover shrink-0" role="group" aria-label="기여 기간">
           {(["오늘", "총"] as 기간[]).map((k) => (
             <button
               key={k}
               onClick={() => set기간(k)}
               aria-pressed={기간 === k}
-              className={`px-3 py-1.5 text-2xs font-semibold transition-colors ${
-                기간 === k ? "bg-accent-blue text-white" : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+              className={`px-3 py-1 rounded-lg text-2xs font-semibold transition-colors ${
+                기간 === k ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
               }`}
             >{k}</button>
           ))}

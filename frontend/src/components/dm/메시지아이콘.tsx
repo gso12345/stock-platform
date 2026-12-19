@@ -45,11 +45,11 @@ export default function 메시지아이콘() {
     <Link to="/messages"
       aria-label={배지 ? `메시지, 안 읽은 메시지 ${배지}개` : "메시지"}
       title={isLoggedIn ? "메시지" : "메시지 — 로그인하면 볼 수 있어요"}
-      className="relative p-1.5 rounded-lg border border-border hover:bg-bg-elevated text-text-muted hover:text-text-primary transition-all">
-      <MessageCircle size={14} />
+      className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
+      <MessageCircle size={20} />
       {배지 && (
         <span aria-hidden
-          className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
+          className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
           {배지}
         </span>
       )}

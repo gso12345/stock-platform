@@ -107,10 +107,20 @@ describe("구성종목을 누르면", () => {
 });
 
 describe("출처와 빈 이유", () => {
-  it("몇 종목인지와 어디서 받았는지", async () => {
+  it("몇 종목인지와 어디서 받았는지 — 전체 개수를 모르는데 비중 합이 모자라면 '상위 N종목'", async () => {
+    /* 사용자: "QQQ … 기타에 종목이 더 많을텐데" — 'N종목' 만 적으면 ETF 가 그것만 담은 줄 안다 */
     상태.응답 = 국내ETF응답;
     그리기("069500", "KR");
-    expect(await screen.findByText("3종목 · 네이버 증권")).toBeInTheDocument();
+    expect(await screen.findByText("상위 3종목 · 네이버 증권")).toBeInTheDocument();
+  });
+
+  it("전체 개수를 모르는데 비중 합이 100% 언저리면 그냥 'N종목'", async () => {
+    상태.응답 = { holdings: [
+      { symbol: "AAPL", name: "애플", pct: 60, value: 0, market: "US" },
+      { symbol: "MSFT", name: "마이크로소프트", pct: 39.5, value: 0, market: "US" },
+    ], sector_weights: [], source: "네이버 증권" };
+    그리기("QQQ", "ETF");
+    expect(await screen.findByText("2종목 · 네이버 증권")).toBeInTheDocument();
   });
 
   it("전체가 더 많으면 '전체 N개 중' 과 기준일 — '3종목' 만 적으면 ETF 가 3종목만 담은 줄 안다", async () => {
@@ -129,7 +139,7 @@ describe("출처와 빈 이유", () => {
   it("출처가 없으면 종목 수만", async () => {
     상태.응답 = { holdings: [{ symbol: "AAPL", name: "Apple", pct: 7, value: 0, market: "US" }], sector_weights: [] };
     그리기("QQQ", "ETF");
-    expect(await screen.findByText("1종목")).toBeInTheDocument();
+    expect(await screen.findByText("상위 1종목")).toBeInTheDocument();
   });
 
   it("영문이 섞인 국내 코드도 국내 ETF 로 안내하고 서버가 준 이유를 보인다", async () => {
@@ -156,7 +166,7 @@ describe("출처와 빈 이유", () => {
     상태.실패 = false;
     상태.응답 = 국내ETF응답;
     await userEvent.click(단추);
-    expect(await screen.findByText("3종목 · 네이버 증권")).toBeInTheDocument();
+    expect(await screen.findByText("상위 3종목 · 네이버 증권")).toBeInTheDocument();
     expect(stocksApi.getEtfHoldings).toHaveBeenCalledTimes(3);
   });
 
@@ -289,6 +299,28 @@ describe("구성 비중 원그래프 — 내 자산 비중과 같은 꼴", () =>
       .toBeInTheDocument();
   });
 
+  it("전체 개수를 모르면(QQQ — 상위 10종목만 온다) '그 밖' 에 개수를 달지 않는다", async () => {
+    /* 사용자: "QQQ종목상세탭 기타에 종목이 더 많은텐데 3종목이라고 나와" — 접힌 3줄만 셌다 */
+    const 열 = Array.from({ length: 10 }, (_, i) => ({
+      symbol: `S${i}`, name: `종목${i}`, pct: 8 - i * 0.6, value: 0, market: "US",
+    }));
+    상태.응답 = { holdings: 열, sector_weights: [], source: "네이버 증권", as_of: "2026-11-30" };
+    그리기("QQQ", "ETF");
+    const 목록 = await screen.findByRole("list", { name: "종목별 비중 목록" });
+    expect(within(목록).getByText("그 밖")).toBeInTheDocument();
+    expect(within(목록).queryByText(/그 밖 \d/)).toBeNull();
+    // 표 머리도 — 'ETF 가 10종목만 담았다' 로 읽히지 않게
+    expect(screen.getByText(/^상위 10종목 · 네이버 증권/)).toBeInTheDocument();
+  });
+
+  it("남은것 — 전체 개수를 알면 개수, 모르면 '모름'", () => {
+    const 열 = [{ symbol: "A", name: "A", pct: 30 }, { symbol: "B", name: "B", pct: 20 }] as never[];
+    expect(ETF비중보기들(열, [], 504, () => null)[0].남은것).toEqual({ value: 50, 개수: 502 });
+    expect(ETF비중보기들(열, [], undefined, () => null)[0].남은것).toEqual({ value: 50, 개수모름: true });
+    // 전체가 보이는 것과 같으면 나머지는 현금 따위 — 모른다고 하지 않는다
+    expect(ETF비중보기들(열, [], 2, () => null)[0].남은것).toEqual({ value: 50, 개수모름: false });
+  });
+
   it("섹터별로 바꿔 본다 — 섹터를 원으로 그렸으면 같은 막대 카드를 또 두지 않는다", async () => {
     상태.응답 = { ...국내ETF응답, sector_weights: [{ sector: "technology", pct: 60 }, { sector: "energy", pct: 40 }] };
     그리기("0193W0", "KR");
@@ -313,5 +345,31 @@ describe("구성 비중 원그래프 — 내 자산 비중과 같은 꼴", () =>
   it("야후가 주는 'realestate'(밑줄 없음)도 '부동산' — 영어 그대로 나오지 않는다", () => {
     const 보기들 = ETF비중보기들([], [{ sector: "realestate", pct: 2.1 }, { sector: "real_estate", pct: 1 }], undefined, () => null);
     expect(보기들.find((v) => v.id === "sectors")?.조각들.map((x) => x.name)).toEqual(["부동산", "부동산"]);
+  });
+
+  it("미국 ETF — 받은 상위 종목을 업종으로 묶었으면 그렇다고 밝히고 나머지는 '나머지 종목'", async () => {
+    상태.응답 = {
+      holdings: [
+        { symbol: "AAPL", name: "애플", pct: 8.8, value: 0, market: "US" },
+        { symbol: "NVDA", name: "엔비디아", pct: 8.0, value: 0, market: "US" },
+        { symbol: "AMZN", name: "아마존", pct: 5.2, value: 0, market: "US" },
+      ],
+      sector_weights: [{ sector: "기술", pct: 16.8 }, { sector: "경기소비재", pct: 5.2 }],
+      sector_basis: "holdings", source: "네이버 증권",
+    };
+    그리기("QQQ", "ETF");
+    await userEvent.click(await screen.findByRole("button", { name: "섹터별" }));
+    const 목록 = screen.getByRole("list", { name: "섹터별 비중 목록" });
+    expect(within(목록).getByText("나머지 종목")).toBeInTheDocument();
+    expect(within(목록).getByText("78.0%")).toBeInTheDocument();
+    expect(screen.getByText("미국 ETF 는 섹터 비중을 주는 곳이 없어 상위 3종목(ETF의 22.0%)을 업종으로 묶었어요")).toBeInTheDocument();
+  });
+
+  it("섹터 이름은 앱의 업종 이름과 같은 말 — 서버가 한글로 보낸 국내 ETF 섹터는 그대로", () => {
+    /* 사용자: "ETF 종목상세탭 섹터별 비중이 안나와" — 국내 ETF 는 서버가 네이버 섹터를 '기술'·'경기소비재' 로 보낸다 */
+    const 보기들 = ETF비중보기들([], [
+      { sector: "기술", pct: 61.09 }, { sector: "consumer_cyclical", pct: 5 }, { sector: "consumer_defensive", pct: 2 },
+    ], undefined, () => null);
+    expect(보기들.find((v) => v.id === "sectors")?.조각들.map((x) => x.name)).toEqual(["기술", "경기소비재", "필수소비재"]);
   });
 });

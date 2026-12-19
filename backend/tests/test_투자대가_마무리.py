@@ -218,6 +218,70 @@ def test_업종_비중은_나스닥_분류로_묶고_ETF_와_모르는_것은_�
     assert g.상세("buffett")["sectors"] == []
 
 
+def test_나스닥이_비워_둔_업종은_같은_회사의_다른_종목과_보충표로(monkeypatch):
+    """사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아" — 나스닥 목록은 해외 회사(CNI)·우리 종목 DB 에 없는
+    우선주(BRKRP)·꼴이 다른 기호(BRK.B)의 업종을 모른다. 운영에서 버리의 19%(BRKRP)가 '기타' 였다"""
+    h = [{**_줄("136375102", "CANADIAN NATL RY CO", 40, 1), "weight": 40.0},           # 나스닥 업종이 빈 해외 회사
+         {**_줄("116794207", "BRUKER CORP", 30, 1, "PFD CONV SER A"), "weight": 30.0},  # DB 에 없는 우선주
+         {**_줄("084670702", "BERKSHIRE HATHAWAY INC DEL", 20, 1, "CL B NEW"), "weight": 20.0},
+         {**_줄("999999999", "MYSTERY CO", 10, 1), "weight": 10.0}]
+    v = {"id": "gates", "cik": 1166559, "period": "2026-09-30", "filed": "2026-11-14", "prev_period": None,
+         "total": 100, "count": 4, "holdings": h, "sold": []}
+    monkeypatch.setattr(g, "_자료", {"gates": v})
+    monkeypatch.setattr(g, "_티커표", {"ftd": {"136375102": ["CNI", ""], "116794207": ["BRKRP", ""],
+                                              "084670702": ["BRK-B", ""]}, "miss": {}})
+    monkeypatch.setattr(g, "_미국표", lambda: _미국({"CNI": "Canadian National Railway Company Common Stock",
+                                                   "BRKR": "Bruker Corporation Common Stock",
+                                                   "BRK-B": "Berkshire Hathaway Inc. Class B"}))
+    monkeypatch.setattr(g, "_나스닥분류", lambda: {"CNI": ("", "", "Canada"),              # 업종이 비었다
+                                                 "BRKR": ("Industrials", "Industrial Machinery", "United States"),
+                                                 "BRK.B": ("Finance", "Property-Casualty Insurers", "United States")})
+    monkeypatch.setattr(g, "기준분기", lambda 오늘=None: "2026-09-30")
+    g._화면캐시.clear()
+    assert g.상세("gates")["sectors"] == [{"name": "산업재", "weight": 70.0}, {"name": "금융", "weight": 20.0},
+                                         {"name": "기타", "weight": 10.0}]
+
+
+def test_나스닥_목록에_없는_버크셔와_에너지_트랜스퍼도_업종으로(monkeypatch):
+    """운영(2026-12-19): 나스닥 목록에 버크셔 A·B 가 없어 게이츠 재단의 21%·리루의 15%·게이너의 12% 가, 에너지
+    트랜스퍼(ET)가 없어 쿠퍼먼의 8% 가 '기타' 였다. 결제 불이행 자료의 티커는 구분자가 없다(BRKB)"""
+    h = [{**_줄("084670702", "BERKSHIRE HATHAWAY INC DEL", 50, 1, "CL B NEW"), "weight": 50.0},
+         {**_줄("084670108", "BERKSHIRE HATHAWAY INC DEL", 20, 1, "CL A"), "weight": 20.0},
+         {**_줄("29273V100", "ENERGY TRANSFER L P", 30, 1, "COM UT LTD PTN"), "weight": 30.0}]
+    v = {"id": "lilu", "cik": 1709323, "period": "2026-09-30", "filed": "2026-11-14", "prev_period": None,
+         "total": 100, "count": 3, "holdings": h, "sold": []}
+    monkeypatch.setattr(g, "_자료", {"lilu": v})
+    monkeypatch.setattr(g, "_티커표", {"ftd": {"084670702": ["BRKB", ""], "084670108": ["BRKA", ""],
+                                              "29273V100": ["ET", ""]}, "miss": {}})
+    monkeypatch.setattr(g, "_미국표", lambda: _미국({"BRK-A": "Berkshire Hathaway Inc.", "BRK-B": "Berkshire Hathaway Inc.",
+                                                   "ET": "Energy Transfer LP Common Units"}))
+    monkeypatch.setattr(g, "_나스닥분류", lambda: {"EPD": ("Utilities", "Natural Gas Distribution", "United States")})
+    monkeypatch.setattr(g, "기준분기", lambda 오늘=None: "2026-09-30")
+    g._화면캐시.clear()
+    상세 = g.상세("lilu")
+    assert [x["symbol"] for x in 상세["holdings"]] == ["BRK-B", "BRK-A", "ET"]
+    assert 상세["sectors"] == [{"name": "금융", "weight": 70.0}, {"name": "유틸리티", "weight": 30.0}]
+
+
+def test_종목_DB_에_없는_ETF_는_이름으로_ETF(monkeypatch):
+    """우드의 'ARK 21Shares Bitcoin ETF'(현물 비트코인 ETF — 우리 ETF 목록에 없다)가 업종 원에서 '기타' 였다.
+    이름에 ETF 가 들었어도 업종을 아는 회사는 그 업종이다(이름이 아니라 업종을 먼저 본다)"""
+    h = [{**_줄("00215H100", "ARK 21Shares Bitcoin ETF", 30, 1, "SHS"), "weight": 30.0},
+         {**_줄("000000001", "ETF MANAGERS GROUP COMMODITY", 10, 1), "weight": 10.0},     # 설명으로도 안다
+         {**_줄("037833100", "APPLE INC", 60, 1), "weight": 60.0}]
+    v = {"id": "wood", "cik": 1697748, "period": "2026-09-30", "filed": "2026-11-14", "prev_period": None,
+         "total": 100, "count": 3, "holdings": h, "sold": []}
+    monkeypatch.setattr(g, "_자료", {"wood": v})
+    monkeypatch.setattr(g, "_티커표", {"ftd": {"00215H100": ["ARKB", "ARK 21SHARES BITCOIN ETF"],
+                                              "000000001": ["ZZZQ", "SOME COMMODITY ETP"],
+                                              "037833100": ["AAPL", "APPLE INC"]}, "miss": {}})
+    monkeypatch.setattr(g, "_미국표", lambda: _미국({"AAPL": "Apple Inc. Common Stock"}))
+    monkeypatch.setattr(g, "_나스닥분류", lambda: {"AAPL": ("Technology", "Computer Manufacturing", "United States")})
+    monkeypatch.setattr(g, "기준분기", lambda 오늘=None: "2026-09-30")
+    g._화면캐시.clear()
+    assert g.상세("wood")["sectors"] == [{"name": "기술", "weight": 60.0}, {"name": "ETF", "weight": 40.0}]
+
+
 def test_분류가_비어도_늘_같은_빈_dict_라_지어_둔_상세를_쓴다(monkeypatch):
     """상세의 캐시 열쇠가 분류의 id 를 쓴다 — 비었을 때 부를 때마다 새 {} 를 주면 열쇠가 매번 달라져
     지어 둔 상세를 못 쓴다(CI 에서 test_지어_둔_상세는_자료가_바뀌면_새로_짓는다 가 가끔 깨지던 까닭)"""
@@ -311,6 +375,9 @@ class Test수익률:
         import threading as 진짜
         잰: list = []
         monkeypatch.setattr(g, "수익률_재기", lambda: 잰.append(1) or True)
+        # 진짜 메모리를 보면 CI 에서 시험 프로세스가 커졌을 때(387/512MB, 76%) 재기가 막혀 흔들렸다
+        from app.core import memory
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
 
         class 바로:
             def __init__(self, target, **k):
@@ -331,6 +398,11 @@ class Test수익률:
         monkeypatch.setattr(g, "_수익률시도", [0.0])
         monkeypatch.setattr(g, "_수익률", {"at": 지금 - g.수익률간격 - 1, "seen": {"buffett": "2026-11-16"}})
         assert g.수익률_확인() is True and 잰 == [1, 1]              # 열두 시간이 지났다
+        # 메모리가 모자라면 시작하지 않고 시도로도 치지 않는다 — 다음 5분에 다시 본다
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: False)
+        monkeypatch.setattr(g, "_수익률시도", [0.0])
+        monkeypatch.setattr(g, "_수익률", {"at": 0.0, "seen": {}})
+        assert g.수익률_확인() is False and 잰 == [1, 1] and g._수익률시도[0] == 0.0
 
 
 # ── 야후가 적은 분할 ───────────────────────────────────────

@@ -69,12 +69,16 @@ describe("Tabs", () => {
     const sub = screen.getByRole("tab", { name: "국내" }).className;
     const subTrack = screen.getByRole("tablist").className;
 
-    expect(solid).toContain("bg-accent-blue");
+    /* 새 디자인(A. 맑음) — 고른 칸은 둘 다 파랗게 채우지 않고 흰 알약(bg-raised)으로 떠오른다. 주된 구획(solid)만
+       그림자를 두고, 홈 색도 한 단계 진하다 */
+    expect(solid).not.toContain("bg-accent-blue");
     expect(sub).not.toContain("bg-accent-blue");
-    expect(sub).toContain("bg-bg-card");
-    // 담는 줄(트랙)도 달라야 한다. 선택된 칩이 카드색으로 '떠오르려면'
-    // 배경이 그보다 어두운 elevated 여야 한다 — 둘 다 카드색이면 안 보인다
-    expect(solidTrack).toContain("bg-bg-card");
+    expect(solid).toContain("bg-bg-raised");
+    expect(sub).toContain("bg-bg-raised");
+    expect(solid).toContain("shadow-card");
+    expect(sub).not.toContain("shadow-card");
+    // 담는 줄(트랙)도 달라야 한다 — 주된 구획은 한 단계 진한 홈(bg-hover), 보조 필터는 옅은 홈(bg-elevated)
+    expect(solidTrack).toContain("bg-bg-hover");
     expect(subTrack).toContain("bg-bg-elevated");
   });
 

@@ -68,11 +68,11 @@ describe("목록 탭(ChipTabs) — 공모주 증권사 칩과 같은 칩", () =>
     expect(바뀜).toHaveBeenCalledWith("kb");
   });
 
-  it("칩 모양 — 켜진 것은 파랗게 테두리, 꺼진 것은 바탕색 — 공모주 증권사 칩과 같은 값", () => {
+  it("칩 모양 — 켜진 것은 옅은 파랑, 꺼진 것은 흰 칸에 옅은 테두리(새 디자인 A) — 공모주 증권사 칩과 같은 값", () => {
     expect(칩탭모양(true).split(" ")).toEqual(expect.arrayContaining(
-      ["rounded-lg", "border", "bg-accent-blue/15", "border-accent-blue", "text-accent-blue", "whitespace-nowrap"]));
+      ["rounded-lg", "border", "bg-accent-blue/10", "border-accent-blue/40", "text-accent-blue", "whitespace-nowrap"]));
     expect(칩탭모양(false).split(" ")).toEqual(expect.arrayContaining(
-      ["rounded-lg", "border", "bg-bg-elevated", "border-border", "text-text-secondary"]));
+      ["rounded-lg", "border", "bg-bg-card", "border-border", "text-text-secondary"]));
     expect(칩줄모양.split(" ")).toEqual(expect.arrayContaining(["overflow-x-auto", "scrollbar-hide"]));
   });
 });

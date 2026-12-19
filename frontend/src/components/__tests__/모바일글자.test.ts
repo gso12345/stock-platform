@@ -239,13 +239,23 @@ describe("고르는 칸이 **고르는 칸처럼 보이는가**", () => {
     expect(css()).toMatch(/select:not\(\[multiple\]\)\s*\{/);
   });
 
-  it("어두운 테마와 밝은 테마가 같은 색을 쓴다", () => {
-    const 값들 = [...css().matchAll(/--text-muted:\s*(#[0-9a-fA-F]{3,8})/g)]
-      .map((m) => m[1].toLowerCase());
-    expect(값들.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(값들).size, "테마마다 색이 달라졌다 — 화살표 색도 갈라야 한다")
-      .toBe(1);
-    expect(선택자규칙().toLowerCase()).toContain(값들[0].replace("#", "%23"));
+  it("화살표 색이 테마마다 그 테마의 --text-muted 와 같다", () => {
+    /* 예전엔 두 테마의 --text-muted 가 같아 한 벌이었다. 새 디자인(A)에서 밝은 화면 회색이 달라져
+       밝은 화면용 화살표를 따로 둔다 — 한쪽 색만 바꾸고 화살표를 잊으면 여기서 걸린다 */
+    const s = css();
+    const 블록값 = (머리: string) => {
+      const i = s.indexOf(머리);
+      expect(i, `${머리} 블록을 못 찾았다`).toBeGreaterThan(-1);
+      return s.slice(i, s.indexOf("}", i)).match(/--text-muted:\s*(#[0-9a-fA-F]{6})/)![1].toLowerCase();
+    };
+    const 다크 = 블록값(":root {");
+    const 밝음 = 블록값("html.light {");
+    expect(선택자규칙().toLowerCase()).toContain(다크.replace("#", "%23"));
+    if (밝음 !== 다크) {
+      const i = s.indexOf("html.light select:not([multiple])");
+      expect(i, "밝은 화면의 --text-muted 가 다른데 화살표를 따로 안 그렸다").toBeGreaterThan(-1);
+      expect(s.slice(i, s.indexOf("}", i)).toLowerCase()).toContain(밝음.replace("#", "%23"));
+    }
   });
 });
 

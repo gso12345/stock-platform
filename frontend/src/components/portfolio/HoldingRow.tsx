@@ -121,7 +121,7 @@ export const HoldingCard = memo(function HoldingCard({
           다른 증권 앱들도 종목명 오른쪽에 시세를 붙인다. */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <MarketBadge market={item.market} />
+          <MarketBadge market={item.market} name={item.name} />
           <div className="min-w-0">
             <div className="font-semibold text-text-primary text-sm truncate">{item.name || item.symbol}</div>
             <div className="text-text-dim font-mono text-xs truncate">
@@ -255,7 +255,7 @@ export const HoldingTableRow = memo(function HoldingTableRow({
       {isAllView && (
         <td className="px-3 py-2.5 text-text-muted whitespace-nowrap">{item.portfolioName || "-"}</td>
       )}
-      <td className="px-3 py-2.5 text-right whitespace-nowrap"><MarketBadge market={item.market} /></td>
+      <td className="px-3 py-2.5 text-right whitespace-nowrap"><MarketBadge market={item.market} name={item.name} /></td>
       <td className="px-3 py-2.5 text-right font-mono text-text-primary whitespace-nowrap">
         {돈.가림 ? 가린글 : fmtShares(item.shares)}
       </td>

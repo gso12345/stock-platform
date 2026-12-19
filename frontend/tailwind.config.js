@@ -37,6 +37,8 @@ export default {
           card:      변수색("--bg-card"),
           elevated:  변수색("--bg-elevated"),
           hover:     변수색("--bg-hover"),
+          /* 트랙(bg-hover) 위에서 고른 알약 — 밝은 화면은 흰색, 다크는 트랙보다 한 단계 밝게(index.css) */
+          raised:    변수색("--bg-raised"),
         },
         border: {
           DEFAULT: 변수색("--border-default"),
@@ -49,31 +51,40 @@ export default {
           muted:     변수색("--text-muted"),
           dim:       변수색("--text-dim"),
         },
+        /* 강조색은 테마마다 단계가 다르다 — 다크는 예전 값, 밝은 화면(새 디자인 A)은 흰 카드 위 글자로 읽히게
+           한 단계 진하게. 값은 index.css 의 --accent-* 한 곳에만 있다(예전엔 여기와 거기 두 군데에 같은 값을
+           적어 두고 DesignTokens 검사가 맞대 봤다 — 이제 여기는 그 변수를 가리키기만 한다) */
         accent: {
-          blue:   "#3b82f6",
-          green:  "#10b981",
-          red:    "#ef4444",
-          yellow: "#f59e0b",
-          purple: "#8b5cf6",
-          cyan:   "#06b6d4",
-          orange: "#f97316",
+          blue:   변수색("--accent-blue"),
+          green:  변수색("--accent-green"),
+          red:    변수색("--accent-red"),
+          yellow: 변수색("--accent-yellow"),
+          purple: 변수색("--accent-purple"),
+          cyan:   변수색("--accent-cyan"),
+          orange: 변수색("--accent-orange"),
           /* amber 는 이 목록에 없었는데 화면 25곳이 이미 쓰고 있었다.
              Tailwind 는 없는 이름을 조용히 버린다 — 오류도 경고도 없이
              그 자리가 색 없는 글자가 된다. 그래서 실시간 배지의 점,
              퀀트 화면의 주의 상자, 관리자 화면의 경고 문구가 전부
              '평범한 회색 글자' 로 나오고 있었다(무엇도 안 깨져 보여서
              더 오래 갔다).
-             값은 노랑과 같은 #f59e0b 다 — 쓰는 쪽이 원래 그 색을
+             값은 노랑과 같다 — 쓰는 쪽이 원래 그 색을
              뜻했다. 아래 DesignTokens 검사가 없는 이름을 잡는다. */
-          amber:  "#f59e0b",
+          amber:  변수색("--accent-amber"),
         },
         /* 좋음·주의 — 지표가 좋은지 나쁜지. 오름·내림 색과 따로(index.css 설명) */
         good: 변수색("--good"),
         warn: 변수색("--warn"),
       },
+      /* 새 디자인(A. 맑음)은 숫자도 본문 글꼴로 쓴다 — 자리 폭이 같은 숫자(tabular-nums, index.css 의 html)라 표의
+         자릿수는 그대로 맞는다. font-mono 는 이제 '숫자 글꼴' 이라는 뜻이다: 가격·비율·코드에 붙어 있던 280곳을
+         한 줄도 안 고치고 새 글꼴로 옮기려고 이름을 그대로 두었다. 진짜 고정폭이 필요한 곳(오류 내용의 <pre>)은
+         브라우저 기본 고정폭을 그대로 쓴다 */
       fontFamily: {
-        mono:  ["JetBrains Mono", "Fira Code", "monospace"],
-        sans:  ["Pretendard Variable", "Pretendard", "system-ui", "sans-serif"],
+        mono:  ["Pretendard Variable", "Pretendard", "-apple-system", "BlinkMacSystemFont", "system-ui",
+                "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "sans-serif"],
+        sans:  ["Pretendard Variable", "Pretendard", "-apple-system", "BlinkMacSystemFont", "system-ui",
+                "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "sans-serif"],
       },
       fontSize: {
         // rem 단위 — 글씨크기 설정(html.font-large/xl의 루트 font-size 변경)에
@@ -137,13 +148,14 @@ export default {
       // 토큰은 진작 있었는데 아무도 안 썼다(card·modal·glow 사용 0곳).
       // 대신 shadow-lg/2xl/xl/sm 이 흩어져 있었고, 같은 종류의 것이
       // 화면마다 다르게 떠 보였다. 실제 쓰임을 보니 세 층으로 갈렸다.
+      // 값은 테마마다 다르다(index.css 의 --shadow-*) — 다크의 짙은 그림자를 흰 화면에 그대로 깔면 지저분했다
       boxShadow: {
         // 바닥에 붙어 있는 것 — 카드, 눌린 탭
-        card:         "0 2px 8px rgba(0,0,0,0.4)",
+        card:         "var(--shadow-card)",
         // 살짝 떠 있는 것 — 드롭다운, 토스트, 툴팁, 검색 제안
-        float:        "0 8px 24px rgba(0,0,0,0.5)",
+        float:        "var(--shadow-float)",
         // 화면을 덮는 것 — 모달, 아래에서 올라오는 시트
-        modal:        "0 20px 60px rgba(0,0,0,0.6)",
+        modal:        "var(--shadow-modal)",
         glow:         "0 0 20px rgba(59,130,246,0.15)",
         "glow-green": "0 0 20px rgba(16,185,129,0.15)",
       },

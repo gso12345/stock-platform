@@ -29,14 +29,16 @@ export function 기준일(날: string, 오늘 = new Date()): string {
 }
 
 /* ── ETF 보유비중 탭 ──────────────────────────────────────── */
+/* 앱의 업종 이름(스크리닝·투자 대가 — 서버 screening/table 의 나스닥업종_한글)과 같은 말. 국내 ETF 는 서버가 이미
+   이 이름으로 보낸다(네이버 섹터 코드 → etf_holdings.국내섹터_한글) — 여기에 없으면 받은 그대로 */
 const SECTOR_KO: Record<string, string> = {
   technology: "기술",
   financial_services: "금융",
   healthcare: "헬스케어",
-  consumer_cyclical: "소비재(경기)",
+  consumer_cyclical: "경기소비재",
   communication_services: "통신서비스",
   industrials: "산업재",
-  consumer_defensive: "소비재(필수)",
+  consumer_defensive: "필수소비재",
   energy: "에너지",
   basic_materials: "소재",
   real_estate: "부동산",
@@ -56,6 +58,7 @@ export function 원으로될비중(몫들: number[]): boolean {
 export function ETF비중보기들(
   holdings: ETF구성종목[], sectors: { sector: string; pct: number }[], total: number | undefined,
   갈곳: (h: ETF구성종목) => string | null,
+  섹터기준?: "holdings",
 ): 비중보기[] {
   const 보기들: 비중보기[] = [];
   const 몫들 = holdings.map((h) => h.pct ?? 0);
@@ -65,6 +68,8 @@ export function ETF비중보기들(
        반올림 찌꺼기(0.3%p 아래)는 버린다 */
     const 남은 = 100 - 합;
     const 더있음 = !!total && total > holdings.length;
+    /* 전체 개수를 모르는데 나머지가 있다(미국 ETF 는 네이버가 상위 10종목만 준다) — 몇 종목인지 모른다.
+       예전에는 접힌 줄만 세어 QQQ 가 '그 밖 3종목' 이었다(사용자: "기타에 종목이 더 많을텐데 3종목이라고 나와") */
     보기들.push({
       id: "holdings",
       label: "종목별",
@@ -76,18 +81,31 @@ export function ETF비중보기들(
         덧: h.name && h.symbol ? h.symbol : null,
         주소: 갈곳(h),
       })),
-      남은것: 남은 >= 0.3 ? { value: 남은, 개수: 더있음 ? total! - holdings.length : undefined } : null,
+      남은것: 남은 >= 0.3
+        ? (더있음 ? { value: 남은, 개수: total! - holdings.length } : { value: 남은, 개수모름: !total })
+        : null,
     });
   }
   if (원으로될비중(sectors.map((s) => s.pct))) {
     const 남은 = 100 - sectors.reduce((s, x) => s + x.pct, 0);
+    /* 미국 ETF — 섹터 비중을 주는 곳이 없어 서버가 받은 구성종목(상위 10종목)을 업종으로 묶었다. ETF 전체가 아니라고
+       밝히고, 나머지는 '나머지 종목' 으로 — 사용자: "ETF 종목상세탭 섹터별 비중이 안나와" */
+    const 받은것으로 = 섹터기준 === "holdings";
+    const 덮은 = holdings.reduce((s, h) => s + (Number.isFinite(h.pct) ? (h.pct ?? 0) : 0), 0);
     보기들.push({
       id: "sectors",
       label: "섹터별",
       목록최대: 12,
       조각들: sectors.map((s) => ({ name: SECTOR_KO[s.sector] ?? s.sector, value: s.pct })),
       /* 현금·채권처럼 섹터가 없는 몫 — 빼면 섹터가 실제보다 커 보인다 */
-      남은것: 남은 >= 0.3 ? { value: 남은 } : null,
+      남은것: 남은 >= 0.3 ? (받은것으로 ? { value: 남은, 이름: "나머지 종목" } : { value: 남은 }) : null,
+      ...(받은것으로 ? {
+        아래: (
+          <p className="text-2xs text-text-dim break-keep">
+            미국 ETF 는 섹터 비중을 주는 곳이 없어 상위 {holdings.length}종목(ETF의 {덮은.toFixed(1)}%)을 업종으로 묶었어요
+          </p>
+        ),
+      } : {}),
     });
   }
   return 보기들;
@@ -153,8 +171,9 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
   );
 
   const maxPct = holdings.length ? Math.max(...holdings.map(h => h.pct ?? 0)) || 1 : 1;
+  const 비중합 = holdings.reduce((s, h) => s + (Number.isFinite(h.pct) ? (h.pct ?? 0) : 0), 0);
   /* 원그래프 — 내 자산 비중과 같은 모양(사용자: "ETF 보유비중 … 원그래프가 없어서 보기 불편") */
-  const 원보기들 = ETF비중보기들(holdings, sectors, data?.total, 갈곳);
+  const 원보기들 = ETF비중보기들(holdings, sectors, data?.total, 갈곳, data?.sector_basis);
   const 섹터원있음 = 원보기들.some((v) => v.id === "sectors");
 
   return (
@@ -175,7 +194,8 @@ export function EtfHoldingsTab({ symbol, market }: { symbol: string; market: Mar
             <span className="text-xs text-text-muted text-right min-w-0 break-keep">
               {data?.total && data.total > holdings.length
                 ? `전체 ${data.total.toLocaleString("ko-KR")}개 중 ${holdings.length}개`
-                : `${holdings.length}종목`}
+                /* 전체 개수를 모르는데 비중 합이 한참 모자라면 더 있다 — QQQ 가 '10종목' 이라고 나왔다 */
+                : !data?.total && 비중합 < 99 ? `상위 ${holdings.length}종목` : `${holdings.length}종목`}
               {data?.source && ` · ${data.source}`}
               {data?.as_of && ` · ${기준일(data.as_of)} 기준`}
             </span>

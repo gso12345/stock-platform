@@ -103,8 +103,8 @@ export default function NotificationBell() {
   if (!isLoggedIn) {
     return (
       <Link to="/notifications" aria-label="알림" title="알림 — 로그인하면 볼 수 있어요"
-        className="relative p-1.5 rounded-lg border border-border hover:bg-bg-elevated text-text-muted hover:text-text-primary transition-all">
-        <Bell size={14} />
+        className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
+        <Bell size={20} />
       </Link>
     );
   }
@@ -167,11 +167,11 @@ export default function NotificationBell() {
         aria-label={count > 0 ? `알림 ${badge}개` : "알림"}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="relative p-1.5 rounded-lg border border-border hover:bg-bg-elevated text-text-muted hover:text-text-primary transition-all"
+        className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors"
       >
-        <Bell size={14} />
+        <Bell size={20} />
         {count > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
+          <span className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
             {badge}
           </span>
         )}

@@ -271,7 +271,8 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
         if not result.get("holdings"):
             krx = await _받기(_fetch_kr_holdings)
             if krx.get("holdings"):
-                result = krx
+                # 네이버가 섹터 비중만 줬으면 그것은 둔다(KRX 는 섹터를 주지 않는다)
+                result = {**krx, "sector_weights": result.get("sector_weights") or krx.get("sector_weights") or []}
     else:
         # 미국 — 야후와 네이버를 함께 묻는다(운영 서버에서는 야후 상세가 막혀 있다). 야후가 주면 야후
         # (형식을 확인한 원천이고 섹터 비중도 준다), 아니면 네이버
@@ -285,6 +286,16 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
         # 미국 구성 종목은 한글 이름(별칭 → 네이버) — 야후 이름은 영문이다. 국내 ETF 가 담은 미국 주식도
         if r.get("market") == "US" and r.get("symbol"):
             r["name"] = get_display_name(r["symbol"], "US", r.get("name") or r["symbol"])
+    if not 코드 and not result.get("sector_weights") and result["holdings"]:
+        # 미국 ETF 인데 섹터 비중을 못 받았다(운영에서는 야후 상세가 막혀 늘 그렇다) — 받은 종목을 업종으로 묶는다.
+        # ETF 전체가 아니라 받은 종목만이라고 알린다(sector_basis) — 사용자: "ETF 종목상세탭 섹터별 비중이 안나와"
+        try:
+            from app.services.market.ranking_service import 나스닥_분류
+            if 섹터 := 보유.보유로_섹터(result["holdings"], 나스닥_분류() or {}):
+                result["sector_weights"] = 섹터
+                result["sector_basis"] = "holdings"
+        except Exception as e:
+            log.warning("ETF 섹터 묶기 실패 %s: %s", symbol, type(e).__name__)
     result.setdefault("sector_weights", [])
     # 데이터가 있으면 1시간, 없으면 5분 캐시 (재시도 빠르게)
     cache.set(ck, result, 3600 if (result["holdings"] or result["sector_weights"]) else 300)

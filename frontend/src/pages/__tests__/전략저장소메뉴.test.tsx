@@ -113,9 +113,10 @@ describe("두 종류가 다 나온다", () => {
     그리기();
     await screen.findByText("은퇴자금 안전형");
     /* '전체' 는 통계 카드에도 있고 필터 탭에도 있다. 통계 카드 쪽만
-       집는다 — 대문자 라벨 클래스로 가른다. */
+       집는다 — 카드의 라벨은 div(탭은 button)라 그걸로 가른다. 예전엔 대문자 라벨 클래스로 갈랐는데, 새 디자인(A)
+       에서 라벨의 대문자·자간을 뺐다 */
     const 셈 = (이름: string) =>
-      screen.getByText(이름, { selector: "div.uppercase" }).parentElement!.textContent;
+      screen.getByText(이름, { selector: "div.text-xs.text-text-muted" }).parentElement!.textContent;
     expect(셈("전체")).toMatch(/3/);
     expect(셈("매매 신호")).toMatch(/2/);
     expect(셈("자산배분")).toMatch(/1/);
