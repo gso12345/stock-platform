@@ -81,7 +81,7 @@ export function NotificationToggles() {
               disabled={잠금}
               onClick={() => save.mutate({ ...settings, [kind]: !on })}
               className={`relative w-10 h-6 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
-                on ? "bg-accent-blue" : "bg-bg-elevated border border-border"
+                on ? "bg-accent-blue" : "bg-text-dim/50 border border-transparent"
               }`}
             >
               <span

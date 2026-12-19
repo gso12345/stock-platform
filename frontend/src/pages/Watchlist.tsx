@@ -1045,7 +1045,7 @@ export default function Watchlist() {
             <Card>
               <div className="flex flex-col items-center justify-center py-12 gap-3">
                 <Star size={32} className="text-text-muted/40" />
-                <p className="text-text-secondary font-medium">관심종목이 없습니다</p>
+                <p className="text-base font-semibold text-text-primary">관심종목이 없어요</p>
                 <p className="text-text-muted text-xs">종목명이나 티커를 검색해서 추가하세요</p>
                 <button
                   onClick={() => openAddModal(null)}

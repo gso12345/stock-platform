@@ -327,7 +327,7 @@ export default function AlertButton({
                   onClick={() => 켜고끄기.mutate(a.id)}
                   aria-label={`${돈(a.target)} ${a.direction === "above" ? "이상" : "이하"} 알림`}
                   className={`relative w-10 h-6 shrink-0 rounded-full transition-colors ${
-                    a.is_active ? "bg-accent-orange" : "bg-bg-elevated border border-border"
+                    a.is_active ? "bg-accent-orange" : "bg-text-dim/50 border border-transparent"
                   }`}
                 >
                   <span className={`absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white shadow transition-all ${
