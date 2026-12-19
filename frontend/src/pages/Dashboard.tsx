@@ -70,12 +70,12 @@ const IndexCard = memo(function IndexCard({ name, value, change, change_rate, on
       onClick={onClick}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="text-xs text-text-secondary font-medium truncate">{name}</span>
+        <span className="text-xs text-text-secondary font-medium truncate classic:text-2xs classic:text-text-muted classic:font-semibold classic:uppercase classic:tracking-wide">{name}</span>
         <div className="flex items-center gap-1 flex-shrink-0">
           <ChevronRight size={11} className="text-text-dim group-hover:text-accent-blue transition-colors" />
         </div>
       </div>
-      <span className="text-xl lg:text-2xl font-mono font-bold tracking-tight text-text-primary num">
+      <span className="text-xl lg:text-2xl font-mono font-bold tracking-tight text-text-primary num classic:text-lg classic:lg:text-xl classic:tracking-normal">
         {value > 0 ? 두자리(value) : "—"}
       </span>
       <div className="flex items-center gap-1 flex-wrap">
@@ -84,7 +84,7 @@ const IndexCard = memo(function IndexCard({ name, value, change, change_rate, on
           : <Minus size={11} className="text-text-muted flex-shrink-0" />}
         {/* 포인트 변동도 같이 — 응답에 이미 있다 */}
         {typeof change === "number" && change !== 0 && (
-          <span className={`text-xs font-mono font-semibold num ${쪽 > 0 ? upColor : downColor}`}>
+          <span className={`text-xs font-mono font-semibold num classic:font-normal ${쪽 > 0 ? upColor : downColor}`}>
             {change > 0 ? "+" : ""}{두자리(change)}
           </span>
         )}
@@ -122,16 +122,16 @@ const ExtraCard = memo(function ExtraCard({ name, value, change, change_rate, un
   return (
     <Card className="flex flex-col gap-1 min-w-[135px] flex-shrink-0">
       <div className="flex items-center gap-1 flex-wrap">
-        <span className="text-xs text-text-secondary font-medium truncate">{name}</span>
+        <span className="text-xs text-text-secondary font-medium truncate classic:text-2xs classic:text-text-muted classic:font-semibold classic:uppercase classic:tracking-wide">{name}</span>
         {_demo && <Badge variant="yellow">DEMO</Badge>}
         {/* '고정' 은 고정금리로 읽혔다 — 실시간 값을 못 받아 정해 둔 값이라는 뜻이다 */}
         {_static && <span title="실시간 값을 못 받아 정해 둔 값이에요"><Badge variant="blue">기본값</Badge></span>}
       </div>
-      <span className="text-md font-mono font-bold text-text-primary num">{formatted}</span>
+      <span className="text-md font-mono font-bold text-text-primary num classic:text-base">{formatted}</span>
       {쪽 !== 0 && (
         <div className="flex items-center gap-1">
           {쪽 > 0 ? <TrendingUp size={11} className={upColor} /> : <TrendingDown size={11} className={downColor} />}
-          <span className={`text-2xs font-mono font-semibold num ${쪽 > 0 ? upColor : downColor}`}>
+          <span className={`text-2xs font-mono font-semibold num classic:font-normal ${쪽 > 0 ? upColor : downColor}`}>
             {쪽 > 0 ? "+" : ""}{변동글}
           </span>
         </div>
@@ -143,7 +143,7 @@ const ExtraCard = memo(function ExtraCard({ name, value, change, change_rate, un
 /* ── 스켈레톤 UI ─────────────────────────────────────────── */
 const IndexCardSkeleton = memo(function IndexCardSkeleton() {
   return (
-    <div className="flex flex-col gap-1.5 min-w-[145px] p-3 rounded-xl bg-bg-card border border-border animate-pulse">
+    <div className="flex flex-col gap-1.5 min-w-[145px] p-3 rounded-xl bg-bg-card classic:bg-bg-secondary border border-border animate-pulse">
       <div className="h-2 bg-bg-elevated rounded w-14" />
       <div className="h-6 bg-bg-elevated rounded w-24 mt-0.5" />
       <div className="h-2.5 bg-bg-elevated rounded w-12" />
@@ -153,7 +153,7 @@ const IndexCardSkeleton = memo(function IndexCardSkeleton() {
 
 const ExtraCardSkeleton = memo(function ExtraCardSkeleton() {
   return (
-    <div className="flex flex-col gap-1.5 min-w-[135px] flex-shrink-0 p-3 rounded-xl bg-bg-card border border-border animate-pulse">
+    <div className="flex flex-col gap-1.5 min-w-[135px] flex-shrink-0 p-3 rounded-xl bg-bg-card classic:bg-bg-secondary border border-border animate-pulse">
       <div className="h-2 bg-bg-elevated rounded w-20" />
       <div className="h-5 bg-bg-elevated rounded w-24 mt-0.5" />
       <div className="h-2 bg-bg-elevated rounded w-12" />
@@ -419,9 +419,9 @@ const RankingPanel = memo(function RankingPanel({
     <Card className="p-0 overflow-hidden">
       {/* 카드 머리도 h2 — 지수·환율 구역과 같은 높이다. 예전엔 h3 라, 화면 읽기에서는 '환율·금리' 아래 소제목으로
           들렸다(점검) */}
-      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-        <Trophy size={16} className="text-text-muted" />
-        <h2 className="text-lg font-bold tracking-tight text-text-primary">{isKR ? "국내" : "해외"} 순위</h2>
+      <div className="flex items-center gap-2 px-4 pt-4 pb-2 classic:py-3 classic:border-b classic:border-border">
+        <Trophy size={16} className="text-text-muted classic:w-[14px] classic:h-[14px]" />
+        <h2 className="text-lg font-bold tracking-tight text-text-primary classic:text-sm classic:font-semibold classic:tracking-normal">{isKR ? "국내" : "해외"} 순위</h2>
         {기준시각 && (
           <span className="ml-auto text-2xs text-text-muted font-mono" title={isKR ? "순위를 받은 시각" : "미국 정규장 마지막 체결 시각"}>
             {기준시각} 기준
@@ -455,12 +455,12 @@ const RankingPanel = memo(function RankingPanel({
             <button
               key={r.symbol ?? i}
               onClick={() => navigate(`/stocks/${순위시장(r, isKR)}/${encodeURIComponent(순위코드(r.symbol, isKR))}`)}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-bg-hover transition-colors text-left"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-bg-hover transition-colors text-left classic:gap-2.5 classic:py-2 classic:rounded-none classic:border-b classic:border-border/30 classic:last:border-b-0"
             >
               {/* 새 디자인(A. 맑음) — 줄 사이 선 대신 넉넉한 줄 높이, 순위 숫자는 파랑 굵게 */}
-              <span className="w-5 text-sm font-mono font-bold text-accent-blue flex-shrink-0">{r.rank ?? i + 1}</span>
+              <span className="w-5 text-sm font-mono font-bold text-accent-blue flex-shrink-0 classic:text-2xs classic:font-normal classic:text-text-muted">{r.rank ?? i + 1}</span>
               <div className="flex-1 min-w-0">
-                <div className="text-base font-semibold text-text-primary truncate" title={r.name_ko ? r.name : undefined}>
+                <div className="text-base font-semibold text-text-primary truncate classic:text-xs" title={r.name_ko ? r.name : undefined}>
                   {r.name_ko || r.name}
                 </div>
                 <div className="text-xs text-text-muted font-mono truncate">
@@ -469,10 +469,10 @@ const RankingPanel = memo(function RankingPanel({
                 </div>
               </div>
               <div className="text-right flex-shrink-0">
-                <div className="text-base font-mono font-bold text-text-primary">
+                <div className="text-base font-mono font-bold text-text-primary classic:text-xs classic:font-semibold">
                   {r.price ? (isKR ? fmtKRWFull(r.price) : fmtUSDFull(r.price)) : "—"}
                 </div>
-                <ChangeBadge value={r.change_rate ?? 0} className="text-xs" />
+                <ChangeBadge value={r.change_rate ?? 0} className="text-xs classic:text-2xs" />
               </div>
             </button>
           ))}
@@ -707,9 +707,9 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
 
       {/* 뉴스 */}
       <Card className="p-0 overflow-hidden">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-          <Newspaper size={16} className="text-text-muted" />
-          <h2 className="text-lg font-bold tracking-tight text-text-primary">국내 금융뉴스</h2>
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2 classic:py-3 classic:border-b classic:border-border">
+          <Newspaper size={16} className="text-text-muted classic:w-[14px] classic:h-[14px]" />
+          <h2 className="text-lg font-bold tracking-tight text-text-primary classic:text-sm classic:font-semibold classic:tracking-normal">국내 금융뉴스</h2>
         </div>
         <div className="px-3 py-1">
           {뉴스못받음 && !newsData ? (
@@ -853,9 +853,9 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
 
       {/* 뉴스 */}
       <Card className="p-0 overflow-hidden">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2 classic:py-3 classic:border-b classic:border-border">
           <Globe size={14} className="text-text-muted" />
-          <h2 className="text-lg font-bold tracking-tight text-text-primary">해외 금융뉴스</h2>
+          <h2 className="text-lg font-bold tracking-tight text-text-primary classic:text-sm classic:font-semibold classic:tracking-normal">해외 금융뉴스</h2>
         </div>
         <div className="px-3 py-1">
           {뉴스못받음 && !newsData ? (

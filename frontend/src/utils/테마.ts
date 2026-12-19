@@ -15,17 +15,28 @@
  * 화면이 그려지기 전에는 index.html 의 첫 스크립트가 같은 일을 한다(여기를 못 부른다) — 둘이 같은지는
  * utils/__tests__/테마.test.ts 가 실제로 돌려 본다.
  */
-export const 상태줄색 = { light: "#f2f4f7", dark: "#0f1117" } as const;
+export const 상태줄색 = { light: "#f2f4f7", dark: "#0f1117", 예전light: "#f8fafc" } as const;
 
 /** 브라우저에 알릴 색 모드 — 라이트는 'only' 를 붙여야 브라우저가 어둡게 덧칠하지 않는다 */
 export function 색모드(밝음: boolean): string {
   return 밝음 ? "only light" : "dark";
 }
 
-export function 테마적용(밝음: boolean, 문서: Document = document): void {
+/** 휴대폰 상태 표시줄 색 — 머리 줄(bg-primary)과 같은 색. 예전 디자인의 밝은 화면은 머리 줄 색이 달라 따로 */
+export function 상태줄(밝음: boolean, 예전디자인 = false): string {
+  return !밝음 ? 상태줄색.dark : 예전디자인 ? 상태줄색.예전light : 상태줄색.light;
+}
+
+/**
+ * 밝기와 디자인을 html·브라우저에 알린다.
+ * 예전디자인 — 설정에서 '예전 디자인' 을 골랐는가(store/settingsStore 디자인). html 의 design-classic 클래스가
+ * 예전 색·글꼴(index.css)과 예전 모양(classic: 클래스 — tailwind.config.js)을 켠다.
+ */
+export function 테마적용(밝음: boolean, 예전디자인 = false, 문서: Document = document): void {
   const html = 문서.documentElement;
   html.classList.toggle("light", 밝음);
   html.classList.toggle("dark", !밝음);
+  html.classList.toggle("design-classic", 예전디자인);
   문서.querySelector('meta[name="color-scheme"]')?.setAttribute("content", 색모드(밝음));
-  문서.querySelector('meta[name="theme-color"]')?.setAttribute("content", 밝음 ? 상태줄색.light : 상태줄색.dark);
+  문서.querySelector('meta[name="theme-color"]')?.setAttribute("content", 상태줄(밝음, 예전디자인));
 }

@@ -200,11 +200,12 @@ export function Modal({ children, maxWidth = "max-w-md", align = "center", padTo
 export function MarketBadge({ market, name }: { market: string; name?: string | null }) {
   const 글 = 시장글(market, name);
   const cls =
-    글 === "KR"  ? "text-accent-blue bg-accent-blue/10" :
-    글 === "ETF" ? "text-accent-purple bg-accent-purple/10" :
-                   "text-accent-green bg-accent-green/10";
-  /* 새 디자인(A. 맑음) — 테두리 없이 옅은 바탕만. 테두리까지 두르면 작은 글자 둘레가 붐볐다 */
-  return <span className={`text-2xs px-1.5 py-0.5 rounded font-bold ${cls}`}>{글}</span>;
+    글 === "KR"  ? "text-accent-blue bg-accent-blue/10 classic:bg-accent-blue/15 classic:border-accent-blue/30" :
+    글 === "ETF" ? "text-accent-purple bg-accent-purple/10 classic:bg-accent-purple/15 classic:border-accent-purple/30" :
+                   "text-accent-green bg-accent-green/10 classic:bg-accent-green/15 classic:border-accent-green/30";
+  /* 새 디자인(A. 맑음) — 테두리 없이 옅은 바탕만. 테두리까지 두르면 작은 글자 둘레가 붐볐다.
+     classic: 은 설정에서 예전 디자인을 고른 사람의 모양(테두리 + 조금 진한 바탕 — utils/디자인모양.ts) */
+  return <span className={`text-2xs px-1.5 py-0.5 rounded font-bold classic:border ${cls}`}>{글}</span>;
 }
 
 /* ── 묶음 제목 ─────────────────────────────────────────── */
@@ -217,7 +218,8 @@ export function SectionTitle({ children, as = "h3", className }: {
 }) {
   const Tag = as;
   /* 새 디자인(A. 맑음) — 흐린 작은 대문자 대신 진하고 큰 제목(카드 위 '거래대금 상위' 처럼). 내용보다 제목이 먼저 읽힌다 */
-  return <Tag className={cn("text-lg font-bold tracking-tight text-text-primary mb-2", className)}>{children}</Tag>;
+  return <Tag className={cn("text-lg font-bold tracking-tight text-text-primary mb-2",
+    "classic:text-sm classic:text-text-muted classic:uppercase classic:tracking-widest", className)}>{children}</Tag>;
 }
 
 /* ── 배지 ──────────────────────────────────────────────── */
@@ -226,15 +228,15 @@ export function Badge({ children, variant = "default" }: {
   variant?: "default" | "blue" | "green" | "red" | "yellow" | "purple";
 }) {
   const v: Record<string, string> = {
-    default: "bg-bg-hover text-text-secondary",
-    blue:    "bg-accent-blue/10 text-accent-blue",
-    green:   "bg-accent-green/10 text-accent-green",
-    red:     "bg-accent-red/10 text-accent-red",
-    yellow:  "bg-accent-yellow/10 text-accent-yellow",
-    purple:  "bg-accent-purple/10 text-accent-purple",
+    default: "bg-bg-hover text-text-secondary classic:bg-bg-elevated classic:border-border classic:text-text-muted",
+    blue:    "bg-accent-blue/10 text-accent-blue classic:bg-accent-blue/15 classic:border-accent-blue/30",
+    green:   "bg-accent-green/10 text-accent-green classic:bg-accent-green/15 classic:border-accent-green/30",
+    red:     "bg-accent-red/10 text-accent-red classic:bg-accent-red/15 classic:border-accent-red/30",
+    yellow:  "bg-accent-yellow/10 text-accent-yellow classic:bg-accent-yellow/15 classic:border-accent-yellow/30",
+    purple:  "bg-accent-purple/10 text-accent-purple classic:bg-accent-purple/15 classic:border-accent-purple/30",
   };
-  /* 테두리 없이 옅은 바탕(새 디자인 A) — 시장 배지와 같은 모양 */
-  return <span className={cn("text-2xs px-1.5 py-0.5 rounded font-semibold", v[variant])}>{children}</span>;
+  /* 테두리 없이 옅은 바탕(새 디자인 A) — 시장 배지와 같은 모양. 예전 디자인(classic:)은 테두리 */
+  return <span className={cn("text-2xs px-1.5 py-0.5 rounded font-semibold classic:border", v[variant])}>{children}</span>;
 }
 
 /** 아이콘만 있는 지우기 단추.
@@ -324,10 +326,11 @@ export function 고른칩({
            전부 늘어난다 (실측 31px → 46px). 칩은 한 줄이 원칙이다. */
         "rounded-lg border font-medium transition-colors disabled:opacity-40 whitespace-nowrap",
         작게 ? "px-2.5 py-1 text-2xs" : "px-3 py-2 text-xs",
-        /* 새 디자인(A. 맑음) — 고른 것은 옅은 파랑 바탕 + 파란 굵은 글자, 나머지는 흰 칸에 옅은 테두리 */
+        /* 새 디자인(A. 맑음) — 고른 것은 옅은 파랑 바탕 + 파란 굵은 글자, 나머지는 흰 칸에 옅은 테두리.
+           예전 디자인(classic:)은 진한 파란 테두리, 나머지는 회색 칸 */
         고름
-          ? "bg-accent-blue/10 border-accent-blue/40 text-accent-blue font-semibold"
-          : "bg-bg-card border-border text-text-secondary hover:text-text-primary hover:border-border-light",
+          ? "bg-accent-blue/10 border-accent-blue/40 text-accent-blue font-semibold classic:bg-accent-blue/15 classic:border-accent-blue classic:font-medium"
+          : "bg-bg-card border-border text-text-secondary hover:text-text-primary hover:border-border-light classic:bg-bg-elevated classic:hover:border-accent-blue/50",
         className,
       )}
     >
@@ -398,8 +401,9 @@ export function Tabs({
            홈은 테두리 없이 바탕색 한 단계, 고른 칸은 그보다 밝게(bg-raised: 밝은 화면 흰색).
            주된 구획(solid)은 홈이 한 단계 더 진하고(bg-hover) 고른 칸에 그림자, 보조 필터(subtle)는 옅은 홈(bg-elevated)에
            그림자 없이 — 한 줄에 필터가 여럿인 관리자 화면에서도 무엇이 주된 구획인지 보인다 */
-        subtle ? "gap-0.5 p-0.5 bg-bg-elevated rounded-lg"
-               : "gap-0.5 p-1 bg-bg-hover rounded-xl",
+        /* 예전 디자인(classic:) — 테두리 두른 홈, 주된 구획은 고른 칸이 파랗게 채워진다 */
+        subtle ? "gap-0.5 p-0.5 bg-bg-elevated rounded-lg classic:border classic:border-border"
+               : "gap-0.5 p-1 bg-bg-hover rounded-xl classic:bg-bg-card classic:border classic:border-border",
         className,
       )}>
       {tabs.map((t) => {
@@ -421,8 +425,9 @@ export function Tabs({
                  넓어져 모바일에서 가로 스크롤이 길어진다 */
               size === "md" ? "text-sm" : size === "xs" ? "text-2xs" : "text-xs",
               fill && "flex-1",
-              on ? cn("bg-bg-raised text-text-primary", !subtle && "shadow-card")
-                 : "text-text-secondary hover:text-text-primary",
+              on ? cn("bg-bg-raised text-text-primary", subtle ? "classic:bg-bg-card classic:shadow-card"
+                                                              : "shadow-card classic:bg-accent-blue classic:text-white classic:shadow")
+                 : "text-text-secondary hover:text-text-primary classic:text-text-muted",
             )}
           >
             {Icon && <Icon size={11} className="flex-shrink-0" />}
@@ -497,8 +502,8 @@ export function UnderlineTabs({ tabs, active, onChange, className, ariaLabel, on
 export function 칩탭모양(켜짐: boolean): string {
   return cn(
     "flex items-center gap-1 flex-shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
-    켜짐 ? "bg-accent-blue/10 border-accent-blue/40 text-accent-blue"
-         : "bg-bg-card border-border text-text-secondary hover:text-text-primary hover:border-border-light",
+    켜짐 ? "bg-accent-blue/10 border-accent-blue/40 text-accent-blue classic:bg-accent-blue/15 classic:border-accent-blue"
+         : "bg-bg-card border-border text-text-secondary hover:text-text-primary hover:border-border-light classic:bg-bg-elevated classic:hover:border-accent-blue/50",
   );
 }
 
@@ -508,7 +513,7 @@ export function 칩자리표시({ 개수 = 3 }: { 개수?: number }) {
     <>
       {Array.from({ length: 개수 }, (_, i) => (
         <span key={i} aria-hidden data-chip-skeleton=""
-          className="h-7 w-14 flex-shrink-0 rounded-lg border border-border bg-bg-hover animate-pulse" />
+          className="h-7 w-14 flex-shrink-0 rounded-lg border border-border bg-bg-hover classic:bg-bg-elevated animate-pulse" />
       ))}
       <span className="sr-only">불러오는 중</span>
     </>
@@ -581,10 +586,13 @@ export function Button({
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const vMap = {
     primary:   "bg-accent-blue hover:bg-accent-blue/90 text-white",
-    /* 새 디자인(A. 맑음) — 보조 단추는 테두리 없는 회색 칸, 지우기 단추는 옅은 빨강 칸 */
-    secondary: "bg-bg-hover text-text-primary hover:bg-border-light",
-    ghost:     "text-text-secondary hover:text-text-primary hover:bg-bg-elevated",
-    danger:    "bg-accent-red/10 text-accent-red hover:bg-accent-red/15",
+    /* 새 디자인(A. 맑음) — 보조 단추는 테두리 없는 회색 칸, 지우기 단추는 옅은 빨강 칸. 예전 디자인(classic:)은
+       둘 다 테두리를 두른다 */
+    secondary: "bg-bg-hover text-text-primary hover:bg-border-light " +
+               "classic:bg-bg-elevated classic:border classic:border-border classic:hover:bg-bg-elevated classic:hover:border-accent-blue",
+    ghost:     "text-text-secondary hover:text-text-primary hover:bg-bg-elevated classic:text-text-muted",
+    danger:    "bg-accent-red/10 text-accent-red hover:bg-accent-red/15 " +
+               "classic:bg-accent-red/20 classic:border classic:border-accent-red/30 classic:hover:bg-accent-red/30",
     // 패딩도 배경도 없는 맨 글자 — 본문 안에 섞여 있는 '더 보기' 같은 것
     link:      "text-accent-blue hover:underline",
   };

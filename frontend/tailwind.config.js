@@ -79,12 +79,11 @@ export default {
       /* 새 디자인(A. 맑음)은 숫자도 본문 글꼴로 쓴다 — 자리 폭이 같은 숫자(tabular-nums, index.css 의 html)라 표의
          자릿수는 그대로 맞는다. font-mono 는 이제 '숫자 글꼴' 이라는 뜻이다: 가격·비율·코드에 붙어 있던 280곳을
          한 줄도 안 고치고 새 글꼴로 옮기려고 이름을 그대로 두었다. 진짜 고정폭이 필요한 곳(오류 내용의 <pre>)은
-         브라우저 기본 고정폭을 그대로 쓴다 */
+         브라우저 기본 고정폭을 그대로 쓴다. 값은 index.css 의 --font-num·--font-sans 에 있다 — 설정에서 예전 디자인을
+         고르면(html.design-classic) 예전 고정폭 글꼴(JetBrains Mono)로 돌아간다 */
       fontFamily: {
-        mono:  ["Pretendard Variable", "Pretendard", "-apple-system", "BlinkMacSystemFont", "system-ui",
-                "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "sans-serif"],
-        sans:  ["Pretendard Variable", "Pretendard", "-apple-system", "BlinkMacSystemFont", "system-ui",
-                "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "sans-serif"],
+        mono:  ["var(--font-num)"],
+        sans:  ["var(--font-sans)"],
       },
       fontSize: {
         // rem 단위 — 글씨크기 설정(html.font-large/xl의 루트 font-size 변경)에
@@ -166,5 +165,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  /* classic: — 설정에서 '예전 디자인' 을 고른 사람에게만 먹는 클래스(html 에 design-classic 이 붙는다, utils/테마.ts).
+     새 디자인에서 모양을 바꾼 자리마다 예전 모양을 classic: 으로 같이 적어 둔다 — 예) "bg-bg-hover classic:bg-accent-blue".
+     :where() 로 감싸 우선순위를 보통 클래스와 같게 둔다. 그래야 classic: 이 (뒤에 나오므로) 같은 성질의 보통 클래스는
+     이기고, hover: 처럼 상태가 붙은 클래스에는 진다 — 예전에도 같던 hover 는 다시 안 적어도 된다 */
+  plugins: [
+    ({ addVariant }) => addVariant("classic", ":where(html.design-classic) &"),
+  ],
 };

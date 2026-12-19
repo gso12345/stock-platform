@@ -103,3 +103,31 @@ describe("설정을 바꾸면 브라우저에도 알린다", () => {
     expect(지금()).toEqual(다크);
   });
 });
+
+describe("디자인(새 디자인 · 예전 디자인)도 같이 알린다", () => {
+  /* 사용자: "설정에서 전에 버전이랑 이번버전이랑 설정할 수 있도록 만들어주고" — 설정 창에서 고르면 그 자리에서
+     앱 전체가 바뀐다(html 의 design-classic 이 예전 색·글꼴·모양을 켠다). 밝은 화면은 머리 줄 색이 달라
+     상태 표시줄 색도 같이 바뀐다 */
+  const 예전인가 = () => document.documentElement.classList.contains("design-classic");
+
+  it("고르는 즉시 바뀌고, 돌아오면 남는 것이 없다", async () => {
+    useSettingsStore.getState().setTheme("light");
+    useSettingsStore.getState().setDesign("new");
+    그리기();
+    expect(예전인가()).toBe(false);
+    expect(지금()).toEqual(라이트);
+
+    await act(async () => { useSettingsStore.getState().setDesign("classic"); });
+    expect(예전인가()).toBe(true);
+    expect(지금()).toEqual({ ...라이트, 상태줄: 상태줄색.예전light });
+
+    // 테마를 바꿔도 디자인은 그대로
+    await act(async () => { useSettingsStore.getState().setTheme("dark"); });
+    expect(예전인가()).toBe(true);
+    expect(지금()).toEqual(다크);
+
+    await act(async () => { useSettingsStore.getState().setDesign("new"); });
+    expect(예전인가()).toBe(false);
+    expect(지금()).toEqual(다크);
+  });
+});

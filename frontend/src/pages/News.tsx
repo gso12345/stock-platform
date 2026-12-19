@@ -8,6 +8,7 @@ import { Card, Tabs, 빈화면, 못불러옴 } from "@/components/ui";
 import { fmtNewsDateTime } from "@/utils/formatters";
 import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
 import { use문서제목 } from "@/hooks/use문서제목";
+import { 구획고름, 구획안고름 } from "@/utils/디자인모양";
 
 type MarketTab = "kr" | "us";
 type SortTab = "latest" | "popular";
@@ -177,13 +178,13 @@ export default function News() {
               </span>
             )}
           </div>
-          <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover flex-shrink-0">
+          <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover flex-shrink-0 classic:gap-1 classic:p-0 classic:bg-transparent">
             {(["latest", "popular"] as const).map((s) => (
               <button
                 key={s}
                 onClick={() => switchSort(s)}
-                className={`px-2 py-0.5 text-2xs rounded-lg font-semibold transition-all ${
-                  sort === s ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
+                className={`px-2 py-0.5 text-2xs rounded-lg classic:rounded font-semibold transition-all ${
+                  sort === s ? 구획고름 : 구획안고름
                 }`}
               >
                 {s === "latest" ? "최신순" : "인기순"}

@@ -167,7 +167,7 @@ export default function 투자의견탭({
             {nc && (
               <div className="rounded-xl border border-border bg-bg-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="col-span-2 sm:col-span-4">
-                  <span className="text-md font-bold text-text-primary">{isKR ? "Naver 컨센서스" : "컨센서스 정보"}</span>
+                  <span className="text-md font-bold text-text-primary classic:text-sm classic:text-text-muted classic:uppercase classic:tracking-widest">{isKR ? "Naver 컨센서스" : "컨센서스 정보"}</span>
                 </div>
                 {nc.cons_per != null && (
                   <StatCell label="컨센서스 PER" value={배수글(nc.cons_per)} />
@@ -190,7 +190,7 @@ export default function 투자의견탭({
               {pt && (
                 <div className="rounded-xl border border-border bg-bg-card p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-md font-bold text-text-primary">목표주가</span>
+                    <span className="text-md font-bold text-text-primary classic:text-sm classic:text-text-muted classic:uppercase classic:tracking-widest">목표주가</span>
                     {upside != null && (
                       <span className={`text-sm font-bold px-2 py-0.5 rounded-full bg-bg-elevated ${upside >= 0 ? 오름글 : 내림글}`}>
                         {upside >= 0 ? "+" : ""}{upside.toFixed(1)}% 상승여력
@@ -252,7 +252,7 @@ export default function 투자의견탭({
               {/* 합의 등급 */}
               {cs && (
                 <div className="rounded-xl border border-border bg-bg-card p-4 flex flex-col gap-3">
-                  <span className="text-md font-bold text-text-primary">투자의견 합의</span>
+                  <span className="text-md font-bold text-text-primary classic:text-sm classic:text-text-muted classic:uppercase classic:tracking-widest">투자의견 합의</span>
                   <div className="flex items-center gap-3">
                     <span className={`text-2xl font-bold ${ratingColor}`}>{ratingLabel}</span>
                     {avgScore != null && <span className="text-base text-text-muted font-mono">{avgScore.toFixed(2)} / 5.0</span>}

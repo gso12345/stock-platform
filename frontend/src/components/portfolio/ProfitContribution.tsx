@@ -21,6 +21,7 @@ import type { EnrichedItem } from "@/types/portfolio";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { useSettingsStore } from "@/store/settingsStore";
 import { use돈 } from "@/hooks/useMoney";
+import { 구획고름, 구획안고름 } from "@/utils/디자인모양";
 
 type 기간 = "오늘" | "총";
 
@@ -104,14 +105,14 @@ export default function 수익기여({
             {돈.원부호(합계)}
           </span>
         </div>
-        <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover shrink-0" role="group" aria-label="기여 기간">
+        <div className="flex gap-0.5 p-0.5 rounded-lg bg-bg-hover shrink-0 classic:gap-0 classic:p-0 classic:bg-transparent classic:border classic:border-border classic:overflow-hidden" role="group" aria-label="기여 기간">
           {(["오늘", "총"] as 기간[]).map((k) => (
             <button
               key={k}
               onClick={() => set기간(k)}
               aria-pressed={기간 === k}
-              className={`px-3 py-1 rounded-lg text-2xs font-semibold transition-colors ${
-                기간 === k ? "bg-bg-raised text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
+              className={`px-3 py-1 rounded-lg text-2xs font-semibold transition-colors classic:py-1.5 classic:rounded-none ${
+                기간 === k ? 구획고름 : `${구획안고름} classic:hover:bg-bg-elevated`
               }`}
             >{k}</button>
           ))}

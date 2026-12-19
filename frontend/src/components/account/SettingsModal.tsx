@@ -7,16 +7,17 @@
 import { Sun, Moon, Monitor, X, RectangleHorizontal, RectangleVertical, Smartphone, Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import type { ColorScheme, FontSize, Theme, Orientation } from "@/store/settingsStore";
+import type { ColorScheme, FontSize, Theme, Orientation, 디자인 } from "@/store/settingsStore";
 import { NotificationToggles } from "@/components/community/NotificationSettings";
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
+import { 꺼진스위치 } from "@/utils/디자인모양";
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
   const { colorScheme, setColorScheme, fontSize, setFontSize, theme, setTheme, orientation, setOrientation,
           금액가리기, set금액가리기,
-          불러오기표시, set불러오기표시 } = useSettingsStore();
+          불러오기표시, set불러오기표시, design, setDesign } = useSettingsStore();
   const 고정상태 = use고정상태((s) => s.상태);
   const 전체화면으로고정 = use고정상태((s) => s.전체화면);
   const 방향지원 = 방향고정지원();
@@ -53,6 +54,35 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <opt.icon size={16} className="text-text-primary" />
                   <span className="text-2xs text-text-muted whitespace-nowrap">{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 디자인 — 새 디자인(A. 맑음)과 그 전 디자인 가운데(사용자: "설정에서 전에 버전이랑 이번버전이랑 설정할 수
+              있도록 만들어주고"). 기능은 같고 겉모습만 다르다. 누르는 즉시 앱 전체가 바뀐다(utils/테마.ts) */}
+          <div>
+            <p className="text-xs font-semibold text-text-muted mb-2">디자인</p>
+            <div className="flex gap-2" role="radiogroup" aria-label="디자인">
+              {([
+                { value: "new",     label: "새 디자인",   desc: "흰 카드 · 둥근 글꼴" },
+                { value: "classic", label: "예전 디자인", desc: "테두리 · 고정폭 숫자" },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={design === opt.value}
+                  onClick={() => setDesign(opt.value)}
+                  className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all ${
+                    design === opt.value
+                      ? "border-accent-blue bg-accent-blue/10"
+                      : "border-border hover:border-accent-blue/40 hover:bg-bg-elevated"
+                  }`}
+                >
+                  <디자인견본 종류={opt.value} />
+                  <span className="text-xs font-semibold text-text-primary">{opt.label}</span>
+                  <span className="text-2xs text-text-muted text-center leading-tight break-keep">{opt.desc}</span>
                 </button>
               ))}
             </div>
@@ -184,7 +214,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 </span>
               </span>
               <span className={`w-9 h-5 rounded-full shrink-0 transition-colors relative ${
-                금액가리기 ? "bg-accent-blue" : "bg-text-dim/50 border border-transparent"
+                금액가리기 ? "bg-accent-blue" : 꺼진스위치
               }`}>
                 <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
                   금액가리기 ? "left-[1.125rem]" : "left-0.5"
@@ -244,5 +274,24 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
     </Modal>
+  );
+}
+
+/** 디자인 칸의 작은 견본 — 화면을 나누는 탭 하나로 두 디자인을 보인다(새: 회색 홈 위 흰 알약 · 예전: 테두리 상자 위
+ *  파란 칸, 고정폭 숫자). 일부러 classic: 을 붙이지 않는다 — 지금 어느 디자인을 쓰든 견본은 제 모양 그대로 */
+function 디자인견본({ 종류 }: { 종류: 디자인 }) {
+  if (종류 === "new") {
+    return (
+      <span aria-hidden className="flex items-center gap-0.5 p-0.5 rounded-lg bg-bg-hover font-sans">
+        <span className="px-2 py-0.5 rounded-lg bg-bg-raised shadow-card text-2xs font-bold text-text-primary">국내</span>
+        <span className="px-2 py-0.5 text-2xs font-semibold text-text-secondary">12.5</span>
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className="flex items-center gap-0.5 p-0.5 rounded-lg border border-border bg-bg-card">
+      <span className="px-2 py-0.5 rounded-lg bg-accent-blue text-2xs font-semibold text-white">국내</span>
+      <span className="px-2 py-0.5 text-2xs font-semibold text-text-muted font-['JetBrains_Mono',monospace]">12.5</span>
+    </span>
   );
 }

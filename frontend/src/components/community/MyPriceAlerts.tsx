@@ -41,6 +41,7 @@ import { 종목주소 } from "@/utils/종목주소";
  *  같은 것은 같은 열쇠로 담는다. */
 export { 알림열쇠 as 내알림열쇠 } from "@/components/stock/AlertButton";
 import { 알림열쇠 } from "@/components/stock/AlertButton";
+import { 꺼진스위치 } from "@/utils/디자인모양";
 
 interface 알림응답 { items: 가격알림[]; limit: number }
 
@@ -206,7 +207,7 @@ export default function MyPriceAlerts({ open, onToggle }: {
                           aria-label={`${g.name} ${조건글(a)} 알림`}
                           onClick={() => 켜고끄기.mutate(a)}
                           className={`relative w-8 h-[1.15rem] shrink-0 rounded-full transition-colors ${
-                            a.is_active ? "bg-accent-yellow" : "bg-text-dim/50 border border-transparent"
+                            a.is_active ? "bg-accent-yellow" : 꺼진스위치
                           }`}
                         >
                           <span className={`absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white shadow transition-all ${

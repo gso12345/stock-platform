@@ -11,6 +11,7 @@ import { MessageCircle } from "lucide-react";
 import { dmApi, dm열쇠, type 안읽음 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 import { use메시지푸시 } from "@/hooks/useDmPush";
+import { 머리아이콘단추, 머리아이콘, 머리배지자리 } from "@/utils/디자인모양";
 
 /** 배지 글 — 없으면 null, 서버가 세다 멈췄으면(capped) '99+' */
 export function 배지글(n?: 안읽음 | null): string | null {
@@ -45,11 +46,11 @@ export default function 메시지아이콘() {
     <Link to="/messages"
       aria-label={배지 ? `메시지, 안 읽은 메시지 ${배지}개` : "메시지"}
       title={isLoggedIn ? "메시지" : "메시지 — 로그인하면 볼 수 있어요"}
-      className="relative w-9 h-9 flex items-center justify-center rounded-full text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
-      <MessageCircle size={20} />
+      className={머리아이콘단추}>
+      <MessageCircle size={20} className={머리아이콘} />
       {배지 && (
         <span aria-hidden
-          className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none">
+          className={`${머리배지자리} min-w-[15px] h-[15px] px-0.5 flex items-center justify-center rounded-full bg-accent-red text-white text-2xs font-bold leading-none`}>
           {배지}
         </span>
       )}

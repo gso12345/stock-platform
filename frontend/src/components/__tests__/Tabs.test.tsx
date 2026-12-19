@@ -69,17 +69,29 @@ describe("Tabs", () => {
     const sub = screen.getByRole("tab", { name: "국내" }).className;
     const subTrack = screen.getByRole("tablist").className;
 
+    /* 클래스를 두 벌로 나눈다 — 보통 클래스(새 디자인)와 classic: 이 붙은 것(설정에서 고르는 예전 디자인).
+       글자 그대로 찾으면 "classic:bg-accent-blue" 안의 "bg-accent-blue" 도 걸리므로 낱말로 나눠 본다 */
+    const 새 = (c: string) => c.split(/\s+/).filter((t) => t && !t.startsWith("classic:"));
+    const 예전 = (c: string) => c.split(/\s+/).filter((t) => t.startsWith("classic:")).map((t) => t.slice("classic:".length));
+
     /* 새 디자인(A. 맑음) — 고른 칸은 둘 다 파랗게 채우지 않고 흰 알약(bg-raised)으로 떠오른다. 주된 구획(solid)만
        그림자를 두고, 홈 색도 한 단계 진하다 */
-    expect(solid).not.toContain("bg-accent-blue");
-    expect(sub).not.toContain("bg-accent-blue");
-    expect(solid).toContain("bg-bg-raised");
-    expect(sub).toContain("bg-bg-raised");
-    expect(solid).toContain("shadow-card");
-    expect(sub).not.toContain("shadow-card");
+    expect(새(solid)).not.toContain("bg-accent-blue");
+    expect(새(sub)).not.toContain("bg-accent-blue");
+    expect(새(solid)).toContain("bg-bg-raised");
+    expect(새(sub)).toContain("bg-bg-raised");
+    expect(새(solid)).toContain("shadow-card");
+    expect(새(sub)).not.toContain("shadow-card");
     // 담는 줄(트랙)도 달라야 한다 — 주된 구획은 한 단계 진한 홈(bg-hover), 보조 필터는 옅은 홈(bg-elevated)
-    expect(solidTrack).toContain("bg-bg-hover");
-    expect(subTrack).toContain("bg-bg-elevated");
+    expect(새(solidTrack)).toContain("bg-bg-hover");
+    expect(새(subTrack)).toContain("bg-bg-elevated");
+
+    /* 예전 디자인 — 주된 구획만 파랗게 채우고(흰 글자), 보조 필터는 카드색으로 떠오른다. 홈은 둘 다 테두리 */
+    expect(예전(solid)).toEqual(expect.arrayContaining(["bg-accent-blue", "text-white"]));
+    expect(예전(sub)).not.toContain("bg-accent-blue");
+    expect(예전(sub)).toEqual(expect.arrayContaining(["bg-bg-card", "shadow-card"]));
+    expect(예전(solidTrack)).toEqual(expect.arrayContaining(["border", "border-border", "bg-bg-card"]));
+    expect(예전(subTrack)).toEqual(expect.arrayContaining(["border", "border-border"]));
   });
 
   it("크기 세 단계가 실제로 서로 다른 글자 크기를 낸다", () => {
