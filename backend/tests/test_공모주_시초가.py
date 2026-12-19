@@ -19,6 +19,14 @@ from app.core import health
 from app.services import ipo_service as S
 
 
+@pytest.fixture(autouse=True)
+def _메모리_여유(monkeypatch):
+    """뒤에서 받기는 메모리 여유(has_headroom)를 먼저 본다 — 진짜 값을 보면 CI 에서 시험 프로세스가 커졌을 때
+    (387/512MB) 받기가 막혀 시험이 흔들린다. 여유가 없을 때는 test_memory_guard 가 본다"""
+    from app.core import memory
+    monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
+
+
 # ── 가짜 38 페이지 ───────────────────────────────────────────
 def _쪽(제목: str, 머리글: list, 줄들: list) -> bytes:
     """바깥 화면 틀 표 안에 자료 표가 든, EUC-KR 페이지."""

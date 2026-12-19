@@ -311,6 +311,9 @@ class Test수익률:
         import threading as 진짜
         잰: list = []
         monkeypatch.setattr(g, "수익률_재기", lambda: 잰.append(1) or True)
+        # 진짜 메모리를 보면 CI 에서 시험 프로세스가 커졌을 때(387/512MB, 76%) 재기가 막혀 흔들렸다
+        from app.core import memory
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
 
         class 바로:
             def __init__(self, target, **k):
@@ -331,6 +334,11 @@ class Test수익률:
         monkeypatch.setattr(g, "_수익률시도", [0.0])
         monkeypatch.setattr(g, "_수익률", {"at": 지금 - g.수익률간격 - 1, "seen": {"buffett": "2026-11-16"}})
         assert g.수익률_확인() is True and 잰 == [1, 1]              # 열두 시간이 지났다
+        # 메모리가 모자라면 시작하지 않고 시도로도 치지 않는다 — 다음 5분에 다시 본다
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: False)
+        monkeypatch.setattr(g, "_수익률시도", [0.0])
+        monkeypatch.setattr(g, "_수익률", {"at": 0.0, "seen": {}})
+        assert g.수익률_확인() is False and 잰 == [1, 1] and g._수익률시도[0] == 0.0
 
 
 # ── 야후가 적은 분할 ───────────────────────────────────────
