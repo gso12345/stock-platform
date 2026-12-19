@@ -184,7 +184,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 </span>
               </span>
               <span className={`w-9 h-5 rounded-full shrink-0 transition-colors relative ${
-                금액가리기 ? "bg-accent-blue" : "bg-bg-elevated border border-border"
+                금액가리기 ? "bg-accent-blue" : "bg-text-dim/50 border border-transparent"
               }`}>
                 <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
                   금액가리기 ? "left-[1.125rem]" : "left-0.5"

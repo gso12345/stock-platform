@@ -450,7 +450,7 @@ export default function MyPage() {
                     }
                     disabled={visibilityMutation.isPending}
                     className={`relative w-10 h-5 rounded-full transition-colors ${
-                      isPublic ? "bg-accent-blue" : "bg-bg-card border border-border"
+                      isPublic ? "bg-accent-blue" : "bg-text-dim/50 border border-transparent"
                     }`}
                   >
                     <span

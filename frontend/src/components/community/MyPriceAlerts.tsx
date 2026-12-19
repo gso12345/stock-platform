@@ -206,7 +206,7 @@ export default function MyPriceAlerts({ open, onToggle }: {
                           aria-label={`${g.name} ${조건글(a)} 알림`}
                           onClick={() => 켜고끄기.mutate(a)}
                           className={`relative w-8 h-[1.15rem] shrink-0 rounded-full transition-colors ${
-                            a.is_active ? "bg-accent-yellow" : "bg-bg-elevated border border-border"
+                            a.is_active ? "bg-accent-yellow" : "bg-text-dim/50 border border-transparent"
                           }`}
                         >
                           <span className={`absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white shadow transition-all ${
