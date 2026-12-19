@@ -52,6 +52,7 @@ from app.models.user import User
     "strategies",
     "screening_presets",
     "price_alerts",
+    "guru_follows",             # 투자 대가 새 공시 알림
     "push_subscriptions",       # 휴대폰 알림 — 남기면 탈퇴한 사람 기기로 알림이 간다
     "quant_score_weights",
     "portfolio_experiments",

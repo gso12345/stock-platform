@@ -30,6 +30,7 @@ import 단일결과화면 from "@/components/backtest/단일결과화면";
 import 유니버스결과화면 from "@/components/backtest/유니버스결과화면";
 import { 단일결과CSV } from "@/components/backtest/결과내보내기";
 import { 돌린설정읽기 } from "@/components/backtest/분석";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const DEFAULT_ENTRY: ConditionGroup = {
   logic: "AND",
@@ -109,6 +110,7 @@ function 돌린설정저장으로(s: 단일설정 | 유니버스설정, 종류: 
 }
 
 export default function Backtest() {
+  use문서제목("백테스트");
   const { isLoggedIn } = useAuthStore();
   const qc = useQueryClient();
   const [pageTab, setPageTab] = useState<페이지탭>("alloc");

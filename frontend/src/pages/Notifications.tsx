@@ -18,8 +18,10 @@ import PushSettings from "@/components/community/PushSettings";
 import MyPriceAlerts from "@/components/community/MyPriceAlerts";
 import { use확인 } from "@/hooks/useDialogs";
 import { 빈화면, 못불러옴, RowSkeleton} from "@/components/ui";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 export default function Notifications() {
+  use문서제목("알림");
   const { isLoggedIn } = useAuthStore();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();

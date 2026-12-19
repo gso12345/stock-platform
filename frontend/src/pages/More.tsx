@@ -24,6 +24,7 @@ import InstallAppButton from "@/components/layout/InstallAppButton";
 import SettingsModal from "@/components/account/SettingsModal";
 import { 더보기_메뉴 } from "@/constants/moreNav";
 import { use안읽은메시지, 배지글 } from "@/components/dm/메시지아이콘";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 function 줄({ to, onClick, icon: Icon, label, 설명, badge, 위험 }: {
   to?: string; onClick?: () => void; icon: typeof Star; label: string;
@@ -53,6 +54,7 @@ function 줄({ to, onClick, icon: Icon, label, 설명, badge, 위험 }: {
 }
 
 export default function More() {
+  use문서제목("더보기");
   const { isLoggedIn, username, isAdmin, logout } = useAuthStore();
   const navigate = useNavigate();
   const [설정열림, set설정열림] = useState(false);

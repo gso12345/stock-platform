@@ -11,6 +11,7 @@ import { 캔들카드, 지수봉묶음 } from "@/components/stock/ChartTab";
 import PriceTrend, { 지수기간표, type 흐름원천 } from "@/components/stock/PriceTrend";
 import { use저장된값 } from "@/hooks/useSaved";
 import { use차트높이 } from "@/hooks/use차트높이";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const INDEX_INFO: Record<string, { region: string; desc: string; isKR: boolean }> = {
   KOSPI:     { region:"국내", desc:"한국 유가증권시장 전체 시가총액 기준 지수",     isKR:true  },
@@ -82,6 +83,7 @@ export default function IndexDetail() {
       return us?.indices?.find((r: any) => r.index === indexName);
     },
   });
+  use문서제목(info?.display_name ?? (indexName || null));
 
   // 캔들 전용: max 기간, 차트 탭에서 '자세히' 를 골랐을 때만 받는다 — 흐름 차트는 기간마다 제 것을 받는다(PriceTrend)
   const { data: ohlcv, isFetching: 차트받는중, error: 차트실패사유, refetch: refetchChart } = useQuery({

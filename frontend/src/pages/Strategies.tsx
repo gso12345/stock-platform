@@ -8,6 +8,7 @@ import 실험비교 from "@/components/backtest/ExperimentCompare";
 import {
   LogIn, TrendingUp, Plus, Trash2, BarChart2, PieChart,
 } from "lucide-react";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 type MarketFilter = "전체" | "KR" | "US";
 
@@ -38,6 +39,7 @@ const 종류탭: { id: 종류필터; label: string }[] = [
 ];
 
 export default function Strategies() {
+  use문서제목("전략 저장소");
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { isLoggedIn } = useAuthStore();

@@ -252,6 +252,18 @@ class GuruSnapshot(Base):
     fetched_at = Column(DateTime, nullable=False)
 
 
+class GuruFollow(Base):
+    """투자 대가 팔로우 — 그 대가의 새 13F 공시가 나오면 알림(notifications kind='guru_filing')을 받는다.
+    대가는 코드에 박힌 목록(services/market/gurus.대가들)의 id 다"""
+    __tablename__ = "guru_follows"
+    __table_args__ = (UniqueConstraint("user_id", "guru_id", name="uq_guru_follow"),)
+
+    id         = Column(Integer, primary_key=True, index=True)
+    user_id    = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    guru_id    = Column(String(40), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class ScreeningSnapshot(Base):
     """스크리닝 대상 전체(시장별)의 마지막 결과 — yf_service.스크리닝_전체 참고.
 

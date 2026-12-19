@@ -38,6 +38,7 @@ import { use알림 } from "@/hooks/useDialogs";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
 import { timeAgo } from "@/utils/formatters";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 type SortType = "latest" | "likes";
 type MarketFilter = "ALL" | "KR" | "US" | "ETF";
@@ -331,6 +332,7 @@ function 목록뼈대() {
 }
 
 export default function Feed() {
+  use문서제목("피드");
   const qc = useQueryClient();
   const { 미리, 되돌리기 } = use낙관();
   const navigate = useNavigate();

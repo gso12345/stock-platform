@@ -31,6 +31,7 @@ import { usePnlColors } from "@/hooks/usePnlColors";
 import { 유효, 기본지표채우기, 더찾을까 } from "@/utils/기본지표";
 import { 가격글, 배수글, 전일대비색, 원화인가, 환산값 } from "@/utils/종목표기";
 import { 종목꼴 } from "@/utils/종목주소";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 /* 종목 기호의 꼴 — 서버(_공용._SYMBOL_PATTERN)와 같다. 여기서도 내보낸다(예전부터 이 파일에서 가져다 쓰는 곳이 있다) */
 export { 종목꼴 };
@@ -476,6 +477,9 @@ export default function StockDetail() {
   /* 해외 종목은 이름이 한글이라(사용자: "해외종목들 회사이름 모두 한국어로") 그 아래에 티커와 영문 이름을 작게 —
      같은 한글 이름의 다른 종목(보통주·우선주)과 가르고, 영문으로 찾던 사람도 알아보게 */
   const 영문이름 = !isKR && d?.name_en && d.name_en !== 이름 ? d.name_en : null;
+  /* 브라우저 탭 제목 — '엔비디아 (NVDA) — StockPlatform'. 이름을 받기 전엔 기호만 */
+  const 탭기호 = sym.replace(".KS", "").replace(".KQ", "");
+  use문서제목(올바른종목 ? (이름 && 이름 !== 탭기호 ? `${이름} (${탭기호})` : 탭기호) : null);
 
   if (!올바른종목) {
     /* 주소의 종목 기호가 꼴에 안 맞는다 — API 를 부르지 않고 여기서 멈춘다 */

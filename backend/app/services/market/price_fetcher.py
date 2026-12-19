@@ -937,9 +937,39 @@ def 종가들_읽기(j) -> dict[str, list[float]]:
     return out
 
 
-async def fetch_yf_closes(symbols: list[str], 기간: str = "1y") -> dict[str, list[float]]:
+def 날짜종가들_읽기(j) -> dict[str, list[tuple[int, float]]]:
+    """spark 응답 → {종목: [(유닉스 초, 종가)](오래된 날부터)}. 종가들_읽기 와 같되 날을 남긴다(투자 대가 공시 뒤
+    수익률 — 공시한 날의 종가를 찾아야 한다). 종가가 빈 날은 뺀다"""
+    out: dict[str, list[tuple[int, float]]] = {}
+    if not isinstance(j, dict):
+        return out
+
+    def 짝(시각들, 닫힘) -> list[tuple[int, float]]:
+        return [(int(t), float(c)) for t, c in zip(시각들 or [], 닫힘 or [])
+                if isinstance(t, (int, float)) and isinstance(c, (int, float)) and c > 0]
+    if isinstance(j.get("spark"), dict):
+        for item in j["spark"].get("result") or []:
+            if not isinstance(item, dict):
+                continue
+            resp = (item.get("response") or [{}])[0] or {}
+            sym = (resp.get("meta") or {}).get("symbol") or item.get("symbol")
+            닫힘 = ((((resp.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or [])
+            값들 = 짝(resp.get("timestamp"), 닫힘)
+            if sym and 값들:
+                out[str(sym)] = 값들
+    else:
+        for sym, v in j.items():
+            if isinstance(v, dict):
+                값들 = 짝(v.get("timestamp"), v.get("close"))
+                if 값들:
+                    out[str(v.get("symbol") or sym)] = 값들
+    return out
+
+
+async def fetch_yf_closes(symbols: list[str], 기간: str = "1y", 읽기=종가들_읽기) -> dict:
     """여러 종목의 일별 종가(spark — crumb 없이 되는 길). 스크리닝이 주요 종목 밖의 전 종목에 52주 고저·
-    기간 수익률·RSI 를 내려고 부른다. spark 가 막혀 쉬는 중이면(_spark_막힌때) 묻지 않는다"""
+    기간 수익률·RSI 를 내려고 부른다. spark 가 막혀 쉬는 중이면(_spark_막힌때) 묻지 않는다.
+    읽기: 응답을 읽는 함수 — 날까지 남기려면 날짜종가들_읽기"""
     global _spark_막힌때, _spark_판
     if not symbols or time.time() - _spark_막힌때 < SPARK_REST_SEC:
         return {}
@@ -958,7 +988,7 @@ async def fetch_yf_closes(symbols: list[str], 기간: str = "1y") -> dict[str, l
                     _spark_막힌때 = time.time()
                     return out
                 try:
-                    받음 = 종가들_읽기(r.json()) if r.status_code == 200 else {}
+                    받음 = 읽기(r.json()) if r.status_code == 200 else {}
                 except ValueError:
                     받음 = {}
                 if 받음:

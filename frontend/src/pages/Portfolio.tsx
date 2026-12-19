@@ -42,6 +42,7 @@ import {
 import TradeModal from "@/components/portfolio/TradeModal";
 import TradeHistory from "@/components/portfolio/TradeHistory";
 import { SortHead, HoldingCard, HoldingTableRow, type SortField, type 배당몫 } from "@/components/portfolio/HoldingRow";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 
 /* ── Constants ─────────────────────────────────────────── */
@@ -137,6 +138,7 @@ const 모든탭: 자산탭[] = ["자산", "추이", "배당", "비중", "뉴스"
 
 /* ── Main Page ──────────────────────────────────────────── */
 export default function Portfolio() {
+  use문서제목("내 자산");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   /* 누른 즉시 화면을 고치고 서버는 뒤따라가게 하는 공용 도구.

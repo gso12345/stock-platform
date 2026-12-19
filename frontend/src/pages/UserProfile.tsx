@@ -14,6 +14,7 @@ import { Modal } from "@/components/ui";
 import { timeAgo } from "@/utils/formatters";
 import { 시세갱신주기 } from "@/hooks/useLivePrices";
 import { 공개시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const AVATAR_COLORS = [
   "bg-accent-blue/20 text-accent-blue border-accent-blue/30",
@@ -53,6 +54,8 @@ export default function UserProfile() {
     enabled: !!userId,
     staleTime: 120_000,
   });
+  /* 탭 제목 — 아래의 '불러오는 중'·'없는 사용자' 갈림보다 먼저(훅은 늘 같은 차례로 불려야 한다) */
+  use문서제목(profile ? `${profile.nickname || profile.username}님의 프로필` : null);
 
   const { data: activity } = useQuery({
     queryKey: ["userActivity", userId],

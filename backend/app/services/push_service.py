@@ -132,6 +132,10 @@ def 알림_내용(db, n) -> dict:
         return {"title": "가격 알림", "body": n.preview or "걸어 둔 가격에 닿았어요",
                 "url": f"/stocks/{n.market}/{quote(n.symbol)}" if n.symbol and n.market else "/notifications",
                 "tag": f"price-{n.symbol or n.id}"}
+    if n.kind == "guru_filing":
+        return {"title": "투자 대가 새 공시", "body": n.preview or "새 13F 공시가 나왔어요",
+                "url": f"/gurus/{quote(n.symbol)}" if n.symbol else "/gurus",
+                "tag": f"guru-{n.symbol or n.id}"}
     from app.models.community import UserProfile
     from app.models.user import User
     별명 = (db.query(UserProfile.nickname).filter(UserProfile.user_id == n.actor_id).scalar()

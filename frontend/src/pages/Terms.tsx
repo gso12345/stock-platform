@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/BackButton";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const SECTIONS = [
   {
@@ -48,6 +49,7 @@ const SECTIONS = [
 ];
 
 export default function Terms() {
+  use문서제목("이용약관");
   return (
     <div className="min-h-screen bg-bg-base px-4 py-8">
       <div className="max-w-2xl mx-auto">

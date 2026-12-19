@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/BackButton";
+import { use문서제목 } from "@/hooks/use문서제목";
 
 const SECTIONS = [
   {
@@ -52,6 +53,7 @@ const SECTIONS = [
 ];
 
 export default function Privacy() {
+  use문서제목("개인정보처리방침");
   return (
     <div className="min-h-screen bg-bg-base px-4 py-8">
       <div className="max-w-2xl mx-auto">
