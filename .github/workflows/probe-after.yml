@@ -1,0 +1,47 @@
+name: 배포 확인(임시) — 수정 뒤
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-after.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          SRV = "https://stock-platform-ksmu.onrender.com"
+
+          def 받기(주소, 시한=120):
+              요청 = urllib.request.Request(주소, headers={"User-Agent": "deploy-probe"})
+              try:
+                  r = urllib.request.urlopen(요청, timeout=시한)
+                  return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return 0, str(e).encode()
+
+          # 렌더가 새로 짓고 바꿔 끼우는 동안(보통 3~8분) 1분마다 살아 있는지
+          for 차례 in range(12):
+              s1, _ = 받기(SRV + "/health")
+              s2, b = 받기(SRV + "/api/v1/gurus/buffett")
+              print(f"[{차례}] health {s1} | 버핏 상세 {s2}", flush=True)
+              time.sleep(60)
+
+          s, b = 받기(SRV + "/api/v1/gurus")
+          v = json.loads(b) if s == 200 else {}
+          print("대가 수:", len(v.get("gurus", [])), "| 받은", len([g for g in v.get("gurus", []) if g.get("loaded")]),
+                "| refreshing", v.get("refreshing"), "| failed", v.get("failed"))
+          잰것 = {g["id"]: g["returns"].get("ret") for g in v.get("gurus", []) if g.get("returns")}
+          print("공시 뒤 수익률 잰 대가:", len(잰것), 잰것)
+          print("못 잰 대가:", [(g["id"], g.get("filed")) for g in v.get("gurus", []) if not g.get("returns")])
+          s, b = 받기(SRV + "/api/v1/gurus/buffett")
+          d = json.loads(b) if s == 200 else {}
+          print("버핏 상세:", s, "| 흐름 분기", len((d.get("flow") or {}).get("periods") or []),
+                "| 업종", [x["name"] for x in d.get("sectors") or []][:4], "| 수익률", d.get("returns"))
+          print("팔로우 목록(로그인 없이):", 받기(SRV + "/api/v1/gurus/follows")[0])
