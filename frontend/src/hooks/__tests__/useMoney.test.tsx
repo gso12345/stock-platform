@@ -47,7 +47,7 @@ const 기본값과_전부_다른_설정: 저장값 = {
   orientation: "landscape",    // 기본 system
   design: "classic",           // 기본 new
   금액가리기: true,             // 기본 false
-  불러오기표시: "끄기",         // 기본 보이기
+  불러오기표시: "보이기",       // 기본 끄기
   공모주증권사: ["KB증권"],     // 기본 []
   알림증권사: ["삼성증권"],     // 기본 []
 };
@@ -231,12 +231,13 @@ describe("settingsStore 금액가리기", () => {
     s.setTheme("light");
     s.setOrientation("landscape");
     s.setDesign("classic");
-    s.set불러오기표시("끄기");
+    s.set불러오기표시("보이기");
     s.set공모주증권사(["KB증권"]);
     s.set알림증권사(["삼성증권"]);
     useSettingsStore.getState().set금액가리기(true);
 
-    expect(저장된것()).toEqual(기본값과_전부_다른_설정);
+    // 기본값판 — 어느 기본값 때 저장했는지 함께 적는다(settingsStore — 불러오기 표시 기본이 끄기로 바뀐 뒤 2)
+    expect(저장된것()).toEqual({ ...기본값과_전부_다른_설정, 기본값판: 2 });
   });
 
   it("토글도 다른 설정을 지우지 않는다", () => {
@@ -246,13 +247,14 @@ describe("settingsStore 금액가리기", () => {
     s.setTheme("light");
     s.setOrientation("landscape");
     s.setDesign("classic");
-    s.set불러오기표시("끄기");
+    s.set불러오기표시("보이기");
     s.set공모주증권사(["KB증권"]);
     s.set알림증권사(["삼성증권"]);
     useSettingsStore.getState().set금액가리기(false);
 
     act(() => { useSettingsStore.getState().토글금액가리기(); });
-    expect(저장된것()).toEqual(기본값과_전부_다른_설정);
+    // 기본값판 — 어느 기본값 때 저장했는지 함께 적는다(settingsStore — 불러오기 표시 기본이 끄기로 바뀐 뒤 2)
+    expect(저장된것()).toEqual({ ...기본값과_전부_다른_설정, 기본값판: 2 });
   });
 
   it("토글금액가리기 가 실제로 뒤집는다 — 두 번 누르면 제자리다", () => {

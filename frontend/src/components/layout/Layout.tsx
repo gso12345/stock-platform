@@ -9,6 +9,7 @@ import { 테마적용 } from "@/utils/테마";
 import SearchBar from "@/components/layout/SearchBar";
 import InstallAppButton from "@/components/layout/InstallAppButton";
 import LoadingProgressOverlay from "@/components/layout/LoadingProgressOverlay";
+import 삼성다크안내 from "@/components/layout/삼성다크안내";
 import NotificationBell from "@/components/community/NotificationBell";
 import SettingsModal from "@/components/account/SettingsModal";
 import { 더보기_경로, 내자산_경로, 대화방인가 } from "@/constants/moreNav";
@@ -311,6 +312,8 @@ export default function Layout() {
           </div>
         )}
 
+        {/* 삼성 인터넷이 휴대폰 다크 모드에 맞춰 앱 색을 덧칠할 때 끄는 길 — 한 번 닫으면 다시 안 뜬다 */}
+        <삼성다크안내 />
         {/* 공지사항 배너 */}
         <AnnouncementBanner />
         {/* 팝업 배너 */}
