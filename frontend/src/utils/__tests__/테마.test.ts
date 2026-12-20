@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import { 테마적용, 상태줄색, 메타색모드, 상태줄, 삼성인터넷인가 } from "@/utils/테마";
+import { 테마적용, 상태줄색, 메타색모드, 상태줄 } from "@/utils/테마";
 
 const 뿌리 = resolve(__dirname, "../../..");
 const indexHtml = readFileSync(resolve(뿌리, "index.html"), "utf8");
@@ -153,14 +153,6 @@ describe("CSS — 브라우저가 그리는 부품도 앱 설정을 따른다", 
     expect(안).toMatch(다크줄);
     expect(안).toMatch(라이트줄);
     expect(안.replace(다크줄, "").replace(라이트줄, "").trim(), "기기 설정에 따라 다른 값을 칠하는 규칙이 생겼다").toBe("");
-  });
-});
-
-describe("삼성인터넷인가 — 설정 창이 덧칠 끄는 길을 알려 줄 사람", () => {
-  it("삼성 인터넷(설치한 앱 포함)만", () => {
-    expect(삼성인터넷인가("Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36")).toBe(true);
-    expect(삼성인터넷인가("Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")).toBe(false);
-    expect(삼성인터넷인가("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")).toBe(false);
   });
 });
 
