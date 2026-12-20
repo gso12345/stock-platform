@@ -164,10 +164,23 @@ describe("메뉴", () => {
     }
   });
 
-  it("안 읽은 알림 개수를 알림 줄에 붙인다", async () => {
+  it("알림·메시지 줄은 없다 — 머리의 종·메시지 아이콘과 겹쳤다(사용자: \"더보기에 메시지, 알림메뉴는 삭제해주고\")", async () => {
     그리기();
-    const 배지 = await screen.findByText("3");
-    expect(배지.closest("a")).toHaveAttribute("href", "/notifications");
+    await screen.findByRole("link", { name: /스크리닝/ });
+    expect(screen.queryByRole("link", { name: /알림/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /메시지/ })).toBeNull();
+    expect(document.querySelector('a[href="/notifications"]')).toBeNull();
+    expect(document.querySelector('a[href="/messages"]')).toBeNull();
+    expect(더보기_경로).not.toContain("/notifications");
+    expect(더보기_경로).not.toContain("/messages");
+  });
+
+  it("알림 설정은 설정 창에 — 무엇을 받을지(종류)와 휴대폰 알림 둘 다(사용자: \"알림설정은 설정에서 할 수 있도록\")", async () => {
+    const u = userEvent.setup();
+    그리기();
+    await u.click(await screen.findByRole("button", { name: /설정/ }));
+    const 알림칸 = await screen.findByTestId("설정-알림");
+    expect(within(알림칸).getByRole("heading", { name: "휴대폰 알림" })).toBeInTheDocument();
   });
 
   it("설정을 누르면 설정 창이 열린다", async () => {
@@ -188,23 +201,19 @@ describe("메뉴", () => {
   });
 
   // "로그인 안한상태에서도 메뉴를 모두 나오도록 해줘" — 숨기면 무엇이 있는지 알 수 없다
-  it("로그인 안 했어도 알림·내 프로필 메뉴가 보이고 로그인하면 된다고 말한다 — 로그아웃만 없다", async () => {
+  it("로그인 안 했어도 내 프로필 메뉴가 보이고 로그인하면 된다고 말한다 — 로그아웃만 없다", async () => {
     로그인함 = false;
     그리기();
     await screen.findByRole("link", { name: /스크리닝/ });
-    expect(screen.getByRole("link", { name: /알림/ })).toHaveAttribute("href", "/notifications");
-    expect(screen.getByRole("link", { name: /알림/ })).toHaveTextContent("로그인하면 댓글·좋아요·팔로우 알림을 받아요");
     expect(screen.getByRole("link", { name: /내 프로필/ })).toHaveAttribute("href", "/mypage");
     expect(screen.getByRole("link", { name: /내 프로필/ })).toHaveTextContent("로그인하면 내 글·자산 공개 설정");
     for (const m of 더보기_메뉴) expect(screen.getByRole("link", { name: new RegExp(m.label) })).toHaveAttribute("href", m.to);
     expect(screen.queryByRole("button", { name: /로그아웃/ })).toBeNull();
   });
 
-  it("로그인했으면 알림·내 프로필 설명은 그대로", async () => {
+  it("로그인했으면 내 프로필 설명은 그대로", async () => {
     그리기();
-    expect(await screen.findByRole("link", { name: /알림/ })).toHaveTextContent("댓글·좋아요·팔로우");
-    expect(screen.getByRole("link", { name: /알림/ })).not.toHaveTextContent("로그인하면");
-    expect(screen.getByRole("link", { name: /내 프로필/ })).not.toHaveTextContent("로그인하면");
+    expect(await screen.findByRole("link", { name: /내 프로필/ })).not.toHaveTextContent("로그인하면");
   });
 });
 

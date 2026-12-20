@@ -175,11 +175,12 @@ describe("긴 선 줄이기(LTTB)", () => {
 });
 
 describe("계열 색", () => {
-  it("여덟 색을 차례로 — 아홉째부터는 지어내지 않고 기타(회색)", () => {
-    expect(계열색).toHaveLength(8);
+  it("열 색을 차례로 — 열하나째부터는 지어내지 않고 기타(회색)", () => {
+    expect(계열색).toHaveLength(10);
     expect(계열(0)).toBe("var(--chart-1)");
     expect(계열(7)).toBe("var(--chart-8)");
-    expect(계열(8)).toBe(기타색);
+    expect(계열(9)).toBe("var(--chart-10)");
+    expect(계열(10)).toBe(기타색);
     expect(계열(-1)).toBe(기타색);
     expect(계열(1.5)).toBe(기타색);
   });
@@ -203,35 +204,36 @@ describe("계열 색", () => {
   });
 });
 
-describe("원 조각 — 여덟 + 기타", () => {
+describe("원 조각 — 열 + 기타(사용자: \"원그래프 상위 10종목 까지는 나오도록 해주고 그 후에 기타로\")", () => {
   const 조각 = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `종목${i + 1}`, value: (n - i) * 10 }));
 
-  it("여덟 개까지는 그대로(큰 차례) — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
-    expect(원조각접기(조각(8))).toHaveLength(8);
-    expect(원조각접기(조각(8)).map((x) => x.name)).toEqual(조각(8).map((x) => x.name));
-    expect(원조각접기(조각(8)).some((x) => "묶음" in x)).toBe(false);
+  it("열 개까지는 그대로(큰 차례) — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
+    expect(원조각접기(조각(10))).toHaveLength(10);
+    expect(원조각접기(조각(10)).map((x) => x.name)).toEqual(조각(10).map((x) => x.name));
+    expect(원조각접기(조각(10)).some((x) => "묶음" in x)).toBe(false);
     expect(원조각접기([{ name: "작은", value: 1 }, { name: "큰", value: 9 }]).map((x) => x.name)).toEqual(["큰", "작은"]);
   });
 
-  it("아홉 이상이면 큰 여덟 + 기타(합과 개수) — 계열 색 여덟을 다 쓴다", () => {
-    /* 예전엔 일곱 + 기타라 여덟째 색을 놀리고 한 조각을 더 회색에 묻었다
+  it("열하나 이상이면 큰 열 + 기타(합과 개수) — 계열 색 열을 다 쓴다", () => {
+    /* 예전엔 일곱·여덟 + 기타라 한 조각을 더 회색에 묻었다
        (사용자: "기타라고 표시되는 부분의 비중이 너무 많은 거 같아") */
     expect(원조각최대).toBe(계열색.length);
-    const 접은 = 원조각접기(조각(12));
+    expect(원조각최대).toBe(10);
+    const 접은 = 원조각접기(조각(14));
     expect(접은).toHaveLength(원조각최대 + 1);
     const 기타 = 접은[접은.length - 1] as { name: string; value: number; 묶음: number };
     expect(기타.name).toBe("기타");
     expect(기타.묶음).toBe(4);
     expect(기타.value).toBe(40 + 30 + 20 + 10);
-    expect(원색(기타, 8)).toBe(기타색);
+    expect(원색(기타, 10)).toBe(기타색);
     expect(원색(접은[0], 0)).toBe("var(--chart-1)");
-    expect(원색(접은[7], 7)).toBe("var(--chart-8)");
+    expect(원색(접은[9], 9)).toBe("var(--chart-10)");
   });
 
-  it("아홉이면 여덟 + '기타 1개' — 아홉째 색은 없다(지어내면 색맹 검사를 못 지킨다)", () => {
-    const 접은 = 원조각접기(조각(9));
-    expect(접은).toHaveLength(9);
-    expect(접은[8]).toMatchObject({ name: "기타", 묶음: 1, value: 10 });
+  it("열하나면 열 + '기타 1개' — 열하나째 색은 없다(지어내면 색맹 검사를 못 지킨다)", () => {
+    const 접은 = 원조각접기(조각(11));
+    expect(접은).toHaveLength(11);
+    expect(접은[10]).toMatchObject({ name: "기타", 묶음: 1, value: 10 });
   });
 
   it("0·음수·숫자 아닌 값은 뺀다(빈 조각은 선 하나로 남아 헷갈린다)", () => {
@@ -239,12 +241,12 @@ describe("원 조각 — 여덟 + 기타", () => {
       .map((x) => x.name)).toEqual(["d"]);
   });
 
-  it("목록 색(조각색)이 원과 같다 — 아홉 이상이면 아홉째부터 회색", () => {
-    expect(조각색(6, 12)).toBe("var(--chart-7)");
-    expect(조각색(7, 12)).toBe("var(--chart-8)");
-    expect(조각색(8, 12)).toBe(기타색);
-    expect(조각색(8, 9)).toBe(기타색);
-    expect(조각색(7, 8)).toBe("var(--chart-8)");
+  it("목록 색(조각색)이 원과 같다 — 열하나 이상이면 열하나째부터 회색", () => {
+    expect(조각색(8, 12)).toBe("var(--chart-9)");
+    expect(조각색(9, 12)).toBe("var(--chart-10)");
+    expect(조각색(10, 12)).toBe(기타색);
+    expect(조각색(10, 11)).toBe(기타색);
+    expect(조각색(9, 10)).toBe("var(--chart-10)");
     // 카드의 작은 원(최대 다섯)은 여섯까지 다 제 색
     expect(조각색(5, 6, 5)).toBe("var(--chart-6)");
     expect(조각색(5, 7, 5)).toBe(기타색);

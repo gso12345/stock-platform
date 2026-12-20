@@ -776,7 +776,7 @@ export default function Portfolio() {
       if (merged[e.symbol]) merged[e.symbol].value += e.currentValueKRW;
       else merged[e.symbol] = { name, value: e.currentValueKRW };
     });
-    /* 다 넘긴다(큰 차례) — 원 그래프가 그릴 때 일곱 + 기타로 접는다(원조각접기). 예전엔 여기서 열 + 기타로 미리
+    /* 다 넘긴다(큰 차례) — 원 그래프가 그릴 때 열 + 기타로 접는다(원조각접기). 예전엔 여기서 열 + 기타로 미리
        접어, 다른 기준 칸(다른기준비중)도 '기타' 를 종목 하나처럼 셌다 */
     return Object.values(merged).sort((a, b) => b.value - a.value)
       .map((e) => ({ name: e.name, value: Math.round(e.value) }));

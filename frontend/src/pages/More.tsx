@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Star, User, Bell, Settings, LogOut, LogIn, ShieldCheck, ChevronRight, Pencil, MessageCircle,
+  Star, User, Settings, LogOut, LogIn, ShieldCheck, ChevronRight, Pencil,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { communityApi } from "@/api/stocks";
@@ -23,7 +23,6 @@ import Avatar from "@/components/community/Avatar";
 import InstallAppButton from "@/components/layout/InstallAppButton";
 import SettingsModal from "@/components/account/SettingsModal";
 import { 더보기_메뉴 } from "@/constants/moreNav";
-import { use안읽은메시지, 배지글 } from "@/components/dm/메시지아이콘";
 import { use문서제목 } from "@/hooks/use문서제목";
 
 function 줄({ to, onClick, icon: Icon, label, 설명, badge, 위험 }: {
@@ -59,18 +58,6 @@ export default function More() {
   const navigate = useNavigate();
   const [설정열림, set설정열림] = useState(false);
   const { displayName, avatarColor, avatarUrl, userId } = useMyProfile();
-
-  /* Layout 의 종·마이페이지와 같은 질의 키 → 요청이 새로 안 나간다 */
-  const { data: notiUnread } = useQuery({
-    queryKey: ["notiUnread"],
-    queryFn: communityApi.getUnreadNotificationCount,
-    enabled: isLoggedIn,
-    staleTime: 30_000,
-  });
-  const notiBadge = !notiUnread?.count ? null : notiUnread.capped ? "99+" : String(notiUnread.count);
-  /* 머리의 메시지 아이콘과 같은 서랍 — 요청이 새로 안 나간다 */
-  const { data: dmUnread } = use안읽은메시지();
-  const dmBadge = isLoggedIn ? 배지글(dmUnread) : null;
 
   const { data: 공개프로필 } = useQuery({
     queryKey: ["userPublicProfile", userId],
@@ -147,11 +134,9 @@ export default function More() {
       {/* ── 메뉴 ─────────────────────────────────── */}
       <div className="bg-bg-card border border-border rounded-2xl overflow-hidden divide-y divide-border-subtle">
         {/* 로그인 전에도 메뉴는 모두 보인다(사용자: "로그인 안한상태에서도 메뉴를 모두 나오도록 해줘") —
-            숨기면 이 앱에 무엇이 있는지 알 수 없다. 누르면 그 화면이 로그인하라고 말한다 */}
-        <줄 to="/notifications" icon={Bell} label="알림"
-          설명={isLoggedIn ? "댓글·좋아요·팔로우" : "로그인하면 댓글·좋아요·팔로우 알림을 받아요"} badge={notiBadge} />
-        <줄 to="/messages" icon={MessageCircle} label="메시지"
-          설명={isLoggedIn ? "1:1 대화" : "로그인하면 다른 사람과 1:1 로 대화할 수 있어요"} badge={dmBadge} />
+            숨기면 이 앱에 무엇이 있는지 알 수 없다. 누르면 그 화면이 로그인하라고 말한다.
+            알림·메시지 줄은 뺐다 — 화면 머리의 종·메시지 아이콘(안 읽은 수까지)과 겹쳤다. 알림 설정은 아래 '설정' 창에
+            모았다(사용자: "더보기에 메시지, 알림메뉴는 삭제해주고 알림설정은 설정에서 할 수 있도록") */}
         {더보기_메뉴.map((m) => (
           <줄 key={m.to} to={m.to} icon={m.icon} label={m.label} 설명={m.설명} />
         ))}
