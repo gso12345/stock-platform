@@ -24,21 +24,3 @@ export function use밝은화면(): boolean {
   }, []);
   return theme === "system" ? 기기밝음 : theme === "light";
 }
-
-/** 기기(휴대폰·PC)가 다크 모드인가 — 앱 테마와 상관없이 기기 설정만. 바뀌면 따라 바뀐다.
- *  삼성 인터넷은 이때 앱 위에 제 다크 색을 덧칠한다(layout/삼성다크안내) */
-export function use기기다크(): boolean {
-  const 질의다크 = "(prefers-color-scheme: dark)";
-  const [다크, set다크] = useState(
-    () => (typeof window !== "undefined" && window.matchMedia?.(질의다크)?.matches) || false,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia?.(질의다크);
-    if (!mq) return;
-    set다크(mq.matches);
-    const 바뀜 = (e: MediaQueryListEvent) => set다크(e.matches);
-    mq.addEventListener?.("change", 바뀜);
-    return () => mq.removeEventListener?.("change", 바뀜);
-  }, []);
-  return 다크;
-}
