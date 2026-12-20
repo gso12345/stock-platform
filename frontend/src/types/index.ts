@@ -196,8 +196,10 @@ export interface 뉴스항목 {
   published?: string;
   published_ts?: number;
   summary?: string;
-  /** 썸네일. RSS 에 없는 곳이 많아 자주 비어 있다 */
+  /** 썸네일. RSS 에 없는 곳이 많아 자주 비어 있다 — 종목 뉴스는 화면이 따로 묻는다(stocksApi.getNewsImage) */
   image?: string | null;
+  /** "ko" 한국 기사 / "en" 해외 기사 — 종목 뉴스가 적어 준다(제목에 한글이 있나). 해외 종목 뉴스 탭의 칩이 본다 */
+  lang?: "ko" | "en";
 }
 
 /** 환율·금리·변동성 카드 한 장 */

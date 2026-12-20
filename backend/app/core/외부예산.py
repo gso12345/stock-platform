@@ -12,7 +12,8 @@
 값(분당, 주소마다) — 정상 사용자가 1분에 종목 20개를 처음 열어도 남는 선:
   detail 40 · ohlcv 80(차트 기간 칩을 넘겨 보면 종목당 서너 번) · earnings 40 · fundamentals 40 · quant 40 ·
   news 20 · valuation 20 · financials 10(국내 미스 한 번이 DART 수십 번이라 좁게) · analyst 10 · forecasts 10 ·
-  metrics-history 6(야후 재무제표 6종 — 예전 분당 6회 요청 제한을 그대로 '바깥에 물을 때만' 으로 옮겼다)
+  metrics-history 6(야후 재무제표 6종 — 예전 분당 6회 요청 제한을 그대로 '바깥에 물을 때만' 으로 옮겼다) ·
+  news-image 60(그림 없는 기사의 대표 사진 — 화면이 보이는 기사마다 하나씩 묻는다. 종목 뉴스 세 쪽 남짓)
 
 메모리에만 센다 — 서버가 하나라 충분하고, 다시 뜨면 비는 것도 괜찮다(분 단위 창이다).
 """
@@ -35,6 +36,7 @@ from app.core.제한열쇠 import 제한열쇠
     "fundamentals": "40/minute",
     "quant": "40/minute",
     "news": "20/minute",
+    "news-image": "60/minute",
     "valuation": "20/minute",
     "financials": "10/minute",
     "analyst": "10/minute",

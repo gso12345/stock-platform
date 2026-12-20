@@ -7,7 +7,7 @@ import asyncio
 import re
 from typing import Literal
 
-from fastapi import Path, Query, Request
+from fastapi import Path, Query, Request, Response
 
 from app.core.cache import cache
 from app.core.config import settings
@@ -128,12 +128,17 @@ def _미국이름(symbol: str) -> str | None:
     return None
 
 
-def _구글뉴스(검색어: str, 한국어: bool = True, 최대: int = 100) -> list[dict]:
-    """구글 뉴스 RSS 검색 — 종목 이름으로 찾은 기사. 그림은 거의 없다(화면은 글자로만 그린다).
+def _구글뉴스(검색어: str, 한국어: bool = True, 최대: int = 100, 기간: str | None = "30d") -> list[dict]:
+    """구글 뉴스 RSS 검색 — 종목 이름으로 찾은 기사. 그림이 없다(화면이 뉴스사진으로 따로 묻는다).
 
     feedparser.parse(주소) 로 바로 받으면 시한이 없다. 구글이 응답을 멈추면 스레드 하나가 영영 묶이고(바깥의 15초
     시한은 기다림만 끊을 뿐 스레드는 못 끊는다), 그게 쌓이면 다른 요청이 쓸 스레드가 모자란다. 뉴스 수집·내 자산
-    뉴스와 같이 바이트를 받아 읽는다."""
+    뉴스와 같이 바이트를 받아 읽는다.
+
+    구글 검색은 관련도 순이라 몇 해 묵은 기사가 섞인다(실측 12/20: 에코프로비엠 97건 중 30일 안은 3건, 2020년
+    기사까지 — 사용자: "뉴스 너무 옛날꺼는 나오지 않도록 해줘"). 그래서 'when:30d' 로 최근 것만 묻는다. 이게
+    가끔 0건을 주어(실측: 같은 검색이 한 번 0 → 다시 51) 0건이면 기간 없이 한 번 더 묻는다 — 묵은 것은 합칠 때
+    거른다(_merge_news)."""
     import urllib.parse
     from datetime import datetime, timedelta, timezone
     from urllib.parse import urlparse
@@ -148,13 +153,19 @@ def _구글뉴스(검색어: str, 한국어: bool = True, 최대: int = 100) -> 
 
     KST = timezone(timedelta(hours=9))
     말 = "hl=ko&gl=KR&ceid=KR:ko" if 한국어 else "hl=en-US&gl=US&ceid=US:en"
-    주소 = f"https://news.google.com/rss/search?q={urllib.parse.quote(검색어)}&{말}"
-    resp = httpx.get(주소, headers=_FEED_HEADERS, timeout=_FEED_TIMEOUT, follow_redirects=True, verify=SSL)
-    if resp.status_code >= 400:
-        return []
-    feed = 피드읽기(resp.content)
+
+    def 받기(q: str) -> list:
+        주소 = f"https://news.google.com/rss/search?q={urllib.parse.quote(q)}&{말}"
+        resp = httpx.get(주소, headers=_FEED_HEADERS, timeout=_FEED_TIMEOUT, follow_redirects=True, verify=SSL)
+        if resp.status_code >= 400:
+            return []
+        return list(피드읽기(resp.content).entries or [])
+
+    받은것 = 받기(f"{검색어} when:{기간}" if 기간 else 검색어)
+    if not 받은것 and 기간:
+        받은것 = 받기(검색어)
     entries = sorted(
-        (e for e in (feed.entries or []) if e.get("published_parsed")),
+        (e for e in 받은것 if e.get("published_parsed")),
         key=lambda e: e.published_parsed, reverse=True,
     )[:최대]
     items = []
@@ -190,6 +201,68 @@ def _구글뉴스(검색어: str, 한국어: bool = True, 최대: int = 100) -> 
     return items
 
 
+def _글만(값) -> str:
+    """HTML 태그를 벗기고 엔티티(&quot; 따위)를 푼 한 줄 글"""
+    import html
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(값 or "")))).strip()
+
+
+def _네이버종목뉴스(code6: str, 최대: int = 50) -> list[dict]:
+    """네이버 증권의 종목 뉴스 — 국내 종목의 첫 출처. 최신순이고 기사마다 사진이 있다.
+
+    예전엔 구글 뉴스 검색이 국내 종목 기사의 거의 전부였다. 그런데 관련도 순이라 몇 해 묵은 기사가 섞이고, RSS 에
+    사진이 없어 목록 대부분이 글자뿐이었다(사용자: "뉴스 사진 모두 나오도록 해줘"). 실측(12/20, 운영과 같은 바깥
+    망): 삼성전자·에코프로비엠 50건 모두 사진, 카카오·한미반도체·유한양행·제일기획 20건 중 18~20건.
+
+    답은 묶음(clusters) 목록이다 — [{total, items:[{officeName, datetime "YYYYMMDDHHmm"(한국 시각), title(엔티티
+    섞임), titleFull, body, imageOriginLink, mobileNewsUrl, …}]}]."""
+    from datetime import datetime, timedelta, timezone
+
+    import httpx
+
+    from app.core.http import SSL
+    from app.services.market.price_fetcher import NAVER_HEADERS
+    from app.services.news_service import _safe_url
+
+    if not re.fullmatch(r"[0-9A-Z]{6}", code6 or ""):
+        return []
+    KST = timezone(timedelta(hours=9))
+    resp = httpx.get(f"https://m.stock.naver.com/api/news/stock/{code6}", params={"pageSize": 최대, "page": 1},
+                     headers=NAVER_HEADERS, timeout=8, verify=SSL)
+    if resp.status_code != 200:
+        return []
+    try:
+        묶음들 = resp.json()
+    except ValueError:
+        return []
+    items: list[dict] = []
+    for 묶음 in 묶음들 if isinstance(묶음들, list) else []:
+        for a in (묶음.get("items") or []) if isinstance(묶음, dict) else []:
+            if not isinstance(a, dict):
+                continue
+            제목 = _글만(a.get("titleFull") or a.get("title"))
+            주소 = a.get("mobileNewsUrl") or (
+                f"https://n.news.naver.com/mnews/article/{a['officeId']}/{a['articleId']}"
+                if a.get("officeId") and a.get("articleId") else None)
+            주소 = _safe_url(주소)
+            try:
+                때 = datetime.strptime(str(a.get("datetime") or ""), "%Y%m%d%H%M").replace(tzinfo=KST)
+            except ValueError:
+                continue
+            if not 제목 or not 주소:
+                continue
+            items.append({
+                "title": 제목,
+                "link": 주소,
+                "source": _글만(a.get("officeName")),
+                "published": 때.strftime("%Y/%m/%d %H:%M"),
+                "published_ts": 때.timestamp(),
+                "summary": _글만(a.get("body"))[:200],
+                "image": _safe_url(a.get("imageOriginLink")),
+            })
+    return items[:최대]
+
+
 def _to_kst_published(value, short_mmdd: bool = False) -> str:
     """다양한 형식의 발행시각을 'YYYY/MM/DD HH:MM' (KST) 문자열로 정규화"""
     from datetime import datetime, timezone, timedelta
@@ -216,6 +289,10 @@ def _to_kst_published(value, short_mmdd: bool = False) -> str:
 
 #: 종목 뉴스를 몇 건까지 싣나 — 최신순으로 자른다. 화면은 20건씩 펴 보인다(NewsTab '뉴스 더 보기')
 종목뉴스_최대 = 80
+#: 이보다 묵은 기사는 싣지 않는다(일). 발행 시각을 모르는 기사도 뺀다 — 묵은 것인지 알 수 없다
+뉴스_최근일 = 30
+#: 네이버에서 최근 기사가 이만큼 안 되면 구글 뉴스로 보탠다(작은 종목은 네이버 기사가 몇 달에 걸쳐 띄엄띄엄이다)
+네이버_넉넉 = 30
 
 
 def _발행초(값) -> float:
@@ -237,8 +314,40 @@ def _제목다듬기(title: str, source: str) -> str:
     return t
 
 
-def _merge_news(primary: list, secondary: list, limit: int = 종목뉴스_최대) -> list:
+def _최근것만(items: list, 일: int | None = 뉴스_최근일) -> list:
+    """뉴스_최근일 안의 기사만 — 사용자: "뉴스 너무 옛날꺼는 나오지 않도록 해줘". 발행 시각을 모르면 뺀다"""
+    if not 일:
+        return list(items or [])
+    import time
+    경계 = time.time() - 일 * 86400
+    return [a for a in items or [] if _발행초(a.get("published_ts") or a.get("published")) >= 경계]
+
+
+_한글꼴 = re.compile(r"[가-힣]")
+
+
+def _말붙이기(items: list) -> list:
+    """기사마다 lang — 제목에 한글이 있으면 "ko"(한국 기사), 없으면 "en"(해외 기사). 해외 종목 뉴스 탭의
+    '한국 기사 / 해외 기사' 칩이 본다(내 자산 뉴스와 같은 칸 이름)"""
+    return [{**a, "lang": a.get("lang") or ("ko" if _한글꼴.search(a.get("title") or "") else "en")}
+            for a in items or []]
+
+
+def _말별로자르기(items: list, 최대: int = 종목뉴스_최대) -> list:
+    """한국 기사·해외 기사를 반씩 — 한쪽이 모자라면 남는 자리를 다른 쪽이 쓴다. items 는 최신순, lang 이 있다.
+    한 줄로 최신순 최대 건을 자르면 기사가 많은 쪽(보통 영어)이 자리를 다 차지했다"""
+    한국 = [a for a in items if a.get("lang") == "ko"]
+    해외 = [a for a in items if a.get("lang") != "ko"]
+    한국수 = min(len(한국), max(최대 // 2, 최대 - len(해외)))
+    해외수 = min(len(해외), 최대 - 한국수)
+    return sorted([*한국[:한국수], *해외[:해외수]],
+                  key=lambda a: _발행초(a.get("published_ts") or a.get("published")), reverse=True)
+
+
+def _merge_news(primary: list, secondary: list, limit: int | None = 종목뉴스_최대,
+                최근일: int | None = 뉴스_최근일) -> list:
     """종합피드(그림 있음, 여러 언론사)와 종목별 검색(구글 뉴스·yfinance)을 합친다 — 최신순으로 limit 건.
+    최근일보다 묵은 기사(발행 시각을 모르는 것 포함)는 뺀다.
 
     예전엔 그림 있는 기사만 남기고, 그게 8건이 안 될 때만 그림 없는 기사로 8건까지 채웠다(목록 뒤쪽이 회색 신문
     아이콘으로 덮이는 게 싫어서). 그런데 구글 뉴스 RSS 에는 그림이 거의 없어, 종목 기사를 수십 건 받아 놓고 대부분
@@ -268,6 +377,7 @@ def _merge_news(primary: list, secondary: list, limit: int = 종목뉴스_최대
         if 열쇠:
             제목자리[열쇠] = len(남길것)
         남길것.append(item)
+    남길것 = _최근것만(남길것, 최근일)
     남길것.sort(key=lambda a: _발행초(a.get("published_ts") or a.get("published")), reverse=True)
     return 남길것[:limit]
 
@@ -283,6 +393,51 @@ def _sort_and_clean_news(items: list, sort: str) -> list:
         reverse=True,
     )
     return strip_internal_fields(ordered)
+
+
+def _사진채우기(items: list) -> list:
+    """그림 없는 기사 — 찾아 둔 사진이 있으면 싣고, 없으면 화면이 물어볼 수 있게 주소를 등록한다(services/뉴스사진).
+    캐시에서 내줄 때도 부른다 — 등록은 하루 지나면 지워지고, 사진은 뒤늦게 찾아질 수 있다"""
+    from app.services import 뉴스사진
+    채운: list = []
+    물을것: list[str] = []
+    for a in items or []:
+        if not a.get("image") and a.get("link"):
+            사진 = 뉴스사진.기억(a["link"])
+            if 사진:
+                a = {**a, "image": 사진}
+            else:
+                물을것.append(a["link"])
+        채운.append(a)
+    뉴스사진.등록(물을것)
+    return 채운
+
+
+def _응답(items: list, sort: str) -> list:
+    return _사진채우기(_sort_and_clean_news(items, sort))
+
+
+@router.get("/news-image")
+# 화면이 그림 없는 기사가 보일 때 하나씩 묻는다(한 화면에 대여섯, 넘겨 보면 더). 찾아 둔 것은 바로 답하고,
+# 바깥(구글·언론사)에 나갈 때만 사람(IP)마다 외부예산(news-image 60/분)으로 센다
+@limiter.limit("120/minute")
+async def get_news_image(request: Request, response: Response, u: str = Query(..., min_length=12, max_length=2000)):
+    """그림 없는 기사의 대표 사진 → {"image": 주소 | null}.
+
+    아무 주소나 받지 않는다 — 우리 종목 뉴스가 방금 내준 '그림 없는 기사' 주소만(뉴스사진.등록). 그 밖은 404.
+    서버가 바깥 주소를 대신 받는 일이라, 열어 두면 누구나 서버를 시켜 아무 곳이나 두드리게 된다."""
+    from fastapi import HTTPException
+
+    from app.services import 뉴스사진
+    if not 뉴스사진.등록됐나(u):
+        raise HTTPException(status_code=404, detail="모르는 기사예요")
+    사진 = 뉴스사진.기억(u)
+    if 사진 is None:
+        예산_쓰기(request, "news-image")          # 다 썼으면 429 — 화면은 사진 자리에 신문 그림을 둔다
+        사진 = await 뉴스사진.사진찾기(u) or ""
+    # 같은 기사에는 늘 같은 답이다 — 찾은 것은 하루, 못 찾은 것은 한 시간 브라우저가 들고 있게
+    response.headers["Cache-Control"] = f"public, max-age={86400 if 사진 else 3600}"
+    return {"image": 사진 or None}
 
 
 @router.get("/{market}/{symbol}/news")
@@ -302,10 +457,10 @@ async def get_stock_news(
     """
     ck = f"stock_news:{market}:{symbol}"
     if c := cache.get(ck):
-        return _sort_and_clean_news(c, sort)
+        return _응답(c, sort)
     # 바깥에 나갈 참이다 — 예산을 쓴다. 다 썼으면 지난 뉴스(있으면)로 답하고, 없으면 429 + Retry-After
     if (지난 := 예산_쓰기(request, "news", cache.get_stale(ck))) is not None:
-        return _sort_and_clean_news(지난, sort)
+        return _응답(지난, sort)
 
     from app.services.news_service import _add_trending_score, get_kr_news, get_us_news, _safe_url
     code6 = symbol.replace(".KS","").replace(".KQ","")
@@ -328,6 +483,10 @@ async def get_stock_news(
         if not stock_name or stock_name == symbol:
             stock_name = code6
 
+        def _fetch_naver():
+            return _네이버종목뉴스(code6)
+
+        # 구글 뉴스 — 네이버 기사가 모자랄 때만(아래). 사진이 없어 화면이 하나씩 따로 묻는다
         def _fetch_kr():
             return _구글뉴스(f"{stock_name} 주식 주가")
 
@@ -340,12 +499,18 @@ async def get_stock_news(
                 a["published"] = _to_kst_published(a.get("published", ""), short_mmdd=True)
             return matched
 
-        google_items, feed_items = await asyncio.gather(_run(_fetch_kr), _run(_match_feed_kr), return_exceptions=True)
-        if isinstance(google_items, Exception):
-            google_items = []
+        naver_items, feed_items = await asyncio.gather(_run(_fetch_naver), _run(_match_feed_kr), return_exceptions=True)
+        if isinstance(naver_items, Exception):
+            naver_items = []
         if isinstance(feed_items, Exception):
             feed_items = []
-        result = _merge_news(feed_items, google_items)
+        google_items = []
+        if len(_최근것만(naver_items)) < 네이버_넉넉:
+            try:
+                google_items = await _run(_fetch_kr)
+            except Exception:
+                google_items = []
+        result = _merge_news([*naver_items, *feed_items], google_items or [])
 
     else:
         # 해외 종합피드에서 이 종목 관련 기사 매칭 (ETF 포함)
@@ -411,29 +576,30 @@ async def get_stock_news(
             except Exception:
                 return []
 
-        # 구글 뉴스 — 한글 이름이 있으면 국내 언론사의 한글 기사로, 없으면 영문 기사로. 예전엔 yfinance 와 종합피드
-        # 맞춰 보기뿐이라, 서버에서 yfinance 가 막히면 테슬라·팔란티어 같은 종목도 뉴스가 0건이었다(실측)
-        def _fetch_google_us():
+        # 구글 뉴스 — 한국 기사(한글 이름으로)와 해외 기사(영문 이름으로)를 둘 다. 화면이 내 자산 뉴스처럼 '한국 기사 /
+        # 해외 기사' 로 나눠 보인다(사용자: "해외종목상세탭 뉴스는 … 국내뉴스와 해외뉴스 나눠서 볼 수 있도록").
+        # 예전엔 한글 이름이 있으면 한국 기사만, 없으면 영문 기사만 받았다. 그 전엔 yfinance 와 종합피드 맞춰 보기
+        # 뿐이라, 서버에서 yfinance 가 막히면 테슬라·팔란티어 같은 종목도 뉴스가 0건이었다(실측)
+        def _fetch_google_ko():
             from app.services.listings.ticker_service import ko_name
             한글 = ko_name(symbol)
-            if 한글:
-                return _구글뉴스(f"{한글} 주가")
+            return _구글뉴스(f"{한글} 주가") if 한글 else []
+
+        def _fetch_google_en():
             영문 = _영문검색이름(name) or symbol
             return _구글뉴스(f"{영문} stock", 한국어=False)
 
-        yf_items, google_items, feed_items = await asyncio.gather(
-            _run(_fetch_us), _run(_fetch_google_us), _run(_match_feed_us), return_exceptions=True)
-        if isinstance(yf_items, Exception):
-            yf_items = []
-        if isinstance(google_items, Exception):
-            google_items = []
-        if isinstance(feed_items, Exception):
-            feed_items = []
-        result = _merge_news(feed_items, [*yf_items, *google_items])
+        yf_items, ko_items, en_items, feed_items = await asyncio.gather(
+            _run(_fetch_us), _run(_fetch_google_ko), _run(_fetch_google_en), _run(_match_feed_us),
+            return_exceptions=True)
+        yf_items, ko_items, en_items, feed_items = (
+            [] if isinstance(x, Exception) or not x else x for x in (yf_items, ko_items, en_items, feed_items))
+        result = _말별로자르기(_말붙이기(_merge_news(feed_items, [*yf_items, *ko_items, *en_items], limit=None)))
 
+    result = _말붙이기(result)
     # 인기순 정렬에 쓰는 점수 — 캐시에는 남기고 응답에서만 제거한다
     if result:
         result = _add_trending_score(result)
 
     cache.set(ck, result, 300)
-    return _sort_and_clean_news(result, sort)
+    return _응답(result, sort)

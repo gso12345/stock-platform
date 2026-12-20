@@ -69,6 +69,7 @@ function 가격머리({
   const extHoursPrice = detail.market_state === "PRE" ? detail.pre_market_price : detail.market_state === "POST" ? detail.post_market_price : null;
   const extHoursChangeRate = detail.market_state === "PRE" ? detail.pre_market_change_rate : detail.post_market_change_rate;
   const extHoursLabel = detail.market_state === "PRE" ? "프리마켓" : "애프터마켓";
+  const 시간외 = !isKR && extHoursPrice != null;
 
   /* 투자의견 요약(미국) — 탭과 같은 함수·같은 경계(utils/종목표기). 예전엔 글자는 3.5·2.5, 색은 4·3 에서 갈려
      3.5~4점 '매수' 가 노랑, 2.5~3점 '보유' 가 빨강이었고, 오름·내림 색 설정을 안 따랐고, 목표가는 늘 '$' 에 소수점을
@@ -88,13 +89,28 @@ function 가격머리({
   return (
     <div className="overflow-hidden">
       {/* 현재가 + 등락 */}
-      {/* 두 줄로 나눈다 — 첫 줄은 현재가와 (미국 종목) 원화환산 단추, 둘째 줄은 등락·NXT·시간외·장 상태.
-          예전엔 한 줄에 다 넣고 넘치면 꺾었다. 원화환산을 누르면 가격이 길어지고($183.42 → ₩254,183) 단추 안에 환율
-          글까지 붙어, 휴대폰에서 단추가 가격 아래 줄로 떨어졌다(사용자: "원화환산 누르면 버튼이 종목 밑으로 내려가는
-          거 별로야"). 이제 단추는 첫 줄 오른쪽 끝에 붙박고 크기도 같다 — 환율은 단추 밑에 늘 작게 적는다 */}
+      {/* 첫 줄은 현재가와 그 바로 옆 등락, (미국 종목) 오른쪽 끝에 원화환산 단추. 둘째 줄은 NXT·시간외 시세와 시각.
+          예전엔 등락이 둘째 줄 맨 앞에 있었다 — 사용자: "+1200(+0.67%) 이거 가격 옆에 나오도록 해줘". 가격 옆 자리가
+          모자라면(휴대폰에서 원화로 본 긴 가격) 등락이 금액 / 등락률 두 줄로 접힐 뿐 가격 아래로 내려가지 않는다.
+          원화환산 단추는 늘 첫 줄 오른쪽 끝 — 누르면 가격이 길어져도 단추가 가격 아래로 떨어지지 않는다(사용자:
+          "원화환산 누르면 버튼이 종목 밑으로 내려가는 거 별로야"). 환율은 단추 밑에 늘 작게 적는다 */}
       <div className="px-1 pb-3 flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
-          <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none" style={가격글씨}>{가격문자}</span>
+          <div className="flex items-baseline gap-x-2.5 min-w-0" data-testid="가격줄">
+            <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none whitespace-nowrap flex-shrink-0" style={가격글씨}>{가격문자}</span>
+            <div className={`flex flex-wrap items-baseline gap-x-1.5 min-w-0 ${등락색(changeRate)}`} data-testid="등락">
+              <span className="self-center flex-shrink-0">
+                {보합인가(changeRate) ? <Minus size={13}/> : (changeRate ?? 0) > 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>}
+              </span>
+              {change != null && change !== 0 && (
+                /* 등락 금액 — 현재가와 같은 자릿수 규칙(원은 정수, 달러는 소수 둘째), 기호는 빼고 부호만 */
+                <span className="text-base font-mono font-semibold num whitespace-nowrap">
+                  {change > 0 ? "+" : "-"}{(가격글(Math.abs(change), 돈) ?? "").replace(/^[₩$]/, "")}
+                </span>
+              )}
+              <span className="text-base font-mono num whitespace-nowrap">({부호(changeRate)}{(changeRate ?? 0).toFixed(2)}%)</span>
+            </div>
+          </div>
           {!isKR && (
             <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
               <button
@@ -115,16 +131,6 @@ function 가격머리({
           )}
         </div>
         <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
-          <div className={`flex items-center gap-1.5 ${등락색(changeRate)}`}>
-            {보합인가(changeRate) ? <Minus size={13}/> : (changeRate ?? 0) > 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>}
-            {change != null && change !== 0 && (
-              /* 등락 금액 — 현재가와 같은 자릿수 규칙(원은 정수, 달러는 소수 둘째), 기호는 빼고 부호만 */
-              <span className="text-base font-mono font-semibold num">
-                {change > 0 ? "+" : "-"}{(가격글(Math.abs(change), 돈) ?? "").replace(/^[₩$]/, "")}
-              </span>
-            )}
-            <span className="text-base font-mono num">({부호(changeRate)}{(changeRate ?? 0).toFixed(2)}%)</span>
-          </div>
           {showNxt && (
             <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title="대체거래소(넥스트레이드) 시세">
               <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">NXT</span>
@@ -134,7 +140,7 @@ function 가격머리({
               </span>
             </div>
           )}
-          {!isKR && extHoursPrice != null && (
+          {시간외 && (
             <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title={`${extHoursLabel} 시세`}>
               <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">{extHoursLabel}</span>
               <span className="text-base font-mono font-semibold text-text-primary num">{가격글(extHoursPrice, 돈)}</span>
@@ -143,15 +149,17 @@ function 가격머리({
               </span>
             </div>
           )}
-          {/* 예전에는 조건 없이 초록 점이 계속 뛰었다. 휴장이든, 값이 몇 시간 멈췄든 화면은 똑같이 '살아 있음' 이었다 */}
-          <div className="ml-auto flex items-center gap-1.5" aria-live="polite">
+          {/* 예전에는 조건 없이 초록 점이 계속 뛰었다. 휴장이든, 값이 몇 시간 멈췄든 화면은 똑같이 '살아 있음' 이었다.
+              시각은 24시간 꼴(23:47:12) — '오후 11:47:12' 는 길어서, 시간외 상자가 있으면 시각이 혼자 셋째 줄로
+              떨어졌다. 시간외 상자가 있으면 장 이름도 뺀다(상자가 이미 '애프터마켓' 이라고 적는다) */}
+          <div className={`${showNxt || 시간외 ? "ml-auto " : ""}flex items-center gap-1.5`} aria-live="polite" data-testid="시각">
             <span className={`w-1.5 h-1.5 rounded-full ${
               장세션 === "regular" ? "bg-accent-green animate-pulse"
               : 장세션 === "closed" ? "bg-text-dim"
               : "bg-accent-yellow"}`}/>
-            <span className="text-xs text-text-muted">
-              {장세션 === "regular" ? "" : SESSION_LABEL[장세션] + " · "}
-              {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}
+            <span className="text-xs text-text-muted num whitespace-nowrap">
+              {장세션 === "regular" || 시간외 ? "" : SESSION_LABEL[장세션] + " · "}
+              {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : ""}
             </span>
           </div>
         </div>

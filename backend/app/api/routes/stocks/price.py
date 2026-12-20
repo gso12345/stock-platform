@@ -6,6 +6,7 @@
 import asyncio
 import gzip
 import json
+import re
 from typing import Literal
 
 from fastapi import Path, Query, Request, Response
@@ -286,14 +287,23 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
         바로잡는다, foreign_cap)와 단위가 다른 원천을 걸러 메뉴끼리 같은 값이 되게
       · 업종·산업은 표의 이름(한글)
     표가 아직 없으면 그대로 — 한종목 이 뒤에서 짓게 맡긴다. 받은 dict 는 캐시에 담긴 것일 수 있어 새로 만든다"""
-    if not isinstance(d, dict) or not d.get("price") or market not in ("KR", "US"):
+    if not isinstance(d, dict) or not d.get("price") or market not in ("KR", "US", "ETF"):
         return d
+    # ETF 는 스크리닝의 ETF 표에서 — 국내 ETF 는 네이버 ETF 목록의 시가총액, 미국 ETF 는 야후 줄의 순자산. 예전엔 ETF
+    # 시장 주소를 아예 안 봤고, 국내 ETF(KR 주소)는 주식 표에 없어 빈손이었다. 상세의 원천(네이버 종목·야후 시세)은
+    # ETF 시가총액을 안 줘 0 이 그대로 나갔다(사용자: "ETF 시가총액 0으로 나와")
+    코드 = symbol.split(".")[0]
     try:
         from app.services.screening.service import 한종목
-        줄 = 한종목(market, symbol)
+        줄 = 한종목(market, symbol) if market != "ETF" else None
+        if not 줄 and market in ("KR", "ETF"):
+            줄 = 한종목("ETF", 코드 if re.fullmatch(r"[0-9A-Z]{6}", 코드) and 코드[:1].isdigit() else symbol)
     except Exception:
         줄 = None
     if not 줄:
+        if d.get("market_cap") == 0:
+            # 모르는 것은 0 이 아니라 빈칸 — 화면이 '0' 대신 '—' 를 적는다(받은 dict 는 캐시의 것일 수 있어 새로)
+            d = {**d, "market_cap": None}
         return d
     out = dict(d)
     for 상세칸, 표칸 in _상세_표칸.items():
@@ -316,6 +326,8 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
         from app.services.screening.service import 해외시총_주식수
         if 해외시총_주식수().get(symbol) == 0.0:
             out["market_cap"] = None
+    if out.get("market_cap") == 0:
+        out["market_cap"] = None                 # 모르는 것은 0 이 아니라 빈칸
     return out
 
 

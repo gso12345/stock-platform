@@ -68,14 +68,26 @@ describe("원화환산 단추 자리", () => {
   /* 사용자: "원화환산 누르면 버튼이 종목 밑으로 내려가는 거 별로야" — 예전엔 가격·등락·단추가 한 줄에서 넘치면
      꺾였다. 원화로 바꾸면 가격이 길어지고 단추 안에 환율 글까지 붙어 휴대폰에서 단추가 아래 줄로 떨어졌다 */
   const 첫줄 = () => screen.getByRole("button", { name: /원화환산/ }).closest("div.justify-between");
-  it("단추는 현재가와 같은 첫 줄에 있고, 등락은 다음 줄이다", () => {
+  it("단추와 등락이 현재가와 같은 첫 줄에 있다 — 등락은 가격 바로 옆", () => {
+    /* 사용자: "+1200(+0.67%) 이거 가격 옆에 나오도록 해줘" — 예전엔 등락이 둘째 줄 맨 앞이었다 */
     그리기({ detail: 상세({ change: 2.5, change_rate: 1.25 }) });
     const 줄 = 첫줄();
     expect(줄).not.toBeNull();
     expect(줄!.textContent).toContain("$200.00");
-    expect(줄!.textContent).not.toContain("1.25%");
-    /* 첫 줄은 꺾이지 않는다 — 꺾이면 단추가 또 내려간다 */
+    const 가격줄 = screen.getByTestId("가격줄");
+    expect(가격줄.textContent).toBe("$200.00+2.50(+1.25%)");
+    expect(줄!.contains(가격줄)).toBe(true);
+    /* 첫 줄은 꺾이지 않는다 — 꺾이면 단추가 또 내려간다. 자리가 모자라면 등락 칸 안에서만 두 줄로 접힌다 */
     expect(줄!.className).not.toContain("flex-wrap");
+    expect(가격줄.className).not.toContain("flex-wrap");
+    expect(screen.getByTestId("등락").className).toContain("flex-wrap");
+  });
+  it("시각은 24시간 꼴이고, 시간외 상자가 있으면 장 이름을 다시 적지 않는다", () => {
+    /* '오후 11:47:12 · 애프터마켓' 이 길어 시간외 상자 옆에 못 들어가고 혼자 셋째 줄로 떨어졌다 */
+    그리기({ detail: 상세({ market_state: "POST", post_market_price: 201, post_market_change_rate: 0.5 }), 장세션: "post", dataUpdatedAt: new Date(2026, 11, 20, 23, 47, 12).getTime() });
+    const 시각 = screen.getByTestId("시각");
+    expect(시각.textContent).toBe("23:47:12");
+    expect(시각.className).toContain("ml-auto");
   });
   it("원화로 봐도 단추 글은 그대로고 환율은 단추 밑에 늘 적는다", () => {
     const { unmount } = 그리기();

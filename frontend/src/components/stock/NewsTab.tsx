@@ -6,7 +6,7 @@
  * 받기도 여기서 한다 — 예전엔 본체가 받아 넘겼는데, 실패(isError)를 안 넘겨서 뉴스가 실패하면 '뉴스 데이터가 없습니다'
  * 라고 했다(점검). 정렬·서브탭도 이 탭의 것이라 여기 둔다. 열쇠는 본체의 미리받기와 같다(["stock-news", 시장, 종목, 정렬]).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Newspaper, FileText, ExternalLink, DollarSign } from "lucide-react";
 import { Tabs, 못불러옴 } from "@/components/ui";
@@ -16,10 +16,72 @@ import { DisclosurePanel } from "@/components/stock/EtfHoldingsTab";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime, fmtKRW, fmtUSD } from "@/utils/formatters";
+import { 한국기사인가 } from "@/utils/뉴스";
 import type { 뉴스항목 } from "@/types";
 
 /** 뉴스를 한 번에 몇 건씩 펴 보이나 — 서버는 최신순 80건까지 준다(routes/stocks/news 종목뉴스_최대) */
 export const 뉴스_한번에 = 20;
+
+export type 말칸 = "전체" | "국내" | "해외";
+
+/**
+ * 기사 사진 칸 — 모든 기사에 80×80 칸을 둔다(사용자: "뉴스 사진 모두 나오도록 해줘").
+ *
+ * 서버가 사진을 실어 준 기사(네이버·종합피드)는 바로 그린다. 없는 기사(구글 뉴스 검색은 다 그렇다)는 **칸이 화면에
+ * 들어올 때** 서버에 묻는다(stocksApi.getNewsImage — 서버가 기사면의 대표 사진을 읽어 준다). 80건을 한꺼번에 묻지
+ * 않게 보이는 것만. 묻는 동안은 칸이 깜박이고, 끝내 없거나 그림이 깨지면 언론사 이름을 적은 신문 칸이 남는다 —
+ * 예전처럼 칸을 없애면 줄마다 글 시작 자리가 들쭉날쭉했다.
+ */
+export function 기사사진({ item }: { item: Pick<뉴스항목, "link" | "image" | "source"> }) {
+  const 바로 = safeExternalUrl(item.image ?? undefined);
+  const 칸 = useRef<HTMLDivElement>(null);
+  const [보임, set보임] = useState(false);
+  const [깨짐, set깨짐] = useState(false);
+  useEffect(() => {
+    if (바로 || 보임) return;
+    const el = 칸.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") { set보임(true); return; }
+    const 보기 = new IntersectionObserver((것들) => {
+      if (것들.some((e) => e.isIntersecting)) { set보임(true); 보기.disconnect(); }
+    }, { rootMargin: "200px 0px" });
+    보기.observe(el);
+    return () => 보기.disconnect();
+  }, [바로, 보임]);
+  const { data: 찾은것, isFetching } = useQuery({
+    queryKey: ["news-image", item.link],
+    queryFn: () => stocksApi.getNewsImage(item.link),
+    enabled: !바로 && 보임 && !!item.link,
+    /* 같은 기사에는 늘 같은 답이다 — 서버도 하루 기억한다 */
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    retry: false,
+  });
+  const 주소 = 바로 || safeExternalUrl(찾은것?.image ?? undefined);
+  return (
+    <div ref={칸} data-testid="기사사진"
+      className={`w-20 h-20 rounded-lg flex-shrink-0 overflow-hidden bg-bg-elevated ${!주소 && isFetching ? "animate-pulse" : ""}`}>
+      {주소 && !깨짐 ? (
+        <img
+          src={주소}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          width={80}
+          height={80}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
+          onError={() => set깨짐(true)}
+        />
+      ) : !isFetching && (깨짐 || (찾은것 !== undefined || !item.link)) ? (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-1 px-1.5 text-text-dim" aria-hidden="true">
+          <Newspaper size={20} />
+          {item.source && <span className="text-2xs leading-tight text-center line-clamp-2 break-all">{item.source}</span>}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function NewsTab({ market, symbol, isKR, 돈 }: {
   market: string;
@@ -34,6 +96,9 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
   /* 예전엔 서버가 8건 남짓만 줘서 다 깔아도 됐다(사용자: "종목상세탭 뉴스 너무 적게 나오는 거 같아"). 이제 80건까지
      오므로 20건씩 편다 — 정렬을 바꾸면 처음부터 */
   const [보일수, set보일수] = useState(뉴스_한번에);
+  /* 해외 종목은 한국 기사와 해외(영어) 기사를 나눠 본다 — 내 자산 뉴스와 같은 칩(사용자: "해외종목상세탭 뉴스는
+     내 자산 뉴스처럼 국내뉴스와 해외뉴스 나눠서 볼 수 있도록") */
+  const [칸, set칸] = useState<말칸>("전체");
 
   const { data: stockNews, isLoading: loadingNews, error: 뉴스오류, refetch: 뉴스다시 } = useQuery<뉴스항목[]>({
     queryKey: ["stock-news", market, symbol, newsSort],
@@ -102,30 +167,44 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
           </ul>
         ) : (stockNews?.length ?? 0) > 0 ? (() => {
           // 정렬은 서버가 처리한다 (인기도 산식을 노출하지 않기 위해)
-          const sorted = stockNews ?? [];
+          const 전체 = stockNews ?? [];
+          const 한국수 = 전체.filter((it) => 한국기사인가(it)).length;
+          const 해외수 = 전체.length - 한국수;
+          /* 한쪽이 비어 있으면 칩을 안 그린다 — 눌러 봐야 '없어요' 만 나오는 칩은 고장으로 읽힌다 */
+          const 칩 = !isKR && 한국수 > 0 && 해외수 > 0;
+          const 고른칸 = 칩 ? 칸 : "전체";
+          const sorted = 고른칸 === "전체" ? 전체 : 전체.filter((it) => 한국기사인가(it) === (고른칸 === "국내"));
           const 남은수 = sorted.length - 보일수;
+          const 칸별수: Record<말칸, number> = { 전체: 전체.length, 국내: 한국수, 해외: 해외수 };
           return (
             <>
+              {칩 && (
+                <div className="flex gap-1 px-4 pt-3" role="group" aria-label="한국 기사·해외 기사">
+                  {(["전체", "국내", "해외"] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => { set칸(c); set보일수(뉴스_한번에); }}
+                      aria-pressed={고른칸 === c}
+                      className={`tap-y px-2.5 py-1 rounded-full text-2xs font-medium border transition-colors ${
+                        고른칸 === c
+                          ? "border-accent-blue/50 bg-accent-blue/10 text-accent-blue"
+                          : "border-border text-text-muted hover:text-text-primary"
+                      }`}
+                    >
+                      {c === "전체" ? "전체" : c === "국내" ? "한국 기사" : "해외 기사"}
+                      <span className="ml-1 tabular-nums opacity-70">{칸별수[c]}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <ul>
-                {sorted.slice(0, 보일수).map((item: any, i: number) => (
+                {sorted.slice(0, 보일수).map((item, i) => (
                   <li key={item.link ?? i} className="border-b border-border/30 last:border-0">
                     <a href={safeExternalUrl(item.link)} target="_blank" rel="noopener noreferrer nofollow"
                       className="flex items-start gap-3 px-4 py-3 hover:bg-bg-hover transition-colors group">
-                      {/* 그림이 없는 기사(구글 뉴스 검색은 거의 다 그렇다)는 회색 신문 칸 없이 글자로만 — 예전엔 그 칸이
-                          줄줄이 이어지는 게 싫어 서버가 그런 기사를 8건까지만 실었다 */}
-                      {safeExternalUrl(item.image) && (
-                        <img
-                          src={safeExternalUrl(item.image)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          width={80}
-                          height={80}
-                          referrerPolicy="no-referrer"
-                          className="w-20 h-20 rounded-lg object-cover flex-shrink-0 bg-bg-elevated"
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                        />
-                      )}
+                      {/* 모든 기사에 사진 칸 — 사진이 없는 기사는 보일 때 서버에 묻는다(기사사진) */}
+                      <기사사진 item={item} />
                       <div className="flex-1 min-w-0">
                         <p className="text-base text-text-primary group-hover:text-accent-blue transition-colors line-clamp-2">{item.title}</p>
                         <div className="flex items-center gap-2 mt-1">

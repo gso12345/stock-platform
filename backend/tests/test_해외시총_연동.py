@@ -424,8 +424,30 @@ class Test종목상세:
         e = {"price": None}
         assert P.표로_채운_상세("US", "AAA", e) is e, "가격을 못 받은 응답"
         f = {"price": 1.0}
-        assert P.표로_채운_상세("ETF", "AAA", f) is f
+        assert P.표로_채운_상세("ETF", "ZZZ", f) is f, "ETF 표에도 없다"
         assert P.표로_채운_상세("US", "AAA", None) is None
+
+    def test_ETF_는_ETF_표의_시가총액(self, monkeypatch):
+        """사용자: "ETF 시가총액 0으로 나와" — 상세의 원천(네이버 종목·야후 시세)은 ETF 시가총액을 안 준다. 예전엔
+        ETF 주소는 표를 아예 안 봤고, 국내 ETF(KR 주소)는 주식 표에 없어 0 이 그대로 나갔다"""
+        불린 = []
+
+        def 표(시장, 종목):
+            불린.append((시장, 종목))
+            return {"price": 10000.0, "market_cap": 5e12} if 시장 == "ETF" else None
+        monkeypatch.setattr(S, "한종목", 표)
+        out = P.표로_채운_상세("KR", "069500.KS", {"price": 10500.0, "market_cap": 0})
+        assert out["market_cap"] == round(5e12 / 10000 * 10500)
+        assert 불린 == [("KR", "069500.KS"), ("ETF", "069500")], "국내 ETF 는 여섯 자리 코드로 ETF 표를 본다"
+        불린.clear()
+        assert P.표로_채운_상세("ETF", "SPY", {"price": 600.0, "market_cap": 0})["market_cap"] == round(5e12 / 10000 * 600)
+        assert 불린 == [("ETF", "SPY")]
+
+    def test_모르는_시가총액은_0_이_아니라_빈칸(self, monkeypatch):
+        monkeypatch.setattr(S, "한종목", lambda 시장, 종목: None)
+        assert P.표로_채운_상세("ETF", "QQQ", {"price": 500.0, "market_cap": 0})["market_cap"] is None
+        monkeypatch.setattr(S, "한종목", lambda 시장, 종목: {"price": 500.0})
+        assert P.표로_채운_상세("ETF", "QQQ", {"price": 500.0, "market_cap": 0})["market_cap"] is None
 
     def test_표를_못_읽어도_상세는_나간다(self, monkeypatch):
         def 터짐(*a):

@@ -35,3 +35,15 @@ export function 같은기사빼기<T extends 기사>(기사들: readonly T[] | n
   }
   return 남길것;
 }
+
+/** 한글이 한 글자라도 있나 — 자모까지 본다(ㄱ~ㅎ, 가~힣) */
+const 한글 = /[ㄱ-ㆎ가-힣]/;
+
+/**
+ * 이 기사는 한국 기사인가 — 서버가 lang 을 적어 주면("ko" / "en") 그대로, 없으면 제목에 한글이 있나로.
+ * 내 자산 뉴스(HoldingNews)와 해외 종목 뉴스 탭(NewsTab)의 '한국 기사 / 해외 기사' 칩이 같이 쓴다.
+ */
+export function 한국기사인가(item: { lang?: string | null; title?: string | null }): boolean {
+  if (item.lang) return item.lang === "ko";
+  return 한글.test(item.title || "");
+}

@@ -24,28 +24,17 @@ import { portfolioApi, type 보유뉴스응답, type 보유뉴스항목 } from "
 import { Card, 못불러옴 } from "@/components/ui";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime } from "@/utils/formatters";
-import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
+import { 같은기사빼기, 기사열쇠, 한국기사인가 } from "@/utils/뉴스";
 import { 하루수명, 재촉주기 } from "@/constants/portfolioQuery";
 
-/** 한글이 한 글자라도 있나 — 자모까지 본다(ㄱ~ㅎ, 가~힣) */
-const 한글 = /[ㄱ-ㆎ가-힣]/;
-
 /**
- * 이 기사는 한국 기사인가.
+ * 이 기사는 한국 기사인가 — utils/뉴스 로 옮겼다(해외 종목 뉴스 탭도 같이 쓴다).
  *
- * 서버가 lang 을 적어 준다("ko" 한국 매체 / "en" 해외 매체). 그 값이
- * 있으면 그대로 믿는다 — 어느 통에서 나왔는지는 서버만 안다.
- *
- * 없을 때가 문제다. 이 칸이 생기기 전에 담긴 캐시가 서버에 5분(다
- * 채워졌으면 그보다 길게) 남아 있고, 그동안 화면은 lang 없는 기사를
- * 받는다. 그때 전부 '해외' 로 몰면 한국 기사가 통째로 사라진다.
- * 제목에 한글이 있으면 한국 기사로 본다 — 야후 기사 제목에 한글이
- * 들어갈 일은 없다.
+ * 서버가 lang 을 적어 준다("ko" 한국 매체 / "en" 해외 매체). 그 값이 있으면 그대로 믿는다. 없을 때가 문제다 —
+ * 이 칸이 생기기 전에 담긴 캐시가 서버에 남아 있는 동안 화면은 lang 없는 기사를 받는다. 그때 전부 '해외' 로 몰면
+ * 한국 기사가 통째로 사라진다. 제목에 한글이 있으면 한국 기사로 본다 — 야후 기사 제목에 한글이 들어갈 일은 없다.
  */
-export function 한국기사인가(item: Pick<보유뉴스항목, "lang" | "title">): boolean {
-  if (item.lang) return item.lang === "ko";
-  return 한글.test(item.title || "");
-}
+export { 한국기사인가 };
 
 export type 뉴스칸 = "전체" | "국내" | "해외";
 
