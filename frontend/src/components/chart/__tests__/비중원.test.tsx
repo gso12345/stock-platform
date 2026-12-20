@@ -1,7 +1,8 @@
 /**
  * 비중 원그래프 — 내 자산 '비중' 과 같은 규칙을 ETF 보유비중 · 투자 대가 · 자산배분 전략이 같이 쓴다.
  * 사용자: "원그래프 추가하고 다른 메뉴와 통일된 그래프로 추가해줘".
- *   1) 여덟까지는 다 제 색, 아홉 이상이면 일곱 + 기타(회색) — 원조각접기와 같은 규칙, 색은 계열 색 차례
+ *   1) 열까지는 다 제 색, 열하나 이상이면 열 + 기타(회색) — 원조각접기와 같은 규칙, 색은 계열 색 차례
+ *      (사용자: "원그래프 상위 10종목 까지는 나오도록 해주고 그 후에 기타로 표시해줘")
  *   2) 목록에 없는 나머지(ETF 의 남은 479종목)는 기타에 들고, 기타는 몇 개를 묶었는지 단다
  *   3) 옆 목록의 줄 하나가 조각 하나 — 제 색을 받은 조각 + '그 밖 N개'(= 원의 기타)
  *   4) 작은 원(카드 귀퉁이)은 그래프 묶음 없이 SVG — 한 조각이 다 차도 그려진다
@@ -24,25 +25,25 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.색칠수).toBe(2);
   });
 
-  it("여덟이면 여덟 다 제 색 — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
-    const 접은 = 비중접기(Array.from({ length: 8 }, (_, i) => 조각(`s${i}`, 10 - i)));
-    expect(접은.조각).toHaveLength(8);
+  it("열이면 열 다 제 색 — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
+    const 접은 = 비중접기(Array.from({ length: 10 }, (_, i) => 조각(`s${i}`, 12 - i)));
+    expect(접은.조각).toHaveLength(10);
     expect(접은.조각.every((x) => x.색 !== 기타색)).toBe(true);
   });
 
-  it("아홉 이상이면 여덟 + 기타(회색, 묶인 개수) — 계열 색 여덟을 다 쓴다", () => {
-    const 접은 = 비중접기(Array.from({ length: 12 }, (_, i) => 조각(`s${i}`, 20 - i)));
-    expect(접은.조각).toHaveLength(9);
-    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 4, 색: 기타색 });
-    expect(접은.조각[8].value).toBe(12 + 11 + 10 + 9);
-    expect(접은.색(7)).toBe(계열(7));
-    expect(접은.색(8)).toBe(기타색);
+  it("열하나 이상이면 상위 열 + 기타(회색, 묶인 개수) — 계열 색 열을 다 쓴다", () => {
+    const 접은 = 비중접기(Array.from({ length: 14 }, (_, i) => 조각(`s${i}`, 20 - i)));
+    expect(접은.조각).toHaveLength(11);
+    expect(접은.조각[10]).toMatchObject({ name: "기타", 묶음: 4, 색: 기타색 });
+    expect(접은.조각[10].value).toBe(10 + 9 + 8 + 7);
+    expect(접은.색(9)).toBe(계열(9));
+    expect(접은.색(10)).toBe(기타색);
   });
 
-  it("아홉이면 여덟 + 기타 1개 — 아홉째 색은 없다", () => {
-    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)));
-    expect(접은.색칠수).toBe(8);
-    expect(접은.조각[8]).toMatchObject({ name: "기타", 묶음: 1, value: 2, 색: 기타색 });
+  it("열하나면 열 + 기타 1개 — 열하나째 색은 없다", () => {
+    const 접은 = 비중접기(Array.from({ length: 11 }, (_, i) => 조각(`s${i}`, 12 - i)));
+    expect(접은.색칠수).toBe(10);
+    expect(접은.조각[10]).toMatchObject({ name: "기타", 묶음: 1, value: 2, 색: 기타색 });
   });
 
   it("카드의 작은 원(최대 다섯)은 여섯까지 다 제 색 — 하나 남는 것을 '기타 1개' 로 묶지 않는다", () => {
@@ -57,10 +58,10 @@ describe("비중접기 — 내 자산 원과 같은 규칙", () => {
     expect(접은.합).toBe(100);
   });
 
-  it("나머지가 있으면 아홉째부터 기타 — 기타 조각이 어차피 생기므로", () => {
-    const 접은 = 비중접기(Array.from({ length: 9 }, (_, i) => 조각(`s${i}`, 10 - i)), { value: 5 });
-    expect(접은.색칠수).toBe(8);
-    expect(접은.조각[8]).toMatchObject({ name: "기타", value: 2 + 5, 묶음: 1 });
+  it("나머지가 있으면 열하나째부터 기타 — 기타 조각이 어차피 생기므로", () => {
+    const 접은 = 비중접기(Array.from({ length: 11 }, (_, i) => 조각(`s${i}`, 12 - i)), { value: 5 });
+    expect(접은.색칠수).toBe(10);
+    expect(접은.조각[10]).toMatchObject({ name: "기타", value: 2 + 5, 묶음: 1 });
   });
 });
 
@@ -98,16 +99,17 @@ describe("비중목록 — 줄 하나가 조각 하나", () => {
     expect(그밖글(0, "종목")).toBe("그 밖");
   });
 
-  it("여덟 다 제 색이면 여덟 줄 다 — 일곱만 적고 여덟째를 '그 밖' 으로 돌리지 않는다", () => {
-    그리기(비중접기(Array.from({ length: 8 }, (_, i) => 조각(`s${i}`, 10 - i))));
-    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+  it("열 다 제 색이면 열 줄 다 — 아홉만 적고 열째를 '그 밖' 으로 돌리지 않는다", () => {
+    그리기(비중접기(Array.from({ length: 10 }, (_, i) => 조각(`s${i}`, 12 - i))));
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
     expect(screen.queryByText(/그 밖/)).toBeNull();
   });
 
   it("목록최대를 늘리면 기타로 접힌 것도 회색 점으로 하나씩(섹터처럼 열 남짓일 때)", () => {
-    그리기(비중접기(Array.from({ length: 10 }, (_, i) => 조각(`업종${i}`, 20 - i))), { 목록최대: 12 });
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
-    expect(screen.getAllByTestId("비중점")[9].getAttribute("style")).toContain(기타색);
+    그리기(비중접기(Array.from({ length: 12 }, (_, i) => 조각(`업종${i}`, 20 - i))), { 목록최대: 14 });
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
+    expect(screen.getAllByTestId("비중점")[9].getAttribute("style")).toContain(계열(9));
+    expect(screen.getAllByTestId("비중점")[10].getAttribute("style")).toContain(기타색);
   });
 
   it("뜻이 있는 나머지는 제 이름으로 끝줄('기타(분류 없음)')", () => {

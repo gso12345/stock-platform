@@ -119,10 +119,10 @@ describe("대화방에서는 아래 탭을 숨긴다 — 그 자리에 입력칸
     expect(대화방인가(주소)).toBe(기대);
   });
 
-  it("목록에서는 아래 탭이 있고 '더보기' 에 불이 켜진다", async () => {
+  it("목록에서는 아래 탭이 있다 — 더보기에서 메시지 줄을 뺐으니 '더보기' 에 불을 켜지 않는다", async () => {
     틀그리기("/messages");
     expect(아래탭()).toBeInTheDocument();
-    expect(더보기_경로).toContain("/messages");
+    expect(더보기_경로).not.toContain("/messages");
   });
 
   it("대화방에서는 아래 탭이 없다", () => {
@@ -149,13 +149,14 @@ describe("대화방에서는 아래 탭을 숨긴다 — 그 자리에 입력칸
   });
 });
 
-describe("더보기의 '메시지' 줄", () => {
-  it("안 읽은 수와 함께 목록으로 잇는다", async () => {
+describe("더보기의 '메시지' 줄은 없앴다(사용자: \"더보기에 메시지, 알림메뉴는 삭제해주고\")", () => {
+  it("더보기 화면에 1:1 대화 줄이 없다 — 메시지는 머리 아이콘으로", async () => {
     api.unreadCount.mockResolvedValue({ count: 2, capped: false });
     틀그리기("/more");
-    const 줄 = (await screen.findAllByRole("link", { name: /메시지/ })).find((a) => a.textContent?.includes("1:1 대화"))!;
-    expect(줄).toHaveAttribute("href", "/messages");
-    await waitFor(() => expect(줄).toHaveTextContent("2"));
+    await screen.findByRole("heading", { name: "더보기" });
+    expect(screen.queryByText("1:1 대화")).toBeNull();
+    // 머리의 메시지 아이콘은 그대로 남는다
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: /메시지/ })).toHaveAttribute("href", "/messages");
   });
 });
 

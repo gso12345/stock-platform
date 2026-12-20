@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { createChart, ColorType, CrosshairMode, LineStyle, PriceScaleMode } from "lightweight-charts";
 import { Settings, Plus, X } from "lucide-react";
+import { Modal } from "@/components/ui";
 import {
   calcMA, calcEMA, calcBB, calcRSI, calcMACD, calcStochastic, calcVolume,
   calcCCI, calcATR, calcOBV, calcWilliams, calcVWAP, calcSAR, calcADX, calcROC, calcMFI,
@@ -234,6 +236,13 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
   const updateEMA = (i: number, period: number) =>
     set({ emas: settings.emas.map((e, j) => j === i ? { ...e, period } : e) });
 
+  /* 창으로 띄우므로 Esc 로도 닫는다(휴대폰은 시트를 끌어내리거나 바깥을 누른다) */
+  useEffect(() => {
+    const 키 = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", 키);
+    return () => document.removeEventListener("keydown", 키);
+  }, [onClose]);
+
   /* 켜고 끄는 단추 — 켜면 그 지표가 그려지는 색 바탕 */
   const Toggle = ({ label, checked, onToggle, color }: { label: string; checked: boolean; onToggle: () => void; color?: string }) => (
     <button onClick={onToggle} aria-pressed={checked}
@@ -245,10 +254,10 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
   );
 
   return (
-    <div className="border-t border-border bg-bg-secondary flex flex-col max-h-[70vh] overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-labelledby="지표설정제목" className="flex flex-col min-h-0 flex-1">
       {/* 헤더 */}
       <div className="flex items-center justify-between px-4 pt-3 pb-2 flex-shrink-0">
-        <span className="text-xs font-bold text-text-primary classic:uppercase classic:tracking-widest">지표 설정</span>
+        <span id="지표설정제목" className="text-sm font-bold text-text-primary classic:uppercase classic:tracking-widest">지표 설정</span>
         <button aria-label="닫기" onClick={onClose} className="text-text-muted hover:text-text-primary"><X size={14}/></button>
       </div>
 
@@ -272,8 +281,8 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
         ))}
       </div>
 
-      {/* 탭 컨텐츠 */}
-      <div className="px-4 py-3 flex flex-col gap-3">
+      {/* 탭 컨텐츠 — 창 안에서 이 칸만 스크롤된다(머리·탭은 그대로) */}
+      <div className="px-4 py-3 flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
 
         {/* ── 탭1: 추세 ── */}
         {activeTab === "trend" && (
@@ -445,6 +454,13 @@ function SettingsPanel({ settings, onChange, onClose, 계열 }: {
           </div>
         )}
 
+      </div>
+      {/* 고른 것은 곧바로 차트에 든다 — 이 단추는 창을 닫을 뿐이다(설정 창의 '확인' 과 같은 자리·모양) */}
+      <div className="px-4 pb-4 pt-3 border-t border-border flex-shrink-0">
+        <button onClick={onClose}
+          className="w-full py-2 text-sm font-semibold rounded-lg bg-accent-blue text-white hover:bg-accent-blue/90 transition-colors">
+          완료
+        </button>
       </div>
     </div>
   );
@@ -1347,10 +1363,16 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
 
   return (
     <div className="flex flex-col">
-      {/* 설정 패널 */}
-      {showSettings && (
-        <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)}
-          계열={계열색}/>
+      {/* 설정 창 — 차트 위 줄로 펼치던 것을 창(팝업)으로 띄운다(사용자: "차트설정 팝업으로 나타나도록 해줘").
+          줄로 펼치면 최대 화면 7할을 먹어 차트가 아래로 밀려 사라졌다. 바뀐 값은 곧바로 차트에 들고, 휴대폰은 아래에서
+          올라오는 시트다. 몸(body)에 바로 붙인다 — 조상에 transform 이 있으면 fixed 창이 그 안에 갇힌다 */}
+      {showSettings && typeof document !== "undefined" && createPortal(
+        <Modal 시트 maxWidth="max-w-md" onClose={() => setShowSettings(false)}
+          className="max-h-[80vh] flex flex-col">
+          <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)}
+            계열={계열색}/>
+        </Modal>,
+        document.body,
       )}
 
       {/* 메인 차트.

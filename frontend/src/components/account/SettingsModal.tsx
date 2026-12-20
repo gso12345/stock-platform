@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorScheme, FontSize, Theme, Orientation, 디자인 } from "@/store/settingsStore";
 import { NotificationToggles } from "@/components/community/NotificationSettings";
+import PushSettings from "@/components/community/PushSettings";
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
 import { 꺼진스위치 } from "@/utils/디자인모양";
@@ -253,13 +254,18 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
-          {/* 알림 — 로그인한 사람에게만 의미가 있다 */}
+          {/* 알림 — 로그인한 사람에게만 의미가 있다. 무엇을 받을지(종류)와 어디로 받을지(휴대폰)를 여기 다 모았다 —
+              휴대폰 알림은 알림 화면 안에만 있어 더보기의 '알림' 줄로 들어가야 했는데, 그 줄을 없앴다(사용자: "더보기에
+              메시지, 알림메뉴는 삭제해주고 알림설정은 설정에서 할 수 있도록 만들어줘") */}
           {isLoggedIn && (
-            <div>
+            <div data-testid="설정-알림">
               <p className="text-xs font-semibold text-text-muted mb-2">알림</p>
               <p className="text-2xs text-text-dim mb-2">끈 알림은 아예 쌓이지 않아요</p>
               <div className="border border-border rounded-xl overflow-hidden">
                 <NotificationToggles />
+              </div>
+              <div className="mt-2.5">
+                <PushSettings className="border border-border rounded-xl" />
               </div>
             </div>
           )}

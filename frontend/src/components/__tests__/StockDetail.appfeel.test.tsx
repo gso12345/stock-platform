@@ -45,7 +45,8 @@ describe("시세 지표", () => {
        한 덩어리로 안 읽힌다 */
     expect(StockDetail원문).toMatch(/\{d \? \(\s*\n\s*<가격머리 /);
     expect(가격머리원문).toMatch(/return \(\s*\n\s*<div className="overflow-hidden">\s*\n\s*\{\/\* 현재가 \+ 등락 \*\/\}/);
-    expect(가격머리원문).toMatch(/"font-mono font-bold text-text-primary num text-\[2\.125rem\] leading-none"/);
+    // 가격은 줄바꿈하지 않는다 — 옆 등락이 모자라면 등락 쪽이 접힌다(사용자: "+1200(+0.67%) 이거 가격 옆에")
+    expect(가격머리원문).toMatch(/"font-mono font-bold text-text-primary num text-\[2\.125rem\] leading-none whitespace-nowrap flex-shrink-0"/);
   });
 
   it("칸선을 긋지 않는다", () => {

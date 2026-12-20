@@ -72,7 +72,8 @@ function 알림증권사고르기() {
   );
 }
 
-export default function PushSettings() {
+/** className — 담는 곳에 맞춘 겉모양(설정 창 안에서는 카드 대신 테두리 상자). 안 주면 알림 화면의 카드 */
+export default function PushSettings({ className }: { className?: string } = {}) {
   const { 상태, 처리중, 오류, 공모주, 켜기, 끄기, 공모주바꾸기, 시험 } = useWebPush();
   const 알림증권사 = useSettingsStore((s) => s.알림증권사);
   const [시험결과, set시험결과] = useState<string | null>(null);
@@ -84,7 +85,8 @@ export default function PushSettings() {
   };
 
   return (
-    <section aria-labelledby="휴대폰알림" className="bg-bg-card border border-border rounded-2xl px-4 py-3 flex flex-col gap-2.5">
+    <section aria-labelledby="휴대폰알림"
+      className={`${className ?? "bg-bg-card border border-border rounded-2xl"} px-4 py-3 flex flex-col gap-2.5`}>
       <div className="flex items-center gap-2">
         <Smartphone size={14} className={상태 === "켜짐" ? "text-accent-green" : "text-text-muted"} />
         <h2 id="휴대폰알림" className="text-xs font-semibold text-text-primary">휴대폰 알림</h2>

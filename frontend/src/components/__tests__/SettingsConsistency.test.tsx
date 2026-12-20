@@ -93,12 +93,14 @@ describe("고르기는 칩으로", () => {
 });
 
 describe("일부러 다르게 둔 것", () => {
-  it("차트 지표 설정은 차트 옆에 그대로 둔다", () => {
-    /* 차트를 보면서 켜고 끄는 것이라 여기가 제자리다. 창으로 띄우면
-       정작 확인하려던 차트를 가린다 */
+  it("차트 지표 설정은 창(팝업)으로 — 몸(body)에 붙여 띄운다", () => {
+    /* 예전엔 차트 위에 줄로 펼쳤다(창으로 띄우면 차트를 가린다고 봤다). 그런데 줄은 화면 7할까지 먹어 차트가
+       아래로 밀려 사라졌다 — 사용자가 창을 골랐다("차트설정 팝업으로 나타나도록 해줘"). 조상의 transform 에
+       갇히지 않게 body 로 보낸다 */
     const s = 코드만(읽기("src/components/chart/StockChart.tsx"));
     expect(s).toMatch(/function SettingsPanel/);
-    expect(s).not.toMatch(/<Modal/);
+    expect(s).toMatch(/<Modal 시트/);
+    expect(s).toMatch(/createPortal\(/);
   });
 
   it("그래도 고르기는 같은 칩 모양이다", () => {

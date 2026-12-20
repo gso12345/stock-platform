@@ -218,8 +218,26 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
     (v) => v === "candle" || v === "line" || v === "area" ? v : undefined);
   const [logScale, setLogScale] = use저장된값<boolean>("차트로그", false,
     (v) => typeof v === "boolean" ? v : undefined);
-  /* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐 두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다 */
+  /* 캔들/라인/영역·LOG 는 한 번 정해두면 잘 안 바꾼다. 늘 펼쳐 두면 차트가 보이기도 전에 컨트롤이 세 줄이 된다.
+     예전엔 단추를 누르면 머리 아래에 줄이 하나 끼어 차트가 밀려 내려갔다 — 이제 단추 밑에 작은 창(팝업)으로 뜨고,
+     바깥을 누르거나 Esc 로 닫힌다(사용자: "차트설정 팝업으로 나타나도록 해줘") */
   const [차트설정열림, set차트설정열림] = useState(false);
+  const 모양칸 = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!차트설정열림) return;
+    const 바깥 = (e: Event) => {
+      if (모양칸.current && !모양칸.current.contains(e.target as Node)) set차트설정열림(false);
+    };
+    const 키 = (e: KeyboardEvent) => { if (e.key === "Escape") set차트설정열림(false); };
+    document.addEventListener("mousedown", 바깥);
+    document.addEventListener("touchstart", 바깥, { passive: true });
+    document.addEventListener("keydown", 키);
+    return () => {
+      document.removeEventListener("mousedown", 바깥);
+      document.removeEventListener("touchstart", 바깥);
+      document.removeEventListener("keydown", 키);
+    };
+  }, [차트설정열림]);
   const [fullscreen, setFullscreen] = useState(false);
 
   /* 전체화면 차트가 쓸 수 있는 높이 — 창 크기·회전에 따라 달라지므로 잰다.
@@ -256,13 +274,22 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
           <div className="ml-auto flex items-center sm:gap-1">
             {/* 모양(캔들·라인·영역)·LOG — 톱니가 아니라 캔들 그림으로. 차트 안의 '지표 설정' 톱니와 같은 그림이 둘이라
                 무엇이 무엇인지 몰랐다(점검) */}
-            <button onClick={() => set차트설정열림((v) => !v)}
-              aria-expanded={차트설정열림} aria-label="차트 모양·LOG" title="차트 모양·LOG"
-              className={`tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
-                차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
-                            : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
-              <CandlestickChart size={14}/>
-            </button>
+            <div ref={모양칸} className="relative">
+              <button onClick={() => set차트설정열림((v) => !v)}
+                aria-expanded={차트설정열림} aria-haspopup="dialog" aria-label="차트 모양·LOG" title="차트 모양·LOG"
+                className={`tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors ${
+                  차트설정열림 ? "bg-accent-blue/15 text-accent-blue"
+                              : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"}`}>
+                <CandlestickChart size={14}/>
+              </button>
+              {차트설정열림 && (
+                <div role="dialog" aria-label="차트 모양" data-testid="모양창"
+                  className="absolute right-0 top-full mt-1.5 z-30 w-max max-w-[calc(100vw-2rem)] rounded-xl border border-border
+                             bg-bg-card shadow-float p-2.5 modal-pop">
+                  <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
+                </div>
+              )}
+            </div>
             <button aria-label="차트 새로고침" title="새로고침" onClick={() => refetchChart()} className="tap-y w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
               <RefreshCw size={13}/>
             </button>
@@ -278,11 +305,6 @@ export function 캔들카드({ 이름, 봉, set봉, 묶음, ohlcv, fetchingChart
             </button>
           </div>
         </div>
-        {차트설정열림 && (
-          <div className="px-2 sm:px-4 py-1.5 sm:py-2 border-b border-border bg-bg-secondary">
-            <모양고르기 모양={chartType} set모양={setChartType} 로그={logScale} set로그={setLogScale} />
-          </div>
-        )}
         {ohlcv?.length ? (
           /* touch-manipulation — 폰에서 차트를 빨리 두 번 눌러도 브라우저가 화면을 확대하지 않는다(손가락 끌기·
              벌리기는 차트가 그대로 받는다) */

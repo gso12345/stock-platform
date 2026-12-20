@@ -2,7 +2,7 @@
  * 차트 탭 — 캔들은 처음 2년만, 봉 고르기는 한 부품, 전체화면은 창(dialog)으로, 분봉 알림은 탭이 내려가면 되돌린다.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -114,6 +114,25 @@ describe("차트 탭", () => {
     await userEvent.click(단추);
     expect(screen.getByRole("button", { name: "LOG" })).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("모양·LOG 는 단추 밑 작은 창(팝업) — 줄을 끼워 차트를 밀지 않고, 바깥을 누르거나 Esc 로 닫힌다", async () => {
+    /* 사용자: "차트설정 팝업으로 나타나도록 해줘" */
+    그리기();
+    await screen.findByTestId("캔들");
+    const 단추 = screen.getByRole("button", { name: "차트 모양·LOG" });
+    await userEvent.click(단추);
+    const 창 = screen.getByRole("dialog", { name: "차트 모양" });
+    expect(창).toHaveClass("absolute", "z-30");
+    expect(단추).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(within(창).getByRole("button", { name: "라인" }));
+    expect(screen.getByRole("dialog", { name: "차트 모양" })).toBeInTheDocument();   // 고르는 동안은 그대로
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "차트 모양" })).toBeNull();
+    await userEvent.click(단추);
+    expect(screen.getByRole("dialog", { name: "차트 모양" })).toBeInTheDocument();
+    await userEvent.click(document.body);
+    expect(screen.queryByRole("dialog", { name: "차트 모양" })).toBeNull();
+  });
 });
 
 describe("봉고르기 — 일반·전체화면이 같은 부품", () => {
@@ -155,7 +174,7 @@ describe("봉고르기 — 일반·전체화면이 같은 부품", () => {
 
 describe("차트 머리줄 — 폰에서도 한 줄(사용자 사진: 두 줄로 갈려 빈 곳이 많았다)", () => {
   it("단추는 폰 32px(위아래 누르는 자리는 tap-y 로 넓힘)·PC 36px, 머리 여백은 폰에서 줄인다", () => {
-    const 머리 = 원문.slice(원문.indexOf("폰에서도 한 줄"), 원문.indexOf("{차트설정열림 && ("));
+    const 머리 = 원문.slice(원문.indexOf("폰에서도 한 줄"), 원문.indexOf("{ohlcv?.length ? ("));
     expect(머리).toMatch(/px-2 sm:px-4 py-1\.5 sm:py-2/);
     expect(머리.match(/tap-y w-8 h-8 sm:w-9 sm:h-9/g)).toHaveLength(3);
     expect(머리).not.toMatch(/w-11 h-11/);

@@ -326,20 +326,20 @@ describe("포트폴리오 색 띠", () => {
     expect(container).toBeTruthy();
   });
 
-  it("띠 색은 원 그래프와 같은 차례(계열 색) — 아홉 이상이면 아홉째부터 기타 회색, 돌려 쓰지 않는다", async () => {
+  it("띠 색은 원 그래프와 같은 차례(계열 색) — 열하나 이상이면 열하나째부터 기타 회색, 돌려 쓰지 않는다", async () => {
     /* 글을 열면 나오는 원 그래프(PortfolioChart)와 같은 색이어야 '어느 칸이 어느 종목' 인지 이어진다 */
     const { unmount } = 감싸기(<포트폴리오띠 items={넷} />);
     await screen.findByText("14.3%");
     const 띠색 = () => [...screen.getByRole("img").querySelectorAll("span")].map((x) => (x as HTMLElement).style.backgroundColor);
     expect(띠색()).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"]);
     unmount();
-    const 열 = Array.from({ length: 10 }, (_, i) => ({
+    const 열 = Array.from({ length: 12 }, (_, i) => ({
       symbol: `00${i}`, market: "KR", name: `종목${i}`, shares: 10, avg_price: 1000, current_price: 1000 * (20 - i),
     }));
     감싸기(<포트폴리오띠 items={열} />);
-    await waitFor(() => expect(띠색()).toHaveLength(10));
-    // 계열 색 여덟을 다 쓴다(원은 여덟 + 기타) — 예전엔 일곱째까지만 색이었다
-    expect(띠색().slice(0, 8)).toEqual(Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`));
-    expect(new Set(띠색().slice(8))).toEqual(new Set(["var(--chart-other)"]));
+    await waitFor(() => expect(띠색()).toHaveLength(12));
+    // 계열 색 열을 다 쓴다(원은 열 + 기타) — 예전엔 일곱·여덟째까지만 색이었다
+    expect(띠색().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `var(--chart-${i + 1})`));
+    expect(new Set(띠색().slice(10))).toEqual(new Set(["var(--chart-other)"]));
   });
 });
