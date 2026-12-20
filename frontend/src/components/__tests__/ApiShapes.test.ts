@@ -74,18 +74,25 @@ describe("전망 한 줄의 칸 이름", () => {
   });
 });
 
-describe("서버에 없는 추정치를 아는 채로 둔다", () => {
-  it("영업이익·순이익 예상이 왜 비는지 적혀 있다", () => {
-    /* 화면은 op_income_est · net_income_est 를 찾는데 서버 어디에도
-       그 이름이 없다. 즉 그 칸은 처음부터 늘 '—' 였다.
-       매핑을 지우지는 않는다 — 서버가 넣기 시작하면 그대로 살아난다.
-       대신 이유를 적어 둬야 다음 사람이 화면부터 뒤지지 않는다. */
+describe("영업이익·순이익 예상은 국내만 온다", () => {
+  it("어디서 오고 어디서 비는지 적혀 있다", () => {
+    /* 예전엔 서버 어디에도 op_income_est · net_income_est 가 없어 그 칸이 늘 '—' 였다. 매핑을 남겨 두었더니
+       서버가 국내 종목에 네이버 컨센서스를 더하면서 그대로 살아났다. 해외(야후)는 여전히 없다 — 그 까닭을
+       적어 둬야 다음 사람이 화면부터 뒤지지 않는다. */
     const 원문 = 종목상세원문;
     const i = 원문.indexOf("const 예측키");
     expect(i).toBeGreaterThan(-1);
     const 앞 = 원문.slice(Math.max(0, i - 800), i);
     expect(앞).toContain("op_income_est");
-    expect(앞).toMatch(/서버 어디에도 없다|늘 '—'/);
+    expect(앞).toMatch(/네이버/);
+    expect(앞).toMatch(/해외[^.]*늘 '—'/);
+  });
+
+  it("타입이 그 칸들을 안다", () => {
+    const 전망행 = 타입.slice(타입.indexOf("export interface 전망행"), 타입.indexOf("export interface 전망응답"));
+    for (const k of ["op_income_est", "net_income_est", "per_est", "pbr_est", "roe_est", "source"]) {
+      expect(전망행, `${k} 가 없다`).toContain(k);
+    }
   });
 });
 

@@ -26,6 +26,13 @@ router = router_새로()
 #: 컨센서스를 뒤에서 새로 받고 있는 종목 (get_forecasts)
 _컨센서스받는중: set[str] = set()
 
+#: 담아 둔 컨센서스의 판 — 국내만 본다(해외는 받는 법이 그대로다).
+#: 2: 국내는 네이버 컨센서스(영업이익·순이익·PER·PBR·ROE·이익률 추정)를 더한다 — 1판은 야후의 매출·EPS 뿐이었다
+컨센서스판 = 2
+
+#: 네이버 연간 실적(컨센서스 열)을 받는 시한 — 야후 넷과 함께 12초 안에 끝나야 한다
+네이버_컨센서스_시한 = 8
+
 
 def 지표추이열쇠(symbol: str, market: str) -> str:
     """재무지표 추이 캐시 열쇠 — **시장을 넣는다.** 예전 열쇠(metrics_hist6:{종목})에는 시장이 없어, 같은 기호를
@@ -454,18 +461,29 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
     if c := cache.get(ck):
         return c
 
+    def _지금판(d) -> bool:
+        # 국내만 판을 본다 — 해외는 받는 법이 그대로라 옛 것도 그대로 쓴다
+        return market != "KR" or (isinstance(d, dict) and d.get("_판") == 컨센서스판)
+
     # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
     담긴, 나이 = await DB에서(_db_읽기, ForecastsCache, symbol, market, 720)
-    if 담긴 and 나이 <= 24:
+    if 담긴 and _지금판(담긴) and 나이 <= 24:
         cache.set(ck, 담긴, 3600)
         return 담긴
-    stale = 담긴 or cache.get_stale(ck)
+    # 옛 판(네이버 컨센서스를 더하기 전)은 '지난 값' 으로 곧바로 내주지 않고 지금 다시 받는다 — 받은 것의 빈 칸만
+    # 옛 판으로 메우고, 못 받으면 옛 판이라도 내준다(get_metrics_history 와 같은 길)
+    옛판 = 담긴 if 담긴 and not _지금판(담긴) else None
+    stale = (담긴 if _지금판(담긴) else None) or cache.get_stale(ck)
     빈값 = {"annual": [], "quarterly": []}
     if fetchcache.빈손인가(ck):
-        return stale or 빈값                 # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
+        return stale or 옛판 or 빈값         # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
 
     import yfinance as yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
+    # 네이버 종목 코드 — 국내 여섯 자리('005930', 새 코드는 '0000J0' 처럼 글자가 섞인다)만
+    네이버코드 = symbol.split(".")[0].upper() if market == "KR" else ""
+    if not re.fullmatch(r"[0-9A-Z]{6}", 네이버코드):
+        네이버코드 = ""
 
     def _fetch():
         from app.core.executor import detail_executor
@@ -495,6 +513,22 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
             except Exception:
                 return None
 
+        def _get_nv():
+            """국내 — 네이버 연간 실적의 컨센서스 열. 못 받으면 None, 받았는데 추정이 없으면 []"""
+            if not 네이버코드:
+                return None
+            from app.core.http import 공용_동기
+            from app.services.market.price_fetcher import NAVER_HEADERS
+            from app.services.screening.sources import NAVER_연간, 네이버_컨센서스_읽기
+            try:
+                r = 공용_동기("naver-finance", headers=NAVER_HEADERS, timeout=네이버_컨센서스_시한).get(
+                    NAVER_연간.format(코드=네이버코드), headers=NAVER_HEADERS, timeout=네이버_컨센서스_시한)
+                if r.status_code != 200:
+                    return None
+                return 네이버_컨센서스_읽기(r.json())
+            except Exception:
+                return None
+
         # with 블록은 종료 시 모든 작업 완료까지 대기해 result(timeout=) 효과를
         # 무력화한다. 그렇다고 요청마다 새 풀을 만들면 시한을 넘긴 작업의
         # 스레드가 그대로 쌓이므로(app/core/executor.py 참고), 크기가 정해진
@@ -503,10 +537,14 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         f_re = detail_executor.submit(_get_re)
         f_et = detail_executor.submit(_get_et)
         f_ge = detail_executor.submit(_get_ge)
-        # 마감은 넷 전체에 한 번(12초) — 하나씩 기다리면 다 늦을 때 4 × 12초를 붙들었다
-        ee, re_, et, ge = 시한내결과들([f_ee, f_re, f_et, f_ge], 12)
-        if all(x is None for x in (ee, re_, et, ge)):
-            # 넷 다 오류·시간 초과 — 컨센서스가 없는 종목이 아니라 못 받은 것이다(빈손 한 시간으로 굳히지 않는다)
+        futs = [f_ee, f_re, f_et, f_ge]
+        if 네이버코드:
+            futs.append(detail_executor.submit(_get_nv))
+        # 마감은 전체에 한 번(12초) — 하나씩 기다리면 다 늦을 때 4 × 12초를 붙들었다
+        ee, re_, et, ge, *나머지 = 시한내결과들(futs, 12)
+        nv = 나머지[0] if 나머지 else None
+        if all(x is None for x in (ee, re_, et, ge)) and not nv:
+            # 다 오류·시간 초과 — 컨센서스가 없는 종목이 아니라 못 받은 것이다(빈손 한 시간으로 굳히지 않는다)
             return {"annual": [], "quarterly": [], "_실패": True}
 
         annual: dict = {}
@@ -518,6 +556,11 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
             for k, v in kwargs.items():
                 if v is not None and store[period].get(k) is None:
                     store[period][k] = v
+
+        # ── 네이버 컨센서스(국내) — 먼저 넣어 같은 해의 야후 값보다 앞선다 ──
+        # 국내 증권사 추정의 평균이라 실적(회계 EPS)과 같은 기준이다. 야후는 빈 칸(EPS 최저·최고, 애널리스트 수 따위)만 채운다
+        for 줄 in nv or []:
+            _upsert(annual, 줄["period"], **{k: v for k, v in 줄.items() if k not in ("period", "type")})
 
         # ── earnings_estimate (EPS 추정, 연간+분기) ──────────
         try:
@@ -590,6 +633,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         return {
             "annual":    sorted(annual.values(),    key=lambda x: x["period"]),
             "quarterly": sorted(quarterly.values(), key=lambda x: x["period"]),
+            "_판": 컨센서스판,
         }
 
     def _합치기(새것: dict, 지난것: dict | None) -> dict:
@@ -598,6 +642,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         return {
             "annual":    _merge_forecast_lists(새것.get("annual", []),    지난것.get("annual", [])),
             "quarterly": _merge_forecast_lists(새것.get("quarterly", []), 지난것.get("quarterly", [])),
+            "_판": 컨센서스판,
         }
 
     if stale:
@@ -640,15 +685,17 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
             result = {"annual": [], "quarterly": [], "_실패": True}
         실패 = bool(result.pop("_실패", False))
         if result.get("annual") or result.get("quarterly"):
+            # 옛 판이 있었으면 이번에 빠진 칸만 그것으로 메운다(야후 하나가 시간을 넘겨도 지난 EPS 최저·최고는 남게)
+            result = _합치기(result, 옛판)
             cache.set(ck, result, 3600)
             try:
                 await DB에서(_db_set, ForecastsCache, symbol, market, result)
             except Exception:
                 pass                          # 담기가 실패해도 받은 값은 내준다
             return result
-        # 빈 결과는 '빈손 표시' 로만 — 한 시간(실패면 1분) 다시 안 묻는다
+        # 빈 결과는 '빈손 표시' 로만 — 한 시간(실패면 1분) 다시 안 묻는다. 옛 판이 있으면 그것이라도
         fetchcache.빈손_표시(ck, 컨센서스_실패초 if 실패 else 컨센서스_빈손초)
-        return None
+        return 옛판
 
     # 지난 값이 없다 — 누가 이미 받고 있으면 같이 기다리고(예산 안 씀), 아니면 예산을 쓴다(다 썼으면 429)
     if not 겹침.도는중인가(ck):

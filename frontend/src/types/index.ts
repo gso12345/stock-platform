@@ -295,6 +295,18 @@ export interface 전망행 {
   revenue_high?: number | null;
   /* 성장률 추정 */
   growth_est?: number | null;
+  /* 국내만 — 네이버 컨센서스(증권사 추정 평균). 해외(야후)에는 없다. 금액은 원 */
+  source?: "naver";
+  op_income_est?: number | null;
+  net_income_est?: number | null;
+  per_est?: number | null;
+  bps_est?: number | null;
+  pbr_est?: number | null;
+  roe_est?: number | null;
+  op_margin_est?: number | null;
+  net_margin_est?: number | null;
+  debt_ratio_est?: number | null;
+  dps_est?: number | null;
 }
 
 /** 컨센서스 응답. 서버는 연간·분기를 함께 준다.

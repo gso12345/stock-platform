@@ -12,7 +12,7 @@ import { use저장된값 } from "@/hooks/useSaved";
 import { use끝흐림 } from "@/hooks/useEdgeFade";
 import { 못불러옴 } from "@/components/ui";
 import { FIN_CUSTOM_KEY } from "@/constants/finMetrics";
-import { 재무표만들기, 다음해EPS } from "@/utils/재무표";
+import { 재무표만들기, 다음해EPS, 해고르기, 전체범위, type 연도범위 } from "@/utils/재무표";
 import { 기본지표채우기 } from "@/utils/기본지표";
 import FinancialTab from "@/components/stock/FinancialTab";
 import type { Market } from "@/types";
@@ -82,22 +82,47 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
     queryFn: () => stocksApi.getMetricsHistory(market, symbol),
     enabled: !!symbol, retry: 1, staleTime: 900_000,
   });
-  /* 컨센서스는 밸류에이션(선행 PER)에서만 묻는다 — 야후를 여러 번 부르는 비싼 요청이다. 투자의견 탭과 같은 열쇠라
-     거기서 받아 둔 것이 있으면 표의 '…E' 열에도 그대로 쓴다 */
+  /* 컨센서스 — 표의 예상(…E) 열을 채운다. 예전엔 밸류에이션에서만 물어, 다른 항목은 거기를 한 번 들러야 예상 열이
+     섰다(사용자: "예상 매출액나오는 건 좋은데 다른 지표는 없어서 허전해"). 서버가 하루 담아 두는 값이고, 투자의견
+     탭과 같은 열쇠라 받아 둔 것을 같이 쓴다(종목 상세가 재무 탭을 누를 때 미리 받는다) */
   const 전망질의 = useQuery({
     queryKey: ["forecasts", market, symbol],
     queryFn: () => stocksApi.getForecasts(market, symbol),
-    enabled: !!symbol && finSubTab === "valuation",
+    enabled: !!symbol,
     retry: 1, staleTime: 900_000,
   });
 
   /* 표·그래프 값. 기본 지표(dEnhanced)는 통계(차트 아래)와 **같은 함수**로 셈한다 — 한 화면에서 PER 이 두 값이 되지 않게 */
   const forecasts = 전망질의.data;
   const finTabData = useMemo(() => {
-    const 표 = 재무표만들기(이력질의.data as any, 재무질의.data as any, forecasts?.annual, finPeriod);
+    const 표 = 재무표만들기(이력질의.data as any, 재무질의.data as any, forecasts?.annual, finPeriod,
+      { 현재가: typeof d?.price === "number" ? d.price : null });
     const dEnhanced = 기본지표채우기(d, 지표질의.data as any, 이력질의.data as any, 다음해EPS(forecasts?.annual));
     return { ...표, dEnhanced };
   }, [이력질의.data, 재무질의.data, forecasts, 지표질의.data, finPeriod, d]);
+
+  /* 연도 고르기 — 표·그래프에 보일 해(분기)의 처음과 끝(사용자: "재무제표 연도설정 가능하도록 만들어줘").
+     이 기기에 남겨 종목을 옮겨도 그대로 둔다(연간·분기 따로). 고른 해가 이 종목에 없으면 가장 가까운 해로(해고르기) */
+  const 범위살리기 = (v: unknown): 연도범위 | undefined => {
+    if (!v || typeof v !== "object") return undefined;
+    const { 시작, 끝 } = v as Record<string, unknown>;
+    const 글 = (x: unknown) => (typeof x === "string" && x.length <= 12 ? x : null);
+    return { 시작: 글(시작), 끝: 글(끝) };
+  };
+  const [연간범위, set연간범위] = use저장된값<연도범위>("재무연도:annual", 전체범위, 범위살리기);
+  const [분기범위, set분기범위] = use저장된값<연도범위>("재무연도:quarterly", 전체범위, 범위살리기);
+  const 범위 = finPeriod === "quarterly" ? 분기범위 : 연간범위;
+  const set범위 = finPeriod === "quarterly" ? set분기범위 : set연간범위;
+  const 모든해 = finTabData.allYears;
+  const 보일표 = useMemo(() => {
+    const 고른해 = 해고르기(모든해, 범위);
+    if (고른해.length === 모든해.length) return finTabData;
+    const 남길 = new Set(고른해);
+    return { ...finTabData, allYears: 고른해, mhYears: finTabData.mhYears.filter((y) => 남길.has(y)) };
+  }, [finTabData, 모든해, 범위]);
+  const 범위좁힘 = 보일표.allYears.length !== 모든해.length;
+  const 해이름 = (y: string) => (y.endsWith("E") ? `${y.slice(0, -1)}(예상)` : finPeriod === "quarterly"
+    ? y.replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : y);
 
   /* 실패를 말한다 — 예전엔 isError 를 안 봐서 실패해도 '연결 중…' 이 끝없이 돌거나 빈 표였다(점검).
      재무제표·지표 이력 둘 다 못 받았으면 탭 자리에서, 하나만이면 위에 띠로(나머지로 그릴 수 있는 것은 그린다) */
@@ -140,13 +165,37 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
               </button>
             </div>
           )}
+          {/* 연도 고르기 — 해가 둘 이하면 고를 것이 없다 */}
+          {모든해.length > 2 && (
+            <div data-testid="연도범위" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+              <span className="font-semibold text-text-muted">{finPeriod === "quarterly" ? "분기" : "연도"}</span>
+              <select aria-label="처음 해" value={보일표.allYears[0] ?? ""}
+                onChange={(e) => set범위((앞) => ({ ...앞, 시작: e.target.value }))}
+                className="tap-y px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-mono focus:outline-none focus:border-accent-blue">
+                {모든해.map((y) => <option key={y} value={y}>{해이름(y)}</option>)}
+              </select>
+              <span className="text-text-dim">~</span>
+              <select aria-label="끝 해" value={보일표.allYears[보일표.allYears.length - 1] ?? ""}
+                onChange={(e) => set범위((앞) => ({ ...앞, 끝: e.target.value }))}
+                className="tap-y px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-mono focus:outline-none focus:border-accent-blue">
+                {모든해.map((y) => <option key={y} value={y}>{해이름(y)}</option>)}
+              </select>
+              {범위좁힘 && (
+                <button type="button" onClick={() => set범위(전체범위)}
+                  className="tap-y px-2 py-1 rounded-lg border border-border font-semibold text-text-muted hover:text-accent-blue hover:border-accent-blue/40">
+                  전체
+                </button>
+              )}
+              <span className="text-2xs text-text-dim">{보일표.allYears.length}/{모든해.length}개 보는 중</span>
+            </div>
+          )}
           <FinancialTab
             customMetricKeys={customMetricKeys}
             d={d}
             exchangeRate={exchangeRate}
             finPeriod={finPeriod}
             finSubTab={finSubTab}
-            finTabData={finTabData}
+            finTabData={보일표}
             financials={재무질의.data}
             isKR={isKR}
             isMobile={isMobile}

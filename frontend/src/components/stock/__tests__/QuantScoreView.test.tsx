@@ -265,7 +265,8 @@ describe("종목상세에 실제로 붙어 있는가", () => {
     const 상세 = fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
     /* 받기·다시 묻기·기준 수정은 QuantTab, 그리기는 QuantScoreView */
     const 탭 = fs.readFileSync(path.resolve(__dirname, "../QuantTab.tsx"), "utf-8");
-    expect(상세).toContain('mainTab === "quant" && <QuantTab ');
+    /* ETF 에는 퀀트 탭을 안 그린다(사용자: "ETF는 퀀트점수 나오지 않도록 그냥 아예 없애줘") */
+    expect(상세).toContain('mainTab === "quant" && !isETF && <QuantTab ');
     expect(탭).toContain("<QuantScoreView");
     // 옛 그리기가 남아 있으면 두 벌이 된다
     for (const 소스 of [상세, 탭]) {

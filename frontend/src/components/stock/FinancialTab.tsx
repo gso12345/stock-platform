@@ -41,6 +41,16 @@ const 추정해인가 = (v: unknown): boolean => String(v ?? "").endsWith("E");
 const 추정막대투명도 = 0.4;
 
 /** 좋다·나쁘다 색 — 높을수록 좋은 것(ROE·영업이익률·유동비율). 좋음 이상이면 good, 나쁨 아래면 warn, 사이는 글자색 */
+/** 선행PER 이 어떤 셈인지 — 표 바로 밑 한 줄. 그때의 컨센서스는 무료 자료에 남아 있지 않아, 지난 해는 다음 해에
+ *  실제로 나온 EPS 로 셈한다(utils/재무표 지난선행PER). 위 칸과 gap-4 로 떨어지지 않게 -mt-2 */
+function 선행PER설명({ 붙임 = true }: { 붙임?: boolean } = {}) {
+  return (
+    <p data-testid="선행PER설명" className={`${붙임 ? "-mt-2" : "mt-2"} text-2xs leading-relaxed text-text-dim`}>
+      선행PER — 지난 해: 그해 말 주가 ÷ 다음 해 EPS · 예상 열: 지금 주가 ÷ 그해 예상 EPS
+    </p>
+  );
+}
+
 function 높을수록(v: number | null | undefined, 좋음: number, 나쁨: number): string | undefined {
   if (v == null || !Number.isFinite(v)) return undefined;
   return v >= 좋음 ? "text-good" : v < 나쁨 ? "text-warn" : "text-text-primary";
@@ -369,11 +379,14 @@ export default function 재무제표탭({
             {/* 전치 테이블 */}
             <TransTable rows={[
               { key:"per",  label:"PER",  fmt:(v)=>배수글(v) ?? "—", 색: 계열표.배수.per },
+              /* 선행PER — 사용자: "선행 PER은 과거 자료가 없는 거야?" 그때의 예상치는 남아 있지 않아 다음 해 EPS 로 셈한다(재무표) */
+              ...(finPeriod === "annual" ? [{ key:"forward_per", label:"선행PER", fmt:(v: number)=>배수글(v) ?? "—" }] : []),
               { key:"pbr",  label:"PBR",  fmt:(v)=>배수글(v) ?? "—", 색: 계열표.배수.pbr },
               { key:"psr",  label:"PSR",  fmt:(v)=>배수글(v) ?? "—", 색: 계열표.배수.psr },
               { key:"eps",  label:"EPS",  fmt:(v)=>fmtEpsBps(v)! },
               { key:"bps",  label:"BPS",  fmt:(v)=>fmtEpsBps(v)! },
             ]} allYears={allYears} getVal={getVal} finPeriod={finPeriod} 받는중={받는중} />
+            {finPeriod === "annual" && <선행PER설명 />}
             {/* 가치 위치 — 위 PER·PBR 이 이 종목의 지난날(최대 5년) 가운데 어디쯤인지. 연도별 표 밑에 둔다(사용자: "가치위치를
                 표 밑에 해줘"). 주가예측 메뉴를 지우며 이것만 옮겼다. 이 칸을 열 때만 묻는다 */}
             <가치위치 market={market} symbol={symbol} />
@@ -738,6 +751,7 @@ export default function 재무제표탭({
                     finPeriod={finPeriod}
                     받는중={받는중}
                   />
+                  {finPeriod === "annual" && customMetricKeys.includes("forward_per") && <선행PER설명 붙임={false} />}
                 </div>
               </div>
             )}
