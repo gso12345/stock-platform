@@ -1,0 +1,30 @@
+name: probe-consensus
+on: push
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/claude/initial-load-performance-2RJGW'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q httpx
+      - name: naver annual
+        shell: python
+        run: |
+          import httpx, json
+          H={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36","Referer":"https://m.stock.naver.com/"}
+          for code in ("005930","000660","035720"):
+              for kind in ("annual","quarter"):
+                  r=httpx.get(f"https://m.stock.naver.com/api/stock/{code}/finance/{kind}",headers=H,timeout=15)
+                  print("=====",code,kind,r.status_code,len(r.content))
+                  try: j=r.json()
+                  except Exception as e: print("not json",r.text[:300]); continue
+                  print("top keys:",list(j.keys()) if isinstance(j,dict) else type(j))
+                  fi=j.get("financeInfo") if isinstance(j,dict) else None
+                  if not isinstance(fi,dict): print(json.dumps(j,ensure_ascii=False)[:1500]); continue
+                  print("financeInfo keys:",list(fi.keys()))
+                  print("titles:",json.dumps(fi.get("trTitleList"),ensure_ascii=False))
+                  for row in fi.get("rowList") or []:
+                      cols=row.get("columns") or {}
+                      print("ROW",json.dumps(row.get("title"),ensure_ascii=False), {k:(v.get("value") if isinstance(v,dict) else v) for k,v in cols.items()}, [k for k in row.keys() if k not in ("columns",)])
