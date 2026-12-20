@@ -29,18 +29,19 @@ export function 기준글(b: { type: string; label?: string | null; n?: number }
 }
 
 /* 색 — 점수·등급은 '좋다·나쁘다' 이지 '오른다·내린다' 가 아니다. 예전엔 초록·빨강(accent-green·red)이라, 빨강=오름
-   으로 보는 사람에게 낮은 점수가 '올랐다' 로 읽혔다. 좋은 쪽은 good, 나쁜 쪽은 warn — 오름·내림 색(설정에 따라
-   빨강/파랑·초록/빨강)과 겹치지 않는 따로 정한 색이다(index.css --good·--warn). 가운데는 글자색 */
+   으로 보는 사람에게 낮은 점수가 '올랐다' 로 읽혔다. 그 뒤로 좋음·주의 색(초록·호박)을 썼는데 화면이 신호등처럼
+   요란했다(사용자: "퀀트점수 색깔 별로야 바꿔줘"). 이제 퀀트 전용 색(index.css --score-*): 높낮이는 앱의 파랑 한 색,
+   약한 것만 주황. 등급 글자는 S 보라 · A/B 파랑 · C 글자색 · D/F 주황 */
 export function gradeColor(grade: string | null | undefined) {
   if (!grade) return "text-text-muted";
   if (grade.startsWith("S")) return "text-accent-purple";
-  if (grade.startsWith("A") || grade.startsWith("B")) return "text-good";
+  if (grade.startsWith("A") || grade.startsWith("B")) return "text-score-hi-ink";
   if (grade.startsWith("C")) return "text-text-secondary";
-  return "text-warn";
+  return "text-score-lo-ink";
 }
 
-/** 점수 글자 색 — 60 이상 good, 40 이상 가운데(글자색), 그 아래 warn. 막대·게이지(QuantScoreView 의 점수색값)가
- *  같은 경계·같은 색을 CSS 변수로 쓴다 */
+/** 점수 글자 색 — 60 이상 진한 글자, 40 이상 옅은 글자, 그 아래만 주황. 숫자는 파랑으로 칠하지 않는다 — 빨강/파랑
+ *  설정에서 파랑 숫자는 '내렸다' 로 읽힌다. 높낮이 색은 막대·게이지(QuantScoreView 의 점수색값)가 맡고, 경계는 같다 */
 export function scoreColor(s: number | null) {
-  return s == null ? "text-text-muted" : s >= 60 ? "text-good" : s >= 40 ? "text-text-secondary" : "text-warn";
+  return s == null ? "text-text-muted" : s >= 60 ? "text-text-primary" : s >= 40 ? "text-text-secondary" : "text-score-lo-ink";
 }

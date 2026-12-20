@@ -44,26 +44,32 @@ const 그리기 = (덮: Partial<React.ComponentProps<typeof QuantScoreView>> = {
                          설정버튼={<button>기준 수정</button>} 설정패널={null} {...덮} />);
 
 describe("점수색값", () => {
-  it("scoreColor 와 같은 경계를 쓴다", () => {
-    /* 경계가 어긋나면 같은 점수가 글자와 막대에서 다른 색이 된다 */
-    expect(점수색값(60)).toBe("var(--good)");
-    expect(점수색값(59)).toBe("var(--text-secondary)");
-    expect(점수색값(40)).toBe("var(--text-secondary)");
-    expect(점수색값(39)).toBe("var(--warn)");
+  it("막대·게이지는 파랑 한 색의 진하기, 약한 것만 주황 — 경계는 60·40", () => {
+    /* 사용자: "퀀트점수 색깔 별로야 바꿔줘" — 예전엔 좋음·주의(초록·호박)라 신호등 같았다 */
+    expect(점수색값(100)).toBe("var(--score-hi)");
+    expect(점수색값(60)).toBe("var(--score-hi)");
+    expect(점수색값(59)).toBe("var(--score-mid)");
+    expect(점수색값(40)).toBe("var(--score-mid)");
+    expect(점수색값(39)).toBe("var(--score-lo)");
+    expect(점수색값(0)).toBe("var(--score-lo)");
   });
 
-  it("scoreColor 와 같은 색 — 글자 클래스 'text-X' 가 막대의 'var(--X)'", () => {
-    /* 경계만 같고 색이 다르면(글자는 good, 막대는 초록 hex) 같은 점수가 두 색이 된다 */
+  it("글자와 막대의 경계가 같다 — 주황 막대면 글자도 주황, 아니면 글자는 글자색", () => {
+    /* 경계가 어긋나면 같은 점수가 글자와 막대에서 다른 말을 한다 */
     for (const s of [0, 39, 40, 59, 60, 100]) {
-      expect(점수색값(s)).toBe(`var(--${scoreColor(s).replace(/^text-/, "")})`);
+      const 약함 = 점수색값(s) === "var(--score-lo)";
+      expect(scoreColor(s) === "text-score-lo-ink").toBe(약함);
     }
+    expect(scoreColor(60)).toBe("text-text-primary");
+    expect(scoreColor(59)).toBe("text-text-secondary");
   });
 
-  it("좋다·나쁘다는 오름·내림 색(초록·빨강·파랑)을 쓰지 않는다", () => {
-    /* 빨강=오름 설정에서 낮은 점수의 빨간 막대가 '올랐다' 로 읽혔다 */
+  it("숫자는 파랑으로 칠하지 않는다 — 빨강/파랑 설정에서 '내림' 으로 읽힌다", () => {
+    /* 빨강=오름 설정에서 낮은 점수의 빨간 막대가 '올랐다' 로 읽혔다. 파랑 숫자는 '내렸다' 로 읽힌다 */
     for (const s of [0, 39, 40, 59, 60, 100]) {
-      expect(scoreColor(s)).not.toMatch(/accent-(green|red|blue|yellow)/);
+      expect(scoreColor(s)).not.toMatch(/accent-(green|red|blue|yellow)|score-hi/);
       expect(점수색값(s)).not.toMatch(/^#/);
+      expect(점수색값(s)).not.toMatch(/good|warn|accent/);
     }
   });
 
@@ -74,13 +80,13 @@ describe("점수색값", () => {
 });
 
 describe("등급 색", () => {
-  it("S 보라 · A/B good · C 가운데 · D/F warn", () => {
+  it("S 보라 · A/B 파랑 · C 가운데 · D/F 주황", () => {
     expect(gradeColor("S")).toBe("text-accent-purple");
-    expect(gradeColor("A")).toBe("text-good");
-    expect(gradeColor("B")).toBe("text-good");
+    expect(gradeColor("A")).toBe("text-score-hi-ink");
+    expect(gradeColor("B")).toBe("text-score-hi-ink");
     expect(gradeColor("C")).toBe("text-text-secondary");
-    expect(gradeColor("D")).toBe("text-warn");
-    expect(gradeColor("F")).toBe("text-warn");
+    expect(gradeColor("D")).toBe("text-score-lo-ink");
+    expect(gradeColor("F")).toBe("text-score-lo-ink");
     expect(gradeColor(null)).toBe("text-text-muted");
   });
 });
@@ -161,20 +167,31 @@ describe("화면", () => {
     const { container } = 그리기();
     const 색들 = [...container.querySelectorAll<HTMLElement>("[style*='background']")]
       .map((e) => e.style.background);
-    expect(색들).toContain("var(--good)");          // 92점 — 좋음
-    expect(색들).toContain("var(--warn)");          // 31점 — 주의
-    expect(색들).not.toContain("rgb(59, 130, 246)"); // 늘 파랑이던 것
+    expect(색들).toContain("var(--score-hi)");      // 92점 — 진한 파랑
+    expect(색들).toContain("var(--score-lo)");      // 31점 — 주황
+    expect(색들).not.toContain("rgb(59, 130, 246)"); // 늘 같은 파랑이던 것
   });
 
-  it("강점·약점 칩은 good·warn 옅은 바탕에 같은 색 글자 — 초록·빨강이 아니다", () => {
+  it("막대 바탕 줄이 칸 바탕과 다른 색이다 — '100 중 얼마' 가 보인다", () => {
+    /* 예전엔 bg-primary 라, 바탕이 같은 칸에서는 바탕 줄이 안 보이고 채운 막대만 떠 있었다 */
+    그리기();
+    const 막대들 = screen.getAllByTestId("점수막대");
+    expect(막대들.length).toBeGreaterThan(0);
+    for (const m of 막대들) {
+      expect(m.className).not.toMatch(/\bbg-bg-(primary|elevated)\b/);
+      expect(m.className).toMatch(/\bbg-text-dim\/20\b/);
+    }
+  });
+
+  it("강점·약점 칩은 파랑·주황 옅은 바탕에 같은 색 글자 — 초록·빨강이 아니다", () => {
     그리기();
     const 줄 = screen.getByTestId("강점약점");
     const 강 = within(줄).getByText("강점");
     const 약 = within(줄).getByText("약점");
-    expect(강.className).toMatch(/\bbg-good\/15\b/);
-    expect(강.className).toMatch(/\btext-good\b/);
-    expect(약.className).toMatch(/\bbg-warn\/15\b/);
-    expect(약.className).toMatch(/\btext-warn\b/);
+    expect(강.className).toMatch(/\bbg-score-hi\/15\b/);
+    expect(강.className).toMatch(/\btext-score-hi-ink\b/);
+    expect(약.className).toMatch(/\bbg-score-lo\/15\b/);
+    expect(약.className).toMatch(/\btext-score-lo-ink\b/);
     expect(줄.innerHTML).not.toMatch(/accent-(green|red)/);
   });
 

@@ -64,6 +64,46 @@ describe("미국 종목 투자의견 요약", () => {
   });
 });
 
+describe("원화환산 단추 자리", () => {
+  /* 사용자: "원화환산 누르면 버튼이 종목 밑으로 내려가는 거 별로야" — 예전엔 가격·등락·단추가 한 줄에서 넘치면
+     꺾였다. 원화로 바꾸면 가격이 길어지고 단추 안에 환율 글까지 붙어 휴대폰에서 단추가 아래 줄로 떨어졌다 */
+  const 첫줄 = () => screen.getByRole("button", { name: /원화환산/ }).closest("div.justify-between");
+  it("단추는 현재가와 같은 첫 줄에 있고, 등락은 다음 줄이다", () => {
+    그리기({ detail: 상세({ change: 2.5, change_rate: 1.25 }) });
+    const 줄 = 첫줄();
+    expect(줄).not.toBeNull();
+    expect(줄!.textContent).toContain("$200.00");
+    expect(줄!.textContent).not.toContain("1.25%");
+    /* 첫 줄은 꺾이지 않는다 — 꺾이면 단추가 또 내려간다 */
+    expect(줄!.className).not.toContain("flex-wrap");
+  });
+  it("원화로 봐도 단추 글은 그대로고 환율은 단추 밑에 늘 적는다", () => {
+    const { unmount } = 그리기();
+    const 달러글 = screen.getByRole("button", { name: /원화환산/ }).textContent;
+    expect(screen.getByTestId("환율").textContent).toBe("1달러 ≈ 1,400원");
+    unmount();
+    그리기({ showKRW: true });
+    const 단추 = screen.getByRole("button", { name: /원화환산/ });
+    expect(단추.textContent).toBe(달러글);
+    expect(단추.getAttribute("aria-pressed")).toBe("true");
+    expect(첫줄()!.textContent).toContain("₩280,000");
+    expect(screen.getByTestId("환율").textContent).toBe("1달러 ≈ 1,400원");
+  });
+  it("아주 긴 가격(BRK-A 를 원화로)은 글씨를 줄여 단추를 밀어내지 않는다", () => {
+    const { unmount } = 그리기();
+    expect(screen.getByText("$200.00").style.fontSize).toBe("");
+    unmount();
+    그리기({ showKRW: true, detail: 상세({ price: 731000.5 }) });
+    const 가격 = screen.getByText("₩1,023,400,700");
+    expect(가격.style.fontSize).toBe("1.5rem");
+  });
+  it("국내 종목엔 단추도 환율도 없다", () => {
+    그리기({ market: "KR", sym: "005930", isKR: true, detail: 상세({ symbol: "005930", price: 55000 }) });
+    expect(screen.queryByRole("button", { name: /원화환산/ })).toBeNull();
+    expect(screen.queryByTestId("환율")).toBeNull();
+  });
+});
+
 describe("실시간합치기 — 같은 값이면 새 객체를 안 만든다", () => {
   it("값이 같으면 앞의 것 그대로(받는 쪽이 다시 안 그린다)", () => {
     const 앞 = { sym: "A", price: 1, change: 0, change_rate: 0 };

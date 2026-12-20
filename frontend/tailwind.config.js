@@ -83,6 +83,14 @@ export default {
         /* 좋음·주의 — 지표가 좋은지 나쁜지. 오름·내림 색과 따로(index.css 설명) */
         good: 변수색("--good"),
         warn: 변수색("--warn"),
+        /* 퀀트 점수 — 높낮이는 파랑 한 색의 진하기, 약한 것만 주황. -ink 는 글자용(index.css 설명) */
+        score: {
+          hi:       변수색("--score-hi"),
+          "hi-ink": 변수색("--score-hi-ink"),
+          mid:      변수색("--score-mid"),
+          lo:       변수색("--score-lo"),
+          "lo-ink": 변수색("--score-lo-ink"),
+        },
       },
       /* 새 디자인(A. 맑음)은 숫자도 본문 글꼴로 쓴다 — 자리 폭이 같은 숫자(tabular-nums, index.css 의 html)라 표의
          자릿수는 그대로 맞는다. font-mono 는 이제 '숫자 글꼴' 이라는 뜻이다: 가격·비율·코드에 붙어 있던 280곳을

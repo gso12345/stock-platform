@@ -18,6 +18,9 @@ import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime, fmtKRW, fmtUSD } from "@/utils/formatters";
 import type { 뉴스항목 } from "@/types";
 
+/** 뉴스를 한 번에 몇 건씩 펴 보이나 — 서버는 최신순 80건까지 준다(routes/stocks/news 종목뉴스_최대) */
+export const 뉴스_한번에 = 20;
+
 export default function NewsTab({ market, symbol, isKR, 돈 }: {
   market: string;
   symbol: string;
@@ -28,6 +31,9 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
   const sym = symbol;
   const [newsSort, setNewsSort] = useState<"latest" | "popular">("latest");
   const [newsSubTab, setNewsSubTab] = useState<"news" | "disclosure">("news");
+  /* 예전엔 서버가 8건 남짓만 줘서 다 깔아도 됐다(사용자: "종목상세탭 뉴스 너무 적게 나오는 거 같아"). 이제 80건까지
+     오므로 20건씩 편다 — 정렬을 바꾸면 처음부터 */
+  const [보일수, set보일수] = useState(뉴스_한번에);
 
   const { data: stockNews, isLoading: loadingNews, error: 뉴스오류, refetch: 뉴스다시 } = useQuery<뉴스항목[]>({
     queryKey: ["stock-news", market, symbol, newsSort],
@@ -72,7 +78,7 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
           <div className="flex gap-1">
             {(["latest","popular"] as const).map(s=>(
               <button key={s} aria-pressed={newsSort===s}
-                onClick={()=>setNewsSort(s)}
+                onClick={()=>{ setNewsSort(s); set보일수(뉴스_한번에); }}
                 className={`tap-y px-2 py-0.5 text-xs rounded font-semibold transition-all ${newsSort===s?"bg-accent-blue text-white":"text-text-muted hover:text-text-primary"}`}>
                 {s==="latest"?"최신순":"인기순"}
               </button>
@@ -97,14 +103,17 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
         ) : (stockNews?.length ?? 0) > 0 ? (() => {
           // 정렬은 서버가 처리한다 (인기도 산식을 노출하지 않기 위해)
           const sorted = stockNews ?? [];
+          const 남은수 = sorted.length - 보일수;
           return (
             <>
               <ul>
-                {sorted.map((item: any, i: number) => (
-                  <li key={i} className="border-b border-border/30 last:border-0">
+                {sorted.slice(0, 보일수).map((item: any, i: number) => (
+                  <li key={item.link ?? i} className="border-b border-border/30 last:border-0">
                     <a href={safeExternalUrl(item.link)} target="_blank" rel="noopener noreferrer nofollow"
                       className="flex items-start gap-3 px-4 py-3 hover:bg-bg-hover transition-colors group">
-                      {safeExternalUrl(item.image) ? (
+                      {/* 그림이 없는 기사(구글 뉴스 검색은 거의 다 그렇다)는 회색 신문 칸 없이 글자로만 — 예전엔 그 칸이
+                          줄줄이 이어지는 게 싫어 서버가 그런 기사를 8건까지만 실었다 */}
+                      {safeExternalUrl(item.image) && (
                         <img
                           src={safeExternalUrl(item.image)}
                           alt=""
@@ -116,10 +125,6 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
                           className="w-20 h-20 rounded-lg object-cover flex-shrink-0 bg-bg-elevated"
                           onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                         />
-                      ) : (
-                        <div className="w-20 h-20 rounded-lg flex-shrink-0 bg-bg-elevated flex items-center justify-center">
-                          <Newspaper size={20} className="text-text-muted" />
-                        </div>
                       )}
                       <div className="flex-1 min-w-0">
                         <p className="text-base text-text-primary group-hover:text-accent-blue transition-colors line-clamp-2">{item.title}</p>
@@ -140,6 +145,12 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
                   </li>
                 ))}
               </ul>
+              {남은수 > 0 && (
+                <button type="button" onClick={() => set보일수((n) => n + 뉴스_한번에)}
+                  className="w-full py-3 border-t border-border/30 text-sm font-semibold text-accent-blue hover:bg-bg-hover transition-colors">
+                  뉴스 더 보기 <span className="text-text-muted font-normal">({남은수}건 더)</span>
+                </button>
+              )}
             </>
           );
         })() : (

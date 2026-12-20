@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import DividendCalendar, { 날짜글, 어림날짜글, 남은날, 원본돈, 회차금액, 그달지난배당, 실제값인가, 짧은돈, 기준글, 그달날들, 앞으로그달, 날과요일, 날짜별로, 점날짜, 남은글, 올해확정칸인가 }
+import DividendCalendar, { 날짜글, 어림날짜글, 남은날, 원본돈, 회차금액, 그달지난배당, 실제값인가, 짧은돈, 기준글, 그달날들, 앞으로그달, 날과요일, 배당월글, 날짜별로, 점날짜, 남은글, 올해확정칸인가 }
   from "@/components/portfolio/DividendCalendar";
 import { portfolioApi, type 배당줄 } from "@/api/stocks";
 
@@ -388,7 +388,13 @@ describe("월별 막대", () => {
        9월 3일에 그렇게 걸렸다. */
     await userEvent.click(await screen.findByRole("button", { name: /^2월 ₩/ }));
     await 자세히();
-    expect(await screen.findByText("배당월 2·5·8·11")).toBeInTheDocument();
+    /* 주기와 배당월은 한 줄이다 — 예전엔 '분기배당' / '배당월 2·5·8·11' 두 줄로 갈라졌다
+       (사용자: "분기배당 / 배당월 1,3,6 이런식으로 줄바꿈 하는 것도 별로야") */
+    const 줄글 = await screen.findByTestId("배당주기");
+    expect(줄글.textContent).toBe("분기배당 · 2·5·8·11월");
+    /* 달 목록 중간에서 꺾이지 않는다 */
+    expect(줄글.className).toContain("whitespace-nowrap");
+    expect(screen.queryByText(/^배당월 /)).not.toBeInTheDocument();
   });
 
   it("월·주배당은 배당월을 안 적는다 — 열두 달 다인데 적으면 시끄럽다", async () => {
@@ -397,8 +403,17 @@ describe("월별 막대", () => {
       pending: 0,
     });
     그리기();
-    await screen.findByText("삼성전자");
-    expect(screen.queryByText(/^배당월 /)).not.toBeInTheDocument();
+    await 종목별로();
+    await 자세히();
+    expect((await screen.findByTestId("배당주기")).textContent).toBe("월배당");
+  });
+
+  it("배당월글 — 정렬해서 '월' 을 한 번만 붙이고, 한 달·열두 달은 안 적는다", () => {
+    expect(배당월글([12, 3, 9, 6])).toBe("3·6·9·12월");
+    expect(배당월글([6, 12])).toBe("6·12월");
+    expect(배당월글([8])).toBeNull();
+    expect(배당월글(Array.from({ length: 12 }, (_, i) => i + 1))).toBeNull();
+    expect(배당월글(null)).toBeNull();
   });
 });
 
@@ -1266,6 +1281,10 @@ describe("종목별 줄이 빽빽하지 않다", () => {
     그리기();
     await waitFor(() => expect(screen.getByText("삼성전자")).toBeInTheDocument());
     expect(screen.queryByText(/^배당월/)).not.toBeInTheDocument();
+    /* 펴도 달은 안 붙는다 — 주기만 */
+    await 종목별로();
+    await 자세히();
+    expect((await screen.findByTestId("배당주기")).textContent).toBe("분기배당");
   });
 
   it("여러 달 주는 종목에는 그대로 적는다", async () => {
@@ -1279,6 +1298,7 @@ describe("종목별 줄이 빽빽하지 않다", () => {
     await 종목별로();
     await 자세히();
     await waitFor(() => expect(screen.getByText("삼성전자")).toBeInTheDocument());
-    expect(screen.getByText(/배당월 2·5·8·11/)).toBeInTheDocument();
+    /* 주기와 한 줄로 적는다 — '분기배당 · 2·5·8·11월' */
+    expect(screen.getByText(/2·5·8·11월/)).toBeInTheDocument();
   });
 });
