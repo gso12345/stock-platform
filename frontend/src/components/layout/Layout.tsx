@@ -196,13 +196,16 @@ export default function Layout() {
 
       {/* ── 데스크탑 사이드바 ─────────────────────────────── */}
       <aside className="hidden lg:flex w-52 flex-shrink-0 flex-col bg-bg-card border-r border-border">
-        <div className="px-5 pt-6 pb-5">
+        {/* 이름·배지가 'StockPlatfor / m', 'BET / A'로 낱말 안에서 꺾이던 것 — PC(1280)에서 글칸 119px 에
+            이름+배지 124px 이 들어가야 했다. 오른쪽 여백을 줄여 한 줄에 넣고(pr-3), 글꼴이 더 넓은 기기에서도
+            낱말 안에서는 안 끊기게 둘 다 nowrap — 모자라면 배지만 통째로 아랫줄로(flex-wrap) */}
+        <div className="pl-5 pr-3 pt-6 pb-5">
           <div className="flex items-center gap-2.5">
             <Logo size={28} />
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold text-text-primary tracking-tight leading-none">StockPlatform</span>
-                <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue leading-none">BETA</span>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span className="text-sm font-bold text-text-primary tracking-tight leading-none whitespace-nowrap">StockPlatform</span>
+                <span className="text-2xs font-bold px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue leading-none whitespace-nowrap">BETA</span>
               </div>
               <div className="text-2xs text-text-dim mt-0.5">종목발굴 &amp; 백테스트</div>
             </div>
