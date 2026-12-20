@@ -88,7 +88,8 @@ describe("4. 야후가 비어도 재무제표가 채워진다", () => {
     expect(코드).toMatch(/finByPeriod/);
   });
   it("야후에 없는 칸을 financials 로 메운다", () => {
-    expect(코드).toMatch(/return finByPeriod\.get\(year\)\?\.\[key\] \?\? null;/);
+    /* 메운 뒤에도 없으면 선행PER 만 지난 해 값을 셈한다(utils/재무표 지난선행PER) */
+    expect(코드).toMatch(/const 메움 = finByPeriod\.get\(year\)\?\.\[key\];\s*if \(메움 != null\) return 메움;/);
   });
 
   it("야후에 없는 연도도 열로 세운다", () => {
@@ -222,7 +223,8 @@ describe("5. 질의 배선 — 안 부르거나 헛부르는 곳이 없다", () 
     ] as const) {
       expect(원문, `${키} 질의가 묶음 안에 없다`).toMatch(new RegExp(`\\["${키}", market, symbol`));
       expect(본문원문, `${이름} 이 ${탭} 탭과 무관하게 그려진다`)
-        .toMatch(new RegExp(`mainTab === "${탭}" && \\(?\\s*<${이름} `));
+        /* 퀀트는 ETF 에서 안 그린다(사용자: "ETF는 퀀트점수 나오지 않도록") — 그 조건 하나만 더 붙을 수 있다 */
+        .toMatch(new RegExp(`mainTab === "${탭}" && (?:!isETF && )?\\(?\\s*<${이름} `));
     }
     /* 본문에 남은 재무·퀀트 질의는 미리받기뿐이다 */
     expect(본문원문).not.toMatch(/useQuery[^(]*\(\{\s*queryKey: \["(stock-financials|quant-score)"/);

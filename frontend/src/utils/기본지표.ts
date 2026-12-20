@@ -65,7 +65,8 @@ export function 기본지표채우기(d: 행 | null | undefined, fd: 행 | null 
     ev_ebitda:        원.ev_ebitda        ?? f.ev_ebitda        ?? null,
     ev_revenue:       원.ev_revenue       ?? f.ev_revenue       ?? null,
     enterprise_value: 원.enterprise_value ?? f.enterprise_value ?? null,
-    forward_eps:      원.forward_eps      ?? f.forward_eps      ?? null,
+    /* 선행 EPS 도 컨센서스로 채운다 — 위 칸에 PER(선행)은 있는데 EPS(선행)만 '—' 였다(어림선행PER 와 같은 추정치) */
+    forward_eps:      원.forward_eps      ?? f.forward_eps      ?? (다음EPS != null && 다음EPS !== 0 ? 다음EPS : null),
     beta:             원.beta             ?? f.beta             ?? null,
     payout_ratio:     원.payout_ratio     ?? f.payout_ratio     ?? null,
   };

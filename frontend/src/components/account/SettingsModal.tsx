@@ -4,15 +4,19 @@
  * 예전에는 Layout 안에 들어 있었다. 더보기가 화면으로 나오면서 설정을 여는
  * 자리가 두 곳(사이드바, 더보기 화면)이 됐고, 둘 다 이걸 써야 해서 뺐다.
  */
+import { lazy, Suspense } from "react";
 import { Sun, Moon, Monitor, X, RectangleHorizontal, RectangleVertical, Smartphone, Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorScheme, FontSize, Theme, Orientation, 디자인 } from "@/store/settingsStore";
 import { NotificationToggles } from "@/components/community/NotificationSettings";
-import PushSettings from "@/components/community/PushSettings";
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
 import { 꺼진스위치 } from "@/utils/디자인모양";
+
+/* 휴대폰 알림(푸시) 칸은 설정 창을 열 때 받는다 — 설정 창은 앱 틀(Layout)이 늘 들고 있어, 바로 가져오면 웹 푸시·공모주
+   증권사 목록까지 모든 화면의 첫 진입에 실린다(피드·내 자산 첫 진입 +6KB) */
+const PushSettings = lazy(() => import("@/components/community/PushSettings"));
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
@@ -265,7 +269,9 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
                 <NotificationToggles />
               </div>
               <div className="mt-2.5">
-                <PushSettings className="border border-border rounded-xl" />
+                <Suspense fallback={<div className="h-16 rounded-xl border border-border bg-bg-elevated animate-pulse" aria-hidden="true" />}>
+                  <PushSettings className="border border-border rounded-xl" />
+                </Suspense>
               </div>
             </div>
           )}

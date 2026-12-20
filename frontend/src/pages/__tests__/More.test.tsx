@@ -180,7 +180,8 @@ describe("메뉴", () => {
     그리기();
     await u.click(await screen.findByRole("button", { name: /설정/ }));
     const 알림칸 = await screen.findByTestId("설정-알림");
-    expect(within(알림칸).getByRole("heading", { name: "휴대폰 알림" })).toBeInTheDocument();
+    /* 휴대폰 알림 칸은 설정 창을 열 때 받는다(앱 틀의 첫 진입을 가볍게) — 곧 뜬다 */
+    expect(await within(알림칸).findByRole("heading", { name: "휴대폰 알림" })).toBeInTheDocument();
   });
 
   it("설정을 누르면 설정 창이 열린다", async () => {

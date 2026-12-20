@@ -142,36 +142,55 @@ def _네이버수(v) -> float | None:
         return None
 
 
+def _네이버행들(info: dict) -> dict[str, dict]:
+    """rowList → {제목: 열마다 값}"""
+    행: dict[str, dict] = {}
+    for r in info.get("rowList") or []:
+        if isinstance(r, dict) and isinstance(r.get("columns"), dict):
+            행.setdefault(str(r.get("title") or "").strip(), r["columns"])
+    return 행
+
+
+def _네이버행(행: dict[str, dict], *머리들: str) -> dict | None:
+    """그 제목의 행 — 같은 제목이 없으면 그 머리로 시작하는 행('EPS(원)'·'ROE(지배주주)'). 비율 행('영업이익률'·
+    '매출액증가율')은 금액 행이 아니다"""
+    for 머리 in 머리들:
+        후보 = [칸 for 제목, 칸 in 행.items() if 제목 == 머리] or [
+            칸 for 제목, 칸 in 행.items()
+            if 제목.startswith(머리) and not any(글 in 제목[len(머리):] for 글 in ("률", "율"))]
+        if 후보:
+            return 후보[0]
+    return None
+
+
+def _네이버칸값(열: dict | None, k: str) -> float | None:
+    """한 행의 한 열 값 — {key: {value: '1,234'}} 와 {key: '1,234'} 둘 다"""
+    if not isinstance(열, dict):
+        return None
+    v = 열.get(k)
+    return _네이버수(v.get("value") if isinstance(v, dict) else v)
+
+
 def 네이버_연간_읽기(j) -> dict:
     """네이버 종목 연간 실적(m.stock.naver.com/api/stock/{코드}/finance/annual) → 스크리닝 원천 칸 —
     rev_years·rev_hist·eps_years·eps_hist(해마다), revenue·op_income·net_income·roe·debt_ratio(마지막 해),
     op_income_prev·net_income_prev(그 앞 해). 금액은 억원 → 원. 추정(isConsensus 'Y')은 뺀다.
     응답: financeInfo.trTitleList[{key: '202412', isConsensus: 'N'}] · rowList[{title: '매출액', columns: {key: {value}}}]
-    (검사 환경은 네이버에 못 나가 공개된 설명대로 읽는다 — 모양이 다르면 빈 것)"""
+    (운영에서 받아 본 모양과 같다 — 2026-12, 값은 '3,336,059' 같은 글, 추정 없는 칸은 '-')"""
     info = j.get("financeInfo") if isinstance(j, dict) else None
     if not isinstance(info, dict):
         return {}
     열들 = sorted({(int(k[:4]), k) for t in info.get("trTitleList") or []
                  if isinstance(t, dict) and str(t.get("isConsensus") or "N").upper() != "Y"
                  and len(k := str(t.get("key") or "")) >= 4 and k[:4].isdigit()})
-    행: dict[str, dict] = {}
-    for r in info.get("rowList") or []:
-        if isinstance(r, dict) and isinstance(r.get("columns"), dict):
-            행.setdefault(str(r.get("title") or "").strip(), r["columns"])
+    행 = _네이버행들(info)
     if not 열들 or not 행:
         return {}
 
     def 줄(*머리들: str) -> list:
-        """그 제목의 행 — 같은 제목이 없으면 그 머리로 시작하는 행('EPS(원)'·'ROE(지배주주)'). 비율 행('영업이익률'·
-        '매출액증가율')은 금액 행이 아니다 — 해마다 값"""
-        for 머리 in 머리들:
-            후보 = [칸 for 제목, 칸 in 행.items() if 제목 == 머리] or [
-                칸 for 제목, 칸 in 행.items()
-                if 제목.startswith(머리) and not any(글 in 제목[len(머리):] for 글 in ("률", "율"))]
-            if 후보:
-                return [_네이버수((후보[0].get(k) or {}).get("value") if isinstance(후보[0].get(k), dict)
-                                else 후보[0].get(k)) for _y, k in 열들]
-        return [None] * len(열들)
+        """그 머리의 행 — 해마다 값"""
+        열 = _네이버행(행, *머리들)
+        return [_네이버칸값(열, k) for _y, k in 열들] if 열 is not None else [None] * len(열들)
 
     억 = 1e8
     해들 = [y for y, _k in 열들]
@@ -192,6 +211,53 @@ def 네이버_연간_읽기(j) -> dict:
         if i > 0:
             out.update(op_income_prev=영업[i - 1], net_income_prev=순익[i - 1])
     return {k: v for k, v in out.items() if v is not None}
+
+
+#: 네이버 연간 실적의 추정 열 → 컨센서스 칸 (칸, 행 머리들, 금액인가 — 금액은 억원이라 원으로)
+_컨센서스칸 = (
+    ("revenue_est",    ("매출액", "영업수익", "순영업수익"), True),
+    ("op_income_est",  ("영업이익",), True),
+    ("net_income_est", ("당기순이익", "순이익"), True),
+    ("eps_est",        ("EPS",), False),
+    ("per_est",        ("PER",), False),
+    ("bps_est",        ("BPS",), False),
+    ("pbr_est",        ("PBR",), False),
+    ("roe_est",        ("ROE",), False),
+    ("op_margin_est",  ("영업이익률",), False),
+    ("net_margin_est", ("순이익률",), False),
+    ("debt_ratio_est", ("부채비율",), False),
+    ("dps_est",        ("주당배당금",), False),
+)
+
+
+def 네이버_컨센서스_읽기(j) -> list[dict]:
+    """네이버 종목 연간 실적의 추정 열(isConsensus 'Y' — 증권사 추정의 평균) → 연간 컨센서스 줄
+    [{period: '2026', type: 'forecast', source: 'naver', revenue_est, op_income_est, net_income_est, eps_est,
+    per_est, bps_est, pbr_est, roe_est, op_margin_est, net_margin_est, …}]. 금액은 억원 → 원, '-'(추정 없음)는 뺀다.
+
+    야후는 국내 종목의 영업이익·순이익·PER·PBR·ROE 추정을 주지 않는다 — 재무 탭 예상(E) 열이 매출·EPS 두 줄뿐이었다
+    (사용자: "예상 매출액나오는 건 좋은데 다른 지표는 없어서 허전해"). 운영에서 받아 본 모양(2026-12, 005930·000660):
+    실적 세 해 + 추정 한 해, 추정 열의 부채비율·지배주주순이익은 '-'."""
+    info = j.get("financeInfo") if isinstance(j, dict) else None
+    if not isinstance(info, dict):
+        return []
+    열들 = sorted({(k[:4], k) for t in info.get("trTitleList") or []
+                 if isinstance(t, dict) and str(t.get("isConsensus") or "N").upper() == "Y"
+                 and len(k := str(t.get("key") or "")) >= 4 and k[:4].isdigit()})
+    행 = _네이버행들(info)
+    out: list[dict] = []
+    for 해, k in 열들:
+        줄: dict = {"period": 해, "type": "forecast", "source": "naver"}
+        for 칸, 머리들, 금액 in _컨센서스칸:
+            # 머리마다 차례로 — 첫 머리의 행이 있어도 그 열이 '-' 면 다음 머리(금융사의 '영업수익' 따위)를 본다
+            for 머리 in 머리들:
+                v = _네이버칸값(_네이버행(행, 머리), k)
+                if v is not None:
+                    줄[칸] = v * 1e8 if 금액 else v
+                    break
+        if len(줄) > 3:
+            out.append(줄)
+    return out
 
 
 def 국내_네이버(코드들: list[str], 동시: int = 4) -> dict[str, dict]:
