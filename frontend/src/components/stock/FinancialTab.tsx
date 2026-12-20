@@ -318,7 +318,7 @@ export default function 재무제표탭({
                 <StatCell label="PBR"          value={배수글(dEnhanced.pbr)} />
                 <StatCell label="PSR"          value={배수글(dEnhanced.psr)} />
                 <StatCell label="EV/EBITDA"    value={배수글(dEnhanced.ev_ebitda)} />
-                <StatCell label="시가총액"     value={fmtFinVal(d.market_cap)} />
+                <StatCell label="시가총액"     value={fmtFinVal(d.market_cap || null)} />
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}

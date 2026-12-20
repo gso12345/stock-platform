@@ -81,6 +81,11 @@ export const stocksApi = {
   getNews: (market: string, symbol: string, sort: "latest" | "popular" = "latest") =>
     api.get<뉴스항목[]>(`/stocks/${market}/${encodeURIComponent(symbol)}/news`, { params: { sort } }).then((r) => r.data),
 
+  /** 그림 없는 기사의 대표 사진 — 서버가 기사면의 og:image 를 읽어 준다. 우리 종목 뉴스가 내준 기사만 받는다
+   *  (그 밖은 404). 못 찾으면 { image: null } */
+  getNewsImage: (link: string) =>
+    api.get<{ image: string | null }>("/stocks/news-image", { params: { u: link } }).then((r) => r.data),
+
   /** 한 종목의 배당 — 지난 내역, 달마다 얼마·언제, 다음 배당일.
    *
    *  배당 달력(/portfolio/dividends)과 **같은 서비스·같은 캐시**를 본다.

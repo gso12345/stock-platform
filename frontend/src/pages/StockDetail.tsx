@@ -337,7 +337,9 @@ export default function StockDetail() {
     { id: "chart",     Icon: BarChart2,     label: "차트" },
     { id: "daily",     Icon: List,          label: "일별" },
     ...(!isETF ? [{ id: "financial", Icon: DollarSign, label: "재무제표" }] : []),
-    { id: "quant",     Icon: Gauge,         label: "퀀트점수" },
+    /* ETF 는 퀀트 점수를 안 낸다 — 가치(PER·PBR)·성장·재무 품질이 회사의 것이라 ETF 에는 뜻이 없다(사용자: "ETF는
+       퀀트점수 나오지 않도록 그냥 아예 없애줘") */
+    ...(!isETF ? [{ id: "quant", Icon: Gauge, label: "퀀트점수" }] : []),
     ...(!isETF ? [{ id: "analyst", Icon: TrendingUp, label: "투자의견" }] : []),
     { id: "news",      Icon: Newspaper,     label: "뉴스/공시" },
     ...(isKR && !isKRETF ? [{ id: "supply", Icon: Users, label: "수급" }] : []),
@@ -407,7 +409,8 @@ export default function StockDetail() {
       { label: "거래량",   v: d.volume ? fmtVolume(d.volume, isKR) : null },
       /* 네이버의 실제 누적 거래대금(amount). 해외 종목에는 없어 그때만 종가×거래량으로 어림한다 */
       { label: "거래대금", v: fmt(d.amount ?? (d.price && d.volume ? d.price * d.volume : null)) },
-      { label: "시가총액", v: fmt(d.market_cap) },
+      /* 0 은 '모른다' 다 — ETF 는 원천이 시가총액을 안 줘 0 이 그대로 '0' 으로 나왔다(서버가 ETF 표로 채운다) */
+      { label: "시가총액", v: fmt(d.market_cap || null) },
       { label: "52주 고가", v: 값(d.week52_high) },
       { label: "52주 저가", v: 값(d.week52_low) },
       /* 배당수익률은 좋고 나쁨이 아니다 — 초록(=오름 색)으로 칠하면 '올랐다' 로 읽혔다 */
@@ -505,11 +508,13 @@ export default function StockDetail() {
     <div className="flex flex-col gap-4 fade-in">
       {/* 헤더 */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0 flex-1">
+        {/* 머리 — 휴대폰에서는 두 줄: 위에 뒤로·단추, 아래에 이름(한 줄 전체). 넓은 화면은 한 줄(뒤로·이름·단추).
+            예전엔 휴대폰에서도 한 줄이라 단추 넷(44px 정사각)이 이름 자리를 반 가까이 먹어, 짧은 이름도 낱말 중간에서
+            꺾였다(320px: '삼성전|자'). 칸 차례(뒤로 → 이름 → 단추)는 그대로라 화면 읽기 순서도 같다 */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2" data-testid="종목머리">
             {/* 앱 안에서 들어온 기록이 없으면(주소로 바로 열었으면) 첫 화면으로 — 예전엔 눌러도 앱을 벗어났다 */}
-            <BackButton className="mt-0.5" />
-            <div className="min-w-0">
+            <BackButton className="mt-0.5 col-start-1 row-start-1" />
+            <div className="min-w-0 col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
               {/* 긴 이름(미국 종목 'Berkshire Hathaway Inc. Class B')이 한 줄에서 잘려 무슨 종목인지 몰랐다 — 두 줄까지 */}
               {/* 띄어쓰기 없는 긴 한글 이름(크라우드스트라이크)은 낱말 안에서도 꺾는다 — 폰에서 끝이 잘려 보였다 */}
               <h1 className="text-2xl font-bold text-text-primary leading-tight line-clamp-2 break-keep [overflow-wrap:anywhere]" title={이름}>
@@ -520,8 +525,7 @@ export default function StockDetail() {
                 <p className="mt-0.5 text-xs text-text-muted truncate" title={영문이름}>{영문이름}</p>
               )}
             </div>
-          </div>
-          <div className="flex flex-col items-end gap-1 flex-shrink-0 relative" ref={folderMenuRef}>
+          <div className="col-start-2 row-start-1 justify-self-end sm:col-start-3 flex flex-col items-end gap-1 relative" ref={folderMenuRef}>
             {/* 세 버튼을 한 줄에 눕힌다 — 좁은 화면에서는 관심종목 버튼의 글자를 숨겨 아이콘만(44×44) */}
             <div className="flex items-center gap-1.5">
               <button
@@ -677,7 +681,7 @@ export default function StockDetail() {
             )}
 
             {/* 퀀트점수 탭 — 그리기는 QuantScoreView, 받기·다시 묻기·기준 수정은 QuantTab */}
-            {mainTab === "quant" && <QuantTab market={m} symbol={sym} isLoggedIn={isLoggedIn} />}
+            {mainTab === "quant" && !isETF && <QuantTab market={m} symbol={sym} isLoggedIn={isLoggedIn} />}
 
             {mainTab === "analyst" && (
               <투자의견탭 market={m} symbol={sym} isKR={isKR} isMobile={isMobile}

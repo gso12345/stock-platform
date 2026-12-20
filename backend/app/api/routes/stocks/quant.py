@@ -158,8 +158,50 @@ def save_quant_score_weights(
     return {"weights": cleaned, "enabled_metrics": enabled_metrics}
 
 
+#: 비교 한 번에 받는 종목 수 — 예전엔 30(화면이 30에서 잘랐다). 처음 보는 종목도 뒤로 넘기니 늘려도 응답이 안 늘어진다
+비교_최대 = 60
+#: 처음 보는 종목(지표가 어디에도 없다)을 기다려 주는 시간(초). 넘으면 '모으는 중(pending)' 으로 답하고 뒤에서 마저
+#: 모은다 — 화면이 몇 초 뒤 다시 묻는다. 예전엔 다 모을 때까지(종목마다 최대 15초) 표 전체가 기다렸다(사용자:
+#: "퀀트점수 너무 느려. 종목이 많아도 빠르게 불러올 수 있도록 해줘")
+비교_기다림 = 2.5
+#: 처음 보는 종목 지표를 서버 전체에서 동시에 몇 개까지 모으나(루프마다 하나)
+비교_동시 = 6
+_비교자리표: dict[int, asyncio.Semaphore] = {}
+
+
+def _비교자리() -> asyncio.Semaphore:
+    루프 = asyncio.get_running_loop()
+    s = _비교자리표.get(id(루프))
+    if s is None:
+        _비교자리표.clear()
+        s = _비교자리표[id(루프)] = asyncio.Semaphore(비교_동시)
+    return s
+
+
+async def _비교지표_모으기(sym: str, mkt: str, metrics_ck: str) -> dict:
+    """비교 화면이 처음 보는 종목의 지표를 모아 담고 남긴다. 같은 종목은 한 번만 — 화면이 '모으는 중' 을 보고 다시
+    물어도 새로 시작하지 않고 돌던 것을 기다린다(core/겹침)"""
+    from app.core.executor import db_executor
+    from app.core.겹침 import 한번만
+    from app.services.quant import quant_store
+    from app.services.quant.quant_score import collect_quant_metrics
+
+    async def 일() -> dict:
+        async with _비교자리():
+            새것 = await collect_quant_metrics(sym, mkt, fetch_ohlcv=True)
+        # 가치 지표나 시세가 통째로 빈 것(시한에 걸렸다)은 짧게만 — 곧 다시 받는다. 담은 것을 그대로 쓰면 점수를
+        # 매기다 담긴 지표가 바뀐다 — 한 벌 떠서 쓴다
+        담은 = dict(퀀트지표_담기(metrics_ck, dict(새것), mkt))
+        # 남겨 둔다 — 응답은 기다리지 않는다(반쪽짜리는 quant_store 가 안 남긴다)
+        asyncio.get_running_loop().run_in_executor(db_executor, quant_store.저장, sym, mkt, dict(새것))
+        return 담은
+    return await 한번만(("비교지표", metrics_ck), 일)
+
+
 @router.get("/quant-score/compare")
-@limiter.limit("10/minute")
+# 10/분이던 것을 30/분으로 — 처음 보는 종목은 뒤로 넘기고(비교_기다림) 화면이 몇 초 뒤 다시 묻는다. 무거운 모으기는
+# 종목마다 한 번(겹침)·서버 전체 6개(비교_동시)로 따로 묶여, 다시 묻는 요청은 캐시에서 점수만 매긴다
+@limiter.limit("30/minute")
 async def get_quant_score_compare(
     request: Request,
     symbols: str = Query(..., description="쉼표로 구분된 종목코드"),
@@ -183,7 +225,6 @@ async def get_quant_score_compare(
     """관심종목 등 사용자가 직접 고른 소수 종목들의 퀀트 점수를 같은 기준(가중치/사용 지표)으로
     나란히 비교. 전체 시장을 스캔하는 방식과 달리 지정된 종목만 조회하므로
     캐시 여부와 무관하게 항상 최신 점수를 보여줄 수 있다."""
-    from app.services.quant.quant_score import collect_quant_metrics
     from app.services.quant.quant_percentile_service import 분포 as 분포읽기
 
     sym_list = [s.strip() for s in symbols.split(",") if s.strip()]
@@ -192,8 +233,8 @@ async def get_quant_score_compare(
         raise HTTPException(400, "symbols와 markets 개수가 일치해야 합니다")
     if any(not re.match(_SYMBOL_PATTERN, s) for s in sym_list):
         raise HTTPException(400, "유효하지 않은 심볼이 포함돼 있습니다")
-    if len(sym_list) > 30:
-        raise HTTPException(400, "한 번에 최대 30개까지 비교할 수 있습니다")
+    if len(sym_list) > 비교_최대:
+        raise HTTPException(400, f"한 번에 최대 {비교_최대}개까지 비교할 수 있습니다")
     if any(m not in ("KR", "US", "ETF") for m in mkt_list):
         raise HTTPException(400, "markets는 KR/US/ETF만 허용됩니다")
 
@@ -224,8 +265,6 @@ async def get_quant_score_compare(
         if mkt not in dist_cache:
             dist_cache[mkt] = 분포읽기(mkt)
         return dist_cache[mkt]
-
-    sem = asyncio.Semaphore(16)
 
     # 메모리에 지난 값조차 없는 종목은 DB 에 남겨 둔 지표를 한 번에 읽는다
     # (서버가 잠들었다 깨면 메모리가 텅 빈다 — quant_store 참고)
@@ -269,26 +308,30 @@ async def get_quant_score_compare(
                     _퀀트지표_뒤로미루기(sym, mkt, metrics_ck)
                 metrics = dict(남긴것)
             else:
-                async with sem:
-                    try:
-                        새것 = await collect_quant_metrics(sym, mkt, fetch_ohlcv=True)
-                    except Exception:
-                        return {"symbol": sym, "market": mkt, "total_score": None, "grade": None, "rank_pct": None,
-                        "factors": []}
-                # 가치 지표나 시세가 통째로 빈 것(시한에 걸렸다)은 짧게만 — 곧 다시 받는다.
-                # 담은 것을 그대로 쓰면 아래 pop 이 담긴 지표에서 업종을 지운다 — 한 벌 떠서 쓴다
-                metrics = dict(퀀트지표_담기(metrics_ck, dict(새것), mkt))
-                # 남겨 둔다 — 응답은 기다리지 않는다(반쪽짜리는 quant_store 가 안 남긴다)
-                from app.core.executor import db_executor
-                asyncio.get_running_loop().run_in_executor(db_executor, quant_store.저장, sym, mkt, dict(새것))
+                # 처음 보는 종목 — 마감(비교_기다림)까지만 기다리고, 못 끝나면 '모으는 중' 으로 답한다. 모으기는
+                # 뒤에서 계속 돌아(겹침이 shield 로 감싼다) 다음 물음에 캐시에서 나간다
+                작업 = asyncio.ensure_future(_비교지표_모으기(sym, mkt, metrics_ck))
+                작업.add_done_callback(lambda t: t.cancelled() or t.exception())   # 못 기다린 것의 오류를 줍는다
+                남은 = max(0.05, 마감 - asyncio.get_running_loop().time())
+                try:
+                    metrics = dict(await asyncio.wait_for(asyncio.shield(작업), timeout=남은))
+                except asyncio.TimeoutError:
+                    return {"symbol": sym, "market": mkt, "total_score": None, "grade": None, "rank_pct": None,
+                            "factors": [], "pending": True}
+                except Exception:
+                    return {"symbol": sym, "market": mkt, "total_score": None, "grade": None, "rank_pct": None,
+                            "factors": []}
         else:
             metrics = dict(cached_metrics)
         result = compute_quant_score(metrics, weights, _dist(mkt), enabled_metrics, mkt)
         return {"symbol": sym, "market": mkt, **result}
 
+    마감 = asyncio.get_running_loop().time() + 비교_기다림
     items = await asyncio.gather(*[_score_one(s, m) for s, m in zip(sym_list, mkt_list)])
 
-    return {"weights": weights, "enabled_metrics": enabled_metrics, "items": list(items)}
+    # pending — 아직 모으는 종목 수. 화면은 0 이 될 때까지 몇 초마다 다시 묻는다
+    return {"weights": weights, "enabled_metrics": enabled_metrics, "items": list(items),
+            "pending": sum(1 for it in items if it.get("pending"))}
 
 
 @router.get("/{market}/{symbol}/quant-score")

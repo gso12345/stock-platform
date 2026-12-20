@@ -96,12 +96,16 @@ export interface QuantCompareItem extends QuantRankInfo {
   total_score: number | null;
   grade: string | null;
   factors: QuantFactor[];
+  /** 서버가 아직 지표를 모으는 중 — 점수는 비어 있고 곧 채워진다 */
+  pending?: boolean;
 }
 
 export interface QuantCompareResult {
   weights: QuantWeights;
   enabled_metrics: QuantEnabledMetrics;
   items: QuantCompareItem[];
+  /** 아직 계산 중인 종목 수. 0 보다 크면 화면이 잠시 뒤 다시 묻는다 */
+  pending?: number;
 }
 
 export const quantScoreApi = {

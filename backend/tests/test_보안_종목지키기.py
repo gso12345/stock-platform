@@ -524,7 +524,10 @@ class Test미국_뉴스_주소:
             def __init__(self, *a, **k):
                 self.news = [
                     {"content": {"title": "나쁜 링크", "canonicalUrl": {"url": "javascript:alert(1)"}}},
+                    # 발행 시각이 있어야 실린다 — 30일보다 묵었거나 시각을 모르는 기사는 뺀다(종목 뉴스 묵은 기사 빼기)
                     {"content": {"title": "좋은 기사", "canonicalUrl": {"url": "https://example.com/a"},
+                                 "pubDate": __import__("datetime").datetime.now(
+                                     __import__("datetime").timezone.utc).isoformat(),
                                  "thumbnail": {"originalUrl": "java\nscript:alert(2)"}}},
                 ]
         monkeypatch.setattr("yfinance.Ticker", 뉴스종목)

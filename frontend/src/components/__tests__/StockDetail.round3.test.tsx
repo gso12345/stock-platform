@@ -205,7 +205,8 @@ describe("5. 질의 배선 — 안 부르거나 헛부르는 곳이 없다", () 
     expect(질의들.length).toBeGreaterThan(8);
     for (const q of 질의들) {
       const 키 = q.match(/queryKey: \[([^,\]]*)/)?.[1] ?? "?";
-      if (/exchange-rate|watchlist-|portfolio-items-all/.test(키)) continue;
+      /* news-image 는 종목이 아니라 기사 주소로 묻는다(enabled 에 !!item.link) */
+      if (/exchange-rate|watchlist-|portfolio-items-all|news-image/.test(키)) continue;
       expect(q, `${키}: enabled 에 종목 검사가 없다`).toMatch(/!!sym|!!symbol|올바른종목/);
     }
     /* 퀀트탭은 열쇠를 변수로 둬서 위 무늬에 안 걸린다 — 따로 본다 */
@@ -270,7 +271,7 @@ describe("5. 질의 배선 — 안 부르거나 헛부르는 곳이 없다", () 
 describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   it("이름 옆이 아니라 아래 줄에 둔다", () => {
     /* 배지가 이름 옆에 있으면 헤더를 밀어 버튼이 화면 밖으로 나갔다 — 배지 줄이 버튼보다 뒤에 와야 한다 */
-    const i헤더행 = 코드.indexOf('className="flex items-start justify-between gap-4"');
+    const i헤더행 = 코드.indexOf('data-testid="종목머리"');
     const i배지 = 코드.indexOf('{sym.replace(".KS", "").replace(".KQ", "")}</span>');
     const i버튼 = 코드.indexOf('aria-label="보유종목에 담기"');
     expect(i헤더행).toBeGreaterThan(-1);
@@ -280,7 +281,9 @@ describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   it("이름이 길면 두 줄까지 두고 나머지는 줄인다", () => {
     /* 한 줄로 자르니 'Berkshire Hathaway Inc. Class B' 같은 이름이 무슨 종목인지 몰랐다 — 두 줄까지,
        잘린 이름은 title 로 다 보인다. 띄어쓰기 없는 긴 한글 이름(크라우드스트라이크)은 낱말 안에서도 꺾는다 */
-    expect(코드).toMatch(/flex items-start gap-3 min-w-0 flex-1/);
+    /* 휴대폰은 이름이 한 줄 전체(둘째 줄)를 쓴다 — 단추 넷이 이름 옆을 먹어 '삼성전|자' 로 꺾였다 */
+    expect(코드).toMatch(/grid grid-cols-\[auto_minmax\(0,1fr\)\] sm:grid-cols-\[auto_minmax\(0,1fr\)_auto\]/);
+    expect(코드).toMatch(/min-w-0 col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1/);
     expect(코드).toMatch(/leading-tight line-clamp-2 break-keep \[overflow-wrap:anywhere\]" title=\{이름\}/);
   });
   it("왜 비었는지 화면에서 알 수 있다", () => {

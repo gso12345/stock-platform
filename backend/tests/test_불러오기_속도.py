@@ -1011,6 +1011,56 @@ class Test퀀트_지표_남겨두기:
             time.sleep(0.05)
         assert Q.여럿읽기([("QT7", "US")])[("QT7", "US")][0]["per"] == 12.0
 
+    def test_느린_종목은_계산중으로_먼저_답하고_뒤에서_채운다(self, 퀀트손님, monkeypatch):
+        """예전에는 처음 보는 종목이 다 모일 때까지(종목마다 최대 15초) 표 전체가 안 나왔다
+        (사용자: "퀀트점수 너무 느려"). 이제 비교_기다림 안에 안 끝난 종목은 pending 으로 먼저 답하고,
+        뒤에서 계속 모은다 — 화면이 다시 물어도 새로 모으지 않고(겹침) 다 되면 점수로 답한다."""
+        import asyncio
+        import httpx
+        from app.main import app
+        from app.core.cache import cache
+        from app.api.routes.stocks import quant as R
+        _, H, 불림 = 퀀트손님
+        for s in ("QT8", "QT9"):
+            cache.delete(f"qmetrics:US:{s}")
+        monkeypatch.setattr(R, "비교_기다림", 0.3)
+
+        async def 모으기(sym, mkt, fetch_ohlcv=True):
+            불림["모으기"].append(sym)
+            if sym == "QT8":                       # QT8 만 느리다
+                await asyncio.sleep(0.8)
+            return dict(self.지표)
+
+        monkeypatch.setattr("app.services.quant.quant_score.collect_quant_metrics", 모으기)
+
+        async def 차례():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                         base_url="http://testserver") as cl:
+                주소 = "/api/v1/stocks/quant-score/compare"
+                p = {"symbols": "QT8,QT9", "markets": "US,US"}
+                첫 = (await cl.get(주소, params=p, headers=H)).json()
+                둘 = (await cl.get(주소, params=p, headers=H)).json()   # 아직 모으는 중
+                for _ in range(40):
+                    await asyncio.sleep(0.1)
+                    if cache.get("qmetrics:US:QT8") is not None:
+                        break
+                셋 = (await cl.get(주소, params=p, headers=H)).json()
+                return 첫, 둘, 셋
+
+        try:
+            첫, 둘, 셋 = asyncio.run(차례())
+            줄 = {it["symbol"]: it for it in 첫["items"]}
+            assert 첫["pending"] == 1
+            assert 줄["QT8"]["pending"] is True and 줄["QT8"]["total_score"] is None
+            assert 줄["QT9"]["total_score"] is not None and not 줄["QT9"].get("pending"), "빠른 종목까지 기다리게 했다"
+            assert 둘["pending"] == 1
+            assert 셋["pending"] == 0
+            assert all(it["total_score"] is not None for it in 셋["items"])
+            assert 불림["모으기"].count("QT8") == 1, "다시 물을 때마다 처음부터 또 모았다"
+        finally:
+            for s in ("QT8", "QT9"):
+                cache.delete(f"qmetrics:US:{s}")
+
 
 class Test미국_상세_장외시세:
     """미국 종목 상세는 가격·지표를 다 모은 뒤 장전·장후 시세를 차례로 한 번 더

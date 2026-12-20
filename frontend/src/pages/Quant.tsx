@@ -16,17 +16,25 @@ import { 시세갱신주기 } from "@/hooks/useLivePrices";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록 } from "@/hooks/useWatchlistItems";
 import { use문서제목 } from "@/hooks/use문서제목";
+import { isETFStock } from "@/utils/etf";
 
 const FACTOR_LABEL_KO: Record<QuantFactorKey, string> = {
   value: "가치", quality: "품질", momentum: "모멘텀", growth: "성장", risk: "안정성",
 };
 
+/* ETF 탭은 없앴다 — ETF 는 퀀트 점수를 매기지 않는다(가치·품질·성장이 회사의 숫자라 ETF 에는 뜻이 없다.
+   사용자: "ETF는 퀀트점수 나오지 않도록 그냥 아예 없애줘") */
 const MARKET_TABS = [
   { id: "전체", label: "전체" },
   { id: "KR",   label: "국내" },
   { id: "US",   label: "해외" },
-  { id: "ETF",  label: "ETF"  },
 ];
+
+/** 퀀트 비교에 넣을 종목인가 — ETF(국내 ETF 는 시장이 KR 이라 이름으로 가린다)는 뺀다 */
+const 퀀트대상 = (it: { market: string; name?: string | null }) => !isETFStock(it.market, it.name);
+
+/** 한 번에 비교하는 최대 종목 수 — 서버(quant.py 의 비교_최대)와 같다 */
+const 비교_최대 = 60;
 
 type SortKey = "total" | QuantFactorKey;
 
@@ -105,7 +113,7 @@ export default function Quant() {
   );
 
   const filteredItems = useMemo(() => {
-    let list = (items ?? []) as any[];
+    let list = ((items ?? []) as any[]).filter(퀀트대상);
     if (marketTab !== "전체") list = list.filter((it) => it.market === marketTab);
     if (folderTab === "none") list = list.filter((it) => !it.folder_id);
     else if (folderTab !== "all") list = list.filter((it) => it.folder_id === folderTab);
@@ -114,7 +122,7 @@ export default function Quant() {
 
   const allCompareItems = useMemo(() => {
     if (portfolioTab !== null) {
-      let list = (pfItems as any[]);
+      let list = (pfItems as any[]).filter(퀀트대상);
       if (marketTab !== "전체") list = list.filter((i) => i.market === marketTab);
       const seen = new Set<string>();
       const out: { symbol: string; market: string; name: string }[] = [];
@@ -127,7 +135,7 @@ export default function Quant() {
       return out;
     }
     if (folderTab === "recent") {
-      let recentList = recentlyViewed;
+      let recentList = recentlyViewed.filter(퀀트대상);
       if (marketTab !== "전체") recentList = recentList.filter((s) => s.market === marketTab);
       return recentList.slice(0, 10).map((s) => ({ symbol: s.symbol, market: s.market, name: s.name }));
     }
@@ -141,7 +149,7 @@ export default function Quant() {
     }
     return out;
   }, [filteredItems, folderTab, recentlyViewed, marketTab, portfolioTab, pfItems]);
-  const compareItems = useMemo(() => allCompareItems.slice(0, 30), [allCompareItems]);
+  const compareItems = useMemo(() => allCompareItems.slice(0, 비교_최대), [allCompareItems]);
   const truncated = allCompareItems.length > compareItems.length;
 
   const { data: weightsData } = useQuery({
@@ -165,8 +173,8 @@ export default function Quant() {
      * 종목 묶음인데 순서만 다르면(탭을 옮겨 다니면 실제로 그렇게 된다)
      * 서랍이 갈려서 **똑같은 점수를 처음부터 다시** 계산했다.
      *
-     * 이 조회는 서버에서 분당 10회로 묶여 있고(quant.py 의 limiter),
-     * 한 번에 최대 서른 종목을 채점한다 — 이 화면에서 제일 비싼 요청이다.
+     * 이 조회는 서버에서 분당 30회로 묶여 있고(quant.py 의 limiter),
+     * 한 번에 최대 예순 종목을 채점한다 — 이 화면에서 제일 비싼 요청이다.
      * 탭을 몇 번 오가는 것만으로 그 한도를 태우면, 그다음부터는 화면이
      * 아예 안 나온다. 표는 아래에서 화면이 직접 정렬하므로(sortKey),
      * 받아 오는 순서는 어차피 상관없다.
@@ -182,13 +190,18 @@ export default function Quant() {
        비우면 비싼 요청이 끝날 때까지 화면이 빈칸이라, 실제로는 아무것도
        안 느려졌는데 훨씬 느리게 느껴진다. */
     placeholderData: (prev?: QuantCompareResult) => prev,
+    /* 처음 보는 종목은 서버가 지표를 모으는 데 몇 초씩 걸린다. 예전에는 그게 다 끝날 때까지
+       (종목이 많으면 십수 초) 표가 통째로 안 나왔다. 이제 서버는 2.5초 안에 된 것부터 돌려주고
+       나머지는 '계산 중(pending)' 으로 표시한 채 뒤에서 계속 모은다 — 그동안 3초마다 다시 물어
+       채워지는 대로 바꾼다. 다 채워지면 멈춘다(사용자: "퀀트점수 너무 느려") */
+    refetchInterval: (q) => ((q.state.data as QuantCompareResult | undefined)?.pending ?? 0) > 0 ? 3000 : false,
   });
 
   /* 표에 시세를 같이 띄운다. 점수만 보고는 "그래서 지금 얼마인데?" 를
      알 수 없어 매번 종목 상세로 들어가야 했다.
 
      관심종목 화면과 **같은 이름표 모양**을 쓰지만 캐시가 늘 겹치지는
-     않는다 — 저쪽은 관심+보유 전부, 여기는 최근 본 것까지 섞어 서른
+     않는다 — 저쪽은 관심+보유 전부, 여기는 최근 본 것까지 섞어 예순
      개로 자른 것이라 종목 묶음이 대개 다르다. (예전 주석은 '추가 요청이
      사실상 없다' 고 적어 두었는데, 그건 두 묶음이 같을 때만 맞는 말이다.)
      묶음이 같으면 공유되고, 다르면 이 화면 몫으로 한 번 더 받는다. */
@@ -267,7 +280,7 @@ export default function Quant() {
   /** 시장 탭까지 반영한 폴더별 종목 수. folderId 가 null 이면 전체 */
   const countIn = (folderId: number | null) =>
     ((items ?? []) as any[]).filter(
-      (i) => (marketTab === "전체" || i.market === marketTab) &&
+      (i) => 퀀트대상(i) && (marketTab === "전체" || i.market === marketTab) &&
              (folderId === null || i.folder_id === folderId),
     ).length;
 
@@ -357,7 +370,7 @@ export default function Quant() {
             tabs={[
               { id: "all", label: "전체", count: countIn(null) },
               { id: "recent", label: "최근조회", icon: Clock,
-                count: recentlyViewed.filter((r) => marketTab === "전체" || r.market === marketTab).length },
+                count: recentlyViewed.filter((r) => 퀀트대상(r) && (marketTab === "전체" || r.market === marketTab)).length },
               ...(folders ?? []).map((f: any) => ({ id: String(f.id), label: f.name, count: countIn(f.id) })),
               ...pfList.map((pf: any) => ({ id: `pf-${pf.id}`, label: pf.name, icon: Wallet })),
             ]}
@@ -367,8 +380,8 @@ export default function Quant() {
             <div className="flex items-start gap-2 rounded-xl border border-accent-amber/30 bg-accent-amber/10 px-3 py-2.5">
               <AlertCircle size={14} className="text-accent-amber flex-shrink-0 mt-0.5" />
               <p className="text-xs text-accent-amber break-keep leading-relaxed">
-                이 목록은 {allCompareItems.length}개인데 <b>한 번에 30개까지</b> 비교할 수 있어
-                앞쪽 30개만 계산했습니다. 폴더나 시장 탭으로 나눠 보면 전부 확인할 수 있어요.
+                이 목록은 {allCompareItems.length}개인데 <b>한 번에 {비교_최대}개까지</b> 비교할 수 있어
+                앞쪽 {비교_최대}개만 계산했습니다. 폴더나 시장 탭으로 나눠 보면 전부 확인할 수 있어요.
               </p>
             </div>
           )}
@@ -512,6 +525,15 @@ export default function Quant() {
                               );
                             })()}
                           </td>
+                          {row.pending ? (
+                            /* 서버가 아직 지표를 모으는 중 — 빈칸('—')으로 두면 '점수 없음' 과 구별이 안 된다 */
+                            <td colSpan={2 + Object.keys(FACTOR_LABEL_KO).length} className="px-3 py-2.5 text-right whitespace-nowrap">
+                              <span data-testid="계산중" className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+                                <span className="w-2 h-2 rounded-full bg-accent-blue/60 animate-pulse" aria-hidden />
+                                계산 중
+                              </span>
+                            </td>
+                          ) : (<>
                           <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${scoreColor(row.total_score)}`}>
                             {row.total_score != null ? row.total_score.toFixed(1) : "—"}
                           </td>
@@ -531,6 +553,7 @@ export default function Quant() {
                               </td>
                             );
                           })}
+                          </>)}
                         </tr>
                       );
                     })}
@@ -538,7 +561,11 @@ export default function Quant() {
                 </table>
               </div>
             )}
-            {isFetching && !scoreLoading && (
+            {(compareData?.pending ?? 0) > 0 ? (
+              <div className="px-3 py-2 text-xs text-text-muted border-t border-border/30">
+                {compareData?.pending}개 종목의 점수를 계산하고 있어요. 다 되면 저절로 채워져요
+              </div>
+            ) : isFetching && !scoreLoading && (
               <div className="px-3 py-2 text-xs text-text-muted border-t border-border/30">갱신 중...</div>
             )}
           </Card>
