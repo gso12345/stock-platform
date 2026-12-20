@@ -529,6 +529,7 @@ class Test미국_뉴스_주소:
                 ]
         monkeypatch.setattr("yfinance.Ticker", 뉴스종목)
         monkeypatch.setattr("app.services.news_service.get_us_news", lambda *a, **k: [])
+        monkeypatch.setattr("app.api.routes.stocks.news._구글뉴스", lambda *a, **k: [])   # 바깥에 안 나간다
         r = client.get("/api/v1/stocks/US/ZNEWS/news")
         assert r.status_code == 200
         제목 = {n["title"]: n for n in r.json()}

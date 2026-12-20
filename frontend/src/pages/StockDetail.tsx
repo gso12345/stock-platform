@@ -629,12 +629,15 @@ export default function StockDetail() {
           투자의견={!isKR ? analystData : null} on실시간={set실시간연결} />
       ) : loadingDetail ? (
         <div className="overflow-hidden">
-          <div className="px-1 pb-3 flex items-center gap-3 flex-wrap">
+          <div className="px-1 pb-3 flex flex-col gap-2">
             <span className="text-[2.125rem] leading-none font-mono font-bold text-text-dim">—</span>
-            <span role="status" aria-label="시세 불러오는 중" className="ml-auto w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
+            <div className="flex items-center gap-3 h-6">
+              <span className="h-4 w-28 rounded bg-bg-elevated"/>
+              <span role="status" aria-label="시세 불러오는 중" className="ml-auto w-4 h-4 border-2 border-accent-blue border-t-transparent rounded-full animate-spin"/>
+            </div>
           </div>
           {/* 뼈대는 실제로 그려질 모양과 같아야 한다. 지표는 이제 차트 아래 '통계' 로 내려갔으므로 여기서는 가격만
-              자리를 잡는다 */}
+              자리를 잡는다 — 가격 머리처럼 두 줄(현재가 / 등락·시간) */}
         </div>
       ) : null}
 

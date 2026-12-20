@@ -30,21 +30,21 @@ import { Card, 못불러옴 } from "@/components/ui";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { gradeColor, scoreColor, 상위글, 기준글 } from "@/utils/quant";
 
-/** 점수에 맞는 색값.
+/** 점수에 맞는 막대·게이지 색값.
  *
  *  SVG 는 클래스로 못 칠한다(stroke 는 CSS 변수로 받아야 한다). 그래서
- *  scoreColor 와 **같은 경계·같은 색**을 CSS 변수로 둔다 — scoreColor 가
- *  'text-good' 이면 여기는 'var(--good)'. 경계나 색이 어긋나면 같은 점수가
- *  글자와 막대에서 다른 색이 된다.
+ *  CSS 변수로 돌려준다. 경계는 scoreColor(글자)와 같다 — 60·40.
  *
- *  예전엔 초록·노랑·빨강 hex 였다. 빨강=오름으로 보는 사람에게 낮은 점수의
- *  빨간 막대가 '올랐다' 로 읽혔고, 노랑 가운데는 경고처럼 읽혔다. 좋다·나쁘다는
- *  오름·내림 색과 겹치지 않는 good·warn, 가운데는 글자색이다. */
+ *  예전엔 초록·노랑·빨강 hex 였다가(빨강=오름 설정에서 낮은 점수가 '올랐다' 로
+ *  읽혔다) 좋음·주의(초록·호박)였다 — 다섯 칸이 거의 다 초록이고 약점만 노랑인
+ *  신호등 같은 화면이었다(사용자: "퀀트점수 색깔 별로야 바꿔줘"). 이제 높낮이는
+ *  앱의 파랑 한 색의 진하기(60 위 진하게, 40~59 옅게), 약한 것만 주황이다
+ *  (index.css --score-*). */
 export function 점수색값(s: number | null): string {
   if (s == null) return "var(--text-dim)";
-  if (s >= 60) return "var(--good)";
-  if (s >= 40) return "var(--text-secondary)";
-  return "var(--warn)";
+  if (s >= 60) return "var(--score-hi)";
+  if (s >= 40) return "var(--score-mid)";
+  return "var(--score-lo)";
 }
 
 /**
@@ -152,10 +152,12 @@ export function 순위줄({ r }: { r: QuantRankInfo }) {
   );
 }
 
-/** 점수 막대 — 길이와 **색** 둘 다 점수를 따른다 */
+/** 점수 막대 — 길이와 **색** 둘 다 점수를 따른다.
+ *  바탕 줄은 카드와 다른 색이어야 '100 중 얼마' 가 보인다. 예전엔 bg-primary 라, 바탕이 같은 색인 칸(밝은 화면의
+ *  팩터 칸, 두 화면의 세부 지표 칸)에서는 바탕 줄이 안 보여 채운 막대만 떠 있었다 */
 function 막대({ score, 두껍게 }: { score: number | null; 두껍게?: boolean }) {
   return (
-    <div className={`${두껍게 ? "h-2" : "h-1"} rounded-full bg-bg-primary overflow-hidden`}>
+    <div className={`${두껍게 ? "h-2" : "h-1"} rounded-full bg-text-dim/20 overflow-hidden`} data-testid="점수막대">
       <div className="h-full rounded-full transition-all"
            style={{
              width: `${Math.max(0, Math.min(100, score ?? 0))}%`,
@@ -216,16 +218,17 @@ export default function QuantScoreView({
             {/* ── 강점·약점 ──
                 다섯 칸을 눈으로 훑어 제일 높은 것과 낮은 것을 찾는 일은
                 화면이 해야 한다. 사람이 매번 하면 그게 곧 안 보는 이유다.
-                칩은 good·warn 옅은 바탕에 같은 색 글자 — 초록·빨강이면 빨강=오름 설정에서 약점이 '오름' 으로 읽혔다 */}
+                칩은 파랑·주황 옅은 바탕에 같은 색 글자(퀀트 색, index.css --score-*) — 초록·빨강이면 빨강=오름
+                설정에서 약점이 '오름' 으로 읽혔다 */}
             {!기다림 && 강점 && 약점 && (
               <div className="flex flex-col gap-1" data-testid="강점약점">
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className="px-1.5 py-0.5 rounded bg-good/15 text-good font-semibold">강점</span>
+                  <span className="px-1.5 py-0.5 rounded bg-score-hi/15 text-score-hi-ink font-semibold">강점</span>
                   <span className="text-text-secondary">{강점.label}</span>
                   <span className={`font-mono font-bold ${scoreColor(강점.score)}`}>{강점.score}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className="px-1.5 py-0.5 rounded bg-warn/15 text-warn font-semibold">약점</span>
+                  <span className="px-1.5 py-0.5 rounded bg-score-lo/15 text-score-lo-ink font-semibold">약점</span>
                   <span className="text-text-secondary">{약점.label}</span>
                   <span className={`font-mono font-bold ${scoreColor(약점.score)}`}>{약점.score}</span>
                 </div>

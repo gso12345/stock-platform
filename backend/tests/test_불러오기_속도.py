@@ -508,8 +508,12 @@ class Test피드_읽기:
         본문 = inspect.getsource(N)
         i = 본문.index("def _fetch_kr():")
         구역 = 본문[i:본문.index("def _match_feed_kr", i)]
-        assert "httpx.get(google_rss" in 구역 and "timeout=" in 구역
-        assert "피드읽기(resp.content)" in 구역
+        # 구글 뉴스 받기는 국내·미국이 같이 쓰는 _구글뉴스 로 옮겼다(종목 뉴스 늘리기) — 거기가 시한을 지킨다
+        assert "_구글뉴스(" in 구역
+        받기 = inspect.getsource(N._구글뉴스)
+        assert "httpx.get(주소" in 받기 and "timeout=" in 받기
+        assert "피드읽기(resp.content)" in 받기
+        assert "feedparser.parse(" not in 받기.split('"""')[-1]   # 설명글 말고 코드에
 
 
 class Test내자산_뉴스_고르기:

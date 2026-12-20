@@ -299,6 +299,12 @@ export function 앞으로그달(r: 배당줄, 달: number): { date: string; amou
   return (r.upcoming ?? []).filter((x) => Number(x.date.split("-")[1]) === 달);
 }
 
+/** 배당월 → "3·6·9·12월". 한 달짜리와 열두 달(월·주배당)은 적을 뜻이 없어 null */
+export function 배당월글(months: number[] | null | undefined): string | null {
+  if (!months || months.length < 2 || months.length >= 12) return null;
+  return `${[...months].sort((a, b) => a - b).join("·")}월`;
+}
+
 /** "2026-09-03" → "3일 (목)" — 날짜별 목록에서 요일까지 보여 준다 */
 export function 날과요일(day: string): string {
   const d = new Date(`${day}T00:00:00`);
@@ -927,7 +933,7 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
                좁은 화면에서는 이름 아래에, 넓은 화면에서는 따로 칸에
                둔다 — 한 줄에 넷을 나란히 두면 휴대폰에서 다 뭉개진다. */
             const 근거있나 = !!(r.cycle
-              || (r.months && r.months.length > 1 && r.months.length < 12)
+              || 배당월글(r.months)
               || 지난것.length > 0
               || (r.pay_date && r.pay_date !== r.date));
             const 지난배당글 = 지난것.length > 0
@@ -1031,21 +1037,26 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
                   )}
                   {펼침 && (
                     <div className="mt-1 flex flex-col gap-0.5">
-                      {r.cycle && (
-                        <p className="text-2xs text-text-dim">{r.cycle}배당</p>
-                      )}
-                      {/* 몇 월에 주는지. 분기배당이라도 회사마다 달이 다르다.
-                          한 달짜리는 안 적는다 — '배당월 8' 은 바로 위에
-                          적힌 것을 한 번 더 말하는 줄이다 */}
-                      {r.months && r.months.length > 1 && r.months.length < 12 && (
-                        <p className="text-2xs text-text-dim">배당월 {r.months.join("·")}</p>
+                      {/* 주기와 배당월은 한 줄 — '분기배당 · 3·6·9·12월'.
+                          예전엔 '분기배당' 과 '배당월 3·6·9·12' 가 두 줄로 갈라져
+                          있었다(사용자: "분기배당 / 배당월 1,3,6 이런식으로 줄바꿈
+                          하는 것도 별로야"). 달 목록은 중간에서 꺾지 않는다.
+                          몇 월에 주는지는 분기배당이라도 회사마다 다르다.
+                          한 달짜리·열두 달은 안 적는다 — '8월' 은 바로 위에 적힌
+                          것을 한 번 더 말하고, 열두 달은 '월배당' 이 이미 말한다 */}
+                      {(r.cycle || 배당월글(r.months)) && (
+                        <p className="text-2xs text-text-dim whitespace-nowrap" data-testid="배당주기">
+                          {[r.cycle ? `${r.cycle}배당` : null, 배당월글(r.months)].filter(Boolean).join(" · ")}
+                        </p>
                       )}
                       {지난배당글 && (
                         <p className="text-2xs text-text-muted break-keep">지난 {지난배당글}</p>
                       )}
                       {r.pay_date && r.pay_date !== r.date && (
                         <p className="text-2xs text-text-dim">
-                          기준일 {날짜글(r.date)} · 입금일 {날짜글(r.pay_date)}
+                          <span className="whitespace-nowrap">기준일 {날짜글(r.date)}</span>
+                          {" · "}
+                          <span className="whitespace-nowrap">입금일 {날짜글(r.pay_date)}</span>
                         </p>
                       )}
                     </div>

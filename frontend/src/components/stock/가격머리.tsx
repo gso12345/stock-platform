@@ -80,63 +80,80 @@ function 가격머리({
   const 의견색 = 의견쪽 == null ? "text-text-muted" : 의견쪽 > 0 ? upColor : 의견쪽 < 0 ? downColor : "text-text-primary";
   const 여력 = pt?.current && pt?.mean ? ((pt.mean - pt.current) / pt.current) * 100 : null;
 
+  /* 아주 긴 가격은 글씨를 줄인다 — BRK-A 를 원화로 보면 ₩10억이 넘는다(14자). 휴대폰 폭에서 단추와 한 줄에 못 들어가
+     단추가 잘리거나 밀려나지 않게 한다. 보통 가격(₩254,183·$183.42)은 그대로 */
+  const 가격문자 = 가격글(price, 돈) ?? "—";
+  const 가격글씨 = 가격문자.length > 13 ? { fontSize: "1.5rem" } : 가격문자.length > 10 ? { fontSize: "1.75rem" } : undefined;
+
   return (
     <div className="overflow-hidden">
       {/* 현재가 + 등락 */}
-      <div className="px-1 pb-3 flex items-center gap-3 flex-wrap">
-        <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none">{가격글(price, 돈) ?? "—"}</span>
-        <div className={`flex items-center gap-1.5 ${등락색(changeRate)}`}>
-          {보합인가(changeRate) ? <Minus size={13}/> : (changeRate ?? 0) > 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>}
-          {change != null && change !== 0 && (
-            /* 등락 금액 — 현재가와 같은 자릿수 규칙(원은 정수, 달러는 소수 둘째), 기호는 빼고 부호만 */
-            <span className="text-base font-mono font-semibold num">
-              {change > 0 ? "+" : "-"}{(가격글(Math.abs(change), 돈) ?? "").replace(/^[₩$]/, "")}
-            </span>
+      {/* 두 줄로 나눈다 — 첫 줄은 현재가와 (미국 종목) 원화환산 단추, 둘째 줄은 등락·NXT·시간외·장 상태.
+          예전엔 한 줄에 다 넣고 넘치면 꺾었다. 원화환산을 누르면 가격이 길어지고($183.42 → ₩254,183) 단추 안에 환율
+          글까지 붙어, 휴대폰에서 단추가 가격 아래 줄로 떨어졌다(사용자: "원화환산 누르면 버튼이 종목 밑으로 내려가는
+          거 별로야"). 이제 단추는 첫 줄 오른쪽 끝에 붙박고 크기도 같다 — 환율은 단추 밑에 늘 작게 적는다 */}
+      <div className="px-1 pb-3 flex flex-col gap-2">
+        <div className="flex items-start justify-between gap-3">
+          <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none" style={가격글씨}>{가격문자}</span>
+          {!isKR && (
+            <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
+              <button
+                aria-pressed={showKRW} onClick={() => setShowKRW((v) => !v)}
+                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${
+                  showKRW
+                    ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
+                    : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
+                }`}
+                title={`1USD≈${exchangeRate.toLocaleString("ko-KR")}₩`}
+              >
+                ₩ 원화환산
+              </button>
+              <span className="text-2xs text-text-dim num whitespace-nowrap" data-testid="환율">
+                1달러 ≈ {exchangeRate.toLocaleString("ko-KR")}원
+              </span>
+            </div>
           )}
-          <span className="text-base font-mono num">({부호(changeRate)}{(changeRate ?? 0).toFixed(2)}%)</span>
         </div>
-        {!isKR && (
-          <button
-            aria-pressed={showKRW} onClick={() => setShowKRW((v) => !v)}
-            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${
-              showKRW
-                ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
-                : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
-            }`}
-            title={`1USD≈${exchangeRate.toLocaleString("ko-KR")}₩`}
-          >
-            ₩ 원화환산
-            {showKRW && <span className="text-2xs text-text-muted">(1USD≈{exchangeRate.toLocaleString("ko-KR")}₩)</span>}
-          </button>
-        )}
-        {showNxt && (
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title="대체거래소(넥스트레이드) 시세">
-            <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">NXT</span>
-            <span className="text-base font-mono font-semibold text-text-primary num">{가격글(nxt!.price, 돈)}</span>
-            <span className={`text-xs font-mono num ${등락색(nxt!.change_rate)}`}>
-              ({부호(nxt!.change_rate)}{(nxt!.change_rate ?? 0).toFixed(2)}%)
+        <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
+          <div className={`flex items-center gap-1.5 ${등락색(changeRate)}`}>
+            {보합인가(changeRate) ? <Minus size={13}/> : (changeRate ?? 0) > 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>}
+            {change != null && change !== 0 && (
+              /* 등락 금액 — 현재가와 같은 자릿수 규칙(원은 정수, 달러는 소수 둘째), 기호는 빼고 부호만 */
+              <span className="text-base font-mono font-semibold num">
+                {change > 0 ? "+" : "-"}{(가격글(Math.abs(change), 돈) ?? "").replace(/^[₩$]/, "")}
+              </span>
+            )}
+            <span className="text-base font-mono num">({부호(changeRate)}{(changeRate ?? 0).toFixed(2)}%)</span>
+          </div>
+          {showNxt && (
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title="대체거래소(넥스트레이드) 시세">
+              <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">NXT</span>
+              <span className="text-base font-mono font-semibold text-text-primary num">{가격글(nxt!.price, 돈)}</span>
+              <span className={`text-xs font-mono num ${등락색(nxt!.change_rate)}`}>
+                ({부호(nxt!.change_rate)}{(nxt!.change_rate ?? 0).toFixed(2)}%)
+              </span>
+            </div>
+          )}
+          {!isKR && extHoursPrice != null && (
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title={`${extHoursLabel} 시세`}>
+              <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">{extHoursLabel}</span>
+              <span className="text-base font-mono font-semibold text-text-primary num">{가격글(extHoursPrice, 돈)}</span>
+              <span className={`text-xs font-mono num ${등락색(extHoursChangeRate)}`}>
+                ({부호(extHoursChangeRate)}{(extHoursChangeRate ?? 0).toFixed(2)}%)
+              </span>
+            </div>
+          )}
+          {/* 예전에는 조건 없이 초록 점이 계속 뛰었다. 휴장이든, 값이 몇 시간 멈췄든 화면은 똑같이 '살아 있음' 이었다 */}
+          <div className="ml-auto flex items-center gap-1.5" aria-live="polite">
+            <span className={`w-1.5 h-1.5 rounded-full ${
+              장세션 === "regular" ? "bg-accent-green animate-pulse"
+              : 장세션 === "closed" ? "bg-text-dim"
+              : "bg-accent-yellow"}`}/>
+            <span className="text-xs text-text-muted">
+              {장세션 === "regular" ? "" : SESSION_LABEL[장세션] + " · "}
+              {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}
             </span>
           </div>
-        )}
-        {!isKR && extHoursPrice != null && (
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg-elevated" title={`${extHoursLabel} 시세`}>
-            <span className="text-xs font-bold px-1 py-0.5 rounded bg-accent-purple/15 text-accent-purple leading-none">{extHoursLabel}</span>
-            <span className="text-base font-mono font-semibold text-text-primary num">{가격글(extHoursPrice, 돈)}</span>
-            <span className={`text-xs font-mono num ${등락색(extHoursChangeRate)}`}>
-              ({부호(extHoursChangeRate)}{(extHoursChangeRate ?? 0).toFixed(2)}%)
-            </span>
-          </div>
-        )}
-        {/* 예전에는 조건 없이 초록 점이 계속 뛰었다. 휴장이든, 값이 몇 시간 멈췄든 화면은 똑같이 '살아 있음' 이었다 */}
-        <div className="ml-auto flex items-center gap-1.5" aria-live="polite">
-          <span className={`w-1.5 h-1.5 rounded-full ${
-            장세션 === "regular" ? "bg-accent-green animate-pulse"
-            : 장세션 === "closed" ? "bg-text-dim"
-            : "bg-accent-yellow"}`}/>
-          <span className="text-xs text-text-muted">
-            {장세션 === "regular" ? "" : SESSION_LABEL[장세션] + " · "}
-            {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}
-          </span>
         </div>
       </div>
 
