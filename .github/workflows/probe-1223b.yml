@@ -1,0 +1,143 @@
+name: 점검(임시) — 네이버 새 순위 길
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-1223b.yml"]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 모바일 목록 종류 — 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error, concurrent.futures as cf
+          MO = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36",
+                "Accept-Language": "ko-KR,ko;q=0.9", "Referer": "https://m.stock.naver.com/"}
+          def 받기(주소, 시한=12):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(주소, headers=MO), timeout=시한)
+                  return r.status, r.geturl(), r.read(), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, 주소, e.read(), time.time() - t
+              except Exception as e:
+                  return -1, 주소, repr(e).encode(), time.time() - t
+          종류 = ["marketValue", "up", "down", "upperLimit", "lowerLimit", "quantTop", "priceTop", "searchTop", "high52week", "low52week",
+                  "newHigh", "newLow", "high", "low", "dividend", "new", "management", "etf", "etn", "foreign", "tradingValue", "volume", "top", "bottom"]
+          주소들 = [f"https://m.stock.naver.com/api/stocks/{k}/KOSPI?page=1&pageSize=20" for k in 종류]
+          주소들 += [f"https://m.stock.naver.com/api/stocks/marketValue/{m}?page=1&pageSize=20" for m in ("ALL", "all", "KRX", "NXT")]
+          주소들 += ["https://m.stock.naver.com/api/stocks/marketValue?page=1&pageSize=20", "https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page=10&pageSize=100",
+                     "https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page=1&pageSize=200"]
+          with cf.ThreadPoolExecutor(8) as ex:
+              답 = list(ex.map(받기, 주소들))
+          for u, (s, 끝, 몸, t) in zip(주소들, 답):
+              try:
+                  j = json.loads(몸)
+                  줄 = j.get("stocks") if isinstance(j, dict) else j
+                  머리 = {k: v for k, v in j.items() if k != "stocks"} if isinstance(j, dict) else {}
+                  print(f"[모바일] {s} {t:.1f}s {len(몸)}B {u.split('/api/')[1]} · 줄 {len(줄 or [])} · {json.dumps(머리, ensure_ascii=False)[:260]} · 이름 {[x.get('stockName') for x in (줄 or [])[:5]]}", flush=True)
+              except Exception as e:
+                  print(f"[모바일] {s} {t:.1f}s {len(몸)}B {u.split('/api/')[1]} · {몸[:140]!r}", flush=True)
+          # 화면이 부르는 길 — 묶음 파일에서 찾는다
+          def 묶음길(쪽, 무늬):
+              s, 끝, 몸, t = 받기(쪽)
+              글 = 몸.decode("utf-8", "replace")
+              묶음 = sorted(set(re.findall(r'["\'(]((?:https?:)?//[^"\')]+?\.js|/[^"\')\s]+?\.js)', 글)))
+              print(f"--- {쪽} {s} → {끝} · 묶음 {len(묶음)}")
+              묶음 = [("https:" + m) if m.startswith("//") else (re.match(r"https?://[^/]+", 끝).group(0) + m if m.startswith("/") else m) for m in 묶음]
+              찾음 = {}
+              with cf.ThreadPoolExecutor(12) as ex:
+                  for m, (s2, _, 몸2, _t) in zip(묶음, ex.map(받기, 묶음[:140])):
+                      글2 = 몸2.decode("utf-8", "replace")
+                      for x in re.finditer(무늬, 글2):
+                          찾음.setdefault(x.group(0)[:150], (m[-40:], 글2[max(0, x.start() - 160): x.end() + 260]))
+              return 찾음
+          찾음 = 묶음길("https://m.stock.naver.com/domestic/capitalization/KOSPI", r'[`"\'/][^`"\'\s]{0,60}stocks/[^`"\']{1,80}')
+          for k, (m, 둘레) in list(찾음.items())[:50]:
+              print("  ·", k)
+          for k, (m, 둘레) in list(찾음.items())[:6]:
+              print("    둘레", re.sub(r"\s+", " ", 둘레)[:420])
+  pc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 새 화면이 부르는 길 — 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error, concurrent.futures as cf
+          PC = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                "Accept-Language": "ko-KR,ko;q=0.9", "Referer": "https://stock.naver.com/"}
+          def 받기(주소, 시한=12):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(주소, headers=PC), timeout=시한)
+                  return r.status, r.geturl(), r.read(), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, 주소, e.read(), time.time() - t
+              except Exception as e:
+                  return -1, 주소, repr(e).encode(), time.time() - t
+          쪽 = "https://stock.naver.com/market/stock/kr/stocklist/capitalization"
+          s, 끝, 몸, t = 받기(쪽)
+          글 = 몸.decode("utf-8", "replace")
+          print("쪽", s, len(몸), "· 005930 있나", "005930" in 글, "· api 글자", sorted(set(re.findall(r'/api/[a-zA-Z0-9/_\-?=&.{}$]{3,120}', 글)))[:30])
+          i = 글.find("005930")
+          if i > 0: print("둘레", 글[max(0, i - 400): i + 700])
+          묶음 = sorted(set(re.findall(r'["\'(]((?:https?:)?//[^"\')\s]+?\.js|/[^"\')\s]+?\.js)', 글)))
+          묶음 = [("https:" + m) if m.startswith("//") else ("https://stock.naver.com" + m if m.startswith("/") else m) for m in 묶음]
+          print("묶음", len(묶음))
+          길, 둘레들 = set(), []
+          with cf.ThreadPoolExecutor(12) as ex:
+              for m, (s2, _, 몸2, _t) in zip(묶음, ex.map(받기, 묶음[:160])):
+                  글2 = 몸2.decode("utf-8", "replace")
+                  for x in re.finditer(r'[`"\'](?:https?://[a-z.]*naver\.com)?/?(?:api/)?domestic/(?:market|stock|ranking|trend)[^`"\']{0,140}', 글2):
+                      if x.group(0) not in 길:
+                          길.add(x.group(0)); 둘레들.append(글2[max(0, x.start() - 200): x.end() + 300])
+          for g in sorted(길)[:70]: print("  ·", g[:200])
+          for d in 둘레들[:10]:
+              if "market" in d: print("    둘레", re.sub(r"\s+", " ", d)[:600])
+          # 그럴듯한 길들
+          후보 = ["https://stock.naver.com/api/domestic/market/stock/default?tradeType=KRX&marketType=ALL&orderType=marketSum&startIdx=0&pageSize=20",
+                  "https://stock.naver.com/api/domestic/market/stock/marketSum?tradeType=KRX&marketType=ALL&startIdx=0&pageSize=20",
+                  "https://stock.naver.com/api/domestic/market/stock?tradeType=KRX&marketType=ALL&orderType=marketSum&page=1&pageSize=20",
+                  "https://stock.naver.com/api/domestic/market/capitalization?tradeType=KRX&marketType=ALL&page=1&pageSize=20",
+                  "https://stock.naver.com/api/domestic/market/stocklist/capitalization?tradeType=KRX&page=1&pageSize=20"]
+          for u in 후보:
+              s, 끝, 몸, t = 받기(u); print(f"[후보] {s} {len(몸)}B {u.split('/api/')[1]} · {몸[:200]!r}")
+  others:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 우리가 쓰는 다른 네이버 길 — 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error, concurrent.futures as cf
+          H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+               "Accept-Language": "ko-KR,ko;q=0.9", "Referer": "https://m.stock.naver.com/"}
+          class 안따라감(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *a, **k): return None
+          열개 = urllib.request.build_opener(안따라감)
+          def 받기(주소, 시한=12):
+              t = time.time()
+              try:
+                  r = 열개.open(urllib.request.Request(주소, headers=H), timeout=시한)
+                  return r.status, r.headers.get("location") or "", r.read(), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, e.headers.get("location") or "", e.read(), time.time() - t
+              except Exception as e:
+                  return -1, "", repr(e).encode(), time.time() - t
+          주소들 = ["https://finance.naver.com/marketindex/", "https://finance.naver.com/marketindex/interestDailyQuote.naver?marketindexCd=IRR_CD91&page=1",
+                    "https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0&targetColumn=market_sum&sortOrder=desc", "https://finance.naver.com/sise/etf.naver",
+                    "https://api.stock.naver.com/chart/domestic/index/KOSPI/day?startDateTime=20261101&endDateTime=20261222",
+                    "https://api.stock.naver.com/forex/close/history?stockEndType=index&code=FX_USDKRW&timeframe=day&count=2&requestType=0",
+                    "https://m.stock.naver.com/api/forex/basic?symbol=FX_USDKRW", "https://m.stock.naver.com/api/index/KOSPI/basic",
+                    "https://m.stock.naver.com/api/market/domestic/interest", "https://m.stock.naver.com/api/rate/domestic", "https://m.stock.naver.com/api/rate/index",
+                    "https://m.stock.naver.com/api/news/stock/005930?pageSize=5&page=1", "https://m.stock.naver.com/api/stock/005930/basic", "https://m.stock.naver.com/api/stock/005930/integration",
+                    "https://m.stock.naver.com/api/stock/069500/etfAnalysis", "https://m.stock.naver.com/api/stock/005930/finance/annual",
+                    "https://stock.naver.com/api/domestic/detail/069500/ETFComponent", "https://api.stock.naver.com/stock/exchange/NASDAQ/marketValue?page=1&pageSize=5",
+                    "https://ac.stock.naver.com/ac?q=%EC%82%BC%EC%84%B1&target=stock"]
+          with cf.ThreadPoolExecutor(8) as ex:
+              for u, (s, 돌림, 몸, t) in zip(주소들, ex.map(받기, 주소들)):
+                  print(f"[그밖] {s} {t:.1f}s {len(몸)}B {u.split('naver.com')[0][8:]}naver.com{u.split('naver.com')[1][:80]} · 돌림 {돌림[:90]} · {몸[:70]!r}", flush=True)
