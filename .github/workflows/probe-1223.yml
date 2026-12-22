@@ -1,0 +1,93 @@
+name: 점검(임시) — 국내순위·속도
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/probe-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  naver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 네이버 시세표 — 읽기만
+        shell: python
+        run: |
+          import json, re, time, urllib.request, urllib.error, concurrent.futures as cf
+          PC = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+                "Accept-Language": "ko-KR,ko;q=0.9", "Referer": "https://finance.naver.com/"}
+          MO = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36",
+                "Accept-Language": "ko-KR,ko;q=0.9", "Referer": "https://m.stock.naver.com/"}
+          def 받기(주소, 머리, 시한=15):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(주소, headers=머리), timeout=시한)
+                  return r.status, r.geturl(), r.read(), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, 주소, e.read(), time.time() - t
+              except Exception as e:
+                  return -1, 주소, repr(e).encode(), time.time() - t
+          쪽 = [f"https://finance.naver.com/sise/{p}.{x}?sosok=0" for p in ("sise_market_sum", "sise_rise", "sise_fall", "sise_quant") for x in ("nhn", "naver")]
+          목록 = [f"https://m.stock.naver.com/api/stocks/{k}/{m}?page=1&pageSize=100" for k in ("marketValue", "up", "down", "quantTop", "priceTop", "searchTop") for m in ("KOSPI", "KOSDAQ")]
+          새 = [f"https://stock.naver.com/api/domestic/market/stock/default?tradeType=KRX&marketType=ALL&orderType={o}&startIdx=0&pageSize=100" for o in ("marketSum", "up", "down", "quantTop", "priceTop")]
+          with cf.ThreadPoolExecutor(8) as ex:
+              a = list(ex.map(lambda u: 받기(u, PC), 쪽)); b = list(ex.map(lambda u: 받기(u, MO), 목록 + 새))
+          for u, (s, 끝, 몸, t) in zip(쪽, a):
+              글 = 몸.decode("euc-kr", "replace")
+              머리칸 = re.findall(r"<th[^>]*>(.*?)</th>", 글, re.S)
+              print(f"[쪽] {s} {t:.1f}s {len(몸)}B {u[-34:]} → {끝[-60:]} · 우리 꼴 링크 {len(re.findall(r'/item/main.naver\?code=', 글))} · code= {len(re.findall(r'code=\d{6}', 글))} · 머리 {[re.sub('<.*?>', '', h).strip() for h in 머리칸][:14]}", flush=True)
+          s, 끝, 몸, t = a[1]
+          글 = 몸.decode("euc-kr", "replace")
+          i = 글.find("005930")
+          print("--- 시총 쪽 앞부분:", re.sub(r"\s+", " ", 글[:300]))
+          print("--- 005930 둘레:", re.sub(r"\s+", " ", 글[max(0, i - 300): i + 900]) if i > 0 else "없음")
+          for u, (s, 끝, 몸, t) in zip(목록 + 새, b):
+              try:
+                  j = json.loads(몸)
+                  줄 = j if isinstance(j, list) else (j.get("stocks") or j.get("result") or j.get("items") or [])
+                  print(f"[목록] {s} {t:.1f}s {len(몸)}B {u.split('naver.com')[1][:95]} · 열쇠 {list(j)[:9] if isinstance(j, dict) else '리스트'} · 줄 {len(줄)}", flush=True)
+                  if 줄 and ("KOSPI" in u or "marketType=ALL" in u):
+                      print("      첫 줄:", json.dumps(줄[0], ensure_ascii=False)[:900])
+              except Exception:
+                  print(f"[목록] {s} {t:.1f}s {len(몸)}B {u.split('naver.com')[1][:95]} · 글 {몸[:120]!r}", flush=True)
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: 운영 서버 — 읽기만
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error, concurrent.futures as cf
+          from urllib.parse import quote
+          B = "https://stock-platform-ksmu.onrender.com"; API = B + "/api/v1"
+          def 받기(길, 시한=60):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request((B if 길 == "/health" else API) + 길, headers={"User-Agent": "deploy-probe"}), timeout=시한)
+                  몸 = r.read(); return r.status, 몸, time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(), time.time() - t
+              except Exception as e:
+                  return -1, repr(e).encode(), time.time() - t
+          s, b, t = 받기("/health", 100); print(f"health {s} {t:.2f}s", flush=True)
+          print("=== 국내·해외 순위")
+          for 시장 in ("kr", "us"):
+              for c in ("시가총액", "상승률", "하락률", "거래량", "거래대금"):
+                  s, b, t = 받기(f"/dashboard/rankings/{시장}?category=" + quote(c))
+                  try:
+                      j = json.loads(b); 첫 = j[0] if isinstance(j, list) and j else j
+                      print(f"  {시장} {c} {s} {t:.2f}s 줄 {len(j) if isinstance(j, list) else '?'} 첫 줄 {json.dumps(첫, ensure_ascii=False)[:260]}", flush=True)
+                  except Exception:
+                      print(f"  {시장} {c} {s} {t:.2f}s {b[:200]!r}", flush=True)
+          def 재기(이름, 길들):
+              for 회 in (1, 2):
+                  t0 = time.time()
+                  with cf.ThreadPoolExecutor(6) as ex:
+                      r = list(ex.map(받기, 길들))
+                  print(f"  {이름} {회}번째 — 모두 {time.time() - t0:.1f}s · " + " · ".join(f"{g.split('/')[-1][:26]} {t:.2f}s{'' if s == 200 else f'({s})'}" for g, (s, b, t) in zip(길들, r)), flush=True)
+          print("=== 화면별(한꺼번에 여섯 개씩)")
+          재기("대시보드", ["/dashboard/kr?include_news=false", "/dashboard/us?include_news=false", "/dashboard/news/kr?sort=latest", "/dashboard/exchange", "/dashboard/us/rates"])
+          for m, c in (("KR", "005930"), ("KR", "095340"), ("US", "AAPL"), ("US", "DECK")):
+              p = f"/stocks/{m}/{c}"
+              재기(f"{m}/{c} 첫 화면", [p + "/detail", p + "/ohlcv?period=1y&interval=1d", p + "/ohlcv?period=1d&interval=5m", p + "/earnings", p + ("/nxt" if m == "KR" else "/analyst")])
+              재기(f"{m}/{c} 탭", [p + "/financials", p + "/fundamentals", p + "/metrics-history", p + "/forecasts", p + "/valuation-position", p + "/news?sort=latest"])
