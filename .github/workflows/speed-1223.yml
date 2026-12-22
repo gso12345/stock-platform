@@ -1,0 +1,108 @@
+name: 점검(임시) — 뜨는 시간·종목 화면 속도
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/speed-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ver: [main, claude/initial-load-performance-2RJGW]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: app
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ver }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r backend/requirements.txt py-spy 2>&1 | tail -2
+      - name: 재기
+        shell: python
+        run: |
+          import subprocess, time, json, os, signal, urllib.request, urllib.error, concurrent.futures as cf, collections, shutil, re
+          B = "http://127.0.0.1:8000"; API = B + "/api/v1"
+          py = shutil.which("python")
+          open("start.sh", "w").write(f"""cd {os.getcwd()}/backend
+          export DATABASE_URL=postgresql://postgres:app@127.0.0.1:5432/postgres APP_ENV=production SECRET_KEY={'x' * 40} FRONTEND_URL=https://example.com MALLOC_ARENA_MAX=2 PYTHONDONTWRITEBYTECODE=1
+          exec {py} -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning
+          """)
+          def 받기(길, 시한=90):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request((B if 길 == "/health" else API) + 길, headers={"User-Agent": "speed-probe"}), timeout=시한)
+                  몸 = r.read(); return r.status, 몸, time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(), time.time() - t
+              except Exception as e:
+                  return -1, repr(e).encode(), time.time() - t
+          def 띄우기(제한):
+              cmd = ["bash", "start.sh"]
+              if 제한:
+                  subprocess.run("sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null", shell=True)
+                  cmd = ["sudo", "systemd-run", "--scope", "--quiet", f"--uid={os.getuid()}", "-p", "CPUQuota=15%", "-p", "MemoryMax=512M", "-p", "MemorySwapMax=0"] + cmd
+              t = time.time()
+              p = subprocess.Popen(cmd, stdout=open("log.txt", "a"), stderr=subprocess.STDOUT)
+              while time.time() - t < 150:
+                  s, _, _ = 받기("/health", 5)
+                  if s == 200: break
+                  time.sleep(0.1)
+              print(f"포트 열림 {time.time() - t:.1f}s {'(0.15 CPU · 찬 디스크)' if 제한 else ''}", flush=True)
+              return p
+          def 끄기():
+              subprocess.run("sudo pkill -TERM -f 'uvicorn app.main:app'", shell=True); time.sleep(6)
+              subprocess.run("sudo pkill -KILL -f 'uvicorn app.main:app'", shell=True); time.sleep(1)
+          def 재기(이름, 길들):
+              t0 = time.time()
+              with cf.ThreadPoolExecutor(8) as ex:
+                  r = list(ex.map(받기, 길들))
+              print(f"  {이름} — 모두 {time.time() - t0:.1f}s · " + " · ".join(f"{g.split('/')[-1][:24]} {t:.2f}s{'' if s == 200 else f'({s})'}" for g, (s, b, t) in zip(길들, r)), flush=True)
+          print("== 처음 한 번(제한 없이) — DB 를 운영처럼 채운다", flush=True)
+          p = 띄우기(False); time.sleep(75); 끄기()
+          for 회 in (1, 2):
+              p = 띄우기(True)
+              재기("뜬 바로 뒤 대시보드", ["/dashboard/kr", "/dashboard/us/rates", "/dashboard/rankings/kr", "/dashboard/exchange", "/dashboard/news/kr?sort=latest"])
+              if 회 == 1: 끄기()
+          time.sleep(45)
+          def pid():
+              return subprocess.run("pgrep -f 'python.*uvicorn app.main:app' | tail -1", shell=True, capture_output=True, text=True).stdout.strip()
+          def 살피기(이름, 초):
+              return subprocess.Popen(["sudo", shutil.which("py-spy"), "record", "--gil", "-r", "200", "-d", str(초), "-f", "raw", "-o", f"spy-{이름}.txt", "-p", pid()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          for m, c in (("KR", "095340"), ("US", "DECK"), ("KR", "035900"), ("US", "ANET")):
+              q = f"/stocks/{m}/{c}"
+              살핌 = 살피기(c, 40)
+              재기(f"{m}/{c} 첫 화면", [q + "/detail", q + "/ohlcv?period=3mo&interval=1d", q + "/ohlcv?period=1d&interval=5m"] + ([q + "/nxt"] if m == "KR" else []))
+              재기(f"{m}/{c} 탭", [q + "/financials", q + "/fundamentals", q + "/metrics-history", q + "/forecasts", q + "/analyst", q + "/valuation-position", q + "/news?sort=latest", q + "/quant-score"])
+              재기(f"{m}/{c} 다시", [q + "/detail", q + "/financials", q + "/metrics-history", q + "/news?sort=latest"])
+              살핌.wait()
+          for m in ("095340", "DECK"):
+              try:
+                  줄들 = open(f"spy-{m}.txt").read().splitlines()
+              except OSError as e:
+                  print(m, e); continue
+              안, 잎, 속, 합 = collections.Counter(), collections.Counter(), collections.Counter(), 0
+              for 줄 in 줄들:
+                  스택, 수 = 줄.rsplit(" ", 1); 수 = int(수); 합 += 수
+                  틀 = 스택.split(";")
+                  앱 = [re.sub(r":\d+\)", ")", f) for f in 틀 if re.search(r"\((app/|.*backend/app/)", f)]
+                  if 앱: 안[앱[-1]] += 수
+                  for f in set(앱): 속[f] += 수
+                  잎[re.sub(r":\d+\)", ")", 틀[-1])] += 수
+              print(f"== {m} GIL 표본 {합}")
+              for 제목, c in (("앱 함수(가장 안쪽)", 안), ("앱 함수(품은 것까지)", 속), ("잎", 잎)):
+                  print("  --", 제목)
+                  for k, v in c.most_common(22): print(f"     {v / max(합, 1) * 100:5.1f}%  {k[:130]}")
+          끄기()
+      - if: always()
+        run: grep -vi "cookie\|crumb" log.txt | tail -40 | cut -c1-250 || true
