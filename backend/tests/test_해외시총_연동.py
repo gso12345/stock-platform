@@ -442,6 +442,20 @@ class Test종목상세:
         불린.clear()
         assert P.표로_채운_상세("ETF", "SPY", {"price": 600.0, "market_cap": 0})["market_cap"] == round(5e12 / 10000 * 600)
         assert 불린 == [("ETF", "SPY")]
+        불린.clear()
+        assert P.표로_채운_상세("US", "SPY", {"price": 600.0, "market_cap": 0})["market_cap"] == round(5e12 / 10000 * 600), \
+            "해외 ETF 를 US 주소로 열어도(예전에 담은 보유) — 운영에서 US/SPY 만 비었다"
+        assert 불린 == [("US", "SPY"), ("ETF", "SPY")], "주식 표에 없을 때만 ETF 표를 본다"
+
+    def test_주식_표에_있는_해외_종목은_ETF_표를_안_본다(self, monkeypatch):
+        불린 = []
+
+        def 표(시장, 종목):
+            불린.append((시장, 종목))
+            return {"price": 100.0, "market_cap": 1e12} if 시장 == "US" else {"price": 1.0, "market_cap": 9e99}
+        monkeypatch.setattr(S, "한종목", 표)
+        assert P.표로_채운_상세("US", "AAPL", {"price": 110.0, "market_cap": 0})["market_cap"] == round(1e12 / 100 * 110)
+        assert 불린 == [("US", "AAPL")]
 
     def test_모르는_시가총액은_0_이_아니라_빈칸(self, monkeypatch):
         monkeypatch.setattr(S, "한종목", lambda 시장, 종목: None)

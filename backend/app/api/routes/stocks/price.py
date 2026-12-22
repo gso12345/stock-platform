@@ -291,12 +291,13 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
         return d
     # ETF 는 스크리닝의 ETF 표에서 — 국내 ETF 는 네이버 ETF 목록의 시가총액, 미국 ETF 는 야후 줄의 순자산. 예전엔 ETF
     # 시장 주소를 아예 안 봤고, 국내 ETF(KR 주소)는 주식 표에 없어 빈손이었다. 상세의 원천(네이버 종목·야후 시세)은
-    # ETF 시가총액을 안 줘 0 이 그대로 나갔다(사용자: "ETF 시가총액 0으로 나와")
+    # ETF 시가총액을 안 줘 0 이 그대로 나갔다(사용자: "ETF 시가총액 0으로 나와"). 해외 ETF 를 US 주소로 열어도
+    # (예전에 담은 보유·관심종목) 주식 표에 없으니 ETF 표로 — 운영에서 ETF/SPY 는 나오고 US/SPY 만 비었다
     코드 = symbol.split(".")[0]
     try:
         from app.services.screening.service import 한종목
         줄 = 한종목(market, symbol) if market != "ETF" else None
-        if not 줄 and market in ("KR", "ETF"):
+        if not 줄:
             줄 = 한종목("ETF", 코드 if re.fullmatch(r"[0-9A-Z]{6}", 코드) and 코드[:1].isdigit() else symbol)
     except Exception:
         줄 = None
