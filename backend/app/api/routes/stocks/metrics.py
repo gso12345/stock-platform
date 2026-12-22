@@ -104,7 +104,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     if 겹침.도는중인가(ck) and _stale_mh:
         return _stale_mh                     # 이미 뒤에서 받고 있다 — 지난 값으로 답한다
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _process(fin_df, bal_df, shares, hist):
@@ -478,7 +478,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
     if fetchcache.빈손인가(ck):
         return stale or 옛판 or 빈값         # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     # 네이버 종목 코드 — 국내 여섯 자리('005930', 새 코드는 '0000J0' 처럼 글자가 섞인다)만
     네이버코드 = symbol.split(".")[0].upper() if market == "KR" else ""

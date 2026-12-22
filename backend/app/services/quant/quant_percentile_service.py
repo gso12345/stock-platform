@@ -31,14 +31,14 @@
 분포가 된다. 앞서 지은 분포(DB)의 80% 이상이고 시장별 최소(최소표) 이상일 때만 새로 짓고, 아니면 앞 분포를 쓴다.
 일배치(scheduler)와, 분포가 6시간 넘게 묵었을 때 요청이 뒤에서 한 번 부른다.
 """
+from __future__ import annotations
+
 import asyncio
 import logging
 import threading
 import time
 
-import numpy as np
-import pandas as pd
-
+from app.core.느린모듈 import np, pd
 from app.db.database import SessionLocal
 from app.models.stock import QuantPercentileCache
 from app.core.cache import cache as mem_cache

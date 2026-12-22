@@ -25,12 +25,12 @@ import { 오름색, 내림색, usePnlColors } from "@/hooks/usePnlColors";
 import 차트틀 from "@/components/chart/ChartFrame";
 import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
-import { StatCell } from "@/components/stock/DetailBits";
+import { StatCell, 원화단추 } from "@/components/stock/DetailBits";
 
 
 export default function 투자의견탭({
   analystData, analystSubTab, consensusPeriod, exchangeRate, forecasts, loadingForecasts = false, isKR, isMobile, loadingAnalyst, setAnalystSubTab, setConsensusPeriod, setShowKRW, showKRW,
-  의견오류, 의견다시, 전망오류, 전망다시,
+  의견오류, 의견다시, 전망오류, 전망다시, 대가칸,
 }: {
   analystData: unknown;
   analystSubTab: "opinion" | "consensus";
@@ -53,6 +53,8 @@ export default function 투자의견탭({
   /** 컨센서스(전망)를 못 받았을 때의 error */
   전망오류?: unknown;
   전망다시?: () => void;
+  /** 투자 대가 보유 — '투자의견' 에서 합의 카드와 리포트 목록 사이. 리포트가 길어 맨 아래에 두면 안 보인다 */
+  대가칸?: React.ReactNode;
 }) {
     const 배색 = useSettingsStore((s) => s.colorScheme);
     /* 컨센서스 그래프의 매출·영업이익·순이익 — 아래 이름표로 빼고 넣는다(훅은 맨 위에서 — 그래프는 조건부로 그린다) */
@@ -132,17 +134,7 @@ export default function 투자의견탭({
             onChange={(id) => setAnalystSubTab(id as any)}
           />
           {!isKR && (
-            <button
-              aria-pressed={showKRW} onClick={() => setShowKRW(v => !v)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg border transition-all ${
-                showKRW
-                  ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
-                  : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
-              }`}
-            >
-              ₩ 원화
-              {showKRW && <span className="text-2xs text-text-muted">(1USD≈{exchangeRate.toLocaleString("ko-KR")}₩)</span>}
-            </button>
+            <원화단추 showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate} />
           )}
         </div>
 
@@ -154,13 +146,19 @@ export default function 투자의견탭({
           </div>
         ) : !!의견오류 && !ad ? (
           /* 못 받았는데 '자료가 아직 없어요' 라고 하면 이 종목엔 의견이 없는 줄 안다 — 다시 누르면 되는 일이 대부분이다 */
-          <div className="rounded-xl border border-border bg-bg-card">
-            <못불러옴 사유={의견오류} 다시={의견다시} compact />
-          </div>
+          <>
+            <div className="rounded-xl border border-border bg-bg-card">
+              <못불러옴 사유={의견오류} 다시={의견다시} compact />
+            </div>
+            {대가칸}
+          </>
         ) : !ad || (!pt && !cs && !nc && reports.length === 0) ? (
-          <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
-            <p className="text-text-secondary text-sm">투자의견 자료가 아직 없어요</p>
-          </div>
+          <>
+            <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
+              <p className="text-text-secondary text-sm">투자의견 자료가 아직 없어요</p>
+            </div>
+            {대가칸}
+          </>
         ) : (
           <>
             {/* ── 컨센서스 보조 정보 (국내: Naver, 해외: 펀더멘털 기반) ── */}
@@ -295,6 +293,8 @@ export default function 투자의견탭({
                 </div>
               )}
             </div>
+
+            {대가칸}
 
             {/* ── 최근 애널리스트 리포트 ── */}
             {reports.length > 0 && (

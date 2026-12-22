@@ -24,6 +24,7 @@
 """
 from fastapi import APIRouter
 
+from app.api.길붙이기 import 길_붙이기
 from . import price, quant, metrics, news, analyst, flows, valuation
 from ._공용 import (                       # noqa: F401  — 예전 이름 유지
     limiter, cache, yf_service, _SYMBOL_PATTERN, _run, _시한내결과,
@@ -34,9 +35,9 @@ router = APIRouter(prefix="/stocks", tags=["종목"])
 
 # 쪼개기 전 파일에 적혀 있던 차례 그대로. 바꾸면 주소가 다른 함수로 간다.
 for _조각 in (price, quant, metrics, news, analyst, flows):
-    router.include_router(_조각.router)
+    길_붙이기(router, _조각.router)
 # 가치 위치 — 주가예측 메뉴를 지우며 /predict 에서 옮겨 왔다. 맨 뒤에 둔다(앞의 주소 차례를 바꾸지 않게)
-router.include_router(valuation.router)
+길_붙이기(router, valuation.router)
 
 # 예전 이름으로 부르던 것들 — 검사 코드와 다른 모듈이 쓴다
 get_stock_price     = price.get_stock_price

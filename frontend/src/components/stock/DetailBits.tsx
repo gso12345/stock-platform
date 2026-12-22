@@ -1,7 +1,7 @@
 /**
- * 종목 상세가 쓰는 작은 부품 넷.
+ * 종목 상세가 쓰는 작은 부품들.
  *
- * 종목 상세 한 파일이 3,173줄이라 탭을 떼어 내는 중인데, 이 넷은 떼어 낸
+ * 종목 상세 한 파일이 3,173줄이라 탭을 떼어 내는 중인데, 이것들은 떼어 낸
  * 탭과 남은 본문이 함께 쓴다. 한쪽에 두면 다른 쪽이 그 파일을 통째로
  * 끌어오게 되므로 따로 뺀다.
  *
@@ -43,6 +43,32 @@ export function PeriodToggle({ finPeriod, setFinPeriod }: {
         </button>
       ))}
     </div>
+  );
+}
+
+/* ── 원화환산 단추 ───────────────────────────────────────── */
+/** 달러 ↔ 원화. 가격 머리·재무제표·투자의견이 같은 것을 쓴다. 눌러도 글과 크기가 그대로다 — 예전엔 켜면 단추 안에
+ *  '(1USD≈1,400₩)' 이 붙어 길어졌고, 휴대폰에서 단추가 아랫줄로 떨어졌다(사용자: "원화환산 누르면 버튼이 종목 밑으로
+ *  내려가는 거 별로야"). 환율은 머리의 단추 밑에 적혀 있고, 여기서는 title 로 본다 */
+export function 원화단추({ showKRW, setShowKRW, exchangeRate, className = "" }: {
+  showKRW: boolean;
+  setShowKRW: React.Dispatch<React.SetStateAction<boolean>>;
+  exchangeRate: number;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={showKRW} onClick={() => setShowKRW((v) => !v)}
+      className={`flex-shrink-0 flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${
+        showKRW
+          ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
+          : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
+      } ${className}`}
+      title={`1USD≈${exchangeRate.toLocaleString("ko-KR")}₩`}
+    >
+      ₩ 원화환산
+    </button>
   );
 }
 

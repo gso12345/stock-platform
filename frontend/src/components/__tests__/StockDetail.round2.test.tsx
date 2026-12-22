@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { 종목상세원문 as 원본 } from "./stockDetailSource";
+import { 종목상세원문 as 원본, 종목상세본문 } from "./stockDetailSource";
 import 수급원본 from "../stock/SupplyDemandTab.tsx?raw";
 import 최근조회원본 from "../../utils/recentlyViewed.ts?raw";
 import 캐시원본 from "../../api/queryClient.ts?raw";
@@ -80,10 +80,9 @@ describe("받아 놓고 안 쓰던 것을 보여 준다", () => {
     /* 컨센서스는 연간으로만 온다 — 분기 표에 'E' 열이 붙으면 엉뚱한 해의 추정치가 분기 옆에 선다 */
     expect(코드).toMatch(/const fcstYears = 기간 === "annual"/);
   });
-  it("실적발표 D-day 를 헤더에서 보여 준다", () => {
-    /* 뉴스 탭 안쪽에 묻혀 있어 탭을 옮기고 스크롤해야 보였다 */
-    expect(코드).toMatch(/const 실적Dday = useMemo/);
-    expect(코드, "지난 발표일을 걸러야 한다").toMatch(/x\.t >= 오늘\.getTime\(\)/);
+  it("실적발표일은 공시 쪽에만 — 본체는 묻지도, 머리에 배지로 적지도 않는다", () => {
+    /* 사용자: "실적발표일을 공시쪽으로 옮겨줘". 배지 때문에 종목을 열 때마다 제일 느린 요청을 하나 더 기다렸다 */
+    expect(코드만(종목상세본문)).not.toMatch(/getEarnings|실적Dday/);
   });
 });
 
@@ -214,8 +213,9 @@ describe("모양을 앱에 맞춘다", () => {
     expect(코드.slice(j, j + 400)).toMatch(/w-11 h-11/);
   });
   it("토글이 눌린 상태를 알려 준다", () => {
-    /* 지워도 통과하지 않게 개수로 못 박는다 — 원화 토글은 가격 머리·재무·투자의견 세 곳 */
-    expect((코드.match(/aria-pressed=\{showKRW\}/g) ?? []).length).toBe(3);
+    /* 원화 토글은 한 부품(DetailBits 원화단추)을 가격 머리·재무·투자의견 세 곳이 쓴다 — 지워도 통과하지 않게 개수로 못 박는다 */
+    expect((코드.match(/aria-pressed=\{showKRW\}/g) ?? []).length).toBe(1);
+    expect((코드.match(/<원화단추 /g) ?? []).length).toBe(3);
     expect(코드).toMatch(/aria-pressed=\{로그\}/);
     expect(코드).toMatch(/aria-pressed=\{모양 === value\}/);
     /* 모양 고르기는 한 부품을 보통 화면·전체화면 두 곳에서 쓴다 */

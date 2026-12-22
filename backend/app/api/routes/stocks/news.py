@@ -550,7 +550,7 @@ async def get_stock_news(
             return matched
 
         # US: yfinance 뉴스
-        import yfinance as yf
+        from app.core.느린모듈 import yf
         def _fetch_us():
             try:
                 ticker = yf.Ticker(symbol)

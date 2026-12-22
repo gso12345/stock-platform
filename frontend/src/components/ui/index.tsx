@@ -205,7 +205,10 @@ export function MarketBadge({ market, name }: { market: string; name?: string | 
                    "text-accent-green bg-accent-green/10 classic:bg-accent-green/15 classic:border-accent-green/30";
   /* 새 디자인(A. 맑음) — 테두리 없이 옅은 바탕만. 테두리까지 두르면 작은 글자 둘레가 붐볐다.
      classic: 은 설정에서 예전 디자인을 고른 사람의 모양(테두리 + 조금 진한 바탕 — utils/디자인모양.ts) */
-  return <span className={`text-2xs px-1.5 py-0.5 rounded font-bold classic:border ${cls}`}>{글}</span>;
+  /* 눌리지도 꺾이지도 않는다 — 긴 종목명과 한 줄에 서면 배지가 글자 하나 폭까지 눌려 'U / S' 두 줄이 됐다(사용자:
+     "관심종목 종목명이 긴거 때문에 US가 줄바꿈 처리되는 거 수정해줘"). 앱 전체가 overflow-wrap: anywhere 라(index.css)
+     줄일 수 있는 칸은 낱말 안에서도 꺾인다. 모자라면 이름이 '…' 로 잘린다 */
+  return <span className={`inline-block flex-shrink-0 whitespace-nowrap text-2xs px-1.5 py-0.5 rounded font-bold classic:border ${cls}`}>{글}</span>;
 }
 
 /* ── 묶음 제목 ─────────────────────────────────────────── */

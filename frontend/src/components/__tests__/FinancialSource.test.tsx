@@ -21,7 +21,7 @@ function 그리기(financials: any, isKR = false, finSubTab = "income") {
         getVal: (k: string, y: string) => 연간.find((r) => r.period === y)?.[k] ?? null,
       }}
       financials={financials} isKR={isKR} isMobile={false} loadingFin={false} market={isKR ? "KR" : "US"} symbol="TEST" selectedMetric="revenue"
-      setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
+      setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
       showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />,
   );
 }

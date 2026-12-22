@@ -216,14 +216,6 @@ export default function StockDetail() {
     retry: 1, staleTime: 900_000,
   });
 
-  const { data: earningsData } = useQuery({
-    queryKey: ["earnings", m, sym],
-    queryFn: () => stocksApi.getEarnings(m, sym),
-    /* 다음 실적발표 D-day 를 헤더 배지로 쓴다. ETF 는 실적이 없다 — 묻지 않는다 */
-    enabled: 올바른종목 && !isETF,
-    staleTime: 3_600_000,
-  });
-
   /* 미국 종목 머리의 투자의견 요약 — 투자의견 탭과 같은 열쇠라 한쪽에서 받은 것을 같이 쓴다. 상세가 온 뒤에(ETF 가
      아니라는 것을 안 뒤에) 묻는다 */
   const { data: analystData } = useQuery({
@@ -432,20 +424,6 @@ export default function StockDetail() {
     ] as 지표칸[];
   }, [d, 기본PER, 기본EPS, 지표오는중, isKR, 돈, fmt, upColor, downColor]);
 
-  /* 다음 실적발표까지 며칠 — 헤더 배지. 이미 지난 날짜가 섞여 올 수 있어 오늘 이후 것 중 가장 가까운 것 */
-  const 실적Dday = useMemo(() => {
-    const 목록: string[] = (earningsData as any)?.upcoming?.filter(Boolean) ?? [];
-    if (!목록.length) return null;
-    const 오늘 = new Date(); 오늘.setHours(0, 0, 0, 0);
-    const 앞으로 = 목록
-      .map((s) => ({ s, t: new Date(s).getTime() }))
-      .filter((x) => Number.isFinite(x.t) && x.t >= 오늘.getTime())
-      .sort((a, b) => a.t - b.t)[0];
-    if (!앞으로) return null;
-    const 남은날 = Math.round((앞으로.t - 오늘.getTime()) / 86_400_000);
-    return 남은날 === 0 ? "오늘" : `D-${남은날}`;
-  }, [earningsData]);
-
   const [담기열림, set담기열림] = useState(false);
   const [복사됨, set복사됨] = useState(false);
 
@@ -608,11 +586,6 @@ export default function StockDetail() {
             {isETF ? "ETF" : (isKR ? (d?.market ?? "KR") : m)}
           </span>
           {d?.sector && <span className="text-xs px-1.5 py-0.5 rounded bg-bg-elevated border border-border text-text-muted flex-shrink-0 whitespace-nowrap">{d.sector}</span>}
-          {실적Dday && (
-            <span className="text-xs px-1.5 py-0.5 rounded bg-accent-yellow/10 border border-accent-yellow/30 text-accent-yellow font-semibold flex-shrink-0 whitespace-nowrap">
-              실적 {실적Dday}
-            </span>
-          )}
           {내보유 && (
             <span className="text-xs px-1.5 py-0.5 rounded bg-accent-green/10 border border-accent-green/30 text-accent-green font-semibold flex-shrink-0 whitespace-nowrap">
               보유 {내보유.수량.toLocaleString("ko-KR")}주
@@ -690,7 +663,7 @@ export default function StockDetail() {
                          showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate} />
             )}
 
-            {mainTab === "news" && <NewsTab market={m} symbol={sym} isKR={isKR} 돈={돈} />}
+            {mainTab === "news" && <NewsTab market={m} symbol={sym} isKR={isKR} isETF={isETF} 돈={돈} />}
 
             {mainTab === "daily" && <DailyTab market={m} symbol={sym} isKR={isKR} 돈={돈} />}
 
@@ -699,6 +672,8 @@ export default function StockDetail() {
 
             {/* 보유비중 탭 — ETF 전용 */}
             {mainTab === "holdings" && isETF && <EtfHoldingsTab symbol={sym} market={m} />}
+            {/* 이 ETF 를 가진 투자 대가(13F) — 종목은 투자의견 탭에 있는데 ETF 는 그 탭이 없다. 아무도 없으면 안 그린다 */}
+            {mainTab === "holdings" && isETF && !isKR && <이종목대가 symbol={sym} />}
 
             {mainTab === "community" && <CommunityTab market={m} symbol={sym} />}
           </Suspense>
@@ -774,10 +749,6 @@ export default function StockDetail() {
           </div>
         )}
 
-        {/* 이 종목을 가진 투자 대가(13F) — 미국 종목·ETF 만. 아무도 없으면 그리지 않는다 */}
-        {mainTab === "chart" && !isKR && !/^\d/.test(sym) && (
-          <Suspense fallback={null}><이종목대가 symbol={sym} /></Suspense>
-        )}
       </div>
 
       {/* 담기 창 — 관심종목 화면이 쓰는 것을 그대로 쓴다(필요할 때 받는다) */}

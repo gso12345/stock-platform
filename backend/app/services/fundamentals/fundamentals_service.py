@@ -255,7 +255,7 @@ async def _fetch_fin_원천(symbol: str, market: str) -> dict:
 
 
 async def _yf_financials(symbol: str, market: str) -> dict:
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 

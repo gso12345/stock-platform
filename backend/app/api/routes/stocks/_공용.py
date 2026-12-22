@@ -19,6 +19,7 @@
 import asyncio
 import concurrent.futures
 import logging
+import time
 
 from fastapi import APIRouter
 from slowapi import Limiter
@@ -237,10 +238,14 @@ async def get_kr_price(symbol: str) -> dict:
         return stale
 
     # 4순위: 순위 캐시에서 해당 종목 가격 추출
+    #
+    # 하루가 넘은 순위의 가격은 안 쓴다 — 서버가 뜰 때 DB 에 남긴 마지막 순위를 깔아서(국내순위_사진_불러오기), 며칠 잠들어
+    # 있었으면 며칠 전 가격일 수 있다
+    하루전 = time.time() - 86400
     for cat in ("시가총액", "상승률", "거래량"):
         rank_cache = cache.get_stale(f"rank:kr:{cat}") or []
         for r in rank_cache:
-            if r.get("symbol") == symbol and r.get("price"):
+            if r.get("symbol") == symbol and r.get("price") and (r.get("as_of") or 0) > 하루전:
                 result = {
                     "symbol": symbol, "name": r.get("name", ""),
                     "price": r["price"], "change": r.get("change", 0),

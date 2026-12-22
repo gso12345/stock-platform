@@ -1,4 +1,3 @@
-import feedparser
 import os
 import re
 import html as _html
@@ -6,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 from datetime import datetime, timezone, timedelta
 from app.core.cache import cache
+from app.core.느린모듈 import feedparser
 from app.core.backoff import 쉼표
 from app.core.executor import background_executor
 from app.core import health

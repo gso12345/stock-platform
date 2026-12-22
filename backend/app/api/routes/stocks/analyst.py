@@ -77,7 +77,7 @@ async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbo
         if (답 := 예산_쓰기(request, "earnings", 지난)) is not None:
             return 답
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():
@@ -164,7 +164,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     if fetchcache.빈손인가(ck):
         return stale_analyst or {}            # 방금 물어봤는데 빈손이었다
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     code6 = symbol.replace(".KS","").replace(".KQ","") if market == "KR" else ""
 

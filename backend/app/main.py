@@ -38,6 +38,7 @@ from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 �
 from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 사용 통계 테이블 생성 보장
 from app.models.push import PushSubscription, PushKey  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
 from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
+from app.api.길붙이기 import 길_붙이기
 from app.api.websocket.price_stream import stream_prices, stream_indices, MAX_STREAM_SYMBOLS
 from app.services.scheduler import start_background_tasks
 
@@ -56,10 +57,12 @@ else:
     _masked = _db_url.split("@")[-1] if "@" in _db_url else _db_url
     _startup_log.info(f"✅ PostgreSQL 사용 중: ...@{_masked}")
 
-try:
-    Base.metadata.create_all(bind=engine)
-except Exception as _db_init_err:
-    logging.warning(f"DB 초기화 실패 (서버는 계속 실행): {_db_init_err}")
+# 운영(PostgreSQL)의 표는 뜰 때 도장이 다르면 만든다(_표_준비) — 여기서 하면 뜰 때마다 표 쉰 개를 하나씩 묻는다
+if _db_url.startswith("sqlite"):
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as _db_init_err:
+        logging.warning(f"DB 초기화 실패 (서버는 계속 실행): {_db_init_err}")
 
 # 전역 기본 한도.
 #
@@ -82,12 +85,23 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint", default_limits=["
 _is_prod = settings.APP_ENV == "production"
 
 
-@asynccontextmanager
-async def lifespan(application: FastAPI):
-    # startup
+def _표_준비() -> list[str]:
+    """DB 의 표·칸·인덱스를 지금 코드에 맞춘다. 못 한 것들을 돌려준다(없으면 모두 됐다).
+
+    뜰 때마다 하지 않는다 — 표 모양이 지난번과 같으면(app/db/도장.py) 건너뛴다."""
     from sqlalchemy import inspect, text
     import re as _re
+    못한것: list[str] = []
+
+    def _못함(글: str) -> None:
+        못한것.append(글)
+        _startup_log.warning(글)
+
     try:
+        try:
+            Base.metadata.create_all(bind=engine)
+        except Exception as _db_init_err:
+            _못함(f"DB 초기화 실패 (서버는 계속 실행): {_db_init_err}")
         inspector = inspect(engine)
         tables = inspector.get_table_names()
 
@@ -112,7 +126,7 @@ async def lifespan(application: FastAPI):
                         conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {effective_def}"))
                         conn.commit()
             except Exception as me:
-                logging.getLogger(__name__).warning(f"컬럼 추가 실패 {table}.{col}: {me}")
+                _못함(f"컬럼 추가 실패 {table}.{col}: {me}")
 
         _add_col_if_missing("watchlists",  "user_id",   "INTEGER REFERENCES users(id)",  "INTEGER")
         _add_col_if_missing("strategies",  "user_id",   "INTEGER REFERENCES users(id)",  "INTEGER")
@@ -180,7 +194,7 @@ async def lifespan(application: FastAPI):
                     conn.commit()
                 logging.getLogger(__name__).info(f"{table}.{col} 을 {new_type} 으로 확장")
             except Exception as me:
-                logging.getLogger(__name__).warning(f"컬럼 확장 실패 {table}.{col}: {me}")
+                _못함(f"컬럼 확장 실패 {table}.{col}: {me}")
 
         _widen_col("kr_tickers", "market", "VARCHAR(30)")
         _widen_col("kr_tickers", "symbol", "VARCHAR(30)")
@@ -197,7 +211,7 @@ async def lifespan(application: FastAPI):
                     conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{col} ON {table} ({col})"))
                     conn.commit()
             except Exception as me:
-                logging.getLogger(__name__).warning(f"인덱스 생성 실패 {table}.{col}: {me}")
+                _못함(f"인덱스 생성 실패 {table}.{col}: {me}")
 
         for _table, _col in [
             ("watchlists", "user_id"),
@@ -216,36 +230,6 @@ async def lifespan(application: FastAPI):
         ]:
             _add_index_if_missing(_table, _col)
 
-        # 기존 portfolio_items 중 portfolio_id가 없는(=다중 포트폴리오 도입 이전) 항목을
-        # 사용자별 "기본 포트폴리오"로 일괄 편입
-        if "portfolio_items" in tables and "portfolios" in inspector.get_table_names():
-            from app.db.database import SessionLocal
-            from app.models.stock import Portfolio as _Portfolio, PortfolioItem as _PortfolioItem
-
-            mdb = SessionLocal()
-            try:
-                orphan_user_ids = [
-                    r[0] for r in mdb.query(_PortfolioItem.user_id)
-                    .filter(_PortfolioItem.portfolio_id.is_(None))
-                    .distinct().all()
-                ]
-                for uid in orphan_user_ids:
-                    default_pf = mdb.query(_Portfolio).filter(_Portfolio.user_id == uid).first()
-                    if not default_pf:
-                        default_pf = _Portfolio(name="기본 포트폴리오", user_id=uid)
-                        mdb.add(default_pf)
-                        mdb.commit()
-                        mdb.refresh(default_pf)
-                    mdb.query(_PortfolioItem).filter(
-                        _PortfolioItem.user_id == uid, _PortfolioItem.portfolio_id.is_(None)
-                    ).update({"portfolio_id": default_pf.id})
-                mdb.commit()
-            except Exception as pe:
-                mdb.rollback()
-                logging.getLogger(__name__).warning(f"기본 포트폴리오 백필 실패: {pe}")
-            finally:
-                mdb.close()
-
         if "users" in tables and not settings.DATABASE_URL.startswith("sqlite"):
             with engine.connect() as conn:
                 try:
@@ -262,7 +246,7 @@ async def lifespan(application: FastAPI):
                 Base.metadata.create_all(bind=engine)
                 _startup_log.info("커뮤니티 테이블 생성 완료")
             except Exception as _ct_err:
-                _startup_log.warning(f"커뮤니티 테이블 생성 실패: {_ct_err}")
+                _못함(f"커뮤니티 테이블 생성 실패: {_ct_err}")
 
         # 커뮤니티 성능 인덱스 (복합 인덱스 — CREATE INDEX IF NOT EXISTS는 멱등)
         try:
@@ -287,7 +271,7 @@ async def lifespan(application: FastAPI):
                         _startup_log.info(f"검색 인덱스 없이 진행: {_trgm_err}")
                 _startup_log.info("커뮤니티 성능 인덱스 생성 완료")
         except Exception as _idx_err:
-            _startup_log.warning(f"커뮤니티 인덱스 생성 스킵: {_idx_err}")
+            _못함(f"커뮤니티 인덱스 생성 스킵: {_idx_err}")
 
         # 누락 컬럼 추가 (스키마 변경 시 자동 마이그레이션)
         #
@@ -351,10 +335,10 @@ async def lifespan(application: FastAPI):
                         _mc.commit()
                     _added += 1
                 except Exception as _col_err:
-                    _startup_log.warning(f"컬럼 추가 실패 {_table}.{_col}: {_col_err}")
+                    _못함(f"컬럼 추가 실패 {_table}.{_col}: {_col_err}")
             _startup_log.info(f"컬럼 마이그레이션 완료 (추가 {_added}, 이미 존재 {_skipped})")
         except Exception as _mig_err:
-            _startup_log.warning(f"컬럼 마이그레이션 스킵: {_mig_err}")
+            _못함(f"컬럼 마이그레이션 스킵: {_mig_err}")
 
         """자산 스냅샷의 한 벌 제약을 (user, day) → (user, portfolio, day) 로.
 
@@ -424,53 +408,98 @@ async def lifespan(application: FastAPI):
                             _startup_log.info("옛 스냅샷 제약 %s 를 지웠습니다", 이름)
                         except Exception as _e:
                             _sc.rollback()
-                            _startup_log.warning(
-                                "옛 스냅샷 제약 %s 를 못 지웠습니다: %s — "
-                                "포트폴리오별 자산 흐름이 안 쌓입니다", 이름, _e)
+                            _못함(f"옛 스냅샷 제약 {이름} 를 못 지웠습니다: {_e} — "
+                                  "포트폴리오별 자산 흐름이 안 쌓입니다")
                     if 남은것:
                         _startup_log.info("자산 스냅샷 제약을 포트폴리오별로 넓혔습니다")
                     else:
                         _startup_log.info("자산 스냅샷 제약은 이미 포트폴리오별입니다")
         except Exception as _snap_err:
-            _startup_log.warning(f"자산 스냅샷 제약 변경 스킵: {_snap_err}")
-
-        # 피드 검색 — 옛 글의 search_text 채우기
-        #
-        # 컬럼을 만든 이후에 쓴 글만 검색되면, 검색이 되긴 되므로 한참 뒤에야
-        # 빈 것을 알아챈다. 한 묶음만 하고 나머지는 다음 시작 때 이어서 한다 —
-        # 0.15 CPU 에서 수천 건을 한꺼번에 올리면 그동안 앱이 안 뜬다.
-        try:
-            from app.api.routes.community import 시작할때_검색문장_채우기
-            _n = 시작할때_검색문장_채우기()
-            if _n:
-                _startup_log.info(f"검색문장 채움: {_n}건 (남은 것은 다음 시작 때)")
-        except Exception as _bf_err:
-            _startup_log.warning(f"검색문장 채우기 스킵: {_bf_err}")
+            _못함(f"자산 스냅샷 제약 변경 스킵: {_snap_err}")
     except Exception as e:
-        logging.getLogger(__name__).warning(f"마이그레이션 스킵: {e}")
+        _못함(f"마이그레이션 스킵: {e}")
 
-    # JWT 시크릿 키를 DB에서 로드 (없으면 생성 후 저장) — 배포해도 키가 유지됨
+    return 못한것
+
+
+def _뒤늦은_손질() -> None:
+    """포트가 열린 뒤에 해도 되는 옛 자료 손질. 셋 다 대개 할 일이 없다 — 예전에는 뜰 때마다 이것까지 마쳐야 포트가
+    열려서, 깨어나길 기다리는 사람이 그만큼 더 기다렸다."""
+    # 1) 기존 portfolio_items 중 portfolio_id가 없는(=다중 포트폴리오 도입 이전) 항목을
+    #    사용자별 "기본 포트폴리오"로 일괄 편입
+    from app.db.database import SessionLocal
+    from app.models.stock import Portfolio as _Portfolio, PortfolioItem as _PortfolioItem
+    mdb = SessionLocal()
+    try:
+        orphan_user_ids = [
+            r[0] for r in mdb.query(_PortfolioItem.user_id)
+            .filter(_PortfolioItem.portfolio_id.is_(None))
+            .distinct().all()
+        ]
+        for uid in orphan_user_ids:
+            default_pf = mdb.query(_Portfolio).filter(_Portfolio.user_id == uid).first()
+            if not default_pf:
+                default_pf = _Portfolio(name="기본 포트폴리오", user_id=uid)
+                mdb.add(default_pf)
+                mdb.commit()
+                mdb.refresh(default_pf)
+            mdb.query(_PortfolioItem).filter(
+                _PortfolioItem.user_id == uid, _PortfolioItem.portfolio_id.is_(None)
+            ).update({"portfolio_id": default_pf.id})
+        mdb.commit()
+    except Exception as pe:
+        mdb.rollback()
+        _startup_log.warning(f"기본 포트폴리오 백필 실패: {pe}")
+    finally:
+        mdb.close()
+
+    # 2) 피드 검색 — 옛 글의 search_text 채우기
+    #
+    # 컬럼을 만든 이후에 쓴 글만 검색되면, 검색이 되긴 되므로 한참 뒤에야
+    # 빈 것을 알아챈다. 한 묶음만 하고 나머지는 다음 시작 때 이어서 한다 —
+    # 0.15 CPU 에서 수천 건을 한꺼번에 올리지 않는다.
+    try:
+        from app.api.routes.community import 시작할때_검색문장_채우기
+        _n = 시작할때_검색문장_채우기()
+        if _n:
+            _startup_log.info(f"검색문장 채움: {_n}건 (남은 것은 다음 시작 때)")
+    except Exception as _bf_err:
+        _startup_log.warning(f"검색문장 채우기 스킵: {_bf_err}")
+
+    # 3) 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다(app/models/usage.py 참고)
+    try:
+        from app.core.trends import 옛기록_옮기기
+        옛기록_옮기기()
+    except Exception as _tr_err:
+        _startup_log.warning(f"옛 사용 통계 옮기기 스킵: {_tr_err}")
+
+
+def _서명키_준비(담긴키: "str | None") -> None:
+    """JWT 시크릿 키 — DB 의 것을 쓴다(없으면 만들어 저장). 배포해도 키가 유지된다."""
+    from app.core import security as _security
     try:
         import secrets as _secrets
-        from app.core import security as _security
         from sqlalchemy import text as _text
-        with engine.connect() as _conn:
-            _conn.execute(_text("""
-                CREATE TABLE IF NOT EXISTS system_settings (
-                    key VARCHAR(100) PRIMARY KEY,
-                    value TEXT NOT NULL
-                )
-            """))
-            _conn.commit()
-            _row = _conn.execute(_text("SELECT value FROM system_settings WHERE key = 'jwt_secret'")).fetchone()
-            if _row:
-                _security.SECRET_KEY = _row[0]
-            else:
-                _new_key = "sp-" + _secrets.token_hex(32)
-                _conn.execute(_text("INSERT INTO system_settings (key, value) VALUES ('jwt_secret', :v)"), {"v": _new_key})
+        if 담긴키:
+            _security.SECRET_KEY = 담긴키
+        else:
+            with engine.connect() as _conn:
+                _conn.execute(_text("""
+                    CREATE TABLE IF NOT EXISTS system_settings (
+                        key VARCHAR(100) PRIMARY KEY,
+                        value TEXT NOT NULL
+                    )
+                """))
                 _conn.commit()
-                _security.SECRET_KEY = _new_key
-            _security.키_출처 = "db"
+                _row = _conn.execute(_text("SELECT value FROM system_settings WHERE key = 'jwt_secret'")).fetchone()
+                if _row:
+                    _security.SECRET_KEY = _row[0]
+                else:
+                    _new_key = "sp-" + _secrets.token_hex(32)
+                    _conn.execute(_text("INSERT INTO system_settings (key, value) VALUES ('jwt_secret', :v)"), {"v": _new_key})
+                    _conn.commit()
+                    _security.SECRET_KEY = _new_key
+        _security.키_출처 = "db"
         # 무엇으로 서명하는지 분명히 남긴다 — DB 키가 환경변수 SECRET_KEY 보다 이긴다(있어도 DB 키로 서명한다)
         logging.getLogger(__name__).info(
             "JWT 서명 키: DB(system_settings.jwt_secret)의 키를 씁니다 (환경변수 SECRET_KEY %s)",
@@ -484,13 +513,21 @@ async def lifespan(application: FastAPI):
             logging.getLogger(__name__).warning(
                 f"JWT 시크릿 키 DB 로드 실패 — {_security.키_출처} 키로 서명합니다: {_key_err}")
 
-    # 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다
-    # (app/models/usage.py 참고). 위에서 system_settings 를 만든 뒤라야 한다
-    try:
-        from app.core.trends import 옛기록_옮기기
-        옛기록_옮기기()
-    except Exception as _tr_err:
-        logging.getLogger(__name__).warning(f"옛 사용 통계 옮기기 스킵: {_tr_err}")
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    # 뜰 때 DB 에서 필요한 것은 두 칸뿐이다 — 서명 키와, 표가 지금 코드와 맞는다는 도장(app/db/도장.py)
+    from app.db import 도장 as _도장
+    뜰때값 = _도장.읽기(engine, ("jwt_secret", _도장.칸))
+    이번도장 = _도장.지금()
+    표맞음 = _도장.맞나(뜰때값.get(_도장.칸), 이번도장)
+    못한것 = [] if 표맞음 else _표_준비()
+    _서명키_준비(뜰때값.get("jwt_secret"))
+    if 표맞음:
+        _startup_log.info("표 모양이 지난번과 같아 표 준비를 건너뜁니다")
+    else:
+        # system_settings 표가 있어야 찍는다 — 서명 키를 준비하며 만든다
+        _도장.찍기(engine, 뜰때값.get(_도장.칸), 이번도장, 못한것)
 
     # 스레드 수를 실제 CPU 할당량에 맞춘다. 컨테이너에서 os.cpu_count()는
     # 호스트 코어 수를 돌려주므로, 그대로 두면 0.1 CPU 에 수십 개가 뜬다.
@@ -512,7 +549,15 @@ async def lifespan(application: FastAPI):
     from app.core.http import 서버루프_정하기
     서버루프_정하기()
 
+    손질 = asyncio.create_task(asyncio.to_thread(_뒤늦은_손질))
+
     yield
+
+    # 뜨자마자 꺼지는 경우 — 하던 손질은 마치고 닫는다
+    try:
+        await asyncio.wait_for(asyncio.shield(손질), timeout=5)
+    except Exception as _jb_err:
+        logging.getLogger(__name__).warning(f"뒤늦은 손질을 못 마침: {type(_jb_err).__name__}")
 
     # 같이 쓰던 바깥 연결을 닫는다 — 열린 채 끝나면 경고가 남고 상대 서버에 연결이 매달린다
     try:
@@ -712,27 +757,27 @@ app.add_middleware(
 # 맨 바깥 — 너무 큰 본문은 다른 무엇보다 먼저, 앱이 읽기 전에 거른다(app/core/본문제한.py)
 app.add_middleware(본문크기제한)
 
-app.include_router(auth.router,      prefix="/api/v1")
-app.include_router(search.router,    prefix="/api/v1")
-app.include_router(dashboard.router, prefix="/api/v1")
-app.include_router(stocks.router,    prefix="/api/v1")
-app.include_router(screening.router, prefix="/api/v1")
-app.include_router(backtest.router,  prefix="/api/v1")
-app.include_router(watchlist.router,  prefix="/api/v1")
-app.include_router(portfolio.router, prefix="/api/v1")
-app.include_router(admin_routes.router, prefix="/api/v1")
-app.include_router(community.router,    prefix="/api/v1")
-app.include_router(dm_routes.router,    prefix="/api/v1")
+길_붙이기(app.router, auth.router, prefix="/api/v1")
+길_붙이기(app.router, search.router, prefix="/api/v1")
+길_붙이기(app.router, dashboard.router, prefix="/api/v1")
+길_붙이기(app.router, stocks.router, prefix="/api/v1")
+길_붙이기(app.router, screening.router, prefix="/api/v1")
+길_붙이기(app.router, backtest.router, prefix="/api/v1")
+길_붙이기(app.router, watchlist.router, prefix="/api/v1")
+길_붙이기(app.router, portfolio.router, prefix="/api/v1")
+길_붙이기(app.router, admin_routes.router, prefix="/api/v1")
+길_붙이기(app.router, community.router, prefix="/api/v1")
+길_붙이기(app.router, dm_routes.router, prefix="/api/v1")
 # 브라우저에서 터진 것을 받는 자리. 사용자가 제보자 역할을 안 해도 되게 한다.
-app.include_router(clienterr.router,    prefix="/api/v1")
+길_붙이기(app.router, clienterr.router, prefix="/api/v1")
 # 가격 알림 — "삼성전자 8만원 되면 알려줘"
-app.include_router(alerts.router,       prefix="/api/v1")
+길_붙이기(app.router, alerts.router, prefix="/api/v1")
 # 공모주 — 상장일 시초가 예측
-app.include_router(ipo_routes.router,   prefix="/api/v1")
+길_붙이기(app.router, ipo_routes.router, prefix="/api/v1")
 # 투자 대가 — SEC 13F 로 본 유명 투자자의 미국 주식
-app.include_router(guru_routes.router,  prefix="/api/v1")
+길_붙이기(app.router, guru_routes.router, prefix="/api/v1")
 # 웹 푸시 — 앱을 닫아도 알림이 휴대폰에
-app.include_router(push_routes.router,  prefix="/api/v1")
+길_붙이기(app.router, push_routes.router, prefix="/api/v1")
 
 
 @app.websocket("/ws/indices")

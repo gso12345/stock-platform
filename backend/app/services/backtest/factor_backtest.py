@@ -25,11 +25,12 @@
 
 이 파일은 숫자만 다룬다(받기·담아 두기는 routes/backtest).
 """
+from __future__ import annotations
+
 import math
 from typing import NamedTuple, Optional
 
-import numpy as np
-
+from app.core.느린모듈 import np
 from app.services.market.bars import 종가정리
 
 #: 1년(거래일) — 변동성·52주 고점을 재는 길이

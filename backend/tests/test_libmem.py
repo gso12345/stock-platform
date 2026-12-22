@@ -130,11 +130,21 @@ class Test실제_측정값:
     """하드코딩된 표가 아니라 이 서버에서 실제로 잰 값이어야 한다."""
 
     def test_무거운_라이브러리가_실제로_잡힌다(self):
-        # 앱을 띄우면 pandas 는 반드시 로드된다
-        import app.main  # noqa: F401
-        assert "pandas" in libmem._measured, \
-            "계측이 앱 import 보다 늦게 켜지면 무거운 라이브러리를 하나도 못 잡는다"
-        assert libmem._measured["pandas"]["self"] > 5 * libmem.MB
+        """pandas 는 처음 쓸 때 읽는다(core/느린모듈) — 그때도 계측을 지나야 한다.
+
+        새 파이썬에서 본다 — 이 프로세스에서는 다른 시험 파일이 앱보다 먼저 pandas 를 읽었을 수 있다."""
+        import subprocess
+        나온 = subprocess.run(
+            [sys.executable, "-c",
+             "import app.main\n"
+             "from app.core import libmem\n"
+             "from app.core.느린모듈 import pd\n"
+             "assert 'pandas' not in libmem._measured, '뜰 때부터 읽었다'\n"
+             "pd.DataFrame\n"
+             "print(libmem._measured['pandas']['self'])"],
+            capture_output=True, text=True, timeout=60)
+        assert 나온.returncode == 0, 나온.stderr[-600:]
+        assert int(나온.stdout.split()[-1]) > 5 * libmem.MB
 
     def test_앱_패키지가_로드되는_순간_켜진다(self):
         # app/__init__.py 가 가장 이른 시점이다. main.py 에서 켜면 이미 늦다.

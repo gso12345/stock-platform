@@ -1,5 +1,5 @@
-import yfinance as yf
-import pandas as pd
+from __future__ import annotations
+
 import logging
 import math
 import os
@@ -9,9 +9,9 @@ import warnings
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
-from yfinance.exceptions import YFTickerMissingError
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe
+from app.core.느린모듈 import pd, yf
 from app.core.cpu import 낮은_우선순위
 from app.core.겹침 import 한번만_스레드
 
@@ -71,7 +71,8 @@ def 야후세션_시한_걸기() -> bool:
         return False
 
 
-야후세션_시한_걸기()
+# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 건다
+yf.읽은뒤(야후세션_시한_걸기)
 
 # 일봉은 history(raise_errors=True) 로 받는다(아래 _야후일봉). yfinance 는 이 인자 대신 전역 설정
 # (yf.config.debug.hide_exceptions)을 끄라고 경고하지만, 전역을 끄면 앱의 다른 야후 호출이 모두 예외를 던지게 된다.
@@ -86,7 +87,7 @@ def _야후일봉(symbol: str, **받을것) -> "pd.DataFrame | None":
     종목에 '잠시 뒤 다시 해 주세요' 라고 하거나, 거꾸로 잠깐의 실패를 '없는 종목' 이라며 다시 시도를 내밀지 않는다"""
     try:
         return yf.Ticker(symbol).history(**받을것, raise_errors=True)
-    except YFTickerMissingError:            # 자료 없음(YFPricesMissingError) · 시간대 없음(YFTzMissingError)
+    except yf.exceptions.YFTickerMissingError:            # 자료 없음(YFPricesMissingError) · 시간대 없음(YFTzMissingError)
         return None
 
 PRICE_TTL  = 120     # 현재가 캐시 120초 (30→120: 외부 API 호출 빈도 75% 감소)

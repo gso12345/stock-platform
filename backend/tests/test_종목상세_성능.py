@@ -152,8 +152,8 @@ class Test마감_하나:
         assert 걸린 < 0.5, f"{걸린:.2f}초 — 마감이 작업마다 새로 시작한다"
 
     def test_야후_요청마다_시한(self):
-        from yfinance.data import YfData
         from app.services.market import yf_service as Y
+        YfData = Y.yf.data.YfData          # 처음 쓸 때 읽고, 읽은 바로 뒤 시한을 건다(core/느린모듈)
         assert Y._시한_줄이기(None) == Y.YF_요청시한
         assert Y._시한_줄이기(Y.YF_요청시한 + 20) == Y.YF_요청시한
         assert Y._시한_줄이기(1) == 1                       # 더 짧게 부른 것은 그대로
@@ -163,8 +163,8 @@ class Test마감_하나:
     def test_나중에_끼운_세션에도_시한(self):
         """yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다 — 그 세션에도 시한이 붙어야 한다"""
         from yfinance._http import new_session
-        from yfinance.data import YfData
         from app.services.market import yf_service as Y
+        YfData = Y.yf.data.YfData
         옛세션 = YfData()._session
         새 = new_session()
         받은 = {}

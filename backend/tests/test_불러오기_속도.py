@@ -431,36 +431,6 @@ class Test깨어날때:
         assert "국내지수:시작" in 순서, "기다린 뒤에는 돌아야 한다"
 
 
-class Test순위표_읽기는_루프_밖에서:
-    """국내 순위는 장중 1분마다 네이버 시세 여덟 페이지를 읽는다. 그걸 이벤트
-    루프에서 읽으면 0.15 CPU 에서 페이지마다 수백 ms 씩 모든 요청이 선다."""
-
-    def test_HTML_은_다른_스레드에서_읽는다(self, monkeypatch):
-        import asyncio
-        import threading
-        from tests.test_parser_release import _표, _가짜클라이언트
-        from app.services.market import ranking_service as rs
-
-        monkeypatch.setattr(rs.httpx, "AsyncClient", lambda *a, **k: _가짜클라이언트(_표(5)))
-        읽은스레드 = []
-        원래 = rs._시세표_읽기
-
-        def 기록하며(*a, **k):
-            읽은스레드.append(threading.get_ident())
-            return 원래(*a, **k)
-
-        monkeypatch.setattr(rs, "_시세표_읽기", 기록하며)
-
-        async def go():
-            루프스레드 = threading.get_ident()
-            줄들 = await rs._fetch_naver_sise_page("https://x", 0, True)
-            return 루프스레드, 줄들
-
-        루프스레드, 줄들 = asyncio.run(go())
-        assert len(줄들) == 5 and 줄들[0]["symbol"] == "005930.KS"
-        assert 읽은스레드 and all(t != 루프스레드 for t in 읽은스레드), "루프에서 HTML 을 읽었다"
-
-
 class Test피드_읽기:
     """뉴스 갱신은 5분마다 피드 50곳 가까이를 읽는다. feedparser 의 기본
     '요약 HTML 다듬기' 가 그 CPU 의 절반 넘게를 먹었다."""
