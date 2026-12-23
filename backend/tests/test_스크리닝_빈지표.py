@@ -290,7 +290,7 @@ def test_KRX_가_로그인을_요구하면_관리자_화면에_그렇게_알리�
     monkeypatch.setattr(settings, "KRX_ID", "")
     monkeypatch.setattr(S, "원천_받기", True)
     맡김: list = []
-    monkeypatch.setattr(S, "_일_맡기기", lambda 칸: 맡김.append(칸))
+    monkeypatch.setattr(S, "_일_맡기기", lambda 칸, 빈것만=False: 맡김.append(칸))
     monkeypatch.setattr(S, "_원천때", {})
     monkeypatch.setattr(S, "_시도때", {"kr_krx": time.time() - 2 * 3600})
     S._원천_챙기기("KR")

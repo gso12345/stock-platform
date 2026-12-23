@@ -688,6 +688,37 @@ describe("서버가 시장을 처음 받는 중", () => {
     expect(screen.queryByRole("status", { name: "시장 전체를 받는 중" })).toBeNull();
   }, 10000);
 
+  it("서버가 표를 새로 짓는 중이면(한참 만에 열었다) 옛 표를 먼저 보이고, 새 표가 올 때까지 다시 묻는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      run.mockResolvedValueOnce(응답(기본줄들.slice(0, 1), { renewing: true }));
+      run.mockResolvedValueOnce(응답(기본줄들.slice(0, 1), { renewing: true }));
+      run.mockResolvedValue(응답(기본줄들, { renewing: false }));
+      그리기();
+      expect(await screen.findByText("NVIDIA Corporation")).toBeTruthy();
+      expect(screen.queryByRole("status", { name: "시장 전체를 받는 중" })).toBeNull();
+      expect(run).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_500);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("Xyz Holdings")).toBeNull();
+      await vi.advanceTimersByTimeAsync(10_500);
+      expect(await screen.findByText("Xyz Holdings")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(run).toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("서버가 끝내 표를 못 지으면 열두 번에서 그친다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      run.mockResolvedValue(응답(기본줄들, { renewing: true }));
+      그리기();
+      expect(await screen.findByText("NVIDIA Corporation")).toBeTruthy();
+      for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(10_500);
+      expect(run).toHaveBeenCalledTimes(12);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("아직 하나도 못 받았으면 '맞는 종목이 없어요' 가 아니라 받는 중", async () => {
     run.mockResolvedValue(응답([], { building: { done: 0, total: 0 } }));
     그리기();

@@ -375,7 +375,8 @@ class Test나눠_훑는가:
         첫바퀴 = set(받은)
         받은.clear()
         asyncio.run(R.refresh_us_rows())
-        assert not (set(받은) & 첫바퀴), "같은 것을 또 받았다"
+        # 묶음마다 맨 앞에 늘 오는 종목 하나를 끼운다(_채울차례) — 그것만 겹친다
+        assert set(받은) & 첫바퀴 == {R.us_universe()[0]}, "같은 것을 또 받았다"
 
     def test_몇_번_돌면_한_바퀴가_된다(self, monkeypatch):
         받은 = self._준비(monkeypatch, 2000, 훑는양=500)
