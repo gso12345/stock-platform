@@ -1,0 +1,67 @@
+name: 점검(임시) — 배포 뒤 운영 값
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/after-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 운영에 읽기만
+        run: |
+          cat > /tmp/a.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          곳 = "https://stock-platform-ksmu.onrender.com"
+          def 물음(길, 몸=None):
+              r = urllib.request.Request(곳 + 길, data=json.dumps(몸).encode() if 몸 else None, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(r, timeout=90) as a: return json.load(a), round(time.time() - t, 2)
+              except urllib.error.HTTPError as e: return {"_": e.code, "글": e.read()[:160].decode("utf-8", "replace")}, round(time.time() - t, 2)
+              except Exception as e: return {"_": type(e).__name__}, round(time.time() - t, 2)
+          def 짧(v): return None if v is None else (f"{v / 1e12:.3f}조$" if abs(v) >= 1e12 else f"{v / 1e8:.0f}억$" if abs(v) >= 1e8 else round(v, 3)) if isinstance(v, (int, float)) else v
+          시작 = time.time()
+          for 번 in range(60):
+              d, 초 = 물음("/api/v1/stocks/US/AAPL/financials")
+              if "fin_fx" in d: break
+              time.sleep(10)
+          T0 = time.time(); 때 = lambda: f"T+{time.time() - T0:.0f}초"
+          print("새 서버가 답함", 번, f"{T0 - 시작:.0f}초 기다림", 초, time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600)), "KST", flush=True)
+          for s in "AAPL CAVA CELH DUOL TSM ASML".split():
+              d, 초 = 물음(f"/api/v1/stocks/US/{s}/earnings"); print("  예상", s, 초, d.get("upcoming") or d.get("next_date"), "EPS", d.get("eps_estimate"), "매출", 짧(d.get("revenue_estimate")), {k: d.get(k) for k in ("currency", "pending", "_") if k in d}, flush=True)
+              time.sleep(1.5)
+          칸들 = ("symbol", "market_cap", "per", "pbr", "ps_ratio", "dividend_yield", "eps", "debt_ratio", "revenue", "earnings")
+          묶 = [("US", "SNDK, IBKR, MNST, SITM, EMBJ, SWKS, HSBC, RACE, INFY, VALE"), ("US", "PR, OHI, AIT, ONTO, HAE, LOAR, VIRT, SUNB, MDLN"), ("US", "TSM, ASML, SONY, KB, BRK-B, GOOGL, NVDA, COST, KO, META"), ("US", "SAP, NVO, SHEL, AZN, RY, WHR, STX, UHAL, CPNG, V, PM"), ("ETF", "SCHD, JEPI, JEPQ, QQQ, TLT, SPY")]
+          def 표보기(말):
+              d, 초 = 물음("/api/v1/screening/run", {"market": "US", "limit": 30, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"})
+              print(f"== 스크리닝 {말} {때()} — 미국 전체", d.get("total"), 초, "앞 30:", [(x["symbol"], 짧(x.get("market_cap"))) for x in d.get("results") or []], d if "_" in d else "", flush=True)
+              for 시장, q in 묶:
+                  time.sleep(1.6); d, 초 = 물음("/api/v1/screening/run", {"market": 시장, "q": q, "limit": 50, "offset": 0})
+                  있 = {x["symbol"]: x for x in d.get("results") or []}
+                  for s in q.split(", "): print("  ", s, {k: 짧(있[s].get(k)) for k in 칸들[1:]} if s in 있 else "없음")
+              r, 초 = 물음("/api/v1/dashboard/rankings/us?category=" + urllib.request.quote("시가총액"))
+              줄 = r if isinstance(r, list) else r.get("items") or r.get("rankings") or r.get("data") or []
+              print("  순위", 초, len(줄), [(x.get("symbol"), 짧(x.get("market_cap"))) for x in 줄[:50]], flush=True)
+          표보기("처음")
+          칸 = ("market_cap", "eps", "per", "pbr", "psr", "week52_high", "week52_low", "dividend_yield", "debt_ratio")
+          for 시장, s in [("US", x) for x in "TSM ASML SONY KB HSBC INFY BRK-B AAPL GOOGL NVDA COST META KO SNDK IBKR SITM MNST".split()] + [("ETF", "SPY"), ("ETF", "SCHD")]:
+              d, 초 = 물음(f"/api/v1/stocks/{시장}/{s}/detail"); f, 초2 = 물음(f"/api/v1/stocks/{시장}/{s}/fundamentals")
+              print("상세", 시장, s, 초, {k: 짧(d.get(k)) for k in 칸}, d.get("_") or ""); print("      지표", 초2, {k: 짧(f.get(k)) for k in 칸 + ("fin_fx",)}, f.get("_") or "", flush=True)
+              time.sleep(4.2)
+          표보기("다시")
+          for s in "TSM SONY SAP NVO CPNG V PM DAL".split():
+              for _ in range(4):
+                  d, 초 = 물음(f"/api/v1/stocks/US/{s}/financials")
+                  if not d.get("pending"): break
+                  time.sleep(7)
+              print("재무", s, 초, "fin_fx", d.get("fin_fx"), "연간", [(x.get("period"), 짧(x.get("revenue")), 짧(x.get("net_income"))) for x in d.get("annual") or []], "분기", [(x.get("period"), 짧(x.get("revenue"))) for x in (d.get("quarterly") or [])[-3:]], d.get("_") or "", flush=True)
+              time.sleep(6.5)
+          for s in "TSM CPNG".split():
+              d, 초 = 물음(f"/api/v1/stocks/US/{s}/forecasts"); print("전망", s, 초, d.get("fin_fx"), [(x.get("period"), x.get("eps_est"), 짧(x.get("revenue_est"))) for x in d.get("annual") or []], flush=True); time.sleep(6.5)
+          while time.time() - T0 < 600: time.sleep(5)
+          표보기("열 분 뒤")
+          PY
+          python3 -u /tmp/a.py
