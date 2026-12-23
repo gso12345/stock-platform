@@ -1,0 +1,31 @@
+name: "점검(임시) — 쓰는 동안 목록이 느는지"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/fill-1224a.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 스크(시장, q="", 몇=1):
+              t = time.time()
+              몸 = json.dumps({"market": 시장, "q": q, "limit": 몇, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"}).encode()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + "/screening/run", data=몸, headers={"User-Agent": "deploy-check", "Content-Type": "application/json"}), timeout=60) as r:
+                      return json.loads(r.read()), round(time.time() - t, 2)
+              except urllib.error.HTTPError as e: return {"_": e.code}, round(time.time() - t, 2)
+              except Exception as e: return {"_": type(e).__name__}, round(time.time() - t, 2)
+          for 회 in range(5):
+              if 회: time.sleep(480)
+              적 = []
+              for 시장 in ("US", "ETF"):
+                  d, 초 = 스크(시장); 적.append((시장, d.get("total", d.get("_")), 초))
+              있 = {}
+              for s in ("IBKR", "SITM", "MTB", "KB", "RIG", "KMB", "SWKS", "FIX"):
+                  d, _ = 스크("US", s, 50); r = next((r for r in d.get("results", []) if r.get("symbol") == s), None); 있[s] = r and (r.get("pbr") or "빈칸")
+              print("@@", time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600)), 적, 있, flush=True)
+          PY
