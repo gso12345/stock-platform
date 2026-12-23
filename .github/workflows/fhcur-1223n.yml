@@ -1,0 +1,50 @@
+name: 점검(임시) — 상세 시세의 돈
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/fhcur-1223n.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: 운영 상세 — currency 칸과 시가총액(읽기만)
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 시한=60):
+              t = time.time()
+              q = urllib.request.Request(API + 길, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile"})
+              try:
+                  with urllib.request.urlopen(q, timeout=시한) as r: return r.status, json.loads(r.read()), time.time() - t
+              except urllib.error.HTTPError as e: return e.code, {}, time.time() - t
+              except Exception as e: return -1, {}, time.time() - t
+          칸 = ("currency", "name", "price", "market_cap", "per", "eps", "enterprise_value", "ev_revenue", "psr", "pbr", "week52_high", "dividend_yield")
+          for c in ("AAPL", "TSM", "ASML", "SONY", "KB", "HSBC", "SAP", "BABA", "TM", "NVO", "SHEL", "RY", "UL", "SPOT", "INFY", "VALE", "NVS", "SE", "GOOGL", "BRK-B"):
+              s, d, t = 받기(f"/stocks/US/{c}/detail")
+              print(c, s, f"{t:.2f}s", {k: d.get(k) for k in 칸}, flush=True)
+              time.sleep(4)
+      - run: pip install -q yfinance==1.7.0
+      - name: 야후 — 해외 회사의 상세 칸과 장부
+        shell: python
+        run: |
+          import time, collections
+          import yfinance as yf
+          D = yf.data.YfData(); B = "https://query2.finance.yahoo.com"; now = (int(time.time()) // 86400 + 1) * 86400
+          for s in ["TSM", "ASML", "SONY", "KB", "HSBC", "SAP", "BABA", "TM", "NVO", "SHEL", "RY", "UL", "SPOT", "INFY", "VALE", "NVS", "SE", "PDD", "MUFG", "BP", "GSK", "RIO", "SHOP", "CNI", "ARM", "TEVA", "PBR", "ITUB", "UMC", "GOOGL", "AAPL", "CPNG", "SKHY", "BHP", "AZN"]:
+              try:
+                  i = yf.Ticker(s).info
+                  j = D.get(url=f"{B}/ws/fundamentals-timeseries/v1/finance/timeseries/{s}", params={"symbol": s, "type": "quarterlyStockholdersEquity,annualStockholdersEquity", "period1": 1483142400, "period2": now}).json()["timeseries"]["result"]
+                  자본 = {}
+                  for x in j:
+                      for k, v in x.items():
+                          if k in ("meta", "timestamp") or not isinstance(v, list): continue
+                          p = [q for q in v if q]
+                          if p: 자본[k[:3]] = (p[-1]["asOfDate"], p[-1].get("currencyCode"), p[-1]["reportedValue"]["raw"])
+                  print(s, {k: i.get(k) for k in ("currency", "financialCurrency", "currentPrice", "marketCap", "sharesOutstanding", "impliedSharesOutstanding", "bookValue", "priceToBook", "priceToSalesTrailing12Months", "totalRevenue", "ebitda", "totalDebt", "totalCash", "enterpriseValue", "enterpriseToRevenue", "enterpriseToEbitda", "trailingEps", "trailingPE", "epsTrailingTwelveMonths", "forwardEps", "netIncomeToCommon", "debtToEquity", "freeCashflow")}, "자본", 자본, flush=True)
+              except Exception as e: print(s, "실패", type(e).__name__, str(e)[:100])
