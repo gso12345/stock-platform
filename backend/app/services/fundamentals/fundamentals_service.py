@@ -567,6 +567,8 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
 
     담긴, 나이 = await _DB(_db_읽기, FundamentalsCache, symbol, market, FUND_STALE_H)
     담긴 = await 쓸_기록(담긴, symbol, market)
+    if 담긴 and market != "KR" and "fin_fx" not in 담긴:
+        담긴 = {**담긴, "dividend_yield": None}     # 0.3% 아래 배당을 100배로 적던 때의 기록 — 스크리닝 표의 값이 채운다
     if 담긴 and 나이 <= FUND_FRESH_H:
         cache.set(ck, 담긴, 86400)
         return 담긴

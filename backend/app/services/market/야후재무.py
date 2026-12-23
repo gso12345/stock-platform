@@ -141,6 +141,23 @@ def 주식수(야후기호: str) -> "float | None":
     return None
 
 
+def 지금자본(야후기호: str) -> "tuple[float, str] | None":
+    """가장 최근 재무상태표(분기·연간 가운데 늦은 것)의 자본(보통주 몫)과 그 돈 — (6.99e12, 'TWD'). 재무제표가 없으면 None,
+    못 받으면 예외. 재무제표 탭이 받아 둔 표가 있으면 묻지 않고 거기서 읽는다."""
+    줄이름 = ("Common Stock Equity", "Stockholders Equity")
+    표들_ = cache.get(f"야후재무:{야후기호}")
+    if 표들_ is None:
+        항목 = ",".join(앞 + 이름.replace(" ", "") for 앞 in ("annual", "quarterly") for 이름 in 줄이름)
+        표들_ = _읽기(_시계열(야후기호, type=항목, period1=(int(time.time()) // 86400 - 800) * 86400))
+    후보 = []
+    for 표 in (표들_["balance_sheet"], 표들_["quarterly_balance_sheet"]):
+        for 차례, 이름 in enumerate(줄이름):
+            for 날, 값 in (표.index.get(이름) or {}).items():
+                if 돈 := 표.돈.get(날):
+                    후보.append((날, -차례, 값, 돈))      # 늦은 날, 같은 날이면 보통주 몫
+    return max(후보)[2:] if 후보 else None
+
+
 def 월별종가(야후기호: str, 몇해: int = 6) -> "list[tuple[str, float]]":
     """[(그달 첫날 'YYYY-MM-DD', 종가)] 오래된 달부터. 배당·분할을 반영한 값 — yfinance history(interval="1mo") 의 Close 와 같다."""
     지금 = int(time.time())
