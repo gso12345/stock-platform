@@ -1,0 +1,47 @@
+name: 점검(임시) — 총매출 항목이 왜 안 오나
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/rev-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r backend/requirements.txt
+      - name: 야후에 같은 것을 여러 꼴로
+        working-directory: backend
+        run: |
+          cat > /tmp/f.py <<'PY'
+          import json, sys, time, warnings, collections
+          warnings.filterwarnings("ignore"); sys.path.insert(0, ".")
+          import yfinance as yf
+          from app.services.market import 야후재무 as F
+          from app.services.screening import sources as X
+          def 묻(s, 항목):
+              try: 줄 = F._시계열(s, type=",".join(항목), period1=F._언제부터)
+              except Exception as e: return repr(e)[:90]
+              out = {}
+              for a, 날, 수, 돈 in F._값들(줄): out.setdefault(a, {})[날[:4]] = f"{수:.4g}{돈 or ''}"
+              return out
+          for s in "NVO AAPL SAP HSBC TSM SHEL".split():
+              print("==", s)
+              print("  혼자", 묻(s, ["annualTotalRevenue"]))
+              print("  둘", 묻(s, ["annualTotalRevenue", "annualOperatingRevenue"]))
+              print("  거꾸로", 묻(s, ["annualOperatingRevenue", "annualTotalRevenue"]))
+              a = 묻(s, [f"annual{k}" for k in X._야후재무항목]); print("  스크리닝 묶음", {k: v for k, v in a.items() if "Revenue" in k} if isinstance(a, dict) else a, len(a))
+              b = 묻(s, [앞 + 이름.replace(" ", "") for 앞, 이름들 in F.표들.values() for 이름 in 이름들]); print("  재무 탭 묶음", {k: v for k, v in b.items() if "Revenue" in k} if isinstance(b, dict) else b, len(b))
+              print("  최근 1년", 묻(s, ["trailingTotalRevenue"]), 묻(s, ["trailingOperatingRevenue"]))
+              줄 = F._시계열(s, type="annualTotalRevenue,annualOperatingRevenue,annualNetIncome", period1=F._언제부터)
+              print("  날것", [(list(x), (x.get("meta") or {}).get("type")) for x in 줄])
+              t = yf.Ticker(s)
+              try: d = t.income_stmt; print("  yfinance", {k: {str(c)[:4]: f"{v:.4g}" for c, v in d.loc[k].items() if v == v} for k in ("Total Revenue", "Operating Revenue") if k in d.index})
+              except Exception as e: print("  yfinance", repr(e)[:80])
+              i = t.info; print("  상세 totalRevenue", i.get("totalRevenue"), i.get("financialCurrency"))
+          PY
+          python -W ignore /tmp/f.py
