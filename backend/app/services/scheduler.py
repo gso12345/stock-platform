@@ -313,8 +313,9 @@ async def refresh_us_stocks():
     # 표에 쌓기 전에 DB 에 남긴 마지막 해외 순위부터 깐다(프로세스당 한 번 —
     # ranking_service.refresh_us_rows 참고)
     try:
-        from app.services.market.ranking_service import 해외순위_사진_불러오기, 나스닥_챙기기
+        from app.services.market.ranking_service import 해외_전종목_깔기, 해외순위_사진_불러오기, 나스닥_챙기기
         await asyncio.to_thread(해외순위_사진_불러오기)
+        await asyncio.to_thread(해외_전종목_깔기)
         await asyncio.to_thread(나스닥_챙기기)
     except Exception as e:
         log.debug("해외 순위 사진 깔기 실패: %s", type(e).__name__)
@@ -382,10 +383,11 @@ async def refresh_us_stocks():
 
     # 방금 받은 값을 순위표에 바로 쌓는다. 장중에는 이 갱신(5분)이 인기·
     # S&P500 의 가장 새 값인데, 예전에는 표가 만료될 때(15분)까지 순위에
-    # 안 들어갔다
+    # 안 들어갔다. 워커 스레드에서 — 1만 줄을 쌓고 줄 세우는 2초 동안 이벤트 루프가
+    # 멈춰 그사이 들어온 모든 요청이 기다렸다
     try:
         from app.services.market.ranking_service import 미국표_다시쌓기
-        미국표_다시쌓기()
+        await asyncio.to_thread(미국표_다시쌓기)
     except Exception as e:
         log.debug("미국 순위표 쌓기 실패: %s", type(e).__name__)
 

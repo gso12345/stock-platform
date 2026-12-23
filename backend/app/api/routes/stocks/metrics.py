@@ -78,7 +78,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     받는 일은 종목마다 한 번만(core/겹침) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
     없는 종목은 3시간, 오류·시간 초과는 1분 동안 다시 안 묻는다('빈손 표시' 로만 — 담긴 좋은 값은 안 덮는다)."""
     from app.models.stock import MetricsHistoryCache
-    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set, 쓸_기록
     ck = 지표추이열쇠(symbol, market)
     if c := cache.get(ck):
         return c
@@ -88,6 +88,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
 
     # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
     담긴, 나이 = await DB에서(_db_읽기, MetricsHistoryCache, symbol, market, 720)
+    담긴 = await 쓸_기록(담긴, symbol, market)       # 어느 나라 돈인지 모르는 옛 기록은 '지난 값' 으로도 안 쓴다
     if 담긴 and _지금판(담긴) and 나이 <= 24:
         cache.set(ck, 담긴, 3600)
         return 담긴
@@ -107,8 +108,10 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
-    def _process(fin_df, bal_df, shares, 종가):
-        """income + balance sheet 결합하여 지표 dict 반환. 종가 = [(그달 첫날, 종가)] 오래된 달부터"""
+    시세돈 = 야후재무.시세돈(market)
+
+    def _process(fin_df, bal_df, shares, 종가, 돈들):
+        """income + balance sheet 결합하여 지표 dict 반환. 종가 = [(그달 첫날, 종가)] 오래된 달부터, 돈들 = {기간: 장부 돈}"""
         rows: dict = {}
 
         def sv(df, row, col):
@@ -182,13 +185,18 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                     if close is None:
                         continue
                     row["period_close"] = round(close, 2)
+                    # 장부 돈이 시세 돈과 다른 회사(TSMC — 달러 시세, 대만 달러 장부)는 **그 기간 말의 환율**로 맞춰 나눈다.
+                    # 안 맞추면 TSMC 의 PER 이 0.9배, PSR 이 0.4배로 나왔다
+                    배 = 야후재무.환율(돈들.get(p), 시세돈, p)
+                    if not 배:
+                        continue
                     if row.get("eps") and row["eps"] != 0:
-                        row["per"] = round(close / row["eps"], 2)
+                        row["per"] = round(close / (row["eps"] * 배), 2)
                     if row.get("bps") and row["bps"] != 0:
-                        row["pbr"] = round(close / row["bps"], 2)
+                        row["pbr"] = round(close / (row["bps"] * 배), 2)
                     rev = row.get("revenue")
                     if rev and rev != 0 and shares:
-                        row["psr"] = round(close / (rev / shares), 2)
+                        row["psr"] = round(close / (rev / shares * 배), 2)
                 except Exception:
                     pass
 
@@ -196,12 +204,14 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
 
     # ── _process와 같은 레벨 (get_metrics_history 스코프) ──────────
 
-    def _add_growth(sorted_list: list):
-        """YoY 성장률 계산 — 이미 정렬된 rows 리스트에 in-place 추가"""
+    def _add_growth(sorted_list: list, 돈들: dict):
+        """YoY 성장률 계산 — 이미 정렬된 rows 리스트에 in-place 추가. 장부 돈 그대로 셈한다(시세 돈으로 바꾸기 전에)"""
         for i, row in enumerate(sorted_list):
             if i == 0:
                 continue
             prev = sorted_list[i - 1]
+            if 돈들.get(row["period"]) != 돈들.get(prev["period"]):
+                continue                            # 장부 돈을 바꾼 해 — 두 돈을 견주면 성장률이 아니다
             for key, gkey in [
                 ("revenue",    "revenue_growth"),
                 ("op_income",  "op_income_growth"),
@@ -282,13 +292,15 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
             if all(t.empty for t in 표.values()):
                 return {"annual": [], "quarterly": []}      # 재무제표가 없는 종목(ETF·스팩 …)
             shares = shares or _주식수_다른길()
+            #: 기간 → 장부 돈. 같은 날에 끝나는 해와 분기는 같은 돈이다
+            돈들 = {날: 돈 for t in 표.values() for 날, 돈 in getattr(t, "돈", {}).items()}
 
-            annual    = _process(표["financials"],           표["balance_sheet"],           shares, 종가)
-            quarterly = _process(표["quarterly_financials"], 표["quarterly_balance_sheet"], shares, 종가)
+            annual    = _process(표["financials"],           표["balance_sheet"],           shares, 종가, 돈들)
+            quarterly = _process(표["quarterly_financials"], 표["quarterly_balance_sheet"], shares, 종가, 돈들)
 
             # YoY 성장률 추가
-            _add_growth(annual)
-            _add_growth(quarterly)
+            _add_growth(annual, 돈들)
+            _add_growth(quarterly, 돈들)
 
             # 현금흐름 병합
             try:
@@ -304,7 +316,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
             except Exception:
                 pass
 
-            return {"annual": annual, "quarterly": quarterly, "_판": 지표판}
+            return 야후재무.시세돈으로({"annual": annual, "quarterly": quarterly, "_판": 지표판}, 돈들, 시세돈)
         except Exception:
             return {"annual": [], "quarterly": [], "_실패": True}
 
@@ -325,7 +337,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                 result = {
                     "annual":    _merge_forecast_lists(result.get("annual", []),    바탕.get("annual", [])),
                     "quarterly": _merge_forecast_lists(result.get("quarterly", []), 바탕.get("quarterly", [])),
-                    "_판": 지표판,
+                    "_판": 지표판, "fin_fx": result.get("fin_fx"),
                 }
             cache.set(ck, result, 3600)
             # DB 에도 남긴다 — 재시작해도 이 6번을 다시 하지 않도록. 담기가 실패해도 받은 값은 내준다
@@ -401,17 +413,18 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
 
     컨센서스가 없는 종목은 한 시간 '빈손 표시' 로 기억한다 — 예전엔 아무것도 안 담아 열 때마다 야후에 4번 물었다."""
     from app.models.stock import ForecastsCache
-    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set, 쓸_기록
     ck = 컨센서스열쇠(symbol, market)
     if c := cache.get(ck):
         return c
 
     def _지금판(d) -> bool:
-        # 국내만 판을 본다 — 해외는 받는 법이 그대로라 옛 것도 그대로 쓴다
-        return market != "KR" or (isinstance(d, dict) and d.get("_판") == 컨센서스판)
+        # 해외는 받는 법이 그대로라 판이 안 적힌 옛 것도 쓴다. 적힌 판이 낮으면 환율을 못 받아 칸을 비워 둔 것이다
+        return isinstance(d, dict) and d.get("_판", None if market == "KR" else 컨센서스판) == 컨센서스판
 
     # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
     담긴, 나이 = await DB에서(_db_읽기, ForecastsCache, symbol, market, 720)
+    담긴 = await 쓸_기록(담긴, symbol, market)       # 어느 나라 돈인지 모르는 옛 기록은 다시 받는다
     if 담긴 and _지금판(담긴) and 나이 <= 24:
         cache.set(ck, 담긴, 3600)
         return 담긴
@@ -494,6 +507,24 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
 
         annual: dict = {}
         quarterly: dict = {}
+        시세돈, 바꾼돈, 못바꿈 = 야후재무.시세돈(market), [], []
+
+        def _돈으로(표):
+            """그 표의 금액을 읽는 함수 — 시세의 돈으로 바꿔 준다. 야후는 회사마다, 표마다 다른 돈으로 준다(TSMC 는 EPS 가
+            달러, 매출이 대만 달러). 환율을 못 받으면 그 표는 비우고(틀린 돈으로 적지 않는다) 다음에 다시 받는다"""
+            돈 = 표["currency"].iloc[0] if 표 is not None and not 표.empty and "currency" in 표.columns else None
+            배 = 야후재무.환율(돈 if isinstance(돈, str) else None, 시세돈)
+            if 배 is None:
+                못바꿈.append(돈)
+            elif 배 != 1.0:
+                바꾼돈.append(돈)
+
+            def 읽기(v, 자리=None):
+                f = _safe_float(v)
+                if f is None or 배 is None:
+                    return None
+                return f if 배 == 1.0 else round(f * 배, 자리)
+            return 읽기
 
         def _upsert(store, period, **kwargs):
             if period not in store:
@@ -510,6 +541,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         # ── earnings_estimate (EPS 추정, 연간+분기) ──────────
         try:
             if ee is not None and not ee.empty:
+                돈 = _돈으로(ee)
                 for idx, row in ee.iterrows():
                     conv = _period_to_label(str(idx))
                     if conv is None:
@@ -517,9 +549,9 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
                     p, bucket = conv
                     store = quarterly if bucket == "quarterly" else annual
                     _upsert(store, p,
-                        eps_est=_safe_float(row.get("avg") or row.get("Avg Estimate")),
-                        eps_low=_safe_float(row.get("low") or row.get("Low Estimate")),
-                        eps_high=_safe_float(row.get("high") or row.get("High Estimate")),
+                        eps_est=돈(row.get("avg") or row.get("Avg Estimate"), 4),
+                        eps_low=돈(row.get("low") or row.get("Low Estimate"), 4),
+                        eps_high=돈(row.get("high") or row.get("High Estimate"), 4),
                         eps_analysts=_safe_float(row.get("numberOfAnalysts") or row.get("No. of Analysts")),
                     )
         except Exception:
@@ -528,6 +560,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         # ── revenue_estimate (매출 추정) ─────────────────────
         try:
             if re_ is not None and not re_.empty:
+                돈 = _돈으로(re_)
                 for idx, row in re_.iterrows():
                     conv = _period_to_label(str(idx))
                     if conv is None:
@@ -535,9 +568,9 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
                     p, bucket = conv
                     store = quarterly if bucket == "quarterly" else annual
                     _upsert(store, p,
-                        revenue_est=_safe_float(row.get("avg") or row.get("Avg Estimate")),
-                        revenue_low=_safe_float(row.get("low") or row.get("Low Estimate")),
-                        revenue_high=_safe_float(row.get("high") or row.get("High Estimate")),
+                        revenue_est=돈(row.get("avg") or row.get("Avg Estimate")),
+                        revenue_low=돈(row.get("low") or row.get("Low Estimate")),
+                        revenue_high=돈(row.get("high") or row.get("High Estimate")),
                     )
         except Exception:
             pass
@@ -545,6 +578,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         # ── eps_trend (추정치 변화 추이) ─────────────────────
         try:
             if et is not None and not et.empty:
+                돈 = _돈으로(et)
                 for idx, row in et.iterrows():
                     conv = _period_to_label(str(idx))
                     if conv is None:
@@ -552,10 +586,10 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
                     p, bucket = conv
                     store = quarterly if bucket == "quarterly" else annual
                     _upsert(store, p,
-                        eps_current=_safe_float(row.get("current")),
-                        eps_7d_ago=_safe_float(row.get("7daysAgo")),
-                        eps_30d_ago=_safe_float(row.get("30daysAgo")),
-                        eps_90d_ago=_safe_float(row.get("90daysAgo")),
+                        eps_current=돈(row.get("current"), 4),
+                        eps_7d_ago=돈(row.get("7daysAgo"), 4),
+                        eps_30d_ago=돈(row.get("30daysAgo"), 4),
+                        eps_90d_ago=돈(row.get("90daysAgo"), 4),
                     )
         except Exception:
             pass
@@ -578,7 +612,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         return {
             "annual":    sorted(annual.values(),    key=lambda x: x["period"]),
             "quarterly": sorted(quarterly.values(), key=lambda x: x["period"]),
-            "_판": 컨센서스판,
+            "_판": 컨센서스판 - 1 if 못바꿈 else 컨센서스판, "fin_fx": 바꾼돈[0] if 바꾼돈 else None,
         }
 
     def _합치기(새것: dict, 지난것: dict | None) -> dict:
@@ -587,7 +621,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
         return {
             "annual":    _merge_forecast_lists(새것.get("annual", []),    지난것.get("annual", [])),
             "quarterly": _merge_forecast_lists(새것.get("quarterly", []), 지난것.get("quarterly", [])),
-            "_판": 컨센서스판,
+            "_판": 새것.get("_판", 컨센서스판), "fin_fx": 새것.get("fin_fx"),
         }
 
     if stale:

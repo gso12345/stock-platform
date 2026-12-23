@@ -623,6 +623,60 @@ def _시세셈(closes: pd.Series) -> dict:
         return {}
 
 
+#: 야후의 PBR 이 자본으로 낸 것과 이만큼(배) 넘게 다르면 돈이나 주식의 단위가 어긋난 것이다. 2026-12-23 에 해외 회사 80여
+#: 곳을 재 보니 맞는 곳은 0.8~1.2배, 어긋난 곳은 2배(인포시스·에퀴노르)부터 52배(ASML)였다
+PBR_어긋남 = 1.5
+#: 미국 회사는 주식 종류가 여럿이라 다른 종류의 주당 장부가로 나눈 것만 잡는다(버크셔 B — A 주의 53만 달러로 나눠 0.001배).
+#: 비지배 지분이 큰 회사는 야후 값이 맞아도 몇 배씩 다르게 셈해지므로 훨씬 넉넉히 본다
+PBR_어긋남_미국 = 10
+
+
+def 바로잡은_비율(info: dict, 시세: Optional[float], 환율: Optional[float]) -> dict:
+    """야후의 PBR·주당 장부가·PSR·기업가치가 서로 다른 돈이나 주식을 섞어 나눈 회사 — 달러로 다시 낸다 → {칸: 값(모르면
+    None)}. 손댈 것이 없으면 {}. 환율 — 장부 돈 1 = 몇 달러(장부도 달러면 안 본다).
+
+    미국에 상장한 해외 회사는 야후가 달러 시가총액을 제 나라 돈 장부로 그냥 나누고, 주당 장부가는 시세 1주(ADR)가 아니라
+    원주의 것을 쓴다. 운영에서 TSMC 의 PBR 이 67배(맞는 값 8.5배)·PSR 이 0.36배(12배), ASML 의 PBR 이 1,159배(22배)였고,
+    달러로 장부를 쓰는 HSBC 도 PBR 이 6.1배(1.3배)였다. 시가총액·PER·EPS 는 달러로 맞게 온다.
+
+    자본은 따로 안 주므로 두 가지로 셈한다 — 빚 ÷ 부채비율, 순이익 ÷ ROE(은행은 부채비율이 없어 이것뿐이다). 재무상태표로 낸
+    PBR 의 0.8~1.2배로 맞았다. 야후 값이 둘 중 하나와 맞으면 맞는 값으로 본다(비지배 지분이 큰 회사는 하나만 맞는다).
+    이익(EBITDA)이 없는 곳(은행)의 기업가치는 뜻이 없어 비운다."""
+    from app.services.market.foreign_cap import 고르기
+    장부돈, 나라 = info.get("financialCurrency"), info.get("country")
+    다른돈 = bool(장부돈) and 장부돈 != "USD"
+    미국 = not 다른돈 and (not 나라 or 나라 == "United States")
+    if info.get("currency") != "USD":
+        return {}
+    배 = _safe(환율) if 다른돈 else 1.0
+    수 = {k: _safe(info.get(k)) for k in ("marketCap", "priceToBook", "totalRevenue", "ebitda", "totalDebt", "totalCash",
+                                         "debtToEquity", "netIncomeToCommon", "returnOnEquity")}
+    주식수 = _safe(info.get("impliedSharesOutstanding")) or _safe(info.get("sharesOutstanding"))
+    시총 = 고르기(수["marketCap"], 배, 시세 * 주식수 if 시세 and 주식수 else None)
+    자본들 = []
+    if 수["totalDebt"] and (수["debtToEquity"] or 0) > 0:
+        자본들.append(수["totalDebt"] / (수["debtToEquity"] / 100))
+    if 수["netIncomeToCommon"] and abs(수["returnOnEquity"] or 0) >= 0.01:
+        자본들.append(수["netIncomeToCommon"] / 수["returnOnEquity"])
+    셈들 = [시총 / (자본 * 배) for 자본 in 자본들 if 자본 > 0] if 시총 and 배 else []
+    pbr, 허용 = 수["priceToBook"], PBR_어긋남_미국 if 미국 else PBR_어긋남
+    맞음 = bool(pbr) and any(1 / 허용 <= pbr / 셈 <= 허용 for 셈 in 셈들)
+    if not 다른돈 and (맞음 or not 셈들 or (미국 and not pbr)):
+        return {}
+    if not 맞음:
+        pbr = 셈들[0] if 셈들 else None
+
+    def 나눔(위: Optional[float], 아래: Optional[float]) -> Optional[float]:
+        return round(위 / 아래, 2) if 위 is not None and 아래 else None
+    달러 = {k: 수[k] * 배 if 수[k] is not None and 배 else None
+          for k in ("totalRevenue", "ebitda", "totalDebt", "totalCash")}
+    기업가치 = (시총 + (달러["totalDebt"] or 0) - (달러["totalCash"] or 0)
+              if 시총 and 달러["ebitda"] and (달러["totalDebt"], 달러["totalCash"]) != (None, None) else None)
+    return {"pbr": 나눔(pbr, 1), "bps": 나눔(시세, pbr), "psr": 나눔(시총, 달러["totalRevenue"]),
+            "enterprise_value": 기업가치, "ev_ebitda": 나눔(기업가치, 달러["ebitda"]),
+            "ev_revenue": 나눔(기업가치, 달러["totalRevenue"])}
+
+
 def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
               연간: Optional[dict] = None, 환율: Optional[float] = None) -> Optional[dict]:
     """야후의 info + 1년 시세 → 스크리닝 표 한 줄. 네트워크 없이 부를 수 있게 떼어 둔다.
@@ -683,6 +737,7 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
     def 시세돈으로(v: Optional[float]) -> Optional[float]:
         return None if v is None or not 비율 else v * 비율
 
+    고침 = 바로잡은_비율(info, curr, 환율)
     return _clean({
         "symbol": 보일이름,
         "name": info.get("longName") or info.get("shortName") or 보일이름,
@@ -695,10 +750,10 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
         "market_cap": info.get("marketCap") or (info.get("totalAssets") if market == "ETF" else None),
         "per": _safe(info.get("trailingPE")),
         "forward_per": _safe(info.get("forwardPE")),
-        "pbr": _safe(info.get("priceToBook")),
+        "pbr": 고침["pbr"] if 고침 else _safe(info.get("priceToBook")),
         "peg_ratio": _safe(info.get("trailingPegRatio") or info.get("pegRatio")),
-        "ev_ebitda": _safe(info.get("enterpriseToEbitda")),
-        "ps_ratio": _safe(info.get("priceToSalesTrailing12Months")),
+        "ev_ebitda": 고침["ev_ebitda"] if 고침 else _safe(info.get("enterpriseToEbitda")),
+        "ps_ratio": 고침["psr"] if 고침 else _safe(info.get("priceToSalesTrailing12Months")),
         "dividend_yield": 배당,
         "rsi": _rsi14(closes),
         "pct_from_52w_high": round((curr / 고점 - 1) * 100, 2) if 고점 else None,
@@ -1312,6 +1367,9 @@ class YFinanceService:
             "target_price_low":  _safe(info.get("targetLowPrice")),
             "recommendation":    info.get("recommendationKey") or info.get("recommendation"),
             "analyst_count":     info.get("numberOfAnalystOpinions"),
+            #: 장부 돈이 달러가 아니어서 비율을 바꿔 낸 회사의 장부 돈('TWD'). 이 칸이 없는 기록은 고치기 전에 담은 것이다
+            "fin_fx": 장부돈 if (장부돈 := info.get("financialCurrency")) and 장부돈 != (info.get("currency") or 장부돈) else None,
+            **바로잡은_비율(info, _safe(info.get("currentPrice") or info.get("regularMarketPrice")), self._장부환율(info)),
         })
         cache.set(ck, result, FUND_TTL)
         return result
@@ -1424,7 +1482,9 @@ class YFinanceService:
         except Exception:
             v = None
         if v is None or v <= 0:
-            return None
+            # 못 받았으면 지난 환율, 그것도 없으면 스크리닝이 들고 있는 환율(담지는 않는다 — 다음에 다시 묻는다)
+            from app.services.screening.service import 달러환율
+            return cache.get_stale(ck) or (달러환율(원래) if 바꿀 == "USD" else None)
         cache.set(ck, v, 86400)
         return v
 

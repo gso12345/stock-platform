@@ -544,6 +544,8 @@ async def _상세(market: str, symbol: str) -> dict:
                         "gross_margin", "op_margin", "net_margin",
                         "roa", "current_ratio", "quick_ratio",
                         "payout_ratio", "description", "sector", "industry",
+                        # 해외 회사는 Finnhub 이 제 나라 주식의 것을 줘 비워 둔 칸(finnhub_service._미국시세_것만)
+                        "market_cap", "week52_high", "week52_low",
                     )
                     fund_ck = 지표열쇠(symbol, market)
                     fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)

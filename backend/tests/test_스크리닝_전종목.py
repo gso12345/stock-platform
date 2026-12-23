@@ -1112,6 +1112,48 @@ class Test표_들고있기:
         가짜시장["풍부"], 가짜시장["찍은때"] = [{"symbol": "AAA", "price": 1.0}, {"symbol": "BBB", "price": 2.0}], 2.0
         assert len(S.표("US")) == 2
 
+    @pytest.mark.parametrize("묻기", ["표", "한종목"])
+    def test_전_종목_목록이_오면_수명을_안_기다리고_다시_만든다(self, 가짜시장, monkeypatch, 묻기):
+        """서버가 막 뜨면 지난 순위 몇백 곳으로 표가 서고, 나스닥 전 종목 목록은 1~2분 뒤에 온다. 예전엔 그 표를 5분 동안
+        들고 있어, 뜬 지 5분 뒤에도 CAVA·CELH·DUOL 이 스크리닝에 없었다(운영에서 확인)"""
+        왔나 = [False]
+        monkeypatch.setattr(S, "_전종목_왔나", lambda: 왔나[0])
+        monkeypatch.setattr(S, "원천_받기", True)             # 한종목 이 뒤에서 새로 만들게 맡길 수 있게
+        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장: None)
+        monkeypatch.setattr(S, "_원천_불러오기", lambda: None)
+        부르기 = (lambda: S.표("US")) if 묻기 == "표" else (lambda: S.한종목("US", "BBB"))
+        가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
+        첫 = S.표("US")
+        부르기()
+        S._표일꾼.submit(lambda: None).result(timeout=10)
+        assert S._표["US"] is 첫, "목록이 아직인데 다시 지었다 — 0.15 CPU 서버가 막 뜬 때 일만 는다"
+        왔나[0] = True
+        가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}, {"symbol": "BBB", "price": 2.0}]
+        부르기()
+        assert _기다리기(lambda: S._표["US"] is not 첫) and S.한종목("US", "BBB")["price"] == 2.0
+        # 한 번이면 된다 — 다 찬 표를 물을 때마다 또 짓지 않는다
+        다찬표 = S._표["US"]
+        부르기()
+        S._표일꾼.submit(lambda: None).result(timeout=10)
+        assert S._표["US"] is 다찬표
+
+    @pytest.mark.parametrize("시장", ["US", "ETF"])
+    def test_지난번에_찬_전_종목_표부터_깔고_짓는다(self, 가짜시장, monkeypatch, 시장):
+        """서버가 막 떴을 때 처음 연 사람도 몇백 종목이 아니라 전 종목을 본다. 깐 표가 다 찬 것이면 한 번 더 짓지도 않는다"""
+        from app.services.market import ranking_service as R
+        monkeypatch.setattr(R, "_한바퀴", False)
+
+        def 깔기():
+            가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}, {"symbol": "BBB", "price": 2.0}]
+            R._한바퀴 = True
+            return True
+        monkeypatch.setattr(R, "해외_전종목_깔기", 깔기)
+        첫 = S.표(시장)
+        assert len(첫) == 2, "깔기 전에 기초 줄을 읽었다"
+        S.표(시장)
+        S._표일꾼.submit(lambda: None).result(timeout=10)
+        assert S._표[시장] is 첫, "이미 다 찬 표를 또 지었다"
+
     def test_오래됐으면_있던_표로_답하고_뒤에서_새로(self, 가짜시장, monkeypatch):
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         첫 = S.표("US")

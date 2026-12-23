@@ -294,6 +294,9 @@ def _sort_kr(rows: list[dict], category: str) -> list[dict]:
 # 장이 닫혀 있는 동안에도 화면이 비지 않는다.
 US_ROWS_CK = "rank:us:rows"
 US_ROWS_TTL = 900        # 15분
+#: 표를 꺼내 고쳐 담는 일은 한 번에 하나만 — 이제 그 일을 워커 스레드에서 한다(_회차_담기). 둘이 같은 표를 읽고 따로
+#: 담으면 뒤에 담은 쪽이 앞의 것을 지운다
+_표_잠금 = threading.Lock()
 
 #: 이보다 적으면 '제대로 못 만든 표' 로 보고 다시 채운다
 US_MIN_ROWS = 50
@@ -414,14 +417,17 @@ _나스닥_H = {
     "Origin": "https://www.nasdaq.com",
     "Referer": "https://www.nasdaq.com/",
 }
-#: 못 받았으면 다시 묻기까지(초)
+#: 못 받았으면 다시 묻기까지(초). 처음 두 번은 나스닥_첫실패쉼 뒤에 다시 묻는다 — 서버가 막 떠 바쁠 때(0.15 CPU) 끊긴
+#: 것일 수 있는데, 한 번 끊겼다고 한 시간을 쉬면 그동안 전 종목 표가 안 찬다
 나스닥_실패쉼 = int(os.getenv("US_NASDAQ_RETRY_SEC", 3600))
+나스닥_첫실패쉼 = 600
 #: 장이 끝나고 이만큼 지나서 받는다(분) — 마감 직후에는 목록이 덜 고쳐져 있을 수 있다
 나스닥_마감여유분 = 30
 _주식수: dict = {}
 _나스닥_장 = None            # 이 프로세스가 표에 넣은 나스닥 목록이 어느 장의 것인지
 _나스닥_줄수 = 0
 _나스닥_시도때 = 0.0
+_나스닥_실패수 = 0           # 잇달아 못 받은 수(받으면 0)
 _주식수_불러옴 = False
 _나스닥_자물쇠 = threading.Lock()
 #: 훑기가 이 프로세스에서 전종목을 한 바퀴 돌았나
@@ -625,17 +631,18 @@ def 마친장(now_utc=None) -> "tuple":
 def _나스닥_쌓기(줄들: list, 마감: int) -> int:
     """전종목 줄을 표에 넣는다. 야후로 받은 더 새 값(같은 장이나 뒤 장)이 있으면 그
     가격은 두고 모르는 시가총액만 채운다. 표의 줄 수를 돌려준다."""
-    표 = cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or []
-    모음 = {r["symbol"]: r for r in 표 if r.get("symbol")}
-    for z in 줄들:
-        z = {**z, "regular_time": 마감}
-        옛 = 모음.get(z["symbol"])
-        if 옛 and (옛.get("regular_time") or 0) >= 마감:
-            if not 옛.get("market_cap") and (n := _주식수.get(z["symbol"])) and 옛.get("price"):
-                모음[z["symbol"]] = {**옛, "market_cap": n * 옛["price"]}
-            continue
-        모음[z["symbol"]] = _아는값_지키기(옛, z)
-    cache.set(US_ROWS_CK, list(모음.values()), US_ROWS_TTL)
+    with _표_잠금:
+        표 = cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or []
+        모음 = {r["symbol"]: r for r in 표 if r.get("symbol")}
+        for z in 줄들:
+            z = {**z, "regular_time": 마감}
+            옛 = 모음.get(z["symbol"])
+            if 옛 and (옛.get("regular_time") or 0) >= 마감:
+                if not 옛.get("market_cap") and (n := _주식수.get(z["symbol"])) and 옛.get("price"):
+                    모음[z["symbol"]] = {**옛, "market_cap": n * 옛["price"]}
+                continue
+            모음[z["symbol"]] = _아는값_지키기(옛, z)
+        cache.set(US_ROWS_CK, list(모음.values()), US_ROWS_TTL)
     return len(모음)
 
 
@@ -671,9 +678,9 @@ def 나스닥_챙기기() -> int:
 
     · 처음 부르면 DB 의 주식 수부터 읽는다 — 받기 전에도 시가총액을 낼 수 있게
     · 이 프로세스에서 아직 안 받았거나 장이 하나 더 끝났으면 받는다. 못 받으면
-      나스닥_실패쉼 동안 다시 묻지 않는다
+      한동안(처음 두 번은 나스닥_첫실패쉼, 그 뒤로는 나스닥_실패쉼) 다시 묻지 않는다
     순위표를 쌓기 전에 부른다(뒤에서 도는 일이라 받는 동안 기다려도 된다)."""
-    global _주식수, _나스닥_장, _나스닥_줄수, _나스닥_시도때, _주식수_불러옴, _나스닥_분류, _나스닥_상장해
+    global _주식수, _나스닥_장, _나스닥_줄수, _나스닥_시도때, _나스닥_실패수, _주식수_불러옴, _나스닥_분류, _나스닥_상장해
     from app.core import health
     if not _나스닥_자물쇠.acquire(blocking=False):
         return 0                       # 다른 쪽이 받는 중
@@ -687,11 +694,12 @@ def 나스닥_챙기기() -> int:
             except Exception as e:
                 log.debug("주식 수 읽기 실패: %s", type(e).__name__)
         장, 마감 = 마친장()
-        if _나스닥_장 == 장 or time.time() - _나스닥_시도때 < 나스닥_실패쉼:
+        쉼 = min(나스닥_첫실패쉼, 나스닥_실패쉼) if _나스닥_실패수 <= 2 else 나스닥_실패쉼
+        if _나스닥_장 == 장 or time.time() - _나스닥_시도때 < 쉼:
             return 0
         if not memory.has_headroom("해외 전종목"):
             return 0
-        _나스닥_시도때 = time.time()
+        _나스닥_시도때, _나스닥_실패수 = time.time(), _나스닥_실패수 + 1       # 다 받으면 아래에서 0 으로
         try:
             r = httpx.get(NASDAQ_SCREENER, params={"tableonly": "true", "download": "true"},
                           headers=_나스닥_H, timeout=30, verify=SSL)
@@ -721,8 +729,8 @@ def 나스닥_챙기기() -> int:
         except Exception as e:
             log.debug("주식 수 남기기 실패: %s", type(e).__name__)
         표줄수 = _나스닥_쌓기(줄들, 마감)
-        # 쉼(나스닥_실패쉼)은 못 받았을 때만이다 — 받았으면 다음 장이 끝나는 대로 받는다
-        _나스닥_장, _나스닥_줄수, _나스닥_시도때 = 장, len(줄들), 0.0
+        # 쉼은 못 받았을 때만이다 — 받았으면 다음 장이 끝나는 대로 받는다
+        _나스닥_장, _나스닥_줄수, _나스닥_시도때, _나스닥_실패수 = 장, len(줄들), 0.0, 0
         health.record_ok("해외 전종목(나스닥)", None,
                          f"{len(줄들):,}종목 · {장.month}/{장.day} 장 · 순위표 {표줄수:,}줄")
         return len(줄들)
@@ -756,9 +764,10 @@ def _build_us_rows() -> list[dict]:
     if 담긴표 := cache.get(US_ROWS_CK):
         return 담긴표
 
-    rows = _표에_쌓기(_us_rows_from_cache())
-    if len(rows) >= US_MIN_ROWS:
-        cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
+    with _표_잠금:
+        rows = _표에_쌓기(_us_rows_from_cache())
+        if len(rows) >= US_MIN_ROWS:
+            cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
     return rows
 
 
@@ -788,8 +797,8 @@ _us_cursor = 0
 
 #: 표를 담아 두는 자리는 US_ROWS_CK 다. 여기서는 그 표에 이번 회차 결과를
 #: 덮어쓴다 — 매번 새로 만들지 않는다.
-def _표에_쌓기(이번회차: list[dict]) -> list[dict]:
-    """지난 표에 이번에 받은 것을 덮어쓴다.
+def _표에_쌓기(이번회차: list[dict], 지난표: "list[dict] | None" = None) -> list[dict]:
+    """지난 표(안 주면 담아 둔 표)에 이번에 받은 것을 덮어쓴다.
 
     왜 새로 안 만드는가 —
 
@@ -807,7 +816,8 @@ def _표에_쌓기(이번회차: list[dict]) -> list[dict]:
 
     오래된 줄은 그대로 둔다. 종가는 안 변하고, 장중이라도 몇십 분 전
     가격이 아예 빠지는 것보다 낫다 — 빠지면 그 종목이 순위에서 사라진다."""
-    지난표 = cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or []
+    if 지난표 is None:
+        지난표 = cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or []
     모음 = {r["symbol"]: r for r in 지난표 if r.get("symbol")}
     for r in 이번회차:
         sym = r.get("symbol")
@@ -862,6 +872,20 @@ def _아는값_지키기(옛줄: "dict | None", 새줄: dict) -> dict:
     return {**새줄, **지킬것} if 지킬것 else 새줄
 
 
+def _회차_담기() -> list[dict]:
+    """훑은 시세를 표에 쌓고 분류별 순위를 새 표로 다시 세운다.
+
+    이벤트 루프에서 부르지 않는다. 1만 줄을 풀고 쌓고 일곱 가지로 줄 세우는 데 0.15 CPU 로 2초쯤 걸려, 거기서 하면
+    그동안 모든 요청이 멈춘다(장중에는 5분마다 그랬다)."""
+    with _표_잠금:
+        rows = _표에_쌓기(_us_rows_from_cache())
+        if rows:
+            cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
+    if rows:
+        _미국순위_모두_담기(rows)
+    return rows
+
+
 async def refresh_us_rows(sweep: int | None = None) -> int:
     """미국 상장 종목의 시세를 받아 순위표를 다시 만든다.
 
@@ -876,7 +900,7 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
     장이 닫혀 있어도 돈다 — 닫혀 있으면 종가가 안 변하므로 오히려 오래
     담아 둘 수 있다. 예전에는 장이 닫히면 아무것도 안 받아서, 한국 낮에
     들어온 사람은 순위가 거의 비어 있었다."""
-    global _us_rows_refreshing, _us_cursor, _한바퀴
+    global _us_rows_refreshing, _us_cursor, _한바퀴, _이어갈곳
     if _us_rows_refreshing:
         return 0
     _us_rows_refreshing = True
@@ -889,6 +913,8 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
         # 시가총액을 아는 줄이 먼저 있어야, spark(시가총액 없음)로만 받는
         # 동안에도 그 값이 지켜져 시가총액 순위가 선다
         await asyncio.to_thread(해외순위_사진_불러오기)
+        # 지난 프로세스가 채워 둔 전 종목 표도(프로세스당 한 번)
+        await asyncio.to_thread(해외_전종목_깔기)
         # 전종목을 먼저 표에 넣는다(나스닥 목록 한 번). 시가총액을 안 주는 spark
         # 로만 받아도 시가총액이 서게 주식 수도 같이 챙긴다
         await asyncio.to_thread(나스닥_챙기기)
@@ -901,6 +927,10 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
         전체 = us_universe()
         if not 전체:
             return 0
+        # 다시 뜬 뒤 첫 회차(커서 0)는 앞쪽(인기종목·S&P500)을 훑고, 그다음은 지난 프로세스가 훑던 자리부터 잇는다 —
+        # 뜰 때마다 앞의 1,500개부터 다시 훑으면 뒤쪽은 늘 묵는다
+        if _이어갈곳 and _us_cursor:
+            _us_cursor, _이어갈곳 = max(_us_cursor, _이어갈곳), 0
         시작 = _us_cursor % len(전체)
         # 목록을 두 번 이어 붙여 놓고 잘라 낸다 — 끝에서 앞으로 넘어간다
         훑을것 = (전체 + 전체)[시작:시작 + min(sweep or US_SWEEP, len(전체))]
@@ -938,13 +968,11 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
             받음 = None          # 다음 묶음을 받기 전에 놓아준다
             await asyncio.sleep(0.3)
 
-        rows = _표에_쌓기(_us_rows_from_cache())
-        if rows:
-            cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
-            # 분류별 순위도 새 표로 이 자리에서 다시 만든다(미국표_다시쌓기 참고)
-            _미국순위_모두_담기(rows)
+        rows = await asyncio.to_thread(_회차_담기)
         if 한바퀴됨:
             _한바퀴 = True
+        if rows:
+            await asyncio.to_thread(_전종목_남기기, rows)
         _순위표_상태_남기기(받은수, len(훑을것), len(rows), 길, len(전체))
         log.info("미국 순위표 %d종목 / 전체 %d — 이번에 %d건 갱신 (다음 시작 %d)",
                  len(rows), len(전체), 받은수, _us_cursor)
@@ -1125,6 +1153,134 @@ def 해외순위_사진_불러오기() -> bool:
         if 모음:
             cache.set(US_ROWS_CK, list(모음.values()), US_ROWS_TTL)
     log.info("해외 순위 사진을 깔았다 (%s)", ", ".join(f"{c} {len(v)}" for c, v in 줄.data.items()))
+    return True
+
+
+# ── 전 종목 표도 DB 에 남긴다 ────────────────────────────────
+# 위의 사진은 순위마다 100위까지뿐이다. 표(US_ROWS)는 메모리에만 있어 서버가 다시 뜨면 빈손에서 다시 쌓는다. 나스닥
+# 목록이 오면 한 번에 차지만, 안 오면 10분마다 1,500개씩이라 1만여 종목이 차는 데 한 시간이 넘는다. 그동안 스크리닝 해외
+# 탭과 관심종목 지표에는 앞쪽 종목만 있었다(운영에서 확인: 뜬 지 17분에 1,315종목 — S&P500 과 A~C 로 시작하는 종목).
+# 찬 만큼 남겨 두고, 다시 뜨면 그것부터 깐다. 가격은 훑기가 이어서 새것으로 바꾼다.
+전종목_열쇠 = "US_ALL"
+전종목_칸 = ("symbol", "name", "price", "change", "change_rate", "volume", "market_cap", "regular_time", "kind")
+#: 표가 이만큼 늘 때마다 남긴다. 그대로면 전종목_간격(초)마다 — 가격만 새것으로 바뀐다(한 번에 1MB 남짓)
+전종목_늘어난수 = 300
+전종목_간격 = 3 * 3600
+#: 마지막 체결이 가장 새 줄보다 이만큼(초) 묵은 줄은 안 남긴다 — 상장폐지된 회사가 시가총액 순위에 계속 서지 않게
+전종목_묵은줄 = 7 * 86400
+#: 남긴 지 이만큼(초) 지난 표는 안 깐다 — 열흘 넘게 묵은 가격을 지금 것처럼 보이느니 다시 쌓는다
+전종목_못쓸때 = 10 * 86400
+_전종목_잠금 = threading.Lock()
+_전종목_읽음 = False
+_전종목_실패때 = [-1e9]
+#: 마지막으로 남긴(또는 깐) 때의 표 줄 수 · 남긴 때(유닉스 초) · 그때 전 종목이 다 찼었나
+_전종목_남긴것 = {"수": 0, "때": 0.0, "다참": False}
+#: 지난 프로세스가 훑던 자리(refresh_us_rows)
+_이어갈곳 = 0
+
+
+def _전종목_싸기(rows: list[dict]) -> list[list]:
+    """표 → 남길 꼴. 체결 때를 모르는 줄(묵었는지 가릴 수 없다)과 보기용 줄은 뺀다"""
+    import math
+    산것 = [r for r in rows if r.get("symbol") and r.get("price") and not r.get("_demo") and (r.get("regular_time") or 0) > 0]
+    if not 산것:
+        return []
+    선 = max(r["regular_time"] for r in 산것) - 전종목_묵은줄
+    # NaN·무한대는 JSON 칸(Postgres)에 못 들어간다 — 한 값 때문에 통째로 못 남긴다
+    return [[None if isinstance(v, float) and not math.isfinite(v) else v for v in map(r.get, 전종목_칸)]
+            for r in 산것 if r["regular_time"] >= 선]
+
+
+def _전종목_풀기(값) -> list[dict]:
+    """남긴 꼴 → 표의 줄. 모양이 다르면 빈 것"""
+    if not isinstance(값, dict) or not isinstance(값.get("rows"), list) or not isinstance(값.get("cols"), list):
+        return []
+    out = []
+    for z in 값["rows"]:
+        r = dict(zip(값["cols"], z))
+        if not r.get("symbol") or not r.get("price"):
+            continue
+        if not r.get("kind"):
+            r.pop("kind", None)
+        out.append({**r, "amount": r["price"] * (r.get("volume") or 0), "_demo": False})
+    return out
+
+
+def 해외_전종목_깔기() -> bool:
+    """DB 에 남긴 전 종목 표를 지금 표 밑에 깐다(프로세스당 한 번). 깔았으면 True.
+
+    DB 를 읽으므로 이벤트 루프에서 부르지 않는다. 같이 부른 쪽은 다 깔 때까지 기다린다 — 덜 깔린 표로 스크리닝 표를
+    짓지 않게. 메모리가 빠듯하거나 DB 를 못 읽었으면 표시하지 않는다(다음에 다시 본다)."""
+    global _전종목_읽음, _한바퀴, _이어갈곳
+    if _전종목_읽음:
+        return False
+    with _전종목_잠금:
+        if _전종목_읽음 or time.monotonic() - _전종목_실패때[0] < _DB_다시읽기_초:
+            return False
+        if not memory.has_headroom("해외 전종목 표 깔기"):
+            return False
+        try:
+            from app.db.database import SessionLocal
+            from app.models.stock import RankingSnapshot
+            db = SessionLocal()
+            try:
+                줄 = db.get(RankingSnapshot, 전종목_열쇠)
+                값 = 줄.data if 줄 else None
+            finally:
+                db.close()
+        except Exception as e:
+            log.debug("해외 전종목 표 읽기 실패: %s", type(e).__name__)
+            _전종목_실패때[0] = time.monotonic()
+            return False
+        줄들 = _전종목_풀기(값)
+        지난초 = time.time() - float(값.get("at") or 0) if 줄들 else 0.0
+        if not 줄들 or 지난초 > 전종목_못쓸때:
+            _전종목_읽음 = True
+            return False
+        with _표_잠금:
+            표 = _표에_쌓기(cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or [], 지난표=줄들)
+            cache.set(US_ROWS_CK, 표, US_ROWS_TTL)
+        _전종목_남긴것.update(수=len(표), 때=float(값["at"]), 다참=bool(값.get("full")))
+        _이어갈곳 = int(값.get("cursor") or 0)
+        if 값.get("full") and 지난초 < 86400:
+            _한바퀴 = True             # 하루 안에 다 찬 표다 — 서둘러 훑지 않고 평소 간격으로 새로 받는다
+        _전종목_읽음 = True
+        log.info("해외 전종목 표를 깔았다 — %d종목(%.0f분 전 것), 표 %d줄", len(줄들), 지난초 / 60, len(표))
+        return True
+
+
+def _전종목_남기기(rows: list[dict]) -> bool:
+    """전 종목 표를 DB 에 남긴다 — 표가 늘었거나 이제 다 찼으면 곧바로, 아니면 전종목_간격마다. 남겼으면 True.
+    남겨 둔 것을 깔기 전에는 안 쓴다 — 막 떠 얇은 표가 다 찬 표를 덮지 않게"""
+    앞, 찼나, 지금 = _전종목_남긴것, 전종목_채움(), time.time()
+    if not _전종목_읽음:
+        return False
+    if (len(rows) < 앞["수"] + 전종목_늘어난수 and (앞["다참"] or not 찼나) and 지금 - 앞["때"] < 전종목_간격):
+        return False
+    줄들 = _전종목_싸기(rows)
+    if len(줄들) < US_SNAPSHOT_MIN_ROWS:
+        return False
+    값 = {"at": 지금, "cols": list(전종목_칸), "rows": 줄들, "cursor": max(_us_cursor, _이어갈곳), "full": 찼나}
+    try:
+        from datetime import datetime
+        from app.db.database import SessionLocal
+        from app.models.stock import RankingSnapshot
+        db = SessionLocal()
+        try:
+            # 있던 것을 읽지 않고 바로 덮는다 — 1MB 를 헛되이 받아 오지 않게
+            칸들 = {"data": 값, "fetched_at": datetime.utcnow()}
+            if not db.query(RankingSnapshot).filter_by(market=전종목_열쇠).update(칸들, synchronize_session=False):
+                db.add(RankingSnapshot(market=전종목_열쇠, **칸들))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except Exception as e:
+        log.debug("해외 전종목 표 남기기 실패: %s", type(e).__name__)      # 다음 회차에 다시 남긴다
+        return False
+    앞.update(수=len(rows), 때=지금, 다참=찼나)
     return True
 
 
@@ -1481,10 +1637,13 @@ def 미국표_다시쌓기() -> int:
     """지금 캐시에 있는 미국 시세를 순위표에 쌓고, 정렬해 둔 순위를 비운다.
 
     미국장이 열려 있는 동안 인기·S&P500 은 5분마다 새로 받는데(refresh_us_stocks),
-    그 값이 표에는 표가 만료될 때(15분)에야 들어갔다. 받는 쪽에서 바로 쌓는다."""
-    rows = _표에_쌓기(_us_rows_from_cache())
+    그 값이 표에는 표가 만료될 때(15분)에야 들어갔다. 받는 쪽에서 바로 쌓는다.
+    이벤트 루프에서 부르지 않는다(_회차_담기 와 같은 까닭)."""
+    with _표_잠금:
+        rows = _표에_쌓기(_us_rows_from_cache())
+        if len(rows) >= US_MIN_ROWS:
+            cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
     if len(rows) >= US_MIN_ROWS:
-        cache.set(US_ROWS_CK, rows, US_ROWS_TTL)
         # 순위도 이 자리에서 다시 만든다 — 비워만 두면 다음에 여는 사람이
         # 표를 다시 풀어 만드는 동안 기다린다
         _미국순위_모두_담기(rows)
