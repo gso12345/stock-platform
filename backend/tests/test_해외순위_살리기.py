@@ -25,6 +25,7 @@ from app.services.market import ranking_service as rs
 
 #: conftest 가 검사마다 '사진 남기기' 를 끈다 — 끄기 전의 진짜를 잡아 둔다
 _진짜_사진_남기기 = rs._순위사진_남기기
+_진짜_전종목_남기기 = rs._전종목_남기기
 
 T0 = 1_759_953_600        # 2025-10-08 16:00 뉴욕 무렵 — 지난 장
 T1 = 1_760_040_000        # 그다음 장
@@ -674,6 +675,22 @@ class Test나스닥_챙기기:
         rs.나스닥_챙기기()
         assert len(물음) == 1, "막힌 동안 또 물었다"
 
+    def test_처음_두_번은_10분_뒤에_그_뒤로는_한_시간_뒤에_다시_묻는다(self, 나스닥새로, monkeypatch):
+        """서버가 막 떠 바쁠 때 한 번 끊겼다고 한 시간을 쉬면, 그동안 전 종목 표가 안 찬다"""
+        물음: list = []
+        monkeypatch.setattr(rs.httpx, "get", lambda url, **k: 물음.append(url) or _나스닥응답(403))
+        monkeypatch.setattr(rs, "_나스닥_실패수", 0)
+        물은수 = []
+        for 지난 in (0, 601, 601, 601, 3601):
+            monkeypatch.setattr(rs, "_나스닥_시도때", rs._나스닥_시도때 - 지난)
+            rs.나스닥_챙기기()
+            물은수.append(len(물음))
+        assert 물은수 == [1, 2, 3, 3, 4]
+        # 받으면 처음부터 다시 센다
+        monkeypatch.setattr(rs, "_나스닥_시도때", 0.0)
+        monkeypatch.setattr(rs.httpx, "get", lambda url, **k: _나스닥응답(200, _나스닥()))
+        assert rs.나스닥_챙기기() == 600 and rs._나스닥_실패수 == 0
+
     def test_목록_모양이_바뀌면_있던_것을_지킨다(self, 나스닥새로, monkeypatch):
         monkeypatch.setattr(rs, "_주식수", {"NVDA": 24e9})
         monkeypatch.setattr(rs, "_주식수_불러옴", True)
@@ -799,3 +816,268 @@ class Test첫_바퀴:
         본문 = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(S.periodic_refresh))))
         자리 = 본문[본문.index("미국닫힘 ="):본문.index("_미국순위표_돌리기()")]
         assert "전종목_채움()" in 자리 and "(not 미국닫힘 or 덜참) and counter % 60 == 30" in 자리
+
+
+# ── 전 종목 표도 DB 에 남긴다 ─────────────────────────────────
+# 운영에서 서버가 다시 뜬 지 17분에 스크리닝 해외 탭이 1,315종목이었다(다 차면 5천 9백여). 나스닥 목록이 안 와서
+# 10분마다 1,500개씩 처음부터 다시 훑고 있었다.
+def _전종목(n=400, t=T1, **더) -> list[dict]:
+    return [{"symbol": f"W{i}", "name": f"W{i} Inc.", "price": 10.0 + i, "change": 0.5, "change_rate": 1.5,
+             "volume": 100 + i, "amount": (10.0 + i) * (100 + i), "market_cap": 1e9 + i, "regular_time": t,
+             "_demo": False, **({"kind": "ETF"} if i == 3 else {}), **더} for i in range(n)]
+
+
+@pytest.fixture
+def 전종목새로(사진DB, monkeypatch):
+    """프로세스가 막 떴다 — DB 에 남긴 전 종목 표를 아직 안 읽었다"""
+    monkeypatch.setattr(rs, "_전종목_남기기", _진짜_전종목_남기기)
+    monkeypatch.setattr(rs.memory, "has_headroom", lambda *a, **k: True)
+    _전종목_다시뜸(monkeypatch)
+    return 사진DB
+
+
+def _전종목_다시뜸(monkeypatch) -> None:
+    _다시_뜬_서버(monkeypatch)
+    for k, v in (("_전종목_읽음", False), ("_전종목_실패때", [-1e9]), ("_이어갈곳", 0), ("_us_cursor", 0), ("_한바퀴", False),
+                 ("_나스닥_장", None), ("_전종목_남긴것", {"수": 0, "때": 0.0, "다참": False})):
+        monkeypatch.setattr(rs, k, v)
+
+
+def _남은_전종목(엔진) -> dict:
+    from sqlalchemy.orm import Session
+    from app.models.stock import RankingSnapshot
+    with Session(엔진) as db:
+        줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
+        return 줄.data if 줄 else {}
+
+
+class Test전종목_표를_남긴다:
+    def _남기고_다시_뜨기(self, monkeypatch, 줄들, 다참=True, 커서=0):
+        assert rs.해외_전종목_깔기() is False, "남긴 것이 없는데 깔았다"
+        monkeypatch.setattr(rs, "_한바퀴", 다참)
+        monkeypatch.setattr(rs, "_us_cursor", 커서)
+        assert rs._전종목_남기기(줄들) is True
+        _전종목_다시뜸(monkeypatch)
+
+    def test_다시_뜨면_지난번_표를_그대로_깐다(self, 전종목새로, monkeypatch):
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        assert rs.해외_전종목_깔기() is True
+        assert cache.get(rs.US_ROWS_CK) == _전종목(), "남긴 값과 다르다"
+        assert rs.전종목_채움(), "다 찬 표를 깔고도 덜 찼다고 서둘러 훑는다"
+        assert rs.해외_전종목_깔기() is False, "한 번만 읽는다"
+
+    def test_이미_있는_더_새_값은_지키고_모르는_시가총액은_채운다(self, 전종목새로, monkeypatch):
+        self._남기고_다시_뜨기(monkeypatch, _전종목(t=T0))
+        cache.set(rs.US_ROWS_CK, [{"symbol": "W1", "name": "W1", "price": 99.0, "market_cap": 0, "regular_time": T1},
+                                  {"symbol": "NEW", "name": "New Co", "price": 5.0, "market_cap": 7e8, "regular_time": T1}], 900)
+        rs.해외_전종목_깔기()
+        표 = {r["symbol"]: r for r in cache.get(rs.US_ROWS_CK)}
+        assert len(표) == 401 and 표["NEW"]["price"] == 5.0
+        assert (표["W1"]["price"], 표["W1"]["market_cap"], 표["W1"]["name"]) == (99.0, 1e9 + 1, "W1 Inc.")
+
+    def test_묵은_줄과_모르는_줄은_안_남긴다(self, 전종목새로, monkeypatch):
+        """상장폐지된 회사가 시가총액 순위에 계속 서지 않게"""
+        rs.해외_전종목_깔기()
+        줄들 = _전종목() + [
+            {"symbol": "DEAD", "price": 50.0, "market_cap": 9e12, "regular_time": T1 - 8 * 86400},
+            {"symbol": "HOLIDAY", "price": 50.0, "market_cap": 1e9, "regular_time": T1 - 6 * 86400},
+            {"symbol": "NOTIME", "price": 50.0, "market_cap": 9e12},
+            {"symbol": "DEMO", "price": 50.0, "market_cap": 9e12, "regular_time": T1, "_demo": True},
+            {"symbol": "NOPRICE", "price": 0, "market_cap": 9e12, "regular_time": T1},
+            {"symbol": "NAN", "price": 3.0, "change_rate": float("nan"), "market_cap": 1e8, "regular_time": T1}]
+        assert rs._전종목_남기기(줄들) is True
+        남은 = {r["symbol"]: r for r in rs._전종목_풀기(_남은_전종목(전종목새로))}
+        assert set(남은) - {f"W{i}" for i in range(400)} == {"HOLIDAY", "NAN"}
+        assert 남은["NAN"]["change_rate"] is None, "NaN 은 Postgres JSON 칸에 못 들어간다"
+        assert 남은["W3"]["kind"] == "ETF" and "kind" not in 남은["W4"]
+
+    def test_언제_남기나(self, 전종목새로, monkeypatch):
+        assert rs._전종목_남기기(_전종목()) is False, "남겨 둔 것을 깔기도 전에 덮었다"
+        rs.해외_전종목_깔기()
+        assert rs._전종목_남기기(_전종목(299)) is False, "막 떠 얇은 표를 남겼다"
+        assert rs._전종목_남기기(_전종목(400)) is True
+        assert rs._전종목_남기기(_전종목(699)) is False, "조금 늘었는데 1MB 를 또 썼다"
+        assert rs._전종목_남기기(_전종목(700)) is True, "300종목이 늘었는데 안 남겼다"
+        monkeypatch.setattr(rs, "_한바퀴", True)
+        assert rs._전종목_남기기(_전종목(700)) is True, "이제 다 찼는데 안 남겼다"
+        assert _남은_전종목(전종목새로)["full"] is True
+        assert rs._전종목_남기기(_전종목(700)) is False
+        rs._전종목_남긴것["때"] -= rs.전종목_간격 + 1
+        assert rs._전종목_남기기(_전종목(700)) is True, "3시간이 지났는데 가격을 새로 안 남겼다"
+
+    def test_다시_뜬_직후에는_또_쓰지_않는다(self, 전종목새로, monkeypatch):
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        rs.해외_전종목_깔기()
+        assert rs._전종목_남기기(cache.get(rs.US_ROWS_CK)) is False
+
+    def test_열흘_넘게_묵은_표는_안_깐다(self, 전종목새로, monkeypatch):
+        import time
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        지금 = time.time()
+        monkeypatch.setattr(rs.time, "time", lambda: 지금 + rs.전종목_못쓸때 + 60)
+        assert rs.해외_전종목_깔기() is False and not cache.get(rs.US_ROWS_CK)
+        assert rs._전종목_남기기(_전종목()) is True, "못 쓸 표를 새 표로 안 바꿨다"
+
+    def test_하루가_지났거나_덜_찬_표는_깔되_서둘러_마저_훑는다(self, 전종목새로, monkeypatch):
+        import time
+        self._남기고_다시_뜨기(monkeypatch, _전종목(), 다참=False)
+        assert rs.해외_전종목_깔기() is True and not rs.전종목_채움()
+        monkeypatch.setattr(rs, "_한바퀴", True)
+        assert rs._전종목_남기기(cache.get(rs.US_ROWS_CK)) is True          # 이제 다 찼다
+        _전종목_다시뜸(monkeypatch)
+        지금 = time.time()
+        monkeypatch.setattr(rs.time, "time", lambda: 지금 + 86400 + 60)
+        assert rs.해외_전종목_깔기() is True and not rs.전종목_채움(), "하루 넘게 묵은 가격을 다 찼다고 쳤다"
+
+    def test_메모리가_빠듯하거나_DB_를_못_읽으면_다음에_다시(self, 전종목새로, monkeypatch):
+        from app.db import database
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        monkeypatch.setattr(rs.memory, "has_headroom", lambda *a, **k: False)
+        assert rs.해외_전종목_깔기() is False and not rs._전종목_읽음
+        monkeypatch.setattr(rs.memory, "has_headroom", lambda *a, **k: True)
+        진짜, 부름 = database.SessionLocal, []
+
+        def 터짐():
+            부름.append(1)
+            raise RuntimeError("DB 없음")
+        monkeypatch.setattr(database, "SessionLocal", 터짐)
+        assert rs.해외_전종목_깔기() is False and rs.해외_전종목_깔기() is False
+        assert len(부름) == 1, "못 읽은 직후 부를 때마다 DB 를 다시 두드렸다"
+        assert rs._전종목_남기기(_전종목(9000)) is False, "못 읽었는데 덮어썼다"
+        monkeypatch.setattr(database, "SessionLocal", 진짜)
+        rs._전종목_실패때[0] = -1e9
+        assert rs.해외_전종목_깔기() is True
+
+    def test_모양이_다르면_없는_것으로(self, 전종목새로):
+        assert rs._전종목_풀기(None) == rs._전종목_풀기({"rows": 3}) == rs._전종목_풀기({"rows": [], "cols": []}) == []
+        assert rs._전종목_풀기({"cols": ["symbol", "price"], "rows": [["A", 2.0], ["B", None], [None, 1.0]]}) == [
+            {"symbol": "A", "price": 2.0, "amount": 0.0, "_demo": False}]
+
+    def test_훑기는_앞쪽을_한_번_훑고_지난번_자리부터_잇는다(self, 전종목새로, monkeypatch):
+        """뜰 때마다 앞의 1,500개부터 다시 훑으면 뒤쪽은 늘 묵는다"""
+        목록 = [f"W{i}" for i in range(1000)]
+        monkeypatch.setattr(rs, "us_universe", lambda: 목록)
+        훑음: list = []
+
+        async def 받기(심볼들):
+            훑음.extend(심볼들)
+            return {s: {"symbol": s, "name": s, "price": 77.0, "regular_time": T1 + 60} for s in 심볼들}
+        monkeypatch.setattr(pf, "fetch_yf_quotes", 받기)
+        self._남기고_다시_뜨기(monkeypatch, _전종목(700), 다참=False, 커서=700)
+        rs.해외_전종목_깔기()
+        rs._전종목_남긴것["때"] = 0.0                  # 남긴 지 오래다 — 첫 회차에 곧바로 또 남긴다
+        try:
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert 훑음 == 목록[:200], "다시 뜬 첫 회차는 앞쪽(인기·S&P500)부터"
+            남은 = _남은_전종목(전종목새로)
+            assert 남은["rows"][0][2] == 77.0 and 남은["cursor"] == 700, "첫 회차에 지난 자리를 잊었다"
+            훑음.clear()
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert 훑음 == 목록[700:900]
+            assert not rs.전종목_채움()
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert rs.전종목_채움(), "지난번에 훑은 것과 합쳐 한 바퀴다"
+            assert len(cache.get(rs.US_ROWS_CK)) == 1000
+            남은 = _남은_전종목(전종목새로)
+            assert 남은["full"] is True and len(남은["rows"]) == 1000 and 남은["cursor"] == 100
+        finally:
+            for s in 목록:
+                cache.delete(f"price:{s}")
+
+    def test_인기_SP500_갱신도_표를_쌓기_전에_깐다(self, 전종목새로, monkeypatch):
+        from app.services import scheduler as S
+        from app.core.config import settings
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "", raising=False)
+        monkeypatch.setattr(S, "POPULAR_US", ["W1", "W2"])
+        monkeypatch.setattr("app.services.market.yf_service.SP500_SYMBOLS", [])
+        monkeypatch.setattr(rs, "us_universe", lambda: ["W1", "W2"])
+
+        async def 시세(심볼들):
+            return {s: {"symbol": s, "name": s, "price": 11.0, "regular_time": T1 + 60} for s in 심볼들}
+        monkeypatch.setattr(S, "fetch_yf_quotes", 시세)
+
+        async def 안기다림(*a, **k):
+            return None
+        monkeypatch.setattr(S.asyncio, "sleep", 안기다림)
+        try:
+            asyncio.run(S.refresh_us_stocks())
+            표 = {r["symbol"]: r for r in cache.get(rs.US_ROWS_CK)}
+            assert len(표) == 400 and 표["W1"]["price"] == 11.0
+        finally:
+            for s in ("W1", "W2"):
+                cache.delete(f"price:{s}")
+
+
+class Test이벤트_루프를_안_붙잡는다:
+    """1만 줄을 풀고 쌓고 일곱 가지로 줄 세우는 데 0.15 CPU 로 2초쯤 걸린다. 이벤트 루프에서 하던 때는 장중 5분마다 그동안
+    들어온 모든 요청이 멈췄다"""
+
+    def _누가_했나(self, monkeypatch) -> list:
+        import threading
+        한곳: list = []
+        진짜 = rs._미국순위_모두_담기
+        monkeypatch.setattr(rs, "_미국순위_모두_담기", lambda rows: 한곳.append(threading.current_thread()) or 진짜(rows))
+        return 한곳
+
+    def test_훑기(self, 사진DB, monkeypatch):
+        import threading
+        monkeypatch.setattr(rs.memory, "has_headroom", lambda *a, **k: True)
+        monkeypatch.setattr(rs, "us_universe", lambda: ["NVDA"])
+        monkeypatch.setattr(rs, "_us_cursor", 0)
+
+        async def 받기(심볼들):
+            return {s: {"symbol": s, "price": 1.0} for s in 심볼들}
+        monkeypatch.setattr(pf, "fetch_yf_quotes", 받기)
+        한곳 = self._누가_했나(monkeypatch)
+        asyncio.run(rs.refresh_us_rows())
+        assert 한곳 and threading.main_thread() not in 한곳
+
+    def test_장중_갱신(self, 사진DB, monkeypatch):
+        import threading
+        from app.services import scheduler as S
+        from app.core.config import settings
+        새값 = [f"ZE{i}" for i in range(rs.US_MIN_ROWS)]
+        monkeypatch.setattr(rs, "us_universe", lambda: 새값)
+        monkeypatch.setattr(S, "POPULAR_US", 새값)
+        monkeypatch.setattr("app.services.market.yf_service.SP500_SYMBOLS", [])
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "", raising=False)
+
+        async def 시세(심볼들):
+            return {s: {"symbol": s, "name": s, "price": 11.0, "market_cap": 1e9, "volume": 1} for s in 심볼들}
+        monkeypatch.setattr(S, "fetch_yf_quotes", 시세)
+
+        async def 안기다림(*a, **k):
+            return None
+        monkeypatch.setattr(S.asyncio, "sleep", 안기다림)
+        한곳 = self._누가_했나(monkeypatch)
+        try:
+            asyncio.run(S.refresh_us_stocks())
+            assert 한곳 and threading.main_thread() not in 한곳
+        finally:
+            for s in 새값:
+                cache.delete(f"price:{s}")
+
+    def test_둘이_같이_쌓아도_서로_지우지_않는다(self, 사진DB, monkeypatch):
+        """워커 스레드로 옮겼으니 나스닥 목록을 쌓는 쪽과 시세를 쌓는 쪽이 겹칠 수 있다 — 둘 다 읽고 나서 따로 담으면
+        뒤에 담은 쪽만 남는다"""
+        import threading, time
+        monkeypatch.setattr(rs, "us_universe", lambda: ["NVDA", "AAPL", "MSFT", "TSLA"])
+        cache.set("price:NVDA", {"symbol": "NVDA", "name": "NVIDIA", "price": 190.0, "regular_time": T1}, 60)
+        읽었다, 진짜쌓기 = threading.Event(), rs._표에_쌓기
+
+        def 느린쌓기(이번회차, 지난표=None):
+            지난표 = cache.get(rs.US_ROWS_CK) or []
+            읽었다.set()
+            time.sleep(0.2)                         # 표를 읽고 담기 전 — 이 사이에 다른 쪽이 담는다
+            return 진짜쌓기(이번회차, 지난표)
+        monkeypatch.setattr(rs, "_표에_쌓기", 느린쌓기)
+        t = threading.Thread(target=rs._회차_담기)
+        t.start()
+        assert 읽었다.wait(3)
+        rs._나스닥_쌓기([{"symbol": f"S{i}", "price": 1.0, "market_cap": 1e6} for i in range(50)], T0)
+        t.join()
+        try:
+            assert {r["symbol"] for r in cache.get(rs.US_ROWS_CK)} == {"NVDA"} | {f"S{i}" for i in range(50)}
+        finally:
+            cache.delete("price:NVDA")

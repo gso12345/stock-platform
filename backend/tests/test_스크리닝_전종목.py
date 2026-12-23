@@ -1137,6 +1137,23 @@ class Test표_들고있기:
         S._표일꾼.submit(lambda: None).result(timeout=10)
         assert S._표["US"] is 다찬표
 
+    @pytest.mark.parametrize("시장", ["US", "ETF"])
+    def test_지난번에_찬_전_종목_표부터_깔고_짓는다(self, 가짜시장, monkeypatch, 시장):
+        """서버가 막 떴을 때 처음 연 사람도 몇백 종목이 아니라 전 종목을 본다. 깐 표가 다 찬 것이면 한 번 더 짓지도 않는다"""
+        from app.services.market import ranking_service as R
+        monkeypatch.setattr(R, "_한바퀴", False)
+
+        def 깔기():
+            가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}, {"symbol": "BBB", "price": 2.0}]
+            R._한바퀴 = True
+            return True
+        monkeypatch.setattr(R, "해외_전종목_깔기", 깔기)
+        첫 = S.표(시장)
+        assert len(첫) == 2, "깔기 전에 기초 줄을 읽었다"
+        S.표(시장)
+        S._표일꾼.submit(lambda: None).result(timeout=10)
+        assert S._표[시장] is 첫, "이미 다 찬 표를 또 지었다"
+
     def test_오래됐으면_있던_표로_답하고_뒤에서_새로(self, 가짜시장, monkeypatch):
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         첫 = S.표("US")
