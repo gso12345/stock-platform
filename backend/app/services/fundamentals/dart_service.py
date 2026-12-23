@@ -149,47 +149,67 @@ class DARTService:
             return {}
 
     # ── 공시 목록 ──────────────────────────────────────
-    def get_disclosures(self, stock_code: str, page_count: int = 10) -> list:
-        if not self._configured:
-            return []
-        code6 = stock_code.replace(".KS","").replace(".KQ","")
-        ck = f"dart:disc:{code6}"
-        if c := cache.get(ck):
-            return c
+    @staticmethod
+    def 공시열쇠(stock_code: str) -> str:
+        return f"dart:disc:{stock_code.replace('.KS', '').replace('.KQ', '')}"
 
-        # DB fresh(1시간) → 외부 API → DB stale(30일, API 실패 시 폴백)
+    def get_disclosures(self, stock_code: str, page_count: int = 20, 허락=None) -> list | None:
+        """그 종목의 공시(새것부터). 못 받았으면 None, 정말 없으면 [] — 화면이 '못 불러옴' 과 '없음' 을 갈라 적는다.
+
+        메모리(30분) → DB(한 시간 신선) → DART(인증키가 있을 때) → 네이버(키 없이) → DB 지난 값(30일).
+        예전엔 키가 없으면 곧바로 [] 였다. 운영에 키가 없어 모든 국내 종목이 '최근 공시가 없어요' 였다.
+        허락 — 바깥에 물어도 되나(core/외부예산.허락). 다 썼으면 지난 값, 그것도 없으면 429."""
+        from app.services.fundamentals import 네이버공시
+        code6 = stock_code.replace(".KS", "").replace(".KQ", "")
+        ck = self.공시열쇠(code6)
+        if (c := cache.get(ck)) is not None:
+            return c
         db_fresh = _db_get_disclosures(code6, max_age_h=1)
         if db_fresh is not None:
             cache.set(ck, db_fresh, 1800)
             return db_fresh
+        if 허락 is not None and not 허락():
+            if (지난 := _db_get_disclosures(code6, max_age_h=720)) is not None:
+                return 지난
+            raise 허락.다씀()
 
+        # 공시는 회사 앞으로 나온다 — 우선주는 보통주의 것을 본다
+        본코드 = 네이버공시.보통주코드(code6) or code6
+        result = self._dart_공시(본코드, page_count) if self._configured else None
+        if not result:
+            네이버 = 네이버공시.목록(본코드)
+            result = 네이버 if 네이버 is not None else result     # DART 가 '없다' 고 한 것([])은 남긴다
+        if result is None:
+            지난 = _db_get_disclosures(code6, max_age_h=720)
+            if 지난 is not None:
+                cache.set(ck, 지난, 60)        # 막혀 있는 동안 열 때마다 시한까지 기다리지 않게 — 1분 뒤 다시 받는다
+            return 지난
+        cache.set(ck, result, 1800)
+        _db_set_disclosures(code6, result)
+        return result
+
+    def _dart_공시(self, code6: str, page_count: int) -> list | None:
+        """DART 공시검색. 못 받았으면 None, 최근 한 해에 공시가 없으면 []"""
         corp_code = self.get_corp_code(code6)
         if not corp_code:
-            return _db_get_disclosures(code6, max_age_h=720) or []
+            return None
         end_de = datetime.now().strftime("%Y%m%d")
         bgn_de = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
         d = self._get("list.json", {
             "corp_code": corp_code, "page_count": page_count,
             "bgn_de": bgn_de, "end_de": end_de,
         })
-        items = d.get("list", [])
-        if not items and d.get("status") != "000":
-            # API 실패(상태코드 비정상) — DB에 남은 직전 데이터로 폴백 (30일까지)
-            stale = _db_get_disclosures(code6, max_age_h=720)
-            if stale is not None:
-                return stale
-        result = [
+        if d.get("status") not in ("000", "013"):          # 013 — '조회된 데이터가 없습니다'
+            return None
+        return [
             {
                 "title":    item.get("report_nm"),
                 "date":     item.get("rcept_dt"),
                 "reporter": item.get("flr_nm"),
                 "url":      f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={item.get('rcept_no')}",
             }
-            for item in items
+            for item in d.get("list") or []
         ]
-        cache.set(ck, result, 1800)
-        _db_set_disclosures(code6, result)
-        return result
 
     # ── 여러 회사의 주요계정 한꺼번에 (스크리닝) ───────────
     def get_main_accounts_multi(self, stock_codes: list[str], year: str) -> dict[str, dict]:

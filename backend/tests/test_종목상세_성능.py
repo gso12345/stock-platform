@@ -390,7 +390,8 @@ class Test실적:
         monkeypatch.setattr("yfinance.Ticker", _빈종목)
         _빈종목.만든수 = 0
         try:
-            assert client.get("/api/v1/stocks/US/ZER3/earnings").json() == 담긴
+            # '_판' 은 담는 쪽의 표시라 답에는 없다
+            assert client.get("/api/v1/stocks/US/ZER3/earnings").json() == {k: v for k, v in 담긴.items() if k != "_판"}
             assert _빈종목.만든수 == 0, "DB 에 하루 안의 실적이 있는데 야후에 물었다"
         finally:
             db = SessionLocal()

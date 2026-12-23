@@ -1289,10 +1289,12 @@ def 상장됐나(symbol: str, market: str) -> "bool | None":
         코드 = s.split(".")[0]
         if 코드 in _모음("KR", 목록, _국내코드):
             return True
-        # 국내 ETF 는 종목 목록에 없다(스크리닝의 ETF 목록에 있다). KR 로 열어도 막지 않는다
+        # 국내 ETF 는 종목 목록에 없다(스크리닝의 ETF 목록에 있다). KR 로 열어도 막지 않는다. 그 목록을 아직 못
+        # 받았으면(막 뜬 서버) 모르는 것이다 — 예전엔 '없다' 고 해, 다시 뜬 직후 연 국내 ETF 는 실시간 시세를 못 받았다
         try:
             from app.core.cache import cache
-            if 코드 in (cache.get_stale("screen:kr_etf") or {}):
+            국내ETF = cache.get_stale("screen:kr_etf")
+            if not 국내ETF or 코드 in 국내ETF:
                 return None
         except Exception:
             return None

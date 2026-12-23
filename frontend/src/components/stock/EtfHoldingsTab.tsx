@@ -307,13 +307,16 @@ export function DisclosurePanel({ symbol }: { symbol: string }) {
         <ul>{items.map((item: any, i: number) => (
           <li key={i} className="border-b border-border/30 last:border-0">
             {/* 같은 파일의 뉴스 링크는 safeExternalUrl 을 거치는데 여기만
-                안 거치고 있었다. 지금은 서버가 dart.fss.or.kr 로 스킴을
+                안 거치고 있었다. 지금은 서버가 DART·네이버 주소로 스킴을
                 하드코딩해 만들므로 악용할 수 없지만, 한 화면에서 규칙이
                 갈리면 다음에 고치는 사람이 어느 쪽을 따라야 할지 모른다. */}
             <a href={safeExternalUrl(item.url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-4 py-3 hover:bg-bg-hover transition-colors group">
               <div className="flex-1 min-w-0">
                 <p className="text-base text-text-primary group-hover:text-accent-blue transition-colors">{item.title}</p>
-                <p className="text-xs text-text-muted mt-0.5">{item.reporter} · {fmtDate(item.date?.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"))}</p>
+                {/* 낸 곳은 DART 만 알려 준다(네이버는 비어 온다) */}
+                <p className="text-xs text-text-muted mt-0.5">
+                  {[item.reporter, fmtDate(item.date?.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"))].filter(Boolean).join(" · ")}
+                </p>
               </div>
               <FileText size={13} className="text-text-muted flex-shrink-0"/>
             </a>

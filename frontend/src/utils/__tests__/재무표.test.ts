@@ -50,6 +50,13 @@ describe("재무표만들기", () => {
     expect(t.getVal("per", "2025E")).toBeNull();       // 배수는 추정치가 없다
     expect(t.getVal("eps", "2030E")).toBeNull();
   });
+  it("값이 하나도 없는 해는 열을 세우지 않는다 — 야후가 가장 오래된 해를 빈 채로 준다(애플 2022)", () => {
+    const 빈해 = { annual: [{ period: "2022-09-30", revenue: null, op_income: null, source_note: "빈 줄" }, ...재무.annual.slice(1)],
+      quarterly: [{ period: "2024Q4", revenue: null }, { period: "2025Q1", revenue: 0 }] };
+    const 종가만 = { annual: [{ period: "2022-09-30", period_close: 138.2 }, ...이력.annual], quarterly: [] };
+    expect(재무표만들기(종가만, 빈해, 전망, "annual").allYears).toEqual(["2023", "2024", "2025E", "2026E"]);
+    expect(재무표만들기(종가만, 빈해, null, "quarterly").mhYears).toEqual(["2025Q1"]);   // 0 은 값이다
+  });
   it("값이 하나도 없는 이력 행은 버린다", () => {
     const t = 재무표만들기({ annual: [{ period: "2024" }] }, null, null, "annual");
     expect(t.mh).toHaveLength(0);

@@ -272,6 +272,19 @@ describe("최근 공시", () => {
     expect(screen.queryByText(/OpenDART|API 키/)).toBeNull();
   });
 
+  it("낸 곳을 모르면(네이버) 날짜만 — 앞에 빈 점이 남지 않는다. 누르면 그 공시 본문", async () => {
+    상태.공시.mockResolvedValue({ data: [
+      { title: "타법인주식및출자증권취득결정", reporter: "", date: "20261209",
+        url: "https://m.stock.naver.com/domestic/stock/005930/notice/218716522" },
+      { title: "주요사항보고서", reporter: "삼성전자", date: "20261201", url: "https://dart.fss.or.kr/x" },
+    ] });
+    공시그리기();
+    const 줄 = await screen.findByRole("link", { name: /타법인주식및출자증권취득결정/ });
+    expect(줄).toHaveAttribute("href", "https://m.stock.naver.com/domestic/stock/005930/notice/218716522");
+    expect(within(줄).getByText("2026년 12월 09일")).toBeInTheDocument();
+    expect(screen.getByText("삼성전자 · 2026년 12월 01일")).toBeInTheDocument();
+  });
+
   it("못 받으면 다시 시도 — 누르면 다시 묻는다", async () => {
     상태.공시.mockRejectedValueOnce({ response: { status: 500 } }).mockResolvedValue({ data: [
       { title: "주요사항보고서", reporter: "삼성전자", date: "20261201", url: "https://dart.fss.or.kr/x" },

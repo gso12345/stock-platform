@@ -230,7 +230,7 @@ export default function NewsTab({ market, symbol, isKR, isETF, 돈 }: {
         </>
       )}
 
-      {/* ── 공시·실적 서브탭 ── 실적발표가 먼저, 그 아래 공시 목록(국내만 — DART) */}
+      {/* ── 공시·실적 서브탭 ── 실적발표가 먼저, 그 아래 공시 목록(국내만 — DART·네이버) */}
       {newsSubTab==="disclosure" && (
         <>
           {!isETF && (

@@ -102,6 +102,8 @@ class Test종목뉴스:
         제목들 = [a["title"] for a in c.get(f"/api/v1/stocks/{길}/news").json()]
         assert time.time() - 때 < 3, "종합 뉴스를 다 훑을 때까지 붙들렸다"
         assert len(제목들) >= 10 and 종합기사 not in 제목들
+        # 훑기는 뒤의 스레드가 한다 — 답이 먼저 나갈 수 있으니 시작할 틈을 준다(기계가 바쁘면 바로는 아니다)
+        _기다리기(lambda: bool(시작))
         assert 시작 == [종합열쇠], "기다리지는 않아도 훑기는 시작해 둔다"
         assert 0 < cache._store[ck][1] - time.time() <= N.종합뉴스_없을때초 <= 60
 
