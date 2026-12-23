@@ -1,0 +1,39 @@
+name: 점검(임시) — 운영 국내 재무제표가 어디서 오나(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/dart-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  prod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 운영
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+          B = "https://stock-platform-ksmu.onrender.com"
+          def 받(길, 시한=70):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers={"User-Agent": "Mozilla/5.0"}), timeout=시한) as r:
+                      return r.status, json.loads(r.read()), time.time() - t
+              except Exception as e: return type(e).__name__, None, time.time() - t
+          for _ in range(4):
+              st, d, 초 = 받("/health", 100); print("health", st, f"{초:.1f}s")
+              if st == 200 and 초 < 3: break
+          def 재무(s):
+              st, d, 초 = 받(f"/api/v1/stocks/{s}/financials")
+              d = d or {}
+              print(f"{s} financials {st} {초:.1f}s 연 {[r.get('period') for r in d.get('annual') or []]} 분기 {[r.get('period') for r in d.get('quarterly') or []]}")
+              if d.get("annual"): print("   ", {k: v for k, v in d["annual"][-1].items()})
+          def 추이(s):
+              st, d, 초 = 받(f"/api/v1/stocks/{s}/metrics-history")
+              연 = (d or {}).get("annual") or []
+              print(f"{s} metrics-history {st} {초:.1f}s 첫해 {[(r.get('period'), r.get('revenue_growth'), r.get('op_income_growth'), r.get('net_income_growth')) for r in 연[:2]]}")
+          for s in ("KR/005930", "KR/214450", "KR/196170"): 재무(s); 추이(s)
+          print("== 처음 여는 종목 하나씩(다른 요청 없이)")
+          for s in ("KR/033500", "US/WWW", "KR/045100", "US/OXM"): 재무(s); 추이(s)
+          PY
