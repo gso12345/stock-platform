@@ -1,0 +1,35 @@
+name: "점검(임시) — 요약 조회"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/qs-1224.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: 묻기
+        run: |
+          pip -q install yfinance==1.7.0 2>&1 | tail -1
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          import yfinance as yf
+          def 때(): return time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          for s in ("NFLX", "ADBE", "005930.KS"):
+              t = yf.Ticker(s)
+              try: print(때(), "직접", s, "일정", {k: str(v)[:40] for k, v in (t.calendar or {}).items()}, "추정", None if t.earnings_estimate is None else t.earnings_estimate.shape, flush=True)
+              except Exception as e: print(때(), "직접", s, type(e).__name__, str(e)[:120], flush=True)
+          B = "https://stock-platform-ksmu.onrender.com"
+          def 물음(p):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + p, headers={"User-Agent": "deploy-check"}), timeout=60) as r: d = json.load(r)
+              except urllib.error.HTTPError as e: d = {"_": e.code}
+              except Exception as e: d = {"_": type(e).__name__}
+              return d, round(time.time() - t, 2)
+          for 시장, s in (("US", "TGT"), ("US", "SBUX"), ("US", "F"), ("KR", "000270"), ("KR", "005930"), ("US", "DIS"), ("US", "UBER")):
+              d, 초 = 물음(f"/api/v1/stocks/{시장}/{s}/earnings"); print(때(), "운영 실적", s, 초, json.dumps(d, ensure_ascii=False)[:220], flush=True)
+              f, 초 = 물음(f"/api/v1/stocks/{시장}/{s}/forecasts"); print(때(), "운영 전망", s, 초, [(x.get("period"), x.get("eps_est")) for x in (f.get("annual") or [])[-2:]], f.get("_") or "", flush=True); time.sleep(3)
+          d, 초 = 물음("/api/v1/dashboard/rankings/us?category=시가총액".replace("시가총액", urllib.request.quote("시가총액"))); 줄 = d if isinstance(d, list) else d.get("items") or d.get("rankings") or []
+          print(때(), "순위", 초, len(줄), [(x.get("symbol"), x.get("change_rate")) for x in 줄[:6]] if 줄 else str(d)[:200])
+          PY
