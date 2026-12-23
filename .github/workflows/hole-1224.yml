@@ -1,0 +1,40 @@
+name: 점검(임시) — 지표가 통째로 빈 해외 종목
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/hole-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 운영에 읽기만
+        run: |
+          cat > /tmp/b.py <<'PY'
+          import json, time, urllib.request, collections
+          곳 = "https://stock-platform-ksmu.onrender.com"
+          def 물음(길, 몸=None):
+              r = urllib.request.Request(곳 + 길, data=json.dumps(몸).encode() if 몸 else None, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+              try:
+                  with urllib.request.urlopen(r, timeout=60) as a: return json.load(a)
+              except urllib.error.HTTPError as e: return {"_": e.code, "글": e.read()[:200].decode("utf-8", "replace")}
+          줄들 = []
+          for o in range(0, 2000, 100):
+              d = 물음("/api/v1/screening/run", {"market": "US", "limit": 100, "offset": o, "sort_by": "market_cap", "sort_dir": "desc"})
+              if "_" in d: print("!!", d); break
+              줄들 += d["results"]; time.sleep(1.7)
+          칸 = ("per", "pbr", "ps_ratio", "eps", "revenue", "roe", "dividend_yield")
+          빔 = lambda x: all(x.get(k) is None for k in 칸)
+          외국 = [x for x in 줄들 if x.get("country") not in (None, "", "미국")]
+          모름 = [x for x in 줄들 if x.get("country") in (None, "")]
+          print("받은 줄", len(줄들), "첫", [x["symbol"] for x in 줄들[:5]], "외국", len(외국), "나라 모름", len(모름))
+          print("미국 가운데 통째로 빈 곳", [x["symbol"] for x in 줄들 if x.get("country") == "미국" and 빔(x)][:80])
+          print("외국 가운데 통째로 빈 곳", sum(map(빔, 외국)), "/", len(외국)); print([(x["symbol"], x["country"], round((x.get("market_cap") or 0) / 1e9)) for x in 외국 if 빔(x)][:260])
+          찬 = [x for x in 외국 if not 빔(x)]
+          print("외국 가운데 찬 곳", len(찬), collections.Counter(str(x.get("fin_currency")) + "/" + str(x.get("fin_fx")) for x in 찬).most_common(20))
+          print([(x["symbol"], x["country"], x.get("fin_currency"), x.get("fin_fx"), x.get("per"), x.get("pbr"), x.get("ps_ratio")) for x in 찬][:200])
+          print("나라 모름 가운데 빈 곳", sum(map(빔, 모름)), [x["symbol"] for x in 모름][:80])
+          PY
+          python3 /tmp/b.py
