@@ -685,9 +685,11 @@ export default function Watchlist() {
     qc.prefetchQuery({ queryKey: ["stock-detail", mkt, sym], queryFn: () => stocksApi.getDetail(mkt, sym), staleTime: 60_000 });
   }, [qc]);
 
+  /* 줄 사이 선은 윗줄의 아래가 아니라 **아랫줄의 위**에 긋는다. 줄마다 따로 그려지는 층이라(들어오는 움직임·화면 밖 건너뛰기)
+     줄 높이가 소수(59.63px)면 아랫줄의 흰 바탕이 1px 올라와 윗줄 맨 아래의 선을 덮었다 — 세 줄에 하나꼴로 선이 없었다 */
   const renderItems = (list: WatchlistItem[]) =>
     list.map((item) => (
-      <div key={item.id} className="list-item-in list-row-lite" data-item-id={item.id}>
+      <div key={item.id} className="list-item-in list-row-lite [&+&]:border-t [&+&]:border-border/30" data-item-id={item.id}>
         <ItemRow
           item={item}
           livePrice={lookupPrice(livePrices, item.symbol)}

@@ -41,9 +41,9 @@ db_executor = ThreadPoolExecutor(
     max_workers=io_worker_count(default=8, minimum=4), thread_name_prefix="db",
 )
 
-# ── 바깥 API 의 부채살(Finnhub·DART·FMP) ──────────────────────
+# ── 바깥 API 의 부채살(Finnhub·FMP) ──────────────────────
 #
-# 셋 다 호출마다 ThreadPoolExecutor 를 새로 지었다(국내 재무 한 번에 8개, 미국 상세 한 번에 3개). 지었다 부수는
+# 둘 다 호출마다 ThreadPoolExecutor 를 새로 지었다(미국 상세 한 번에 3개). 지었다 부수는
 # 값도 들고, 동시에 여러 사람이 부르면 스레드가 그만큼 곱으로 늘었다. 하나를 같이 쓴다.
 #
 # 이 풀 위의 일은 이 풀에 다시 일을 넣고 기다리지 않는다(풀이 꽉 차면 서로 기다리다 멈춘다) — 부르는 쪽은

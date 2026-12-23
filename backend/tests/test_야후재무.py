@@ -1,6 +1,6 @@
 """야후 재무표를 가볍게 받기(services/market/야후재무) — 재무제표·지표 추이 두 탭이 한 벌을 나눠 쓴다.
 
-yfinance 는 표마다 항목 375가지를 다 받아 pandas 표로 짠다. 우리가 읽는 것은 36가지뿐이라 그것만 요청 하나로 받는다.
+yfinance 는 표마다 항목 375가지를 다 받아 pandas 표로 짠다. 우리가 읽는 것은 33가지뿐이라 그것만 요청 하나로 받는다.
 여기서 못 박는 것
  1  값이 yfinance 의 표와 같다(같은 답을 yfinance 에도 먹여 견준다)
  2  읽는 줄은 모두 묻는다 — 줄을 새로 읽으면서 물을 이름을 안 적으면 그 칸이 조용히 빈다
@@ -267,10 +267,10 @@ class Test두_탭:
         monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **k: None)
 
-    def _지표추이(self, 종목="ZYF1"):
+    def _지표추이(self, 종목="ZYF1", 시장="US"):
         from fastapi.testclient import TestClient
         from app.main import app
-        return TestClient(app).get(f"/api/v1/stocks/US/{종목}/metrics-history").json()
+        return TestClient(app).get(f"/api/v1/stocks/{시장}/{종목}/metrics-history").json()
 
     def test_둘_다_열어도_재무표_요청은_한_번(self, monkeypatch):
         물음 = _가짜야후(monkeypatch, 주식수=[(1, 1e6)], 종가=[(_초(f"{해}-12-01"), 해 / 10) for 해 in range(2021, 2027)])
@@ -305,6 +305,21 @@ class Test두_탭:
                 pass
         monkeypatch.setattr("yfinance.Ticker", 종목)
         assert self._지표추이("ZYF2")["annual"][-1]["eps"] == 97.5
+
+    def test_국내도_야후_한_벌뿐_DART_에_종목마다_묻지_않는다(self, monkeypatch):
+        """예전엔 재무제표가 DART 에 11~22번 먼저 묻고 빈손으로 야후에 갔고, 지표 추이도 첫 해 성장률을 메우려고 같은 것을
+        또 물었다(그것도 빈손). 운영의 국내 재무제표는 모두 야후 것이었다(2026-12-23 다섯 종목)"""
+        from app.core.config import settings
+        from app.services.fundamentals.dart_service import DARTService
+        dart = []
+        monkeypatch.setattr(settings, "DART_API_KEY", "시험키")
+        monkeypatch.setattr(DARTService, "_get", lambda self, 곳, 값들: dart.append(곳) or {"status": "013"})
+        for 모듈 in (yf_service, metrics):
+            monkeypatch.setattr(모듈, "_resolve_kr_symbol", lambda c, 기본="KS": f"{c}.{기본}")
+        물음 = _가짜야후(monkeypatch, 주식수=[(1, 1e6)], 종가=[(_초("2025-12-01"), 200.0)])
+        재무, 추이 = asyncio.run(FS._fetch_fin("005930", "KR")), self._지표추이("005930", "KR")
+        assert [r["period"] for r in 재무["annual"]] == _해들 and 추이["annual"][-1]["eps"] == 195.0
+        assert len(물음["재무"]) == 1 and dart == []
 
     def test_종가를_못_받아도_재무_지표는_나온다(self, monkeypatch):
         _가짜야후(monkeypatch, 주식수=[(1, 1e6)])

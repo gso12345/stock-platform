@@ -160,16 +160,21 @@ class Test처음_쓸_때_읽기:
         assert 나온.stdout.strip().splitlines()[-1] == "[]"
 
     def test_yfinance_는_한_문으로만(self):
-        """바로 import 하면 요청 시한(yf_service.야후세션_시한_걸기)이 안 걸린 채 읽힌다."""
-        어긴곳 = []
-        for f in 앱폴더.rglob("*.py"):
-            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8-sig"))):
-                이름들 = ([a.name for a in n.names] if isinstance(n, ast.Import)
-                       else [n.module or ""] if isinstance(n, ast.ImportFrom) else [])
-                if any(x.split(".")[0] == "yfinance" for x in 이름들):
-                    어긴곳.append(f"{f.relative_to(앱폴더)}:{n.lineno}")
-        assert [x for x in 어긴곳 if not x.startswith("services/market/yf_service.py")] == []
-        assert len(어긴곳) == 1, "시한을 거는 함수 안의 한 곳뿐이어야 한다"
+        """바로 import 하면 요청 시한(야후세션_시한_걸기)도 안 걸리고 저장소(야후저장소_준비)도 안 열린 채 읽힌다.
+        읽은 바로 뒤에 하는 그 일들(yf.읽은뒤 에 건 함수) 안에서만 바로 import 한다."""
+        def 야후문들(뿌리):
+            return [n for n in ast.walk(뿌리)
+                    if any(x.split(".")[0] == "yfinance" for x in
+                           ([a.name for a in n.names] if isinstance(n, ast.Import)
+                            else [n.module or ""] if isinstance(n, ast.ImportFrom) else []))]
+        나무들 = {f.relative_to(앱폴더).as_posix(): ast.parse(f.read_text(encoding="utf-8-sig")) for f in 앱폴더.rglob("*.py")}
+        야후 = 나무들["services/market/yf_service.py"]
+        읽은뒤 = {n.args[0].id for n in ast.walk(야후) if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Attribute) and n.func.attr == "읽은뒤"}
+        assert 읽은뒤 == {"야후세션_시한_걸기", "야후저장소_준비"}
+        허락 = {id(n) for f in ast.walk(야후) if isinstance(f, ast.FunctionDef) and f.name in 읽은뒤 for n in 야후문들(f)}
+        assert len(허락) == 2
+        assert [f"{이름}:{n.lineno}" for 이름, 나무 in 나무들.items() for n in 야후문들(나무) if id(n) not in 허락] == []
 
     def test_여럿이_동시에_처음_써도_할_일은_한_번_쓰기_전에(self, monkeypatch, tmp_path):
         (tmp_path / "느린시험모듈.py").write_text("import time\ntime.sleep(0.2)\n값 = 1\n")

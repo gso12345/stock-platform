@@ -51,6 +51,27 @@ describe("한글 낱말을 중간에서 끊지 않는다", () => {
     expect(줄, "이름·배지 줄은 배지를 아랫줄로 보낼 수 있어야 한다").toMatch(/\bflex-wrap\b/);
   });
 
+  it("비중·증감 숫자는 좁은 칸에서도 한 줄 — '−12.1 / %', '100.0 / %' 로 갈리지 않는다", () => {
+    /* 휴대폰(글자 바탕 14px)에서 w-10 은 35px 라 '100.0%'(41px)가, w-11 은 39px 라 '−12.1%'(41px)가 두 줄이 됐다 */
+    for (const 파일 of ["src/pages/Portfolio.tsx", "src/components/portfolio/PortfolioChart.tsx"]) {
+      const s = fs.readFileSync(path.join(뿌리, 파일), "utf-8");
+      const 칸들 = [...s.matchAll(/className="([^"]*\bfont-semibold\b[^"]*\btext-right\b[^"]*)">\s*\{(?:pct\.toFixed|entry\.value > 0 \? `\$\{pct)/g)];
+      expect(칸들, `${파일} 의 비중 칸`).toHaveLength(1);
+      expect(칸들[0][1]).toMatch(/\bwhitespace-nowrap\b/);
+      expect(칸들[0][1]).toMatch(/\bw-12\b/);
+    }
+    const 대가 = fs.readFileSync(path.join(뿌리, "src/components/gurus/대가공통.tsx"), "utf-8");
+    const 증감 = 대가.slice(대가.indexOf("export function 변화표시"), 대가.indexOf("export function 비중막대"));
+    const 글칸 = [...증감.matchAll(/<span className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map((m) => m[1] ?? m[2]);
+    expect(글칸.length).toBeGreaterThanOrEqual(5);
+    for (const c of 글칸.filter((c) => c !== "text-xs text-text-dim")) expect(c).toMatch(/\bwhitespace-nowrap\b/);   // '—' 한 글자는 꺾일 것이 없다
+    for (const 파일 of ["src/pages/GuruDetail.tsx", "src/components/gurus/이종목대가.tsx"]) {
+      const s = fs.readFileSync(path.join(뿌리, 파일), "utf-8");
+      const 앞 = s.slice(0, s.indexOf("<변화표시"));
+      expect(앞.slice(앞.lastIndexOf("<div className=")), 파일).toMatch(/^<div className="w-12 sm:w-16 flex justify-end shrink-0">/);
+    }
+  });
+
   it("다른 전역 규칙이 이것을 도로 풀지 않는다 — body·#root·* 에 word-break: normal/break-all 없음", () => {
     const s = 주석빼기(css());
     for (const 고르개 of ["body", "#root", "\\*"]) {

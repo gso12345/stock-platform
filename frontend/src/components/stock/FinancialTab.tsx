@@ -248,7 +248,7 @@ export default function 재무제표탭({
     return (
       <div className="flex flex-col gap-4">
 
-      {/* 종목별 원천(야후·FMP·DART 단일)이 비어 서버가 스크리닝과 같은 공시 일괄 자료로 채운 표 — 어디 것인지 밝힌다 */}
+      {/* 종목별 원천(야후·FMP)이 비어 서버가 스크리닝과 같은 공시 일괄 자료로 채운 표 — 어디 것인지 밝힌다 */}
       {financials?.source && (
         <p className="text-2xs text-text-muted">
           {financials.source === "네이버"

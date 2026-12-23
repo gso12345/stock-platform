@@ -161,7 +161,7 @@ export const ItemRow = memo(function ItemRow({ item, livePrice, 지표, onRemove
 
   return (
     <div
-      className={`relative overflow-hidden border-b border-border/30 group ${isDragOver ? "bg-accent-blue/5" : ""} ${isDragging ? "opacity-40" : ""}`}
+      className={`relative overflow-hidden group ${isDragOver ? "bg-accent-blue/5" : ""} ${isDragging ? "opacity-40" : ""}`}
       onDragOver={onDragOver} onDrop={onDrop}
       /* 누를 낌새가 보이면 그 종목만 미리 받는다 — 마우스는 올릴 때,
          손가락은 닿을 때, 키보드는 초점이 올 때 */

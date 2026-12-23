@@ -12,7 +12,6 @@ from fastapi import Path, Request
 from app.core import fetchcache, 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
-from app.services.fundamentals.dart_service import dart_service
 from app.services.market import 야후재무
 from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
 
@@ -39,7 +38,7 @@ def 지표추이열쇠(symbol: str, market: str) -> str:
     """재무지표 추이 캐시 열쇠 — **시장을 넣는다.** 예전 열쇠(metrics_hist6:{종목})에는 시장이 없어, 같은 기호를
     다른 시장으로 부른 결과(예: 'AAPL' 을 KR 로 — 야후에 'AAPL.KS' 로 물어 빈손)가 미국 AAPL 자리에 담길 수
     있었다(점검). DB 캐시는 원래 (종목, 시장)으로 담겨 있어 그대로 쓴다.
-    v6: 야후 'Operating Revenue'(지표판 2) · v5: DART 첫 연도 성장률 보완"""
+    v6: 야후 'Operating Revenue'(지표판 2)"""
     return f"metrics_hist6:{market}:{symbol}"
 
 
@@ -290,31 +289,6 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
             # YoY 성장률 추가
             _add_growth(annual)
             _add_growth(quarterly)
-
-            # KR 종목: DART로 연간 첫 해 성장률 보완
-            # yfinance가 최신 4년만 반환하면 가장 오래된 해(예: 2022)에 이전 연도 데이터가 없어
-            # 성장률을 계산할 수 없음 — DART 5년 데이터로 전년도 수치를 가져와 보완
-            if market == "KR" and annual:
-                first = annual[0]
-                has_growth = any(first.get(k) for k in ["revenue_growth", "op_income_growth", "net_income_growth"])
-                has_data = any(first.get(k) for k in ["revenue", "op_income", "net_income"])
-                if not has_growth and has_data:
-                    first_year = first.get("period", "")[:4]
-                    try:
-                        dart_annual = dart_service.get_financials(symbol).get("annual", [])
-                        prev_year = str(int(first_year) - 1)
-                        prev = next((r for r in dart_annual if str(r.get("period", ""))[:4] == prev_year), None)
-                        if prev:
-                            for key, gkey in [
-                                ("revenue",    "revenue_growth"),
-                                ("op_income",  "op_income_growth"),
-                                ("net_income", "net_income_growth"),
-                            ]:
-                                cv, pv = first.get(key), prev.get(key)
-                                if cv and pv and pv != 0:
-                                    first[gkey] = round((cv - pv) / abs(pv) * 100, 2)
-                    except Exception:
-                        pass
 
             # 현금흐름 병합
             try:

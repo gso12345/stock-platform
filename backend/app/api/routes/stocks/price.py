@@ -637,7 +637,7 @@ async def get_fundamentals(request: Request, market: Literal["KR","US","ETF"], s
 async def get_financials(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
     """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선.
 
-    국내 미스 한 번에 DART 최대 22번(연간 5해 + 분기 6개 × 연결/별도), 해외는 FMP 4번(무료 하루 250회)이었다(점검).
+    해외 미스 한 번에 FMP 4번(무료 하루 250회)이다(점검).
     상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/외부예산), 못 받은 것도 10분 기억한다."""
     from app.services.fundamentals.fundamentals_service import get_financials as _svc
     return await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))

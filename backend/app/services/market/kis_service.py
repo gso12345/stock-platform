@@ -27,8 +27,9 @@ class KISService:
         #: 토큰은 한 번에 하나만 받는다. KIS 는 토큰을 1분에 하나쯤만 내준다 — 대시보드가 지수 셋·선물을 한꺼번에
         #  부르면 넷이 동시에 받으러 갔고, 늦게 온 거절 응답이 받은 토큰을 None 으로 덮었다(점검)
         self._token_lock: Optional[asyncio.Lock] = None
-        #: 토큰을 못 받은 때 — 잠깐(_토큰_쉼) 다시 안 묻는다(앱 키가 막히지 않게)
-        self._token_fail_at: float = 0.0
+        #: 토큰을 못 받은 때 — 잠깐(_토큰_쉼) 다시 안 묻는다(앱 키가 막히지 않게). 처음값이 0 이면 안 된다: monotonic 은
+        #  컴퓨터가 켜진 때부터 세므로, 켜진 지 1분이 안 된 서버에서는 '방금 못 받았다' 로 읽혀 토큰을 안 받았다
+        self._token_fail_at: float = float("-inf")
 
     @property
     def _configured(self) -> bool:

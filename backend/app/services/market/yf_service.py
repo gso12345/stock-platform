@@ -98,8 +98,7 @@ def 야후세션():
     yf.download 는 안 넘기면 부를 때마다 새 세션을 지어 모두가 같이 쓰는 자리에 끼운다. 새 세션에는 쿠키도, 열어 둔 연결도
     없어서 그다음 야후 요청들이 401 을 받고 쿠키와 열쇠(crumb)를 처음부터 다시 받았다 — 금리·환율을 갱신할 때마다."""
     try:
-        from yfinance.data import YfData
-        return getattr(YfData(), "_session", None)
+        return getattr(yf.data.YfData(), "_session", None)
     except Exception:
         return None
 

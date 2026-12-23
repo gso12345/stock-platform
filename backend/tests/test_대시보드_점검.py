@@ -334,6 +334,9 @@ class Test서버_오류:
         svc = K.KISService()
         monkeypatch.setattr(K.settings, "KIS_APP_KEY", "k")
         monkeypatch.setattr(K.settings, "KIS_APP_SECRET", "s")
+        # 쉬는 시간을 컴퓨터가 켜져 있던 시간보다 길게 — 처음부터 '방금 거절됐다' 로 읽으면(처음값 0) 여기서 걸린다.
+        # 갓 켜진 서버(콜드스타트)에서 첫 1분 동안 KIS 를 아예 안 쓰던 결함이다
+        monkeypatch.setattr(K, "_토큰_쉼", 1e12)
         보냄 = []
         답들 = [{"access_token": "T1"}]
 

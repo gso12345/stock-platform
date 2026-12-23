@@ -201,7 +201,7 @@ export default function PortfolioChart({
                       <div className="flex-shrink-0 w-16 h-1.5 bg-bg-elevated rounded-full overflow-hidden hidden sm:block">
                         <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
                       </div>
-                      <span className="text-xs font-mono font-semibold text-text-primary w-10 text-right flex-shrink-0">
+                      <span className="text-xs font-mono font-semibold text-text-primary w-12 whitespace-nowrap text-right flex-shrink-0">
                         {entry.value > 0 ? `${pct.toFixed(1)}%` : "—"}
                       </span>
                       <span className="text-xs font-mono text-text-muted text-right flex-shrink-0 w-20 hidden sm:block">

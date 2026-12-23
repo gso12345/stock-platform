@@ -58,7 +58,7 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
                   <p className="text-2xs text-text-muted truncate">{g.firm}</p>
                 </div>
                 <p className="text-sm font-semibold tabular-nums text-text-primary shrink-0">{비중글(g.weight)}</p>
-                <div className="w-11 sm:w-16 text-right shrink-0">
+                <div className="w-12 sm:w-16 flex justify-end shrink-0">
                   {g.stale ? <span className="text-xs text-text-dim">—</span>
                            : <변화표시 change={g.change} pct={g.change_pct} />}
                 </div>

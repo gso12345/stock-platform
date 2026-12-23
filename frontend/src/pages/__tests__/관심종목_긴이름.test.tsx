@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MarketBadge } from "@/components/ui";
 import { ItemRow, 간단관심줄 } from "@/components/watchlist/ItemRow";
+import 관심화면 from "../Watchlist.tsx?raw";
 
 const 긴이름 = "인터내셔널 비즈니스 머신즈 코퍼레이션 보통주 클래스 에이";
 
@@ -27,6 +28,16 @@ describe("시장 배지는 눌리지도 꺾이지도 않는다", () => {
     expect(이름.className).not.toMatch(/\bflex-shrink-0\b/);
     expect(이름.parentElement!.contains(screen.getByText("US"))).toBe(true);
     expect(screen.getByText("US").className).toMatch(/\bflex-shrink-0\b/);
+  });
+
+  it("줄 사이 선은 아랫줄의 위에 긋는다 — 아랫줄 바탕이 덮어 세 줄에 하나꼴로 사라지지 않게", () => {
+    /* 줄마다 따로 그려지는 층이라 높이가 소수면 아랫줄 바탕이 윗줄 맨 아래 1px 를 덮는다(크롬에서 9개 중 3개가 안 보였다).
+       jsdom 은 그림을 그리지 않으니 어디에 긋는지로 지킨다 */
+    const 감싼것 = 관심화면.match(/<div key=\{item\.id\} className="([^"]*\blist-row-lite\b[^"]*)"/)![1].split(/\s+/);
+    expect(감싼것).toEqual(expect.arrayContaining(["[&+&]:border-t", "[&+&]:border-border/30"]));
+    const { container } = render(<ItemRow item={{ id: 1, market: "US", symbol: "IBM", name: 긴이름, price: 240 }} livePrice={null}
+      onRemove={() => {}} onNavigate={() => {}} onEdit={() => {}} />);
+    expect((container.firstChild as HTMLElement).className).not.toMatch(/\bborder-b\b/);
   });
 
   it("최근조회·포트폴리오 탭 줄도 같다", () => {

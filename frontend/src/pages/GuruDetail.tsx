@@ -344,7 +344,7 @@ function 보유줄({ h, 순위, 최대, 다팜, 내것 }: { h: 대가종목; 순
         <p className="text-sm font-semibold tabular-nums text-text-primary">{비중글(비중)}</p>
         <p className="text-2xs text-text-muted tabular-nums whitespace-nowrap">{fmtUSD(h.value)}</p>
       </div>
-      <div className="w-11 sm:w-16 text-right shrink-0">
+      <div className="w-12 sm:w-16 flex justify-end shrink-0">
         <변화표시 change={h.change} pct={h.change_pct} 다팜={다팜} />
       </div>
     </li>
