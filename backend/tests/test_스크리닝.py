@@ -604,6 +604,16 @@ class Test서버를_붙잡지_않게:
         assert 줄["change_rate"] == 2.5 and 줄["per"] == 22.0, "새 가격으로 PER 도 다시 나눈다"
         assert 물음 == [], "가격만 지났는데 종목마다 다시 받았다"
 
+    def test_새로_찍지_말라면_지난_사진만_준다(self, monkeypatch):
+        """아무도 안 쓰는 동안 표만 다시 지을 때 — 묵었어도 야후에 수백 곳을 묻지 않는다"""
+        monkeypatch.setattr(yf_service, "_스크리닝_뒤에서_새로",
+                            lambda *a, **k: (_ for _ in ()).throw(AssertionError("새로 찍으려 했다")))
+        self._사진(받은때_전=7 * 86400, 찍은때_전=7 * 86400)
+        assert yf_service.스크리닝_전체("US", False)[0]["price"] == 100.0
+        monkeypatch.setattr(모듈, "_사진_읽기", lambda market: None)
+        모듈._스크리닝_사진.pop("US")
+        assert yf_service.스크리닝_전체("US", False) == []
+
     def test_통째로_받은_지_오래면_종목마다_다시_받는다(self, monkeypatch):
         import time
         monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])

@@ -217,6 +217,65 @@ class Test백그라운드_부하:
         )
         assert 멈춤, "아무도 안 쓰는 동안에도 갱신이 계속 돈다"
 
+    def test_아무도_안_써도_덜_찬_표는_마저_채운다(self, monkeypatch):
+        """예전에는 이것까지 같이 쉬었다 — 새벽에 배포로 다시 뜬 서버는 아침까지 한 종목도 더 못 채웠다. 진짜 루프를
+        돌려 본다: 쉬는 동안 한 바퀴마다 채우기만 부르고 다른 갱신은 하나도 안 한다"""
+        class 그만(Exception):
+            pass
+        채움: list = []
+        바퀴 = iter(range(200))
+
+        async def 안기다림(초):
+            if next(바퀴, None) is None:
+                raise 그만
+
+        async def 채우기(counter):
+            채움.append(counter)
+
+        async def 갱신(*a, **k):
+            raise AssertionError("쉬는 동안 갱신했다")
+        monkeypatch.setattr(scheduler.asyncio, "sleep", 안기다림)
+        monkeypatch.setattr(scheduler.activity, "seconds_since_last_request", lambda: 10 ** 6)
+        monkeypatch.setattr(scheduler, "_쉬는동안_채우기", 채우기)
+        for 이름 in ("refresh_kr_indices", "refresh_us_indices", "refresh_exchange", "_미국순위표_돌리기"):
+            monkeypatch.setattr(scheduler, 이름, 갱신)
+        with pytest.raises(그만):
+            asyncio.run(scheduler.periodic_refresh())
+        assert 채움 == list(range(1, 201))
+
+    def test_쉬는_동안_채우기는_덜_찼을_때만_훑고_기다리지_않는다(self, monkeypatch):
+        from app.services.market import ranking_service as rs
+        from app.services.screening import service as 스크리닝
+        찼나, 훑음, 원천 = [False], [], []
+        monkeypatch.setattr(rs, "전종목_채움", lambda: 찼나[0])
+        monkeypatch.setattr(스크리닝, "빈자리_채우기", lambda: 원천.append(1))
+        monkeypatch.setattr(scheduler, "_채우기일", None)
+
+        async def 돌려보기():
+            놓기 = asyncio.Event()
+
+            async def 훑기():
+                훑음.append(1)
+                await 놓기.wait()
+            monkeypatch.setattr(scheduler, "_미국순위표_돌리기", 훑기)
+            for c in range(61, 121):                                      # 쉬는 10분
+                await asyncio.wait_for(scheduler._쉬는동안_채우기(c), 5)
+                await asyncio.sleep(0)
+            assert 훑음 == [1] and len(원천) == 10, "10분에 한 번 훑고, 스크리닝 원천은 1분마다 본다"
+            await scheduler._쉬는동안_채우기(150)
+            await asyncio.sleep(0)
+            assert 훑음 == [1], "앞의 훑기가 아직 도는데 또 띄웠다"
+            놓기.set()
+            await scheduler._채우기일
+            await scheduler._쉬는동안_채우기(150)
+            await scheduler._채우기일
+            assert 훑음 == [1, 1]
+            찼나[0] = True
+            await scheduler._쉬는동안_채우기(210)
+            await asyncio.sleep(0)
+            assert 훑음 == [1, 1], "다 찼으면 훑지 않는다"
+        asyncio.run(돌려보기())
+
     def test_보유종목_갱신이_주기_루프에서_빠졌다(self):
         # refresh_watched_loop 가 '지금 보고 있는 종목'을 15초마다 갱신한다.
         # 전 사용자 보유종목을 5분마다 또 긁는 것은 순수한 중복이다.

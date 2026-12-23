@@ -26,6 +26,7 @@ from app.services.market import ranking_service as rs
 #: conftest 가 검사마다 '사진 남기기' 를 끈다 — 끄기 전의 진짜를 잡아 둔다
 _진짜_사진_남기기 = rs._순위사진_남기기
 _진짜_전종목_남기기 = rs._전종목_남기기
+_진짜_시세받기 = pf.fetch_yf_quotes
 
 T0 = 1_759_953_600        # 2025-10-08 16:00 뉴욕 무렵 — 지난 장
 T1 = 1_760_040_000        # 그다음 장
@@ -791,7 +792,7 @@ class Test첫_바퀴:
         monkeypatch.setattr(rs, "_us_cursor", 0)
         asyncio.run(rs.refresh_us_rows(sweep=4))
         assert not rs.전종목_채움(), "10종목 중 4개만 훑었는데 다 찼다고 한다"
-        asyncio.run(rs.refresh_us_rows(sweep=6))
+        asyncio.run(rs.refresh_us_rows(sweep=7))          # 남은 여섯 + 묶음마다 끼우는 늘 오는 종목 하나
         assert rs.전종목_채움()
         for i in range(10):
             cache.delete(f"price:U{i}")
@@ -809,6 +810,75 @@ class Test첫_바퀴:
         assert not rs.전종목_채움(), "300종목 중 100개에서 멈췄는데 다 돌았다고 한다"
         for i in range(300):
             cache.delete(f"price:M{i}")
+
+    def _훑기준비(self, monkeypatch, 목록, 답) -> list:
+        """목록을 훑게 한다 — 답(몇 번째 부름, 심볼들) → 시세가 오는 종목들. 부른 묶음들을 돌려준다"""
+        monkeypatch.setattr(rs.memory, "has_headroom", lambda *a, **k: True)
+        monkeypatch.setattr(rs, "us_universe", lambda: 목록)
+        monkeypatch.setattr(rs, "_us_cursor", 0)
+        묶음들: list = []
+
+        async def 받기(심볼들):
+            묶음들.append(list(심볼들))
+            return {s: {"symbol": s, "price": 1.0} for s in 답(len(묶음들), 심볼들)}
+        monkeypatch.setattr(pf, "fetch_yf_quotes", 받기)
+        cache.delete(rs.US_ROWS_CK)
+        for s in 목록:
+            cache.delete(f"price:{s}")
+        return 묶음들
+
+    def test_야후가_모르는_종목은_두_번_물어_보고_없는_것으로(self, monkeypatch):
+        """몰라서 안 오는 종목을 끝없이 다시 물으면 영영 다 차지 않고, 다 찰 때까지는 아무도 안 쓰는 동안에도 계속 훑는다.
+        그런 종목끼리 한 묶음에 몰려도 야후가 막힌 것으로 보지 않게, 묶음마다 늘 오는 종목이 하나 있다"""
+        목록 = ["AAPL"] + [f"BAD{i}" for i in range(150)] + [f"OK{i}" for i in range(50)]
+        묶음들 = self._훑기준비(monkeypatch, 목록, lambda n, 심볼들: [s for s in 심볼들 if not s.startswith("BAD")])
+        asyncio.run(rs.refresh_us_rows(sweep=100))                         # 앞쪽 100개 — BAD0~98
+        assert not rs.전종목_채움()
+        for _ in range(5):
+            묶음들.clear()
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert all(b[0] == "AAPL" and len(b) <= rs.US_BATCH for b in 묶음들)
+            if rs.전종목_채움():
+                break
+        assert rs.전종목_채움(), "야후가 모르는 종목 때문에 다 찼다고 하지 못한다"
+        assert {r["symbol"] for r in cache.get(rs.US_ROWS_CK)} == {"AAPL"} | {f"OK{i}" for i in range(50)}
+        assert not rs._확인한것 and not rs._안온수, "다 찼으면 세던 것을 놓아준다"
+        묶음들.clear()
+        asyncio.run(rs.refresh_us_rows(sweep=100))
+        assert 묶음들 == [목록[100:200]], "다 찬 뒤에는 평소대로 자리를 따라 돈다"
+
+    def test_일부만_막혔으면_그_종목을_다시_묻는다(self, monkeypatch):
+        """묶음은 스무 개씩 나눠 묻는다 — 그중 하나가 거절당하면 그 스무 개가 다음 바퀴까지 몇 시간을 빠져 있었다"""
+        목록 = [f"P{i}" for i in range(200)]
+        self._훑기준비(monkeypatch, 목록, lambda n, 심볼들: [s for i, s in enumerate(심볼들) if n > 2 or not 40 <= i < 60])
+        asyncio.run(rs.refresh_us_rows(sweep=200))
+        assert len(cache.get(rs.US_ROWS_CK)) == 160 and not rs.전종목_채움(), "40곳이 빠졌는데 다 찼다고 한다"
+        asyncio.run(rs.refresh_us_rows(sweep=200))
+        assert len(cache.get(rs.US_ROWS_CK)) == 200 and rs.전종목_채움()
+
+    def test_야후가_막혀_하나도_안_오면_확인한_것이_아니다(self, monkeypatch):
+        목록 = [f"X{i}" for i in range(150)]
+        묶음들 = self._훑기준비(monkeypatch, 목록, lambda n, 심볼들: [])
+        for _ in range(4):
+            asyncio.run(rs.refresh_us_rows())
+        assert 묶음들 and not rs.전종목_채움() and not rs._확인한것 and not rs._안온수
+
+    def test_모르는_종목이_앞에_몰려도_spark_가_막힌_줄_알고_멈추지_않는다(self, monkeypatch):
+        """진짜 spark 길로 — 첫 스무 개가 하나도 안 오면 막힌 것으로 보고 그 묶음을 버린 뒤 5분을 쉰다. 덜 찬 표에서 빠진
+        종목만 모으면 야후가 모르는 종목이 맨 앞에 몰려, 회차마다 거기서 멈췄다"""
+        있는것 = {"AAPL": 230.0, **{f"OK{i}": 10.0 + i for i in range(30)}}
+        목록 = ["AAPL"] + [f"BAD{i}" for i in range(60)] + [f"OK{i}" for i in range(30)]
+        self._훑기준비(monkeypatch, 목록, lambda n, 심볼들: [])
+        monkeypatch.setattr(pf, "fetch_yf_quotes", _진짜_시세받기)
+        _일괄시세_막기(monkeypatch)
+        monkeypatch.setattr(pf, "_spark_막힌때", 0.0)
+        monkeypatch.setattr(pf.httpx, "AsyncClient", _가짜야후(
+            lambda 판, 심볼들: (200, _v7({s: 있는것[s] for s in 심볼들 if s in 있는것}))))
+        monkeypatch.setattr(rs, "_us_cursor", 1)                           # 앞쪽은 이미 훑었다
+        monkeypatch.setattr(rs, "_확인한것", {"AAPL"})
+        for _ in range(2):
+            asyncio.run(rs.refresh_us_rows())
+        assert {r["symbol"] for r in cache.get(rs.US_ROWS_CK)} == set(있는것) and rs.전종목_채움()
 
     def test_덜_찼으면_장이_닫혀도_10분마다_훑는다(self):
         import ast, inspect, textwrap
@@ -839,7 +909,8 @@ def 전종목새로(사진DB, monkeypatch):
 def _전종목_다시뜸(monkeypatch) -> None:
     _다시_뜬_서버(monkeypatch)
     for k, v in (("_전종목_읽음", False), ("_전종목_실패때", [-1e9]), ("_이어갈곳", 0), ("_us_cursor", 0), ("_한바퀴", False),
-                 ("_나스닥_장", None), ("_전종목_남긴것", {"수": 0, "때": 0.0, "다참": False})):
+                 ("_나스닥_장", None), ("_전종목_남긴것", {"수": 0, "때": 0.0, "다참": False}),
+                 ("_확인한것", set()), ("_안온수", {})):
         monkeypatch.setattr(rs, k, v)
 
 
@@ -1010,16 +1081,21 @@ class Test전종목_표를_남긴다:
         assert rs._전종목_풀기({"cols": ["symbol", "price"], "rows": [["A", 2.0], ["B", None], [None, 1.0]]}) == [
             {"symbol": "A", "price": 2.0, "amount": 0.0, "_demo": False}]
 
-    def test_훑기는_앞쪽을_한_번_훑고_지난번_자리부터_잇는다(self, 전종목새로, monkeypatch):
-        """뜰 때마다 앞의 1,500개부터 다시 훑으면 뒤쪽은 늘 묵는다"""
+    def _천종목_훑기(self, monkeypatch) -> tuple[list, list]:
+        """(목록 W0~W999, 훑은 종목이 쌓이는 곳) — 묶음마다 끼우는 W0 은 빼고 적는다"""
         목록 = [f"W{i}" for i in range(1000)]
         monkeypatch.setattr(rs, "us_universe", lambda: 목록)
         훑음: list = []
 
         async def 받기(심볼들):
-            훑음.extend(심볼들)
+            훑음.extend(심볼들 if 심볼들[1] == "W1" else [s for s in 심볼들 if s != "W0"])
             return {s: {"symbol": s, "name": s, "price": 77.0, "regular_time": T1 + 60} for s in 심볼들}
         monkeypatch.setattr(pf, "fetch_yf_quotes", 받기)
+        return 목록, 훑음
+
+    def test_훑기는_앞쪽을_한_번_훑고_빠진_종목부터_채운다(self, 전종목새로, monkeypatch):
+        """뜰 때마다 앞의 1,500개부터 다시 훑으면 뒤쪽은 늘 묵는다. 다 찬 뒤에는 지난번 자리부터 잇는다"""
+        목록, 훑음 = self._천종목_훑기(monkeypatch)
         self._남기고_다시_뜨기(monkeypatch, _전종목(700), 다참=False, 커서=700)
         rs.해외_전종목_깔기()
         rs._전종목_남긴것["때"] = 0.0                  # 남긴 지 오래다 — 첫 회차에 곧바로 또 남긴다
@@ -1030,16 +1106,52 @@ class Test전종목_표를_남긴다:
             assert 남은["rows"][0][2] == 77.0 and 남은["cursor"] == 700, "첫 회차에 지난 자리를 잊었다"
             훑음.clear()
             asyncio.run(rs.refresh_us_rows(sweep=200))
-            assert 훑음 == 목록[700:900]
+            assert 훑음 == 목록[700:898], "묶음마다 하나는 늘 오는 종목이라 198개다"
             assert not rs.전종목_채움()
             asyncio.run(rs.refresh_us_rows(sweep=200))
-            assert rs.전종목_채움(), "지난번에 훑은 것과 합쳐 한 바퀴다"
+            assert rs.전종목_채움(), "지난번에 채운 것과 합쳐 다 찼다"
             assert len(cache.get(rs.US_ROWS_CK)) == 1000
             남은 = _남은_전종목(전종목새로)
-            assert 남은["full"] is True and len(남은["rows"]) == 1000 and 남은["cursor"] == 100
+            assert 남은["full"] is True and len(남은["rows"]) == 1000 and 남은["cursor"] == 700
+            훑음.clear()
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert 훑음 == 목록[700:900], "다 찬 뒤에는 지난 프로세스가 훑던 자리부터 이어 새로 받는다"
         finally:
             for s in 목록:
                 cache.delete(f"price:{s}")
+
+    def test_앞쪽에서_빠진_종목이_있으면_다_찬_것이_아니다(self, 전종목새로, monkeypatch):
+        """운영에서 인터랙티브 브로커스·사이타임이 몇 시간을 빠져 있었다 — 훑던 자리가 목록 끝에 닿자 다 찬 것으로 쳤는데,
+        그 두 종목은 자리보다 앞쪽에서 빠진 것이었다"""
+        목록, 훑음 = self._천종목_훑기(monkeypatch)
+        빠짐 = {"W250", "W600"}
+        있는줄 = [r for r in _전종목(1000) if r["symbol"] not in 빠짐]
+        self._남기고_다시_뜨기(monkeypatch, 있는줄, 다참=False, 커서=900)
+        rs.해외_전종목_깔기()
+        try:
+            asyncio.run(rs.refresh_us_rows(sweep=200))                     # 앞쪽 W0~W199
+            assert not rs.전종목_채움()
+            훑음.clear()
+            asyncio.run(rs.refresh_us_rows(sweep=200))
+            assert 훑음 == ["W250", "W600"] and rs.전종목_채움()
+            assert 빠짐 <= {r["symbol"] for r in cache.get(rs.US_ROWS_CK)}
+            assert _남은_전종목(전종목새로)["full"] is True, "두 줄만 늘었어도 이제 다 찼으니 곧바로 남긴다"
+        finally:
+            for s in 목록:
+                cache.delete(f"price:{s}")
+
+    def test_옛_판이_다_찼다고_적은_표는_깔되_그_말은_안_믿는다(self, 전종목새로, monkeypatch):
+        """옛 판의 '다 찼다' 는 훑던 자리가 목록 끝에 닿았다는 뜻이라, 앞쪽에서 빠진 종목이 있어도 그렇게 적혀 있다"""
+        self._남기고_다시_뜨기(monkeypatch, _전종목())
+        from sqlalchemy.orm import Session
+        from app.models.stock import RankingSnapshot
+        with Session(전종목새로) as db:
+            줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
+            assert 줄.data["v"] == rs.전종목_판
+            줄.data = {k: v for k, v in 줄.data.items() if k != "v"}
+            db.commit()
+        assert rs.해외_전종목_깔기() is True and len(cache.get(rs.US_ROWS_CK)) == 400
+        assert not rs.전종목_채움() and len(rs._확인한것) == 400, "있는 종목은 다시 안 묻고 빠진 것만 채운다"
 
     def test_인기_SP500_갱신도_표를_쌓기_전에_깐다(self, 전종목새로, monkeypatch):
         from app.services import scheduler as S

@@ -1671,8 +1671,9 @@ class YFinanceService:
             붙임 += 1
         return 붙임
 
-    def 스크리닝_전체(self, market: str) -> list:
+    def 스크리닝_전체(self, market: str, 새로: bool = True) -> list:
         """시장 전체의 스크리닝 줄. **조건과 상관없이** 같다 — 조건은 그 뒤에 거른다.
+        새로=False — 지난 사진만 돌려주고 새로 찍지 않는다(아무도 안 쓰는 동안 표만 다시 짓는 screening.빈자리_채우기).
 
         예전에는 누를 때마다 300종목 넘게 줄을 다시 모았다. 종목마다 30분
         캐시가 있었지만, 30분이 지나거나 서버가 깨어나면(메모리가 빈다)
@@ -1692,6 +1693,8 @@ class YFinanceService:
             있음 = _사진_읽기(market)
             if 있음 is not None:
                 _스크리닝_사진[market] = 있음
+        if not 새로:
+            return 있음[0] if 있음 is not None else []
         if 있음 is not None:
             줄들, 찍은때 = 있음
             지금 = time.time()

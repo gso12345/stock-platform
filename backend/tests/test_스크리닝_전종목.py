@@ -1057,9 +1057,10 @@ class Test기초줄:
 @pytest.fixture
 def 가짜시장(monkeypatch):
     """종목별 야후 줄과 기초 줄을 마음대로 — 판(찍은 때)도 정한다"""
-    상태 = {"풍부": [], "찍은때": 1.0, "기초": [], "기초부름": 0}
+    상태 = {"풍부": [], "찍은때": 1.0, "기초": [], "기초부름": 0, "새로": []}
 
-    def 풍부(시장):
+    def 풍부(시장, 새로=True):
+        상태["새로"].append(새로)
         return list(상태["풍부"]), (상태["찍은때"], len(상태["풍부"]), S._원천판[0])
 
     def 기초(시장):
@@ -1117,7 +1118,7 @@ class Test표_들고있기:
         왔나 = [False]
         monkeypatch.setattr(S, "_전종목_왔나", lambda: 왔나[0])
         monkeypatch.setattr(S, "원천_받기", True)             # 한종목 이 뒤에서 새로 만들게 맡길 수 있게
-        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장: None)
+        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장, 빈것만=False: None)
         monkeypatch.setattr(S, "_원천_불러오기", lambda: None)
         부르기 = (lambda: S.표("US")) if 묻기 == "표" else (lambda: S.한종목("US", "BBB"))
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
@@ -1678,6 +1679,108 @@ class Test한종목_원천:
         S.원천_돌리기()
         assert 맡김 == [], "검사에서는 돌리지 않는다"
 
+    def _줄들(self, **때) -> dict:
+        """1년 시세 줄 — 종목: (받은 때, 판)"""
+        return {s: {"rsi": 1.0, "at": at, "v": v} for s, (at, v) in 때.items()}
+
+    def test_아무도_안_쓰는_동안에는_못_받은_종목만_받는다(self, 가짜시장, 원천켜기, monkeypatch):
+        """예전엔 10분만 아무도 안 와도 원천을 통째로 쉬어, 재무를 새로 받게 바꿔 배포한 날 밤새 한 종목도 안 바뀌었다.
+        묵은 값은 사람이 쓸 때 새로 받는다 — 그래서 다 채우면 저절로 조용해진다"""
+        지금 = time.time()
+        가짜시장["기초"] = [{"symbol": s, "price": 1.0, "market_cap": 10.0 - i} for i, s in enumerate(("묵음", "없음", "옛판", "새것"))]
+        S._원천_읽음[0] = True
+        S._표["US"] = 만들기("US", 가짜시장["기초"], [])
+        S._넣기("us_px", {"rows": self._줄들(묵음=(지금 - 30 * 3600, sources.시세_판), 옛판=(지금, sources.시세_판 - 1),
+                                             새것=(지금, sources.시세_판))}, 지금)
+        S._원천때.update({칸: 지금 - 30 * 86400 for 칸 in S.원천들 if 칸 not in S.돌아가며})     # 통째로 받는 원천은 다 묵었다
+        S._표판["US"] = S._풍부("US")[1]
+        monkeypatch.setitem(S._표, "KR", 만들기("KR", [], []))
+        monkeypatch.setattr(sources, "야후_연간재무", lambda 심볼들: {})
+        S.빈자리_채우기()
+        _원천_끝까지()
+        assert 원천켜기 == [("px", ["없음", "옛판"])], "못 받은 종목과 옛 받는 법으로 받은 종목만"
+        원천켜기.clear()
+        S._시도때.clear()
+        S.빈자리_채우기()
+        _원천_끝까지()
+        assert 원천켜기 == [], "다 받았으면 바깥에 묻지 않는다"
+        S._시도때.clear()
+        S.원천_돌리기()
+        _원천_끝까지()
+        assert ("px", ["묵음"]) in 원천켜기 and "sec" in 원천켜기, "사람이 쓰면 묵은 것도 새로 받는다"
+
+    def test_아무도_안_쓰는_동안에도_한_번도_못_받은_원천은_받는다(self, 가짜시장, 원천켜기, monkeypatch):
+        S._원천_읽음[0] = True
+        S._표["US"] = 만들기("US", [{"symbol": "AAA", "price": 1.0}], [])
+        S._표판["US"] = S._풍부("US")[1]
+        monkeypatch.setitem(S._표, "KR", 만들기("KR", [], []))
+        monkeypatch.setattr(sources, "야후_연간재무", lambda 심볼들: {})
+        S._원천때.update(us_ko=0.0, us_fx=time.time())                       # 한글 이름은 옛 받는 법으로 받은 것
+        S.빈자리_채우기()
+        _원천_끝까지()
+        assert "sec" in 원천켜기 and "ko" in 원천켜기
+
+    def test_아무도_안_쓰는_동안_새로_온_것이_있으면_반시간에_한_번_표를_다시_짓는다(self, 가짜시장, 원천켜기, monkeypatch):
+        """표는 누가 열 때만 새로 지었다 — 그사이 목록에 든 종목은 재무를 물을 수 없고(표의 종목으로 묻는다), 처음 온 사람은
+        덜 찬 옛 표를 본다. 종목별 야후 줄(수백 곳을 하나씩)은 이때 새로 찍지 않는다"""
+        monkeypatch.setitem(S._표, "KR", 만들기("KR", [], []))
+        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장, 빈것만=False: 챙김.append((시장, 빈것만)))
+        챙김: list = []
+        S._원천_읽음[0] = True
+        가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
+        S.표("US")
+        첫 = S._표["US"]
+        가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}, {"symbol": "MTB", "price": 2.0}]
+        가짜시장["새로"].clear()
+        챙김.clear()
+
+        def 채우기():
+            S.빈자리_채우기()
+            _표_끝까지()
+        S._원천판[0] += 1                                                     # 원천이 새로 왔다
+        채우기()
+        assert S._표["US"] is 첫 and ("US", True) in 챙김, "받을 때마다 짓지는 않는다"
+        첫.만든때 -= S.쉬는표_간격 + 1
+        S._표["KR"].만든때 = 첫.만든때
+        S._표판["KR"] = S._풍부("KR")[1]                                      # 국내는 그대로다
+        가짜시장["새로"].clear()
+        채우기()
+        둘 = S._표["US"]
+        assert 둘 is not 첫 and 둘.한줄("MTB") and 가짜시장["새로"] == [False], "지난 야후 줄로 표만 다시 짓는다"
+        assert 챙김[-1] == ("US", True), "새로 든 종목의 재무를 곧바로 맡긴다"
+        둘.만든때 -= S.쉬는표_간격 + 1
+        S._표판["US"] = S._풍부("US")[1]
+        채우기()
+        assert S._표["US"] is 둘, "새로 온 것이 없으면 짓지 않는다"
+
+    def test_아무도_안_쓰는_동안_표가_없으면_짓되_ETF_는_누가_연_뒤에만(self, monkeypatch):
+        from app.core import memory
+        지음: list = []
+        monkeypatch.setattr(S, "원천_받기", True)
+        monkeypatch.setattr(S, "_표", {})
+        monkeypatch.setattr(memory, "has_headroom", lambda 이름: True)
+        monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장, 빈것만=False: 지음.append((시장, 빈것만)))
+        S.빈자리_채우기()
+        assert 지음 == [("KR", True), ("US", True)]
+        monkeypatch.setattr(memory, "has_headroom", lambda 이름: False)
+        S.빈자리_채우기()
+        assert len(지음) == 2, "메모리가 빠듯하면 사람이 열 때 짓는다"
+        monkeypatch.setattr(S, "원천_받기", False)
+        monkeypatch.setattr(memory, "has_headroom", lambda 이름: True)
+        S.빈자리_채우기()
+        assert len(지음) == 2, "검사에서는 돌리지 않는다"
+
+    @pytest.mark.parametrize("시장", ["US", "ETF"])
+    def test_목록이_다_차면_아무도_안_써도_다시_짓는다(self, 가짜시장, monkeypatch, 시장):
+        from app.services.market import ranking_service as R
+        monkeypatch.setattr(R, "_한바퀴", False)
+        가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
+        S.표(시장)
+        S._표[시장].만든때 -= S.쉬는표_간격 + 1
+        assert not S._그사이_왔나(시장, S._표[시장])
+        R._한바퀴 = True
+        assert S._그사이_왔나(시장, S._표[시장])
+
     def test_한종목이_맡긴_표를_지은_뒤_묵은_원천과_표의_종목으로_묻는_원천을_맡긴다(self, 가짜시장, 원천켜기):
         가짜시장["기초"] = [{"symbol": "AAA", "price": 10.0}]
         assert S.한종목("US", "AAA") is None
@@ -1698,7 +1801,7 @@ class Test한종목_원천:
 
     def test_오래된_표면_있던_줄로_답하고_뒤에서_새로(self, 가짜시장, monkeypatch):
         monkeypatch.setattr(S, "원천_받기", True)
-        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장: None)    # 이 검사는 원천과 상관없다
+        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장, 빈것만=False: None)    # 이 검사는 원천과 상관없다
         S._원천_읽음[0] = True
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         S.한종목("US", "AAA")

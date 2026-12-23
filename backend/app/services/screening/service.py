@@ -4,8 +4,9 @@
 뒤에서 새로 만든다 — 7천 줄을 합치는 데 0.15 CPU 로 몇 초라 사람을 붙잡지 않는다. 표가 아예 없을 때만
 (서버가 막 뜬 뒤 첫 요청) 그 자리에서 만든다.
 
-원천은 아무도 스크리닝을 안 열면 받지 않는다. 열면 묵은 것부터 하나씩 — 한 번에 하나, 낮은 우선순위로,
-메모리가 빠듯하면 건너뛴다. 받은 것은 DB 에 남겨 서버가 깨도 곧바로 쓴다(store).
+원천은 사람이 앱을 쓰는 동안 묵은 것부터 하나씩 새로 받는다 — 한 번에 하나, 낮은 우선순위로, 메모리가 빠듯하면
+건너뛴다. 아무도 안 쓰는 동안에는 한 번도 못 받은 종목만 마저 받는다(빈자리_채우기). 받은 것은 DB 에 남겨 서버가
+깨도 곧바로 쓴다(store).
 
 기초 줄 — 바깥에 새로 묻지 않는다. 이미 받아 둔 것을 읽는다:
   국내  종목 목록(KRX — 한글 이름·주식 수)과 시세로 순위 서비스가 만든 전 종목 줄(_build_all_kr_rows)
@@ -36,6 +37,8 @@ log = logging.getLogger(__name__)
 #: 서버가 막 떠 종목 목록을 아직 못 읽었을 때 만든 표면, 읽는 대로 전 종목 표로 바꿔야 한다
 표_수명 = int(os.getenv("SCREEN_TABLE_TTL_SEC", 300))
 기초없는표_수명 = 30
+#: 아무도 안 쓰는 동안 표를 다시 짓는 간격 — 0.15 CPU 로 몇 초라, 마저 받을 때마다 짓지 않는다(빈자리_채우기)
+쉬는표_간격 = 1800
 #: 국내 지표(네이버)는 종목마다 묻는다 — 이만큼씩, 이 간격으로, 받은 지 이만큼 지난 것부터. KRX 가 로그인을
 #: 요구해 막힌 뒤로 국내 PER·PBR·EPS·배당·52주는 주로 여기서 오니, 전 종목(2천7백여 곳)이 한 시간 남짓에 찬다
 네이버_한번 = int(os.getenv("SCREEN_NAVER_PER_RUN", 120))
@@ -97,7 +100,7 @@ _표: dict[str, 스크리닝표] = {}
 _표판: dict[str, tuple] = {}
 _짓기잠금: dict[str, threading.Lock] = {}
 _새로만드는중: set[str] = set()
-#: 미국 전 종목이 차기(나스닥 목록 · 한 바퀴 훑기 · DB 에 남긴 표) 전에 지은 표가 있으면 "US". 그 기초 줄은 지난 순위와
+#: 미국 전 종목이 차기(나스닥 목록 · 훑기 · DB 에 남긴 표) 전에 지은 표 — "US"·"ETF". 그 기초 줄은 지난 순위와
 #: 앞쪽 몇백 곳뿐이다 — 그걸로 지은 표를 수명(5분)대로 들고 있으면 그동안 나머지 5천여 종목이 표에 없다(_이제_찼나)
 _목록전_표: set[str] = set()
 _상태잠금 = threading.Lock()
@@ -301,9 +304,9 @@ def _재무_받기(심볼들: list[str]) -> dict[str, dict]:
             for s, 줄 in sources.야후_연간재무(심볼들).items()}
 
 
-def _돌아가며_받기(칸: str) -> dict | None:
+def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
     """표에서 시가총액 큰 것부터, 받은 지 오래된 것 몇 곳씩. 1년 시세는 주요 종목(_시세원천)을 건너뛰고, 국내는
-    야후에 있는 코스피·코스닥만(코넥스는 없다)"""
+    야후에 있는 코스피·코스닥만(코넥스는 없다). 빈것만 — 묵은 것은 두고, 한 번도 안 물었거나 옛 받는 법으로 받은 것만"""
     시장, 한번, 수명 = 돌아가며[칸]
     한번, 수명 = globals()[한번], globals()[수명]
     표 = _표.get(시장)
@@ -319,11 +322,13 @@ def _돌아가며_받기(칸: str) -> dict | None:
     # 국내 1년 시세는 야후 종목(005930.KS·247540.KQ)으로 묻는다 — 거래소를 모르는 종목·코넥스는 야후에 없다
     거래소 = (표.df["exchange"].to_dict() if "exchange" in 표.df.columns else {}) if 칸 == "kr_px" else None
     판 = _줄판들.get(칸)
-    # 받은 지 오래된 것 — 또는 옛 받는 법으로 받은 줄(판이 다르다: 네이버 연간 실적이 없는 줄)
+
+    def 받을까(줄: dict | None) -> bool:
+        # 받은 지 오래된 것 — 또는 옛 받는 법으로 받은 줄(판이 다르다: 네이버 연간 실적이 없는 줄)
+        return (not 줄 or (판 is not None and 줄.get("v") != 판)
+                or (not 빈것만 and 지금 - float(줄.get("at") or 0) > 수명))
     고를 = [c for c in 표.df.index
-            if c not in 안물음 and (거래소 is None or 거래소.get(c) in sources.야후꼬리)
-            and (지금 - float((있던.get(c) or {}).get("at") or 0) > 수명
-                 or (판 is not None and (있던.get(c) or {}).get("v") != 판))][:한번]
+            if c not in 안물음 and (거래소 is None or 거래소.get(c) in sources.야후꼬리) and 받을까(있던.get(c))][:한번]
     if not 고를:
         return None
     if 칸 == "etf_px":
@@ -363,13 +368,13 @@ def _네이버_잇기(새: dict | None) -> dict | None:
             **{k: {**있던[k], **(새.get(k) or {})} for k in _네이버칸}}
 
 
-def _받기(칸: str) -> dict | None:
+def _받기(칸: str, 빈것만: bool = False) -> dict | None:
     if 칸 == "kr_krx":
         return sources.국내_KRX()
     if 칸 == "kr_git":
         return sources.국내_GitHub()
     if 칸 in 돌아가며:
-        return _돌아가며_받기(칸)
+        return _돌아가며_받기(칸, 빈것만)
     if 칸 == "kr_dart":
         표 = _표.get("KR")
         return sources.국내_DART(list(표.df.index)) if 표 is not None else None
@@ -394,7 +399,7 @@ def _남기기(칸: str, 값: dict) -> None:
     store.남기기(열쇠, 값)
 
 
-def _일_맡기기(칸: str) -> None:
+def _일_맡기기(칸: str, 빈것만: bool = False) -> None:
     with _상태잠금:
         if 칸 in _도는일:
             return
@@ -406,7 +411,7 @@ def _일_맡기기(칸: str) -> None:
             from app.core import memory
             if not memory.has_headroom(f"스크리닝 원천({칸})"):
                 return
-            값 = _받기(칸)
+            값 = _받기(칸, 빈것만)
             if 값:
                 _넣기(칸, 값, float(값.get("at") or time.time()))
                 _남기기(칸, 값)
@@ -436,6 +441,24 @@ def 원천_돌리기() -> None:
             _뒤에서_새로(시장)
 
 
+def 빈자리_채우기() -> None:
+    """아무도 안 쓰는 동안 스케줄러가 1분마다 — 원천에서 **한 번도 못 받은 종목**만 마저 받는다. 묵은 값을 새로 받는 것은
+    사람이 쓸 때 한다(원천_돌리기) — 그래서 다 채우면 저절로 조용해진다.
+
+    예전엔 이것까지 쉬어, 재무를 새로 받게 바꿔 배포한 날 밤새 한 종목도 안 바뀌었다(운영: 킴벌리클라크 PBR 이 11.5 인데
+    아침까지 41.56). 표도 여기서 다시 짓는다 — 누가 열 때만 새로 지으면, 그사이 목록에 든 종목은 재무를 물을 수 없고(표의
+    종목으로 묻는다) 처음 온 사람은 덜 찬 옛 표를 본다"""
+    if not 원천_받기:
+        return
+    from app.core import memory
+    for 시장 in ("KR", "US", "ETF"):
+        표 = _표.get(시장)
+        if 표 is not None and not _그사이_왔나(시장, 표):
+            _원천_챙기기(시장, 빈것만=True)
+        elif (표 is not None or 시장 != "ETF") and memory.has_headroom(f"스크리닝 표({시장}) 미리 짓기"):
+            _뒤에서_새로(시장, 빈것만=True)
+
+
 _DART_알림 = [False]
 
 
@@ -450,14 +473,15 @@ def _DART_키없음_알리기() -> None:
                                         "(opendart.fss.or.kr, 무료)를 넣으면 켜진다. 그동안 국내 매출·이익은 네이버 연간 실적으로 채운다")
 
 
-def _원천_챙기기(시장: str) -> None:
-    """그 시장의 원천 중 묵은 것을 뒤에서 새로 받게 맡긴다(한 번에 하나씩 차례로)"""
+def _원천_챙기기(시장: str, 빈것만: bool = False) -> None:
+    """그 시장의 원천 중 묵은 것을 뒤에서 새로 받게 맡긴다(한 번에 하나씩 차례로). 빈것만 — 통째로 받는 원천은 못 받은
+    것(옛 받는 법으로 받은 것은 때가 0 이다)만, 돌아가며 받는 원천은 못 받은 종목만"""
     if not 원천_받기:
         return
     from app.core.config import settings
     지금 = time.time()
     for 칸, (_열쇠, 간격, 쉼, 그시장) in 원천들.items():
-        if 그시장 != 시장:
+        if 그시장 != 시장 or (빈것만 and 칸 not in 돌아가며 and _원천때.get(칸)):
             continue
         if 칸 == "kr_dart" and not settings.DART_API_KEY:
             _DART_키없음_알리기()
@@ -468,7 +492,7 @@ def _원천_챙기기(시장: str) -> None:
             쉼 = max(쉼, KRX_로그인_쉼)
         if 지금 - _원천때.get(칸, 0.0) < 간격 or 지금 - _시도때.get(칸, 0.0) < 쉼:
             continue
-        _일_맡기기(칸)
+        _일_맡기기(칸, 빈것만)
 
 
 # ── 표 ──────────────────────────────────────────────────────
@@ -477,9 +501,9 @@ def _잠금(시장: str) -> threading.Lock:
         return _짓기잠금.setdefault(시장, threading.Lock())
 
 
-def _풍부(시장: str) -> tuple[list, tuple]:
+def _풍부(시장: str, 새로: bool = True) -> tuple[list, tuple]:
     from app.services.market.yf_service import yf_service
-    풍부 = yf_service.스크리닝_전체(시장)
+    풍부 = yf_service.스크리닝_전체(시장, 새로)
     return 풍부, (yf_service.스크리닝_찍은때(시장), len(풍부), _원천판[0])
 
 
@@ -511,7 +535,7 @@ def _짓기(시장: str, 풍부: list, 판: tuple) -> 스크리닝표:
         from app.services.market.ranking_service import 해외_전종목_깔기
         해외_전종목_깔기()
     # 기초 줄을 읽기 **전에** 본다 — 짓는 사이에 목록이 오면 한 번 더 짓는다
-    목록전 = 시장 == "US" and not _전종목_왔나()
+    목록전 = 시장 in ("US", "ETF") and not _전종목_왔나()
     if 시장 == "US":
         from app.services.listings.ticker_service import get_us_db
         from app.services.market.ranking_service import 나스닥_주식수
@@ -558,7 +582,9 @@ def 해외시총_주식수() -> dict[str, float]:
     return (줄들["market_cap"].where(줄들["market_cap"] > 0, 0.0) / 줄들["price"]).to_dict()
 
 
-def _뒤에서_새로(시장: str) -> None:
+def _뒤에서_새로(시장: str, 빈것만: bool = False) -> None:
+    """그 시장의 표를 뒤에서 새로 짓고, 지은 표로 원천을 맡긴다. 빈것만 — 아무도 안 쓰는 동안(빈자리_채우기): 종목별 야후
+    줄은 있는 것으로 짓고 원천은 못 받은 것만"""
     with _상태잠금:
         if 시장 in _새로만드는중:
             return
@@ -569,7 +595,7 @@ def _뒤에서_새로(시장: str) -> None:
             # 표() 를 안 거치고 맡겨진 때(한종목 — 관심종목·종목 상세·퀀트)도 DB 에 남긴 원천으로 짓는다. 예전엔
             # 서버가 막 뜬 뒤 관심종목이 먼저 물으면 SEC·KRX 없이 지어, 스크리닝을 누가 열 때까지 PER·EPS 가 비었다
             _원천_불러오기()
-            풍부, 판 = _풍부(시장)
+            풍부, 판 = _풍부(시장, not 빈것만)
             with _잠금(시장):
                 _짓기(시장, 풍부, 판)
         except Exception as e:
@@ -579,7 +605,7 @@ def _뒤에서_새로(시장: str) -> None:
         # 표가 생겼으니 표의 종목으로 묻는 원천(1년 시세·예상 PER)과 묵은 원천을 맡긴다 — 스크리닝 화면을 아무도
         # 안 열어도 돌아가며 받기가 멈추지 않게
         try:
-            _원천_챙기기(시장)
+            _원천_챙기기(시장, 빈것만)
         except Exception as e:
             log.warning("스크리닝 %s 원천 맡기기 실패: %s", 시장, type(e).__name__)
 
@@ -695,6 +721,14 @@ def _묵었나(시장: str, 표: 스크리닝표) -> bool:
     판 = _표판.get(시장)
     return ((판 is not None and 판[2] != _원천판[0]) or _이제_찼나(시장)
             or time.time() - 표.만든때 > 표_수명)
+
+
+def _그사이_왔나(시장: str, 표: 스크리닝표) -> bool:
+    """아무도 안 쓰는 동안 — 표를 지은 뒤 원천이나 해외 목록에 새로 온 것이 있나. 있어도 쉬는표_간격에 한 번만 짓는다"""
+    if time.time() - 표.만든때 < 쉬는표_간격:
+        return False
+    판 = _표판.get(시장)
+    return 판 is None or 판[2] != _원천판[0] or _이제_찼나(시장)
 
 
 def 한종목(시장: str, 종목: str) -> dict | None:

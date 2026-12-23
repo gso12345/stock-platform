@@ -1050,6 +1050,30 @@ async def 국내금리_갱신() -> None:
         log.debug("국내 금리 갱신 실패: %s", type(e).__name__)
 
 
+_채우기일: "asyncio.Task | None" = None
+
+
+async def _쉬는동안_채우기(counter: int) -> None:
+    """아무도 안 쓰는 동안 — 시세 갱신은 쉬어도 **덜 찬 표**(해외 전 종목 · 스크리닝 원천)는 마저 채운다.
+
+    예전엔 이것까지 같이 쉬었다. 새벽에 배포로 다시 뜬 서버는 아무도 안 오는 동안 한 종목도 못 채워, 아침에 처음 온
+    사람이 M&T은행·인터랙티브 브로커스가 빠진 스크리닝을 봤다(운영). 서버는 어차피 깨어 있고(깨어있기), 기다리는
+    사람이 없는 때가 채우기에 가장 좋다. 다 차면 할 일이 없다 — 있는 값을 새로 받는 것은 사람이 쓸 때 한다.
+
+    훑기는 띄워만 놓고 기다리지 않는다 — 1,500종목에 1분 남짓이라, 그 사이 사람이 오면 지수·환율 갱신이 그만큼 늦는다"""
+    global _채우기일
+    from app.services.market.ranking_service import 전종목_채움
+    if counter % 60 == 30 and not 전종목_채움() and (_채우기일 is None or _채우기일.done()):
+        _채우기일 = asyncio.create_task(_미국순위표_돌리기())
+    # 서버가 막 뜬 뒤 5분은 비켜 둔다(아래 원천_돌리기 와 같은 까닭)
+    if counter % 6 == 3 and counter >= 30:
+        try:
+            from app.services.screening import service as 스크리닝
+            await asyncio.get_running_loop().run_in_executor(None, 스크리닝.빈자리_채우기)
+        except Exception as e:
+            log.debug("쉬는 동안 스크리닝 채우기 건너뜀: %s", type(e).__name__)
+
+
 async def periodic_refresh():
     """30초마다 국내 지수, 60초마다 미국 지수 + 환율 + 순위, 5분마다 종목 + 뉴스, 24시간마다 펀더멘털 DB 갱신"""
     from app.services.market.ranking_service import refresh_kr_rankings_from_naver
@@ -1090,8 +1114,10 @@ async def periodic_refresh():
         # CPU가 0.1개뿐이라, 백그라운드가 계속 도는 것만으로 사용자가 실제로
         # 요청했을 때 응답이 밀린다. 마지막 요청이 오래됐으면 통째로 쉰다.
         # (다시 접속하면 첫 요청이 touch_request 로 깨운다)
+        # 덜 찬 표를 채우는 일만 이때도 한다(_쉬는동안_채우기).
         if activity.seconds_since_last_request() > IDLE_PAUSE_SEC:
             쉬는중 = True
+            await _쉬는동안_채우기(counter)
             continue
 
         # 방금 쉬다 깼는가 —

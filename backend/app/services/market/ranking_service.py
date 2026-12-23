@@ -430,8 +430,12 @@ _나스닥_시도때 = 0.0
 _나스닥_실패수 = 0           # 잇달아 못 받은 수(받으면 0)
 _주식수_불러옴 = False
 _나스닥_자물쇠 = threading.Lock()
-#: 훑기가 이 프로세스에서 전종목을 한 바퀴 돌았나
+#: 훑기가 전종목을 다 채웠나 — 목록의 모든 종목을 확인했다(_확인한것)
 _한바퀴 = False
+#: 다 차기 전까지 — 시세가 온 종목과, 없는종목_물음 번 물어도 안 온 종목(야후가 모르는 것). 하루 안에 남긴 표에서 깐 종목도 든다
+_확인한것: set = set()
+_안온수: dict = {}
+없는종목_물음 = 2
 
 
 def _주식수로_시총(sym: str, 가격) -> float:
@@ -445,9 +449,9 @@ def 나스닥_주식수() -> dict:
 
 
 def 전종목_채움() -> bool:
-    """순위표가 전종목을 담았나 — 나스닥 전종목을 넣었거나 훑기가 한 바퀴를 돌았다.
+    """순위표가 전종목을 담았나 — 나스닥 전종목을 넣었거나 훑기가 목록의 모든 종목을 확인했다.
 
-    아직이면 스케줄러가 장이 닫혀 있어도 10분마다 이어 훑는다(나스닥이 막혔을 때)."""
+    아직이면 스케줄러가 장이 닫혀 있어도, 아무도 안 쓰는 동안에도 10분마다 마저 채운다(나스닥이 막혔을 때)."""
     return _나스닥_장 is not None or _한바퀴
 
 
@@ -887,6 +891,30 @@ def _회차_담기() -> list[dict]:
     return rows
 
 
+def _채울차례(빠진것: list[str], 아는것: str, 수: int) -> list[str]:
+    """덜 찬 표를 채울 종목들 — 묶음(US_BATCH)마다 맨 앞에 늘 시세가 오는 종목(아는것)을 끼운다.
+
+    빠진 것만 모으면 야후가 모르는 종목끼리 몰려 묶음 하나가 통째로 빌 수 있다. 야후 쪽은 그것을 '막혔다' 로 보고 그
+    회차를 접으니(price_fetcher._fetch_yf_spark), 다음에도 그 묶음부터 물어 거기서 영영 못 벗어난다"""
+    칸 = US_BATCH - 1
+    out: list = []
+    for i in range(0, len(빠진것), 칸):
+        if len(out) >= 수:
+            break
+        out += [아는것, *빠진것[i:i + 칸]]
+    return out[:수]
+
+
+def _확인하기(묶음: list[str], 받음: dict) -> None:
+    """답이 온 묶음의 종목을 확인한 것으로 — 시세가 안 온 것은 한 번 더 물어본 뒤에(그 묶음의 일부만 막혔을 수 있다)"""
+    for s in 묶음:
+        if not (받음.get(s) or {}).get("price"):
+            _안온수[s] = _안온수.get(s, 0) + 1
+            if _안온수[s] < 없는종목_물음:
+                continue
+        _확인한것.add(s)
+
+
 async def refresh_us_rows(sweep: int | None = None) -> int:
     """미국 상장 종목의 시세를 받아 순위표를 다시 만든다.
 
@@ -897,6 +925,10 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
     그동안 서버가 다른 일을 못 한다. US_SWEEP 개씩 이어 훑어서 몇 번에
     걸쳐 한 바퀴를 돈다. 목록 앞쪽이 인기종목·S&P500 이라, 한 바퀴를 다
     돌기 전에도 시가총액 상위는 제대로 나온다.
+
+    아직 다 못 채웠으면 자리(커서)를 따라 돌지 않고 **빠진 종목부터** 받는다.
+    예전에는 훑던 자리가 목록 끝에 닿으면 다 찬 것으로 쳤다 — 그 앞쪽에서 빠진
+    종목(운영: 인터랙티브 브로커스·사이타임)은 그 뒤로 몇 시간을 더 빠져 있었다.
 
     장이 닫혀 있어도 돈다 — 닫혀 있으면 종가가 안 변하므로 오히려 오래
     담아 둘 수 있다. 예전에는 장이 닫히면 아무것도 안 받아서, 한국 낮에
@@ -932,11 +964,14 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
         # 뜰 때마다 앞의 1,500개부터 다시 훑으면 뒤쪽은 늘 묵는다
         if _이어갈곳 and _us_cursor:
             _us_cursor, _이어갈곳 = max(_us_cursor, _이어갈곳), 0
-        시작 = _us_cursor % len(전체)
-        # 목록을 두 번 이어 붙여 놓고 잘라 낸다 — 끝에서 앞으로 넘어간다
-        훑을것 = (전체 + 전체)[시작:시작 + min(sweep or US_SWEEP, len(전체))]
-        _us_cursor = (시작 + len(훑을것)) % len(전체)
-        한바퀴됨 = 시작 + len(훑을것) >= len(전체)
+        시작, 수 = _us_cursor % len(전체), min(sweep or US_SWEEP, len(전체))
+        빠진것 = [] if _한바퀴 or not _us_cursor else [s for s in 전체 if s not in _확인한것]
+        if 빠진것:
+            훑을것 = _채울차례(빠진것, 전체[0], 수)
+        else:
+            # 목록을 두 번 이어 붙여 놓고 잘라 낸다 — 끝에서 앞으로 넘어간다
+            훑을것 = (전체 + 전체)[시작:시작 + 수]
+            _us_cursor = (시작 + len(훑을것)) % len(전체)
 
         받은수 = 0
         길: Counter = Counter()          # 묶음마다 야후의 어느 길로 받았나
@@ -949,8 +984,8 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
             # 죽으면 담아 둔 것까지 다 잃으므로, 받은 데까지로 표를 만들고
             # 멈추는 쪽이 낫다 — 커서는 남으니 다음 회차가 이어서 훑는다.
             if i and not memory.has_headroom("미국 시세 묶음"):
-                _us_cursor = (시작 + i) % len(전체)
-                한바퀴됨 = False
+                if not 빠진것:
+                    _us_cursor = (시작 + i) % len(전체)
                 log.info("메모리 여유 부족 — %d개까지만 훑고 멈춥니다", i)
                 break
             묶음 = 훑을것[i:i + US_BATCH]
@@ -961,6 +996,8 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
                 continue
             if 받음:
                 길[_pf.마지막_야후경로] += 1
+                if not _한바퀴:
+                    _확인하기(묶음, 받음)
             for sym, q in 받음.items():
                 if q.get("price"):
                     q["symbol"] = sym
@@ -970,8 +1007,10 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
             await asyncio.sleep(0.3)
 
         rows = await asyncio.to_thread(_회차_담기)
-        if 한바퀴됨:
+        if not _한바퀴 and _확인한것.issuperset(전체):
             _한바퀴 = True
+            _확인한것.clear()
+            _안온수.clear()
         if rows:
             await asyncio.to_thread(_전종목_남기기, rows)
         _순위표_상태_남기기(받은수, len(훑을것), len(rows), 길, len(전체))
@@ -1171,6 +1210,9 @@ def 해외순위_사진_불러오기() -> bool:
 전종목_묵은줄 = 7 * 86400
 #: 남긴 지 이만큼(초) 지난 표는 안 깐다 — 열흘 넘게 묵은 가격을 지금 것처럼 보이느니 다시 쌓는다
 전종목_못쓸때 = 10 * 86400
+#: '다 찼다(full)' 의 뜻이 바뀌면 올린다 — 옛 판의 표는 깔되 다 찬 것으로 안 믿는다(2: 훑던 자리가 목록 끝에 닿은 것이 아니라
+#: 모든 종목을 확인한 것)
+전종목_판 = 2
 _전종목_잠금 = threading.Lock()
 _전종목_읽음 = False
 _전종목_실패때 = [-1e9]
@@ -1241,10 +1283,13 @@ def 해외_전종목_깔기() -> bool:
         with _표_잠금:
             표 = _표에_쌓기(cache.get(US_ROWS_CK) or cache.get_stale(US_ROWS_CK) or [], 지난표=줄들)
             cache.set(US_ROWS_CK, 표, US_ROWS_TTL)
-        _전종목_남긴것.update(수=len(표), 때=float(값["at"]), 다참=bool(값.get("full")))
+        다찬표 = bool(값.get("full")) and 값.get("v") == 전종목_판
+        _전종목_남긴것.update(수=len(표), 때=float(값["at"]), 다참=다찬표)
         _이어갈곳 = int(값.get("cursor") or 0)
-        if 값.get("full") and 지난초 < 86400:
-            _한바퀴 = True             # 하루 안에 다 찬 표다 — 서둘러 훑지 않고 평소 간격으로 새로 받는다
+        if 지난초 < 86400:             # 하루 안의 표다 — 여기 든 종목은 서둘러 훑지 않고 평소 간격으로 새로 받는다
+            _한바퀴 = _한바퀴 or 다찬표
+            if not _한바퀴:
+                _확인한것.update(r["symbol"] for r in 줄들)
         _전종목_읽음 = True
         log.info("해외 전종목 표를 깔았다 — %d종목(%.0f분 전 것), 표 %d줄", len(줄들), 지난초 / 60, len(표))
         return True
@@ -1261,7 +1306,8 @@ def _전종목_남기기(rows: list[dict]) -> bool:
     줄들 = _전종목_싸기(rows)
     if len(줄들) < US_SNAPSHOT_MIN_ROWS:
         return False
-    값 = {"at": 지금, "cols": list(전종목_칸), "rows": 줄들, "cursor": max(_us_cursor, _이어갈곳), "full": 찼나}
+    값 = {"at": 지금, "cols": list(전종목_칸), "rows": 줄들, "cursor": max(_us_cursor, _이어갈곳), "full": 찼나,
+          "v": 전종목_판}
     try:
         from datetime import datetime
         from app.db.database import SessionLocal
