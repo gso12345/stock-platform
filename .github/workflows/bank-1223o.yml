@@ -1,0 +1,62 @@
+name: 점검(임시) — 은행 자본·상세 비율
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/bank-1223o.yml"]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: 운영 상세·지표·스크리닝의 비율(읽기만)
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸=None, 시한=60):
+              t = time.time()
+              q = urllib.request.Request(API + 길, data=json.dumps(몸).encode() if 몸 else None, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile"})
+              try:
+                  with urllib.request.urlopen(q, timeout=시한) as r: return r.status, json.loads(r.read()), time.time() - t
+              except urllib.error.HTTPError as e: return e.code, {}, time.time() - t
+              except Exception as e: return -1, {}, time.time() - t
+          칸 = ("price", "market_cap", "per", "pbr", "psr", "ev_ebitda", "ev_revenue", "eps", "bps", "roe", "roa", "op_margin", "net_margin", "gross_margin", "debt_ratio", "current_ratio", "quick_ratio", "dividend_yield", "beta", "peg", "forward_per", "week52_high", "week52_low")
+          for c in ("AAPL", "GOOGL", "MSFT", "NVDA", "KO", "JPM", "COST", "INTC", "TSM", "SE", "BRK-B", "SPOT"):
+              s, d, t = 받기(f"/stocks/US/{c}/detail"); print(c, "상세", s, f"{t:.2f}s", {k: d.get(k) for k in 칸}, flush=True)
+              s, d, t = 받기(f"/stocks/US/{c}/fundamentals"); print(c, "지표", s, f"{t:.2f}s", {k: d.get(k) for k in 칸}, flush=True)
+              s, d, t = 받기("/screening/run", {"market": "US", "q": c, "limit": 20, "offset": 0})
+              for r in d.get("rows") or d.get("items") or []:
+                  if r.get("symbol") == c: print(c, "스크리닝", {k: r.get(k) for k in ("price", "market_cap", "per", "pbr", "ps_ratio", "ev_ebitda", "eps", "roe", "roa", "operating_margin", "profit_margin", "debt_ratio", "current_ratio", "dividend_yield", "beta", "peg_ratio", "forward_per", "high_52w", "low_52w", "country")}, flush=True)
+              time.sleep(4)
+  yahoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q yfinance==1.7.0
+      - name: 야후 — 은행의 자본을 순이익 ÷ ROE 로 낼 수 있나
+        shell: python
+        run: |
+          import time
+          import yfinance as yf
+          D = yf.data.YfData(); B = "https://query2.finance.yahoo.com"; now = (int(time.time()) // 86400 + 1) * 86400
+          for s in ["KB", "HSBC", "MUFG", "RY", "ITUB", "SHG", "WF", "BCS", "DB", "ING", "SAN", "BBVA", "UBS", "TD", "SMFG", "IBN", "HDB", "NU", "BMO", "LYG", "MFG", "BBD", "TSM", "ASML", "ACN", "LIN", "CB", "MDT", "ARM", "CHKP", "TTE", "EQNR", "SNY", "DEO", "BUD", "JD", "NTES", "BIDU", "LI", "HMC", "NOK", "ERIC", "STLA", "RACE", "PHG", "PKX", "KT", "SKM", "LPL", "KEP", "WPP", "GRAB", "YMM", "GGB", "ABEV", "SQM", "CCU", "TEO", "BMA", "FMX", "TV", "AMX"]:
+              try:
+                  i = yf.Ticker(s).info
+                  j = D.get(url=f"{B}/ws/fundamentals-timeseries/v1/finance/timeseries/{s}", params={"symbol": s, "type": "quarterlyStockholdersEquity,annualStockholdersEquity", "period1": 1483142400, "period2": now}).json()["timeseries"]["result"]
+                  자본 = {}
+                  for x in j:
+                      for k, v in x.items():
+                          if k in ("meta", "timestamp") or not isinstance(v, list): continue
+                          p = [q for q in v if q]
+                          if p: 자본[k[:3]] = (p[-1]["asOfDate"], p[-1].get("currencyCode"), p[-1]["reportedValue"]["raw"])
+                  print("@@", s, {k: i.get(k) for k in ("currency", "financialCurrency", "country", "currentPrice", "regularMarketPrice", "marketCap", "sharesOutstanding", "impliedSharesOutstanding", "bookValue", "priceToBook", "priceToSalesTrailing12Months", "totalRevenue", "ebitda", "totalDebt", "totalCash", "enterpriseValue", "enterpriseToRevenue", "enterpriseToEbitda", "trailingEps", "trailingPE", "netIncomeToCommon", "debtToEquity", "returnOnEquity", "returnOnAssets", "profitMargins", "fiftyTwoWeekHigh", "fiftyTwoWeekLow")}, "자본", 자본, flush=True)
+              except Exception as e: print("@@", s, "실패", type(e).__name__, str(e)[:100])
+          돈들 = ["TWD", "EUR", "JPY", "KRW", "CNY", "DKK", "CAD", "GBP", "BRL", "INR", "CHF", "SEK", "NOK", "MXN", "ARS", "CLP", "COP", "ZAR", "ILS", "TRY", "HKD", "SGD", "AUD", "PHP", "IDR", "PEN", "RUB", "KZT"]
+          for 돈 in 돈들:
+              try:
+                  h = yf.Ticker(f"{돈}USD=X").history(period="5d")["Close"].dropna(); print("@@환율", 돈, float(h.iloc[-1]) if len(h) else None, flush=True)
+              except Exception as e: print("@@환율", 돈, "실패", type(e).__name__)
