@@ -698,8 +698,8 @@ def _parse_yf_quotes(res_list: list) -> dict[str, dict]:
     return out
 
 
-def _fetch_yf_quotes_authed_sync(symbols: list[str]) -> list | None:
-    """yfinance 의 인증된 세션으로 v7/quote 배치를 부른다. 못 쓰면 None.
+def _fetch_yf_quotes_authed_sync(symbols: list[str], 칸들: str = _YF_QUOTE_FIELDS) -> list | None:
+    """yfinance 의 인증된 세션으로 v7/quote 배치를 부른다. 못 쓰면 None(열쇠가 막혀 쉬는 중이면 묻지도 않는다 — 야후열쇠).
 
     야후는 언젠가부터 v7/quote 에 crumb(인증 토큰)를 요구한다. 우리가 httpx 로
     직접 부르면 crumb 이 없어 늘 빈 응답이 돌아왔고, 프로덕션에서 '야후 시세
@@ -717,7 +717,7 @@ def _fetch_yf_quotes_authed_sync(symbols: list[str]) -> list | None:
     try:
         j = YfData().get_raw_json(
             f"https://{_yf_base()}.finance.yahoo.com/v7/finance/quote",
-            params={"symbols": ",".join(symbols), "fields": _YF_QUOTE_FIELDS},
+            params={"symbols": ",".join(symbols), "fields": 칸들},
             timeout=12,
         )
         return (j or {}).get("quoteResponse", {}).get("result", [])
@@ -726,8 +726,17 @@ def _fetch_yf_quotes_authed_sync(symbols: list[str]) -> list | None:
         return None
 
 
+#: 맨몸 배치가 거절되면(401·403 — 야후가 crumb 을 요구한다) 이만큼은 다시 안 묻는다(초). 예전엔 묶음마다 늘 거절당하면서도
+#: 물었다 — 거절당하는 요청이 쌓일수록 야후는 우리 서버를 더 오래 막는다
+YF_RAW_REST_SEC = int(os.getenv("YF_RAW_REST_SEC", 6 * 3600))
+_맨몸_막힌때 = 0.0
+
+
 async def _fetch_yf_quotes_raw(symbols: list[str]) -> list | None:
     """crumb 없이 그냥 호출 — 야후가 인증을 요구하기 전의 경로."""
+    global _맨몸_막힌때
+    if time.time() - _맨몸_막힌때 < YF_RAW_REST_SEC:
+        return None
     base = _yf_base()
     url = (f"https://{base}.finance.yahoo.com/v7/finance/quote"
            f"?symbols={','.join(symbols)}&fields={_YF_QUOTE_FIELDS}")
@@ -735,6 +744,8 @@ async def _fetch_yf_quotes_raw(symbols: list[str]) -> list | None:
         async with httpx.AsyncClient(timeout=12, headers=YF_HEADERS, verify=SSL) as cl:
             r = await cl.get(url)
         if r.status_code != 200:
+            if r.status_code in (401, 403):
+                _맨몸_막힌때 = time.time()
             log.debug(f"YF {base} 인증 없는 배치 status={r.status_code}")
             return None
         return r.json().get("quoteResponse", {}).get("result", [])
@@ -1001,8 +1012,9 @@ async def fetch_yf_closes(symbols: list[str], 기간: str = "1y", 읽기=종가�
 
 async def fetch_yf_quote_extended(symbol: str) -> dict | None:
     """단건 조회 + 프리마켓/애프터마켓 시세(marketState=PRE/POST). 종목 상세 페이지에서만 사용 —
-    fields 화이트리스트 검증 실패 위험을 배치 조회(fetch_yf_quotes)와 분리해 격리."""
-    base = _yf_base()
+    fields 화이트리스트 검증 실패 위험을 배치 조회(fetch_yf_quotes)와 분리해 격리.
+
+    인증된 길로 묻는다 — 예전엔 crumb 없이 물어 언제나 401 이었다(장전·장후 시세가 한 번도 안 나왔다)."""
     fields = (
         "regularMarketPrice,regularMarketChange,regularMarketChangePercent,regularMarketPreviousClose,"
         "regularMarketOpen,regularMarketDayHigh,regularMarketDayLow,regularMarketVolume,marketCap,"
@@ -1010,13 +1022,8 @@ async def fetch_yf_quote_extended(symbol: str) -> dict | None:
         "preMarketPrice,preMarketChange,preMarketChangePercent,"
         "postMarketPrice,postMarketChange,postMarketChangePercent"
     )
-    url = f"https://{base}.finance.yahoo.com/v7/finance/quote?symbols={symbol}&fields={fields}"
     try:
-        async with httpx.AsyncClient(timeout=10, headers=YF_HEADERS, verify=SSL) as cl:
-            r = await cl.get(url)
-        if r.status_code != 200:
-            return None
-        res_list = r.json().get("quoteResponse", {}).get("result", [])
+        res_list = await asyncio.get_running_loop().run_in_executor(None, _fetch_yf_quotes_authed_sync, [symbol], fields)
         if not res_list:
             return None
         q = res_list[0]

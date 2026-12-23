@@ -11,6 +11,7 @@ DB 캐시는 처음부터 (종목, 시장) 으로 담았으므로 옛 값을 그
 """
 import asyncio
 import re
+from datetime import date
 from typing import Literal
 
 from fastapi import Path, Request
@@ -21,6 +22,7 @@ from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.yf_service import _resolve_kr_symbol, yf_service
+from app.services.market.해외목표가 import 목표주가 as 해외_목표주가
 
 from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
 
@@ -153,8 +155,14 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
         try:
             cal = t.calendar
         except Exception:
+            # 야후가 답을 안 줬다(막힘·시한). 발표일이 아직 안 지난 기록이 있으면 그것이 낫다(예상치가 어느 돈인지도 안다).
+            # 없으면 해외 종목은 핀허브의 일정으로 — 판을 낮춰 담아 다음에 다시 야후에 묻는다
+            안지남 = any(str(d) >= date.today().isoformat() for d in (지난 or {}).get("upcoming") or ())
+            대신 = finnhub_service.get_next_earnings(symbol) if market != "KR" and not 안지남 else None
+            if 대신:
+                return {**result, **대신, "_판": 실적판 - 1}
             if not result["history"]:
-                raise                # 야후가 답을 안 줬다 — '일정이 없는 종목' 이 아니다. 한 시간이 아니라 1분만 기억한다
+                raise                # '일정이 없는 종목' 이 아니다. 한 시간이 아니라 1분만 기억한다
             cal = None
         if isinstance(cal, dict):
             ed = cal.get("Earnings Date")
@@ -219,9 +227,14 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     if c := cache.get(ck):
         return c
 
+    def _신선시간(r: dict) -> int:
+        """야후가 막힌 사이 핀허브·네이버 것만 담긴 해외 종목(리포트·의견 추이가 없다)은 한 시간 — 하루로 두면 야후가
+        풀려도 다음 날까지 반쪽이다"""
+        return 24 if market == "KR" or r.get("consensus_history") or r.get("reports") else 1
+
     담긴, 나이 = await DB에서(_db_읽기, AnalystCache, symbol, market, 720)   # 30일까지는 stale로 사용
-    if 담긴 and 나이 is not None and 나이 <= 24:
-        cache.set(ck, 담긴, 86400)
+    if 담긴 and 나이 is not None and 나이 <= _신선시간(담긴):
+        cache.set(ck, 담긴, _신선시간(담긴) * 3600)
         return 담긴
 
     db_stale = 담긴
@@ -384,6 +397,11 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
                 "strong_sell": fh_rec.get("strong_sell", 0),
             }
 
+        # 그래도 목표주가가 없으면 네이버의 것(핀허브의 목표주가는 유료라 비어 온다)
+        if market == "US" and not (result.get("price_targets") or {}).get("mean") and (목표 := 해외_목표주가(symbol)):
+            price_cached = cache.get(f"price:{symbol}") or cache.get_stale(f"price:{symbol}") or {}
+            result["price_targets"] = {"current": price_cached.get("price"), **목표}
+
         if not result and apt is None and rs is None and ud is None:
             return None              # 야후가 하나도 답을 안 줬다(시한·막힘) — '의견이 없는 종목'({})과 다르다
         return result
@@ -481,7 +499,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
                     _enrich_analyst_fallback(r2, yf_sym, market, symbol)
                     _fill_analyst_gaps(r2, stale_analyst)
                     if r2:
-                        cache.set(ck, r2, 86400)
+                        cache.set(ck, r2, _신선시간(r2) * 3600)
                         await DB에서(_db_set, AnalystCache, symbol, market, r2)
                 except Exception:
                     pass
@@ -516,7 +534,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
         fetchcache._받는중.pop(ck, None)
 
     if result:
-        cache.set(ck, result, 86400)
+        cache.set(ck, result, _신선시간(result) * 3600)
         await DB에서(_db_set, AnalystCache, symbol, market, result)
     else:
         # 빈 결과는 한 시간 — 담긴 좋은 값은 안 건드린다. 야후가 답을 안 준 것이면 1분만(예전엔 그것도 한 시간 '없음')

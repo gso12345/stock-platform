@@ -14,6 +14,7 @@ from app.core.utils import safe_float as _safe
 from app.core.느린모듈 import pd, yf
 from app.core.cpu import 낮은_우선순위
 from app.core.겹침 import 한번만_스레드
+from app.services.market.야후열쇠 import 되는중인가 as 요약_되는중인가, 야후열쇠_걸기
 
 log = logging.getLogger(__name__)
 
@@ -103,9 +104,10 @@ def 야후세션():
         return None
 
 
-# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 연다
+# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 열고 열쇠를 아끼게 한다
 yf.읽은뒤(야후세션_시한_걸기)
 yf.읽은뒤(야후저장소_준비)
+yf.읽은뒤(야후열쇠_걸기)
 
 # 일봉은 history(raise_errors=True) 로 받는다(아래 _야후일봉). yfinance 는 이 인자 대신 전역 설정
 # (yf.config.debug.hide_exceptions)을 끄라고 경고하지만, 전역을 끄면 앱의 다른 야후 호출이 모두 예외를 던지게 된다.
@@ -895,6 +897,11 @@ def _스크리닝_잠금(market: str) -> threading.Lock:
 _스크리닝_한시장씩 = threading.Semaphore(1)
 
 
+def _요약이_왔나(줄: dict) -> bool:
+    """야후 상세(info)가 온 줄인가 — 막히면 이름 자리에 종목 코드가 오고 시가총액이 없다"""
+    return 줄.get("name") not in (None, "", 줄.get("symbol")) or 줄.get("market_cap") is not None
+
+
 def _줄_잇기(옛: dict, 새: dict) -> dict:
     """야후 상세(info)가 막혀 가격만 온 줄이면, 비어 온 칸(None)은 지난 줄의 값을 남긴다.
 
@@ -903,27 +910,41 @@ def _줄_잇기(옛: dict, 새: dict) -> dict:
     지워졌다(사용자: "시가총액이 안나옴", "국내주식은 회사명이아닌 코드가 나와").
     상세가 온 줄(이름이 종목 코드가 아니거나 시가총액이 있다)은 그대로 쓴다 — 적자로 돌아서 PER 이
     사라진 것까지 지난 값으로 덮으면 안 된다."""
-    if 새.get("name") not in (None, "", 새.get("symbol")) or 새.get("market_cap") is not None:
+    if _요약이_왔나(새):
         return 새
     합친 = dict(옛)
     합친.update({k: v for k, v in 새.items() if v is not None and k != "name"})
     합친["name"] = 옛.get("name") or 새.get("name")
+    # 요약이 온 때(_screen_one 이 적는다)를 모르는 줄은 이제부터 센다 — 오래 막히면 표가 다른 원천을 먼저 쓴다(table.요약_묵음)
+    합친.setdefault("info_at", time.time())
     return 합친
 
 
-#: 스크리닝 한 줄을 내는 셈의 판 — 셈을 고치면 올린다. 옛 판으로 찍어 둔 사진은 6시간을 기다리지 않고 새로 찍는다(그동안은
-#: 그 사진으로 답한다). 2(2026-12-24): 해외 회사의 PBR·PSR·기업가치 배수(TSMC PBR 66배), 배당수익률(ETF 0% · 0.3% 아래)
-스크리닝줄_판 = 2
+#: 스크리닝 한 줄을 내는 셈의 판 — 셈을 고치면 올린다. **야후 요약(info)이 온 줄에만** 찍는다. 옛 판 줄이 많은 사진은 요약이
+#: 되는 대로 새로 찍는다(그동안은 그 사진으로 답한다). 2(2026-12-24): 해외 회사의 PBR·PSR·기업가치 배수(TSMC PBR 66배),
+#: 배당수익률(ETF 0% · 0.3% 아래). 3: 2 는 요약이 막혀 시세만 온 줄에도 찍혀, 옛 셈의 값이 새 판 행세를 했다
+스크리닝줄_판 = 3
 #: 통째로 찍어 봤는데 한 줄도 못 받아(야후가 막혔다) 사진이 여전히 옛것이면 이만큼 쉬고 다시 — 안 쉬면 물을 때마다 시장 전체를
 #: 다시 묻는다
 SCREEN_FULL_RETRY = 1800
 _통째_해본때: "dict[str, float]" = {}
+#: 새 목록에서 빠진 종목(어제 거래대금 60위 안이던 ETF)의 줄도 받은 지 이만큼은 둔다. 서버가 막 떠 미국 시세표가 앞쪽
+#: 몇백 곳뿐일 때 목록을 고르면 SCHD·JEPI 처럼 그 표에 아직 없는 ETF 의 줄이 통째로 사라졌다(운영, 2026-12-24)
+SCREEN_ROW_KEEP = 86400
 
 
 def _마지막_통째(줄들: list) -> float:
-    """사진을 마지막으로 종목마다 통째로 받은 때 — 지금 판의 줄이 받은 때(scanned_at) 중 가장 늦은 것.
+    """사진을 마지막으로 종목마다 통째로 받은 때 — 줄이 받은 때(scanned_at) 중 가장 늦은 것.
     가장 이른 것으로 하면 계속 못 받는 종목 하나 때문에 5분마다 시장 전체를 다시 받는다."""
-    return max((float(r.get("scanned_at") or 0) for r in 줄들 if r.get("v") == 스크리닝줄_판), default=0.0)
+    return max((float(r.get("scanned_at") or 0) for r in 줄들), default=0.0)
+
+
+def _요약이_밀렸나(줄들: list) -> bool:
+    """재무·배수가 옛 셈인 줄이 절반을 넘는데 이제 야후 요약이 되나 — 되면 6시간을 기다리지 않고 새로 찍는다. 막혀 있으면
+    아니다: 다시 찍어도 1년 시세만 되풀이해 받는다"""
+    if not 요약_되는중인가():
+        return False
+    return sum(r.get("v") != 스크리닝줄_판 for r in 줄들) * 2 > len(줄들)
 
 
 def _시세_덮기(줄: dict, q: dict) -> None:
@@ -1482,7 +1503,11 @@ class YFinanceService:
             return cached
         try:
             ticker = yf.Ticker(symbol)
-            info = ticker.info or {}
+            try:
+                info = ticker.info or {}
+            except Exception:
+                # 요약이 막혔다(야후열쇠) — 시세로 내는 값은 낸다. 재무·배수는 지난 줄의 것을 잇는다(_줄_잇기)
+                info = {}
             #: 1년 조금 넘게 받는다. 예전엔 2일치만 받아서 등락률밖에 못 냈고,
             #  화면의 RSI·52주 고저·1/3/12개월 수익률 필터는 값이 없어
             #  **걸기만 하면 결과가 0개**였다. 요청 수는 그대로 한 번이다.
@@ -1494,7 +1519,10 @@ class YFinanceService:
             return None
         if row:
             # 종목마다 받은 때 — 시장 전체를 언제 마지막으로 통째로 받았는지 여기서 안다(DB 사진에도 남는다)
-            row["scanned_at"], row["v"] = time.time(), 스크리닝줄_판
+            row["scanned_at"] = time.time()
+            if _요약이_왔나(row):
+                #: 요약이 온 때 — 막혀서 며칠 묵으면 스크리닝 표가 최근 재무로 낸 배수를 먼저 쓴다(table.요약_묵음)
+                row["v"], row["info_at"] = 스크리닝줄_판, row["scanned_at"]
             cache.set(ck, row, SCREEN_ROW_TTL)
         return row
 
@@ -1594,6 +1622,9 @@ class YFinanceService:
             if r:
                 # 줄은 종목마다 캐시된 것일 수 있다 — 흐름을 붙이기 전에 떼어 낸다(캐시를 건드리지 않게)
                 줄들.append(dict(r))
+        있는 = {보일이름(s) for s in symbols}
+        줄들 += [dict(r) for 이름, r in 지난.items()
+               if 이름 not in 있는 and time.time() - float(r.get("scanned_at") or 0) < SCREEN_ROW_KEEP]
         if not 줄들:
             # 한 줄도 못 받았다(야후가 막혔다). 빈 사진을 30분 동안 '맞는 종목이 없어요' 로 내놓지 않는다
             _스크리닝_실패[market] = time.time()
@@ -1664,7 +1695,7 @@ class YFinanceService:
         if 있음 is not None:
             줄들, 찍은때 = 있음
             지금 = time.time()
-            if (지금 - _마지막_통째(줄들) > SCREEN_FULL_TTL
+            if ((지금 - _마지막_통째(줄들) > SCREEN_FULL_TTL or _요약이_밀렸나(줄들))
                     and 지금 - _통째_해본때.get(market, 0.0) > SCREEN_FULL_RETRY):
                 self._스크리닝_뒤에서_새로(market)
             elif 지금 - 찍은때 > SCREEN_PRICE_TTL:

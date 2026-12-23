@@ -831,4 +831,6 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    # 야후 요약(실적 예상치·ETF 배당)이 되는지 밖에서 본다 — 서버 안에서만 보이던 막힘이라 배포 뒤 확인할 길이 없었다
+    from app.services.market import 야후열쇠
+    return {"status": "healthy", "yahoo": 야후열쇠.상태()}

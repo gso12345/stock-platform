@@ -4,9 +4,11 @@ https://finnhub.io — 무료 60 req/min
 """
 from app.core.http import 공용_동기
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from app.core.config import settings
 from app.core.cache import cache
+from app.core.utils import safe_float
 
 BASE = "https://finnhub.io/api/v1"
 
@@ -224,6 +226,30 @@ class FinnhubService:
             "strong_sell": int(row.get("strongSell", 0) or 0),
             "period":      row.get("period", ""),
         }
+        cache.set(ck, result, 21600)  # 6시간
+        return result
+
+    # ── 다음 실적발표 ───────────────────────────────────
+    def get_next_earnings(self, symbol: str) -> dict:
+        """다음 실적발표일과 그 분기의 예상 EPS·매출 → {upcoming, eps_estimate, revenue_estimate}. 없거나 못 받으면 {}.
+
+        야후가 서버를 막았을 때의 대신이다(routes/stocks/analyst) — 야후의 실적 일정은 열쇠가 있어야 답하는 길에만 있어,
+        막히면 카바·GM 같은 종목의 발표일과 예상치가 통째로 빈다. **어느 돈인지는 안 적어 준다** — 부르는 쪽이 가린다."""
+        if not self._configured:
+            return {}
+        ck = f"fh:earnings:{symbol}"
+        if c := cache.get(ck):
+            return c
+        오늘 = datetime.now(ZoneInfo("America/New_York")).date()       # 장이 끝난 뒤 발표하는 날에는 우리 날짜가 하루 앞서 있다
+        d = self._get("/calendar/earnings", {"symbol": symbol, "from": str(오늘), "to": str(오늘 + timedelta(days=120))})
+        같게 = lambda x: str(x).upper().replace(".", "-")               # 버크셔는 BRK.B 로 온다
+        줄들 = [r for r in (d.get("earningsCalendar") if isinstance(d, dict) else None) or []
+              if isinstance(r, dict) and str(r.get("date") or "") >= str(오늘) and 같게(r.get("symbol")) == 같게(symbol)]
+        if not 줄들:
+            return {}
+        첫 = min(줄들, key=lambda r: r["date"])
+        result = {"upcoming": [str(첫["date"])[:10]], "eps_estimate": safe_float(첫.get("epsEstimate")),
+                  "revenue_estimate": safe_float(첫.get("revenueEstimate"))}
         cache.set(ck, result, 21600)  # 6시간
         return result
 

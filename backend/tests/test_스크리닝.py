@@ -232,6 +232,33 @@ def test_종목마다_받으면_받은_때를_남긴다(monkeypatch):
     assert abs(줄["scanned_at"] - time.time()) < 5
 
 
+def test_요약이_막혀도_시세로_내는_값은_나온다(monkeypatch):
+    """요약(info)만 열쇠가 있어야 답한다 — 막혔다고 1년 시세까지 버리면 RSI·수익률·가격도 함께 묵는다. 옛 셈의 재무가 이어지는
+    줄에는 새 판 도장을 찍지 않는다(찍혀서 SPY 배당 0.77%·TSMC PBR 66배가 '새로 받은 값' 행세를 했다)"""
+    from yfinance.exceptions import YFRateLimitError
+
+    class 막힘:
+        def __init__(self, s): pass
+
+        @property
+        def info(self):
+            raise YFRateLimitError()
+
+        def history(self, **k):
+            return _시세(일수=300)
+    monkeypatch.setattr(모듈.yf, "Ticker", 막힘)
+    새 = yf_service._screen_one("TSM", "US")
+    assert 새["price"] and 새["rsi"] is not None and 새["scanned_at"] and "v" not in 새
+    옛 = {"symbol": "TSM", "name": "Taiwan Semiconductor", "price": 1.0, "pbr": 66.67, "v": 모듈.스크리닝줄_판 - 1, "scanned_at": 5.0}
+    이은 = 모듈._줄_잇기(옛, 새)
+    assert (이은["v"], 이은["pbr"], 이은["price"]) == (모듈.스크리닝줄_판 - 1, 66.67, 새["price"]) and 이은["scanned_at"] > 5
+    assert "info_at" not in 새 and 이은["info_at"] >= 새["scanned_at"], "요약이 온 때를 모르는 옛 줄은 이제부터 센다"
+    assert 모듈._줄_잇기({**옛, "info_at": 7.0}, 새)["info_at"] == 7.0, "아는 줄은 그대로 — 막힌 동안 자꾸 새것이 되면 안 된다"
+    monkeypatch.setattr(모듈.yf, "Ticker", _가짜야후([]))
+    온줄 = yf_service._screen_one("UMC", "US")
+    assert 온줄["v"] == 모듈.스크리닝줄_판 and 온줄["info_at"] == 온줄["scanned_at"]
+
+
 def test_환율을_못_받으면_그_종목의_실적만_비운다(monkeypatch):
     물은것: list = []
     monkeypatch.setattr(모듈.yf, "Ticker", _가짜야후(물은것, 환율값=None))
@@ -533,6 +560,17 @@ class Test야후가_답을_못_할_때:
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: None)
         assert [r["symbol"] for r in yf_service._스크리닝_전체_새로("US")] == ["AAA"]
 
+    def test_방금_받은_줄은_목록에서_빠져도_하루는_둔다(self, monkeypatch):
+        """배포 직후 거래대금 60위를 고를 때 미국 시세표가 앞쪽 몇백 곳뿐이라 SCHD·JEPI 가 목록에서 빠졌고, 그 줄(배당·순자산·
+        1년 수익률)이 통째로 사라졌다"""
+        import time
+        self._처음(monkeypatch, ["AAA", "SCHD", "OLD"])
+        for r in 모듈._스크리닝_사진["US"][0]:
+            r["scanned_at"] = time.time() - (모듈.SCREEN_ROW_KEEP + 60 if r["symbol"] == "OLD" else 3600)
+        monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])
+        새 = {r["symbol"]: r for r in yf_service._스크리닝_전체_새로("US")}
+        assert set(새) == {"AAA", "SCHD"} and 새["SCHD"]["per"] == 10.0
+
 
 class Test서버를_붙잡지_않게:
     """화면이 열자마자 표를 채우게 되자 30분마다 300곳을 종목마다 다시 받는 일이 잦아졌다 —
@@ -580,6 +618,7 @@ class Test서버를_붙잡지_않게:
     def test_셈을_고친_뒤에는_방금_찍은_사진도_통째로_새로_찍는다(self, monkeypatch):
         """TSMC PBR 66배·SCHD 배당 0% 를 고쳐 배포해도 DB 에 남은 사진의 옛 값이 6시간까지 그대로 보인다"""
         물음: list = []
+        monkeypatch.setattr(모듈, "요약_되는중인가", lambda: True)
         monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 물음.append(s))       # 야후가 막혔다
         monkeypatch.setattr(yf_service, "_묶음시세", lambda 줄들: {})
@@ -594,6 +633,22 @@ class Test서버를_붙잡지_않게:
         모듈._통째_해본때["US"] -= 모듈.SCREEN_FULL_RETRY + 1
         yf_service.스크리닝_전체("US")
         assert self._기다리기(lambda: 물음 == ["AAA", "AAA"]), "쉰 뒤에는 다시"
+
+    def test_요약이_막혀_있으면_옛_셈이어도_미리_다시_찍지_않는다(self, monkeypatch):
+        """다시 찍어도 재무는 안 오고 1년 시세 3백여 곳만 30분마다 되풀이해 받는다. 몇 곳만 옛 셈이어도(요약이 없는 종목) 아니다"""
+        물음: list = []
+        monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])
+        monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 물음.append(s))
+        monkeypatch.setattr(yf_service, "_묶음시세", lambda 줄들: {})
+        self._사진(받은때_전=60, 찍은때_전=60)
+        줄 = 모듈._스크리닝_사진["US"][0][0]
+        줄["v"] = 모듈.스크리닝줄_판 - 1
+        yf_service.스크리닝_전체("US")                                   # 열쇠가 없다
+        assert 물음 == [] and "US" not in 모듈._스크리닝_새로찍는중
+        monkeypatch.setattr(모듈, "요약_되는중인가", lambda: True)
+        assert 모듈._요약이_밀렸나([줄]) and not 모듈._요약이_밀렸나([줄, {"v": 모듈.스크리닝줄_판}])
+        yf_service.스크리닝_전체("US")
+        assert self._기다리기(lambda: 물음 == ["AAA"])
 
     def test_한_종목만_오래됐다고_시장_전체를_다시_받지_않는다(self, monkeypatch):
         """계속 못 받는 종목(상장폐지 등)은 지난 줄로 남아 받은 때가 오래된 채다 — 그 하나 때문에

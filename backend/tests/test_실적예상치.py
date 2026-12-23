@@ -86,6 +86,8 @@ def 야후(monkeypatch):
     monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **k: {})
     monkeypatch.setattr(finnhub_service, "get_price_target", lambda *a, **k: None)
     monkeypatch.setattr(finnhub_service, "get_recommendation_trends", lambda *a, **k: None)
+    monkeypatch.setattr(finnhub_service, "get_next_earnings", lambda *a, **k: 답.get("핀허브") or {})
+    monkeypatch.setattr(A, "해외_목표주가", lambda s: 답.get("네이버") or {})
 
     def 비우기():
         for s, m in (("ZES", "US"), ("005930", "KR")):
@@ -263,6 +265,149 @@ class Test예상치:
         야후["일정"] = {**_일정, "Earnings Average": None, "Revenue Average": float("nan")}
         답 = client.get("/api/v1/stocks/US/ZES/earnings").json()
         assert 답["eps_estimate"] is None and 답["revenue_estimate"] is None
+
+
+class Test야후가_막히면_핀허브로:
+    """운영에서 페이팔·GM·캐터필러의 발표일과 예상치가 통째로 비었다 — 야후의 실적 일정은 열쇠가 있어야 답하는 길에만 있다"""
+    일정 = {"upcoming": ["2099-02-03"], "eps_estimate": 1.29, "revenue_estimate": 8.8e9}
+
+    def test_발표일과_예상치(self, client, 야후, monkeypatch):
+        담은것 = []
+        monkeypatch.setattr(FS, "_db_set", lambda 표, 종목, 시장, d, **k: 담은것.append(d))
+        야후.update(일정=RuntimeError("막힘"), 핀허브=self.일정, 줄={"fin_currency": "USD"})
+        답 = client.get("/api/v1/stocks/US/ZES/earnings").json()
+        assert (답["upcoming"], 답["eps_estimate"], 답["revenue_estimate"]) == (["2099-02-03"], 1.29, 8.8e9)
+        assert 담은것[-1]["_판"] < A.실적판, "하루 동안 굳으면 야후가 풀려도 다시 안 묻는다"
+
+    def test_달러_회사가_아니면_발표일만(self, client, 야후):
+        """핀허브는 예상치가 어느 돈인지 안 적는다"""
+        야후.update(일정=RuntimeError("막힘"), 핀허브=self.일정, 줄={"fin_currency": "TWD"})
+        답 = client.get("/api/v1/stocks/US/ZES/earnings").json()
+        assert 답["upcoming"] == ["2099-02-03"] and 답["eps_estimate"] is None and 답["revenue_estimate"] is None
+
+    @pytest.mark.parametrize("날,나온", [("2098-01-01", "2098-01-01"), ("2020-01-01", "2099-02-03")])
+    def test_아직_안_지난_야후_기록이_있으면_그것을(self, client, 야후, monkeypatch, 날, 나온):
+        옛 = {"history": [], "upcoming": [날], "eps_estimate": 1.0, "eps_currency": "USD", "_판": A.실적판}
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (dict(옛), 100.0))
+        야후.update(일정=RuntimeError("막힘"), 핀허브=self.일정, 줄={"fin_currency": "USD"})
+        assert client.get("/api/v1/stocks/US/ZES/earnings").json()["upcoming"] == [나온]
+
+    def test_국내와_야후가_답한_종목은_안_묻는다(self, client, 야후):
+        야후.update(핀허브=self.일정)
+        assert client.get("/api/v1/stocks/US/ZES/earnings").json()["upcoming"] == ["2027-01-14"]
+        야후.update(일정=RuntimeError("막힘"))
+        assert client.get("/api/v1/stocks/KR/005930/earnings").json()["upcoming"] == []
+
+
+class Test핀허브_일정:
+    @pytest.fixture
+    def 핀(self, monkeypatch):
+        from app.services.market import finnhub_service as FH
+        monkeypatch.setattr(FH.settings, "FINNHUB_API_KEY", "시험키")
+        cache.delete("fh:earnings:ZES-B")
+        서비스 = FH.FinnhubService()
+        서비스.답, 서비스.물음 = {}, []
+        monkeypatch.setattr(FH.FinnhubService, "_get", lambda self, 길, 값={}: self.물음.append((길, 값)) or self.답)
+        yield 서비스
+        cache.delete("fh:earnings:ZES-B")
+
+    def test_가장_가까운_발표일(self, 핀):
+        줄 = lambda 날, 기호="ZES.B", **k: {"date": 날, "symbol": 기호, "epsEstimate": 1.29, "revenueEstimate": 8800000000, **k}
+        핀.답 = {"earningsCalendar": [줄("2099-05-05", epsEstimate=9), 줄("2099-02-03"), 줄("2099-01-01", "OTHER"), 줄("2020-01-01"), None]}
+        assert 핀.get_next_earnings("ZES-B") == {"upcoming": ["2099-02-03"], "eps_estimate": 1.29, "revenue_estimate": 8.8e9}
+        길, 값 = 핀.물음[0]
+        assert 길 == "/calendar/earnings" and 값["symbol"] == "ZES-B" and 값["from"] < 값["to"]
+        핀.get_next_earnings("ZES-B")
+        assert len(핀.물음) == 1, "여섯 시간은 다시 안 묻는다(분당 60번 한도를 시세와 같이 쓴다)"
+
+    @pytest.mark.parametrize("답", [{}, [], {"earningsCalendar": None}, {"error": "You don't have access"},
+                                   {"earningsCalendar": [{"date": None, "symbol": "ZES-B"}]}])
+    def test_없거나_모양이_다르면_빈_것(self, 핀, 답):
+        핀.답 = 답
+        assert 핀.get_next_earnings("ZES-B") == {}
+
+    def test_예상치가_빈_종목도_발표일은(self, 핀):
+        핀.답 = {"earningsCalendar": [{"date": "2099-02-03", "symbol": "ZES-B", "epsEstimate": None, "revenueEstimate": None}]}
+        assert 핀.get_next_earnings("ZES-B") == {"upcoming": ["2099-02-03"], "eps_estimate": None, "revenue_estimate": None}
+
+
+class Test목표주가:
+    네이버 = {"mean": 57.79, "high": 81.72, "low": 36.0}
+
+    def test_야후가_막히면_네이버의_것(self, client, 야후):
+        야후.update(의견=RuntimeError("막힘"), 목표=RuntimeError("막힘"), 리포트=RuntimeError("막힘"), 네이버=self.네이버)
+        cache.set("price:ZES", {"price": 44.4}, 60)
+        r = client.get("/api/v1/stocks/US/ZES/analyst").json()
+        assert r["price_targets"] == {"current": 44.4, **self.네이버}
+
+    def test_야후가_준_종목과_국내는_야후의_것(self, client, 야후):
+        야후.update(목표={"mean": 120.0, "high": 150.0, "low": 90.0}, 네이버=self.네이버)
+        assert client.get("/api/v1/stocks/US/ZES/analyst").json()["price_targets"]["mean"] == 120.0
+        야후.update(목표={})
+        assert "price_targets" not in client.get("/api/v1/stocks/KR/005930/analyst").json()
+
+    def test_야후가_빈_목표를_준_종목(self, client, 야후):
+        야후.update(목표={"current": 44.4, "mean": None, "high": None, "low": None}, 네이버=self.네이버)
+        assert client.get("/api/v1/stocks/US/ZES/analyst").json()["price_targets"]["mean"] == 57.79
+
+    @pytest.mark.parametrize("담긴,나이,다시", [
+        ({"consensus": {"buy": 9}}, 0.5, False), ({"consensus": {"buy": 9}}, 2.0, True),
+        ({"consensus": {"buy": 9}, "consensus_history": [{"period": "0m"}]}, 20.0, False),
+        ({"consensus": {"buy": 9}, "reports": [{"firm": "A"}]}, 25.0, True)])
+    def test_야후가_빠진_기록은_한_시간만_새것(self, client, 야후, monkeypatch, 담긴, 나이, 다시):
+        """막힌 사이 핀허브의 의견 분포만 담긴 종목이 하루 동안 목표주가·리포트 없이 굳었다"""
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (dict(담긴), 나이))
+        갱신 = []
+        monkeypatch.setattr(A, "예산_쓰기", lambda r, 이름, 지난=None: 갱신.append(이름))
+        assert client.get("/api/v1/stocks/US/ZES/analyst").json() == 담긴, "기다리게 하지 않는다"
+        assert bool(갱신) is 다시
+        if not 다시:
+            남은 = cache._store[A.투자의견열쇠("ZES", "US")][1] - time.time()
+            assert (남은 > 3600) is ("consensus_history" in 담긴), "메모리에서도 같은 시간만"
+
+
+class Test네이버_해외목표가:
+    """app/services/market/해외목표가 — 응답은 실제 모양이다(2026-12-24)"""
+
+    def _묻기(self, 기호, 자동완성, 의견):
+        import httpx
+        from app.services.market import 해외목표가
+        self.물음 = []
+
+        def 답(req):
+            self.물음.append(str(req.url))
+            if req.url.host == "ac.stock.naver.com":
+                return httpx.Response(200, json={"items": 자동완성})
+            return 의견(req.url.path.split("/")[2])
+        with httpx.Client(transport=httpx.MockTransport(답)) as c:
+            return 해외목표가.목표주가(기호, c)
+
+    의견 = {"reutersCode": "BRKb", "createDate": "2026-12-17", "recommMean": "3.20", "priceTargetMean": "499.07",
+          "priceTargetHigh": "1,628.00", "priceTargetLow": "313.22", "currencyType": {"code": "USD"}}
+
+    def test_자동완성이_알려_준_코드로(self):
+        import httpx
+        r = self._묻기("BRK-B", [{"code": "BRK.B", "reutersCode": "BRKb", "nationCode": "USA"}],
+                     lambda 코드: httpx.Response(200, json=self.의견) if 코드 == "BRKb" else httpx.Response(404))
+        assert r == {"mean": 499.07, "high": 1628.0, "low": 313.22} and len(self.물음) == 2
+
+    def test_자동완성이_모르면_꼴로_짐작한다(self):
+        import httpx
+        r = self._묻기("ZES", [], lambda 코드: httpx.Response(200, json=self.의견) if 코드 == "ZES.K" else httpx.Response(404))
+        assert r["mean"] == 499.07
+
+    @pytest.mark.parametrize("바꿈", [{"priceTargetMean": None}, {"priceTargetMean": "0.00"}, {"currencyType": {"code": "JPY"}},
+                                    {"currencyType": None}])
+    def test_목표가_없거나_달러가_아니면_빈_것(self, 바꿈):
+        import httpx
+        assert self._묻기("ZES", [{"code": "ZES", "reutersCode": "ZES", "nationCode": "USA"}],
+                        lambda 코드: httpx.Response(200, json={**self.의견, **바꿈})) == {}
+
+    def test_본문이_비거나_깨져도_안_터진다(self):
+        import httpx
+        for 몸 in (b"", b"<html>"):
+            assert self._묻기("GM", [{"code": "GM", "reutersCode": "GM", "nationCode": "USA"}],
+                            lambda 코드: httpx.Response(200, content=몸)) == {}
 
 
 class Test못_받은_것과_없는_것:

@@ -63,6 +63,8 @@ async def 시세돈_장부인가(symbol: str, market: str) -> bool:
         return True                 # 국내는 해외 회사(코드가 9 로 시작)까지 야후가 원으로 주고, ETF 는 장부가 없다
     from app.services.screening import service as 스크리닝
     줄 = await _스크리닝(스크리닝.한종목, market, symbol) or {}
+    if 돈 := 줄.get("_장부돈"):                                         # table.장부돈칸 — 야후 재무가 적어 준 돈
+        return 돈 == "USD"
     return 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx")     # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
 
 

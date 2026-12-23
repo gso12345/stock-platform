@@ -38,11 +38,24 @@ from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 
 _정수칸 = frozenset({"volume", "market_cap", "ipo_year"})
 #: 원천(부채총계 ÷ 자본총계)을 야후 줄보다 먼저 쓰는 칸
 _원천먼저 = frozenset({"debt_ratio"})
+#: ETF 는 배당도 — 야후 요약의 배당수익률이 묵은 곳이 많다(naver_world 머리말)
+_ETF_원천먼저 = _원천먼저 | {"dividend_rate", "dividend_yield"}
 #: 4년 흐름 — 해 수와, 원천에서 낸 흐름의 돈(SEC 는 달러로 적은 값만 받고, DART·KRX 는 원이다)
 흐름해수 = 4
 _흐름돈 = {"US": "USD", "KR": "KRW"}
 #: 퀀트(성장 점수)가 쓰는 전년 대비 성장률 — 화면에는 안 보내는 안쪽 칸
 성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
+#: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 상세가 PER·EPS·PSR 까지 이 표의 것을 쓴다(routes/stocks/price.py)
+최근칸 = "_최근재무"
+#: 회사가 장부를 쓰는 돈('USD'·'TWD' …) — 야후 재무를 받은 줄만 안다. 화면에는 안 보낸다: 예상치·옛 기록이 어느 돈인지 가릴 때
+#: 본다(fundamentals_service.시세돈_장부인가)
+장부돈칸 = "_장부돈"
+#: 종목별 야후 줄(주요 종목)의 요약이 이보다 묵었으면(초) 최근 1년 실적으로 낸 이 칸들을 먼저 쓴다. 요약은 여섯 시간마다 오지만
+#: 야후가 서버를 막으면 몇 주도 묵는다. 그보다 짧으면 요약이 낫다 — 이쪽 재무는 발표보다 몇 주 늦게 온다(마이크론은 발표 한 주
+#: 뒤에도 앞 분기 것이었다: 1년 매출 1,332억 달러 — 요약은 1,832억)
+요약_묵음 = 14 * 86400
+_최근먼저칸 = frozenset({"eps", "per", "pbr", "ps_ratio", "revenue", "earnings", "roe", "roa", "operating_margin",
+                   "profit_margin", "fcf", "dividend_rate", "dividend_yield"})
 #: 1년 시세(야후 spark)에서만 오는 칸 — 퀀트가 6-1 모멘텀·200일선·변동성을 전 종목 분포로 매긴다(예전엔 한 종목만
 #: 2년 시세로 내고 전 종목 자료가 없어 고정 기준이었다 — 순위를 낼 때 내 종목만 지표가 더 많았다)
 시세만칸 = ("return_6m", "ma200_dev", "volatility")
@@ -346,13 +359,20 @@ def 재무있음(df: pd.DataFrame) -> pd.Index:
 
 def _재무_잇기(sec: pd.DataFrame | None, 야후: pd.DataFrame | None) -> pd.DataFrame | None:
     """미국 표의 연간 재무 — SEC 줄에, SEC 에 매출도 순이익도 없는 종목(국제회계기준으로 적는 해외 회사 …)의 야후 줄
-    (sources.야후_연간재무 — 같은 꼴이고 이미 달러다)을 잇는다. 물어봤는데 재무제표가 없던 종목(펀드)은 받은 때만 있으니 뺀다"""
-    if 야후 is None or not len(있는 := 재무있음(야후)):
+    (sources.야후_연간재무 — 같은 꼴이고 이미 달러다)을 잇는다. 물어봤는데 재무제표가 없던 종목(펀드)은 받은 때만 있으니 뺀다.
+
+    SEC 에 있는 회사에는 야후의 최근 값('…_now' — 최근 1년 실적, 최근 분기의 자본·주식 수)만 얹는다. SEC 묶음 자료는 지난
+    회계연도 것이라 PER 이 상세 화면(최근 1년)과 달랐다 — 2,587곳의 EPS 를 야후와 견주면 10% 안으로 맞는 곳이 700 → 2,042곳"""
+    if 야후 is None or not len(야후):
         return sec
+    있는 = 재무있음(야후)
     if sec is not None:
-        있는 = 있는.difference(재무있음(sec))
-        if not len(있는):
-            return sec
+        둘다 = 재무있음(sec).intersection(야후.index)
+        if len(둘다) and (최근 := [c for c in 야후.columns if isinstance(c, str) and c.endswith("_now")]):
+            sec = sec.join(야후.loc[둘다, 최근].apply(pd.to_numeric, errors="coerce"))
+        있는 = 있는.difference(둘다)
+    if not len(있는):
+        return sec
     야후 = 야후.loc[있는].drop(columns=["at", "v"], errors="ignore")
     return 야후 if sec is None else pd.concat([sec.drop(index=있는, errors="ignore"), 야후])
 
@@ -443,6 +463,29 @@ def _국내원주로(칸들: dict, idx: pd.Index, 원주줄들: dict, 환율표:
             칸("fin_fx", 글=True).at[adr] = "KRW"
 
 
+def _주당_주식수(sec: pd.DataFrame, idx: pd.Index, 가격: pd.Series, 시총: pd.Series) -> pd.Series:
+    """주당 값(EPS·PBR)을 낼 주식 수 — 거의 다 시가총액 ÷ 시세(지금 주식 수)다.
+
+    지금 주식 수가 마지막 공시 때보다 훌쩍 많은 회사는 공시 때의 수를 쓴다. 순이익·자본이 그 주식의 것이라서다:
+      · 창업자가 상장사 밖에 지분을 든 회사 — 시가총액은 모든 지분인데 순이익·자본은 상장사 몫만이다. 인터랙티브브로커스가
+        이 때문에 PBR 26배·PER 118배였다(맞는 값 5.96·30.7배)
+      · 공시 뒤에 주식을 주고 회사를 산 곳 — 킴벌리클라크 PBR 41배(11.5배), 스카이웍스 3.2배(2.0배)
+    공시 뒤에 주식을 쪼갰거나 한 주가 여러 주를 뜻하는 ADR 은 지금 주식 수가 맞다 — 배가 1.5·2·3·5 처럼 떨어지거나(그리고
+    남의 몫이 없거나) 2.5배를 넘으면 그런 곳으로 본다. 버크셔는 공시의 주식 수가 A 주로 센 것이다(1,474배)"""
+    지금 = (시총 / 가격.where(가격 > 0)).where(시총 > 0)
+    공시, 자본, 전체 = (_수(sec, f"{칸}_now", idx) for 칸 in ("shares", "equity", "equity_all"))
+    if 공시 is None:
+        return 지금
+    배 = 지금 / 공시.where(공시 > 0)
+    남의몫 = pd.Series(False, index=idx) if 자본 is None or 전체 is None else (전체 - 자본) > 0.2 * 자본.abs()
+    떨어짐 = (배 * 2 / (배 * 2).round() - 1).abs() < 0.015
+    외국 = _수(sec, "foreign", idx)
+    씀 = (배 > 1.25) & (배 < 100) & (남의몫 | (~떨어짐 & (배 < 2.5)))
+    if 외국 is not None:
+        씀 &= ~(외국 > 0)                              # 원주로 센 수다
+    return 지금.where(~씀, 공시)
+
+
 def _시세주_EPS(sec: pd.DataFrame, idx: pd.Index, 가격: pd.Series, 시총: pd.Series,
                순이익: pd.Series | None, eps: pd.Series | None) -> tuple[pd.Series, pd.Series]:
     """시세 1주의 EPS 와, 장부 EPS(흐름)를 거기에 맞출 배율 → (EPS, 배율 — 맞출 필요 없으면 NaN).
@@ -510,6 +553,23 @@ def _주식수_맞추기(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, �
     고친 = idx[바뀜]
     까닭 = {s: 주식수_채움 if n != n else 주식수_고침 for s, n in zip(고친, 나스닥[바뀜].tolist())}
     return 시총.where(~바뀜, 새것), 까닭, dict(zip(고친, 고른[바뀜].tolist()))
+
+
+#: 네이버 ETF 목록은 막 상장한 곳의 주식 수를 첫날 것(2만 주 안팎)으로 들고 있기도 하다 — 순자산 9억 달러인 HWO 가 50만
+#: 달러였다. 시가총액이 이보다 작은데 하루 거래대금이 그 3할을 넘으면 그런 곳으로 보고 비운다(순자산 1억 달러 넘는 2,753곳 중
+#: 5분의 1도 안 되게 적힌 곳은 27곳이다)
+ETF_작은시총, _ETF_회전 = 2e7, 0.3
+
+
+def _ETF_시총(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 거래량: pd.Series, 원천: dict) -> pd.Series:
+    """해외 ETF 의 시가총액 = 네이버 목록의 주식 수 × 시세. 예전엔 종목별 야후 줄이 있는 몇십 곳만 채워졌고, 그 값(순자산)은
+    ETF 밖의 펀드까지 든 것이었다(VOO 1.7조 — ETF 는 1.05조 달러). 야후 것이 열 배를 넘으면 네이버의 주식 수가 틀린 것이다"""
+    주식수 = _수(원천.get("us_nv"), "shares", idx)
+    if 주식수 is None:
+        return 시총
+    낸 = (주식수 * 가격.where(가격 > 0)).round()
+    틀림 = (시총 > 낸 * 10) | ((낸 < ETF_작은시총) & (가격 * 거래량 > 낸 * _ETF_회전))
+    return _먼저(idx, 낸.where(~틀림), 시총)
 
 
 def _네이버배당(idx: pd.Index, 풍: pd.DataFrame, 기: pd.DataFrame, 원천: dict) -> pd.Series | None:
@@ -624,20 +684,25 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
                 """최근 1년·최근 분기 값(야후 재무로 채운 줄에만 있다 — sources.연간재무_줄), 없으면 마지막 회계연도"""
                 새, 지난해 = _수(sec, f"{칸}_now", idx), _수(sec, 칸, idx)
                 return 지난해 if 새 is None else _먼저(idx, 새, 지난해)
-            매출, 순이익, 자본 = 지금("revenue"), 지금("earnings"), 지금("equity")
+            매출, 순이익, 자본 = 지금("revenue"), _수(sec, "earnings", idx), 지금("equity")
             eps = _수(sec, "eps", idx)
             dps = _먼저(idx, *(v if v is None else v.where(v <= 가격 * 배당_한도)
                              for v in (원천.get("us_dps"), _수(sec, "dps", idx))))
             if 순이익 is not None and eps is not None:
-                순이익 = _순이익_단위(순이익, eps, 매출, 가격, 시총, _수(sec, "foreign", idx))
+                순이익 = _순이익_단위(순이익, eps, _수(sec, "revenue", idx), 가격, 시총, _수(sec, "foreign", idx))
             시세eps, 배율 = _시세주_EPS(sec, idx, 가격, 시총, 순이익, eps)
+            주식수 = _주당_주식수(sec, idx, 가격, 시총)
+            if (최근순이익 := _수(sec, "earnings_now", idx)) is not None:
+                # 배율(해마다의 EPS 를 시세 1주로)은 위에서 회계연도끼리 냈다 — EPS 만 최근 1년으로
+                순이익 = _먼저(idx, 최근순이익, 순이익)
+                시세eps = _먼저(idx, (최근순이익 / 주식수).round(4), 시세eps)
             둠("revenue", 매출)
             둠("earnings", 순이익)
             둠("eps", 시세eps)
             둠("per", _나눔(가격, 시세eps))
             if 배율.notna().any():
                 낸["_eps배율"] = 배율
-            둠("pbr", _나눔(시총, 자본))
+            둠("pbr", _나눔(주식수 * 가격, 자본))
             둠("ps_ratio", _나눔(시총, 매출))
             둠("roe", _나눔(순이익, 자본, 100))
             둠("roa", _나눔(순이익, 지금("assets"), 100))
@@ -652,6 +717,9 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
             현금, 설비 = 지금("ocf"), 지금("capex")
             if 현금 is not None and 설비 is not None:
                 둠("fcf", 현금 - 설비)
+        elif 시장 == "ETF" and (dps := _수(원천.get("us_nv"), "dps", idx)) is not None:
+            둠("dividend_rate", dps)
+            둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False))
         # 1년 시세(야후 spark) — 주요 종목 밖의 52주 고저·수익률·RSI. ETF 는 미국·국내 ETF 를 함께 돈다(etf_px)
         시세 = 원천.get("us_px" if 시장 == "US" else "etf_px")
         if 시세 is not None:
@@ -722,15 +790,17 @@ class 스크리닝표:
         return 고름
 
     def 한줄(self, 종목: str) -> dict | None:
-        """한 종목의 줄(화면에 보내는 꼴) + 퀀트가 쓰는 전년 대비 성장률(성장칸). 없으면 None"""
+        """한 종목의 줄(화면에 보내는 꼴) + 퀀트가 쓰는 전년 대비 성장률(성장칸)·최근칸·장부돈칸. 없으면 None"""
         if 종목 not in self.df.index:
             return None
         r = {"symbol": 종목, **self.df.loc[종목].to_dict()}
         줄 = _줄(r)
-        for k in 성장칸:
+        for k in (*성장칸, 최근칸):
             v = r.get(k)
             if isinstance(v, (int, float)) and math.isfinite(v):
                 줄[k] = float(v)
+        if isinstance(돈 := r.get(장부돈칸), str):
+            줄[장부돈칸] = 돈
         return 줄
 
     def 결과(self, filters: dict, q: str, 세울칸: str, 내림: bool, 앞: int, 몇: int) -> tuple[list[dict], int]:
@@ -817,6 +887,8 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         시총, 달러로 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
         시총바꿈 |= 달러로
         칸들["market_cap"] = 시총
+    elif 시장 == "ETF":
+        칸들["market_cap"] = 시총 = _ETF_시총(idx, 가격, 시총, 칸들["volume"], 원천)
     # 상장한 해(나스닥) — 화면이 새로 상장한 종목에 '첫 연간 공시 전' 을 알린다(재무 칸이 비는 까닭)
     if (상장해 := _수(기, "ipo_year", idx)) is not None and 상장해.notna().any():
         칸들["ipo_year"] = 상장해
@@ -847,27 +919,48 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
     if 원천씀.any():
         낸["rev_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름매출), np.nan), index=idx)
         낸["eps_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름eps), np.nan), index=idx)
+    최근재무 = _수(원천.get("us_sec"), "earnings_now", idx) if 시장 == "US" else None
+    요약때 = _수(풍, "info_at", idx)
+    묵음 = None if 최근재무 is None or 요약때 is None else 최근재무.notna() & (요약때 < time.time() - 요약_묵음)
     for 칸 in 숫자칸:
         if 칸 in 칸들:
             continue
         풍값 = _수(풍, 칸, idx)
-        값 = _먼저(idx, 낸.get(칸), 풍값) if 칸 in _원천먼저 else _먼저(idx, 풍값, 낸.get(칸))
+        먼저 = 칸 in (_ETF_원천먼저 if 시장 == "ETF" else _원천먼저)
+        값 = _먼저(idx, 낸.get(칸), 풍값) if 먼저 else _먼저(idx, 풍값, 낸.get(칸))
+        if 묵음 is not None and 칸 in _최근먼저칸 and 칸 in 낸:
+            값 = 값.where(~묵음, _먼저(idx, 낸[칸], 풍값))
         # 기초 줄이 준 값은 마지막 갈래 — 국내 ETF 목록(네이버)의 3개월 수익률. 주식의 기초 줄에는 이런 칸이 없다
         if (기값 := _수(기, 칸, idx)) is not None:
             값 = _먼저(idx, 값, 기값)
         if 값.notna().any():
             칸들[칸] = 값
-    if 시장 == "US" and (외국 := _수(원천.get("us_sec"), "foreign", idx)) is not None:
+    if 시장 == "US" and (재무 := 원천.get("us_sec")) is not None:
         # 해외 회사 — 야후가 달러 시가총액을 제 나라 돈 장부로 나눈 줄(TSMC PBR 67배·ASML 1,159배)이나 원주의 주당 장부가로
-        # 나눈 줄(HSBC 6배)은 SEC 의 매출·자본으로 낸 값을 쓴다. 새로 받는 줄은 야후 쪽에서 맞춰 온다(yf_service.바로잡은_비율) —
-        # 여기는 그 전에 담아 둔 줄과 그쪽에서 못 낸 줄이다. 음수(자본잠식)는 그대로 둔다 — 배수가 아니라 상태다
-        for 칸 in ("pbr", "ps_ratio"):
+        # 나눈 줄(HSBC 6배), 다른 종류 주식의 주당 장부가로 나눈 줄(버크셔 B 0.001배)은 매출·자본으로 낸 값을 쓴다. 새로 받는
+        # 줄은 야후 쪽에서 맞춰 온다(yf_service.바로잡은_비율) — 여기는 그 전에 담아 둔 줄과 그쪽에서 못 낸 줄이다. 음수
+        # (자본잠식)는 그대로 둔다 — 배수가 아니라 상태다. 미국 회사는 최근 값으로 낸 때만 — 지난 회계연도의 것은 상장 전
+        # 자본이거나(퀀티넘) 은행 매출의 한 갈래이기도 하다
+        외국 = _수(재무, "foreign", idx)
+        for 칸, 아래칸 in (("pbr", "equity_now"), ("ps_ratio", "revenue_now")):
             받은, 셈 = 칸들.get(칸), 낸.get(칸)
             if 받은 is None or 셈 is None:
                 continue
+            최근 = _수(재무, 아래칸, idx)
+            믿음 = pd.Series(False, index=idx) if 외국 is None else 외국 > 0
+            if 최근 is not None:
+                믿음 |= 최근.notna()
             견줌 = 받은 / 셈.where(셈 > 0)
-            어긋남 = (외국 > 0) & (받은 > 0) & ((견줌 > foreign_cap.닻_배) | (견줌 < 1 / foreign_cap.닻_배))
+            어긋남 = 믿음 & (받은 > 0) & ((견줌 > foreign_cap.닻_배) | (견줌 < 1 / foreign_cap.닻_배))
             칸들[칸] = 받은.where(~어긋남.fillna(False), 셈)
+        if 최근재무 is not None:
+            칸들[최근칸] = 최근재무.notna().astype(float).where(최근재무.notna())
+        if (야후 := 원천.get("us_fin")) is not None and len(야후):
+            있음 = 야후.drop(columns=["at", "v", "fin_fx"], errors="ignore").notna().any(axis=1)
+            돈 = 야후["fin_fx"] if "fin_fx" in 야후.columns else pd.Series(None, index=야후.index, dtype=object)
+            칸들[장부돈칸] = 돈.where(돈.notna(), "USD").where(있음).reindex(idx)
+        if "per" in 칸들 and "eps" in 칸들:
+            칸들["per"] = 칸들["per"].where(~(칸들["eps"] <= 0))     # 적자인데 지난 이익으로 낸 PER 이 남은 줄(쿠팡 166배)
     if 시총바꿈 and "revenue" in 칸들:
         # 야후 줄의 P/S 는 그 나라 돈 시가총액을 달러 매출로 나눈 것이다(묶음 시세로 다시 나눌 때) — 고친 줄은 다시.
         # 매출을 모르면 그대로(그때는 묶음 시세가 다시 나누지 않았다 — 야후가 낸 P/S 다)

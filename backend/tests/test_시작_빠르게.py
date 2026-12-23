@@ -160,7 +160,7 @@ class Test처음_쓸_때_읽기:
         assert 나온.stdout.strip().splitlines()[-1] == "[]"
 
     def test_yfinance_는_한_문으로만(self):
-        """바로 import 하면 요청 시한(야후세션_시한_걸기)도 안 걸리고 저장소(야후저장소_준비)도 안 열린 채 읽힌다.
+        """바로 import 하면 요청 시한(야후세션_시한_걸기)도 안 걸리고 저장소(야후저장소_준비)도 안 열리고 열쇠도 안 아낀 채 읽힌다.
         읽은 바로 뒤에 하는 그 일들(yf.읽은뒤 에 건 함수) 안에서만 바로 import 한다."""
         def 야후문들(뿌리):
             return [n for n in ast.walk(뿌리)
@@ -171,9 +171,10 @@ class Test처음_쓸_때_읽기:
         야후 = 나무들["services/market/yf_service.py"]
         읽은뒤 = {n.args[0].id for n in ast.walk(야후) if isinstance(n, ast.Call)
                 and isinstance(n.func, ast.Attribute) and n.func.attr == "읽은뒤"}
-        assert 읽은뒤 == {"야후세션_시한_걸기", "야후저장소_준비"}
-        허락 = {id(n) for f in ast.walk(야후) if isinstance(f, ast.FunctionDef) and f.name in 읽은뒤 for n in 야후문들(f)}
-        assert len(허락) == 2
+        assert 읽은뒤 == {"야후세션_시한_걸기", "야후저장소_준비", "야후열쇠_걸기"}
+        허락 = {id(n) for 이름 in ("services/market/yf_service.py", "services/market/야후열쇠.py") for f in ast.walk(나무들[이름])
+                if isinstance(f, ast.FunctionDef) and f.name in 읽은뒤 for n in 야후문들(f)}
+        assert len(허락) == 5
         assert [f"{이름}:{n.lineno}" for 이름, 나무 in 나무들.items() for n in 야후문들(나무) if id(n) not in 허락] == []
 
     def test_여럿이_동시에_처음_써도_할_일은_한_번_쓰기_전에(self, monkeypatch, tmp_path):
