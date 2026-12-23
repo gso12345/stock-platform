@@ -1,0 +1,90 @@
+name: 점검(임시) — 고친 비율을 실제 회사 600곳에
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/ratio-1223p.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r backend/requirements.txt
+      - name: 시가총액 큰 차례로 야후 값과 견준다(읽기만)
+        working-directory: backend
+        run: |
+          cat > /tmp/c.py <<'PY'
+          import json, sys, time, urllib.request, collections, warnings
+          warnings.filterwarnings("ignore"); sys.path.insert(0, ".")
+          from concurrent.futures import ThreadPoolExecutor
+          import yfinance as yf
+          from app.services.market import yf_service as Y
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸):
+              q = urllib.request.Request(API + 길, data=json.dumps(몸).encode(), headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile"})
+              with urllib.request.urlopen(q, timeout=60) as r: return json.loads(r.read())
+          줄들 = []
+          for off in range(0, 900, 100):
+              줄들 += 받기("/screening/run", {"market": "US", "limit": 100, "offset": off}).get("results") or []
+              time.sleep(1.6)
+          나라 = {r["symbol"]: r.get("country") for r in 줄들}
+          print("받은 줄", len(줄들), collections.Counter("미국" if v == "미국" else ("모름" if not v else "해외") for v in 나라.values()))
+          더 = ["BN", "BAM", "BIP", "BEP", "BRK-B", "RKT", "KKR", "APO", "BX", "CG", "CCL", "RCL", "HEI-A", "LEN-B", "UHAL", "GOOG", "BF-B", "MOG-B", "TPG", "ARES", "TW", "EQNR", "HDB", "WPP", "CUK", "PUK", "RELX", "CRH", "FERG", "ICLR", "TCOM", "BEKE", "ZTO", "VIPS", "TAL", "EDU", "BILI", "TME", "XPEV", "NIO", "VOD", "TEF", "ORAN", "BTI", "NVS", "SHEL", "BP", "INFY", "WIT", "RDY", "MT", "TS", "VALE", "PBR", "SID", "CX", "ASX", "CHT", "IX", "NMR", "TAK", "KOF", "PAC", "ASR", "SKHY"]
+          표 = list(dict.fromkeys([r["symbol"] for r in 줄들] + 더))
+          돈 = {}
+          def 환율(d):
+              if d not in 돈:
+                  try:
+                      h = yf.Ticker(f"{d}USD=X").history(period="5d")["Close"].dropna(); 돈[d] = float(h.iloc[-1]) if len(h) else None
+                  except Exception: 돈[d] = None
+              return 돈[d]
+          def 하나(s):
+              for i in range(2):
+                  try: return s, yf.Ticker(s).info or {}
+                  except Exception as e: 탈 = type(e).__name__; time.sleep(2)
+              return s, {"_탈": 탈}
+          t = time.time()
+          with ThreadPoolExecutor(5) as p: 정보 = dict(p.map(하나, 표))
+          print("야후", len(정보), "못 받음", sum(1 for v in 정보.values() if not v.get("currency")), f"{time.time() - t:.0f}초")
+          S = Y._safe
+          def 셈(i, r):
+              mc, d, de, n, roe = (S(i.get(k)) for k in ("marketCap", "totalDebt", "debtToEquity", "netIncomeToCommon", "returnOnEquity"))
+              e1 = d / (de / 100) if d and de and de > 0 else None
+              e2 = n / roe if n and roe and abs(roe) >= .01 else None
+              return [round(mc / (e * r), 2) if mc and r and e and e > 0 else None for e in (e1, e2)]
+          미국분포 = collections.Counter(); 바뀜 = []
+          for s, i in 정보.items():
+              if i.get("currency") != "USD" or i.get("quoteType") != "EQUITY": continue
+              fc = i.get("financialCurrency"); 다른 = bool(fc) and fc != "USD"; r = 환율(fc) if 다른 else 1.0
+              pb = S(i.get("priceToBook")); 두 = 셈(i, r)
+              if not 다른 and i.get("country") == "United States" and pb and any(두):
+                  가까움 = min(max(pb / e, e / pb) for e in 두 if e and pb > 0) if pb > 0 else 0
+                  미국분포["<1.5" if 가까움 < 1.5 else "<3" if 가까움 < 3 else "<5" if 가까움 < 5 else "<10" if 가까움 < 10 else "10+"] += 1
+                  if 가까움 >= 3: print("미국 먼 곳", s, i.get("shortName"), "야후", pb, "셈", 두, "→", {k: v for k, v in Y.바로잡은_비율(i, S(i.get("currentPrice")), r).items() if k in ("pbr", "bps", "ev_ebitda")})
+              새 = Y.바로잡은_비율(i, S(i.get("currentPrice")), r)
+              if 새: 바뀜.append((s, i, 새, 두, r))
+          print("미국 회사의 야후 PBR 과 셈의 거리", dict(미국분포), "| 고친 회사", len(바뀜), collections.Counter((i.get("country") == "United States", i.get("financialCurrency") == "USD") for _, i, *_ in 바뀜))
+          D = yf.data.YfData(); B = "https://query2.finance.yahoo.com"; now = (int(time.time()) // 86400 + 1) * 86400
+          def 자본(s):
+              try:
+                  j = D.get(url=f"{B}/ws/fundamentals-timeseries/v1/finance/timeseries/{s}", params={"symbol": s, "type": "quarterlyStockholdersEquity,annualStockholdersEquity,quarterlyCommonStockEquity,annualCommonStockEquity", "period1": 1483142400, "period2": now}).json()["timeseries"]["result"]
+              except Exception: return None
+              점 = [(q["asOfDate"], q.get("currencyCode"), q["reportedValue"]["raw"]) for x in j for k, v in x.items() if k not in ("meta", "timestamp") and isinstance(v, list) and "Stockholders" in k for q in v if q]
+              return max(점) if 점 else None
+          with ThreadPoolExecutor(5) as p: 자본들 = dict(zip([b[0] for b in 바뀜], p.map(자본, [b[0] for b in 바뀜])))
+          분포 = collections.Counter()
+          for s, i, 새, 두, r in 바뀜:
+              q = 자본들[s]; 참 = i["marketCap"] / (q[2] * (환율(q[1]) if q[1] != "USD" else 1)) if q and i.get("marketCap") and (q[1] == "USD" or 환율(q[1])) else None
+              배 = 새["pbr"] / 참 if 새["pbr"] and 참 and 참 > 0 else None
+              야배 = i["priceToBook"] / 참 if i.get("priceToBook") and 참 and 참 > 0 else None
+              분포["모름" if 배 is None else "0.67~1.5" if .667 <= 배 <= 1.5 else "밖"] += 1
+              표시 = "" if 배 and .667 <= 배 <= 1.5 else " <<<"
+              바꿨나 = i.get("priceToBook") and 새["pbr"] and abs(새["pbr"] / i["priceToBook"] - 1) > .02
+              if 표시 or 바꿨나: print("@@", s, i.get("financialCurrency"), i.get("country"), "참", 참 and round(참, 2), "새", 새["pbr"], "야후", i.get("priceToBook"), "두셈", 두, "배", 배 and round(배, 2), "야후배", 야배 and round(야배, 2), "PSR", 새["psr"], "EV/E", 새["ev_ebitda"], "야후EV/E", i.get("enterpriseToEbitda"), 표시)
+          print("고친 회사의 PBR ÷ 재무상태표로 낸 PBR", dict(분포))
+          PY
+          python -W ignore /tmp/c.py
