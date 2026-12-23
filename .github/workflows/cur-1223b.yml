@@ -1,0 +1,41 @@
+name: 점검(임시) — 장부 돈 2
+on:
+  push:
+    branches: ["claude/initial-load-performance-2RJGW"]
+    paths: [".github/workflows/cur-1223b.yml"]
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 스크리닝 줄의 장부 돈과 예상치
+        run: |
+          cat > p.py <<'PY'
+          import json, time, urllib.request as U
+          B = "https://stock-platform-ksmu.onrender.com"
+          def 묻기(길, 몸=None):
+              t = time.time()
+              r = U.Request(B + 길, data=json.dumps(몸).encode() if 몸 is not None else None,
+                            headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+              try:
+                  with U.urlopen(r, timeout=60) as x:
+                      return x.status, json.loads(x.read()), round(time.time() - t, 2)
+              except U.HTTPError as e:
+                  return e.code, e.read()[:200].decode("utf-8", "replace"), round(time.time() - t, 2)
+              except Exception as e:
+                  return 0, type(e).__name__, round(time.time() - t, 2)
+          print("health", 묻기("/health"))
+          종목 = ["CAVA", "CELH", "DUOL", "AAPL", "KO", "BROS", "LEVI", "CPNG", "TSM", "ASML", "SPOT", "ONON", "BIRK", "YETI", "DKNG", "CHWY", "CROX", "ELF"]
+          for i in range(0, len(종목), 9):
+              s, d, t = 묻기("/api/v1/screening/run", {"market": "US", "q": ", ".join(종목[i:i + 9]), "limit": 50})
+              if s != 200: print("run", s, t, d); continue
+              print("run", s, t, "곳", d.get("total"), "짓는중", d.get("building"))
+              for r in d.get("results") or []:
+                  if r.get("symbol") in 종목:
+                      print(r.get("symbol"), "| 돈", r.get("fin_currency"), "| 바꾼돈", r.get("fin_fx"), "| 나라", r.get("country"),
+                            "| 해", r.get("fin_years"), "| 매출", r.get("revenue"), "| 3년", r.get("rev_cagr_3y"), "| 기준", r.get("eps_basis"))
+          for x in ["CAVA", "CELH", "DUOL"]:
+              s, d, t = 묻기(f"/api/v1/stocks/US/{x}/earnings")
+              print(x, s, t, {k: d.get(k) for k in ("upcoming", "eps_estimate", "revenue_estimate", "_판")} if isinstance(d, dict) else d)
+          PY
+          python3 p.py
