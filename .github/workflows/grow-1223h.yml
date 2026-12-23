@@ -1,0 +1,28 @@
+name: 점검(임시) — 미국 표가 차는 속도
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/grow-1223h.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: 읽기만 — 2분에 한 번
+        shell: python
+        run: |
+          import json, time, urllib.request
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸=None, 시한=60):
+              q = urllib.request.Request(API + 길, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile", "Content-Type": "application/json"}, data=json.dumps(몸).encode() if 몸 else None)
+              try:
+                  with urllib.request.urlopen(q, timeout=시한) as r: return json.loads(r.read())
+              except Exception as e: return {"오류": repr(e)[:120]}
+          for i in range(20):
+              t = time.time(); 답 = {m: 받기("/screening/run", {"market": m, "limit": 1}) for m in ("US", "ETF", "KR")}
+              순위 = 받기("/dashboard/rankings/us?category=" + urllib.request.quote("거래량"))
+              줄 = 순위 if isinstance(순위, list) else (순위.get("items") or 순위.get("rows") or [])
+              print(time.strftime("%H:%M:%S", time.gmtime()), {m: v.get("total", v.get("오류")) for m, v in 답.items()}, "해외 순위", len(줄) if isinstance(줄, list) else 순위, f"{time.time()-t:.1f}s", flush=True)
+              time.sleep(120)
