@@ -15,6 +15,7 @@ import { 못불러옴 } from "@/components/ui";
 import { FIN_CUSTOM_KEY } from "@/constants/finMetrics";
 import { 재무표만들기, 다음해EPS, 해고르기, 전체범위, type 연도범위 } from "@/utils/재무표";
 import { 기본지표채우기 } from "@/utils/기본지표";
+import { 돈이름 } from "@/utils/종목표기";
 import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
 import FinancialTab from "@/components/stock/FinancialTab";
 import { 원화단추 } from "@/components/stock/DetailBits";
@@ -149,6 +150,11 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
   /* 표 머리·그래프와 같은 글 — 예상 해는 '2027E' */
   const 해이름 = (y: string) => (finPeriod === "quarterly" ? y.replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : y);
 
+  /* 달러로 장부를 쓰지 않는 회사(TSMC·소니) — 서버가 지금 환율로 바꿔 보낸다. 회사가 발표한 숫자와 견줄 사람에게 한 줄.
+     금액이 없는 항목(수익성·재무건전성)에는 안 적는다 */
+  const 장부돈 = 재무질의.data?.fin_fx || 이력질의.data?.fin_fx;
+  const 금액항목 = finSubTab !== "profitability" && finSubTab !== "health";
+
   /* 실패를 말한다 — 예전엔 isError 를 안 봐서 실패해도 '연결 중…' 이 끝없이 돌거나 빈 표였다(점검).
      재무제표·지표 이력 둘 다 못 받았으면 탭 자리에서, 하나만이면 위에 띠로(나머지로 그릴 수 있는 것은 그린다) */
   const 재무실패 = 재무질의.isError && !재무질의.data;
@@ -235,6 +241,9 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
             symbol={symbol}
             updateCustomMetricKeys={updateCustomMetricKeys}
           />
+          {장부돈 && 금액항목 && (
+            <p data-testid="장부돈" className="text-2xs text-text-dim">{돈이름(장부돈)} 장부를 지금 환율로 바꾼 값이에요</p>
+          )}
         </>
       )}
     </div>

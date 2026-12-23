@@ -83,7 +83,9 @@ class Test읽기:
 
 # ── 라우트 — 네이버가 같은 해의 야후 값보다 앞선다 ───────────────────────
 class _표:
-    """야후 earnings_estimate 흉내 — iterrows 만 쓴다"""
+    """야후 earnings_estimate 흉내 — iterrows 와 칸 이름만 쓴다"""
+    columns = ("avg", "low", "high", "numberOfAnalysts")
+
     def __init__(self, 줄들: dict):
         self._줄들 = 줄들
         self.empty = not 줄들

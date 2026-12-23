@@ -750,6 +750,17 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             값 = _먼저(idx, 값, 기값)
         if 값.notna().any():
             칸들[칸] = 값
+    if 시장 == "US" and (외국 := _수(원천.get("us_sec"), "foreign", idx)) is not None:
+        # 해외 회사 — 야후가 달러 시가총액을 제 나라 돈 장부로 나눈 줄(TSMC PBR 67배·ASML 1,159배)이나 원주의 주당 장부가로
+        # 나눈 줄(HSBC 6배)은 SEC 의 매출·자본으로 낸 값을 쓴다. 새로 받는 줄은 야후 쪽에서 맞춰 온다(yf_service.바로잡은_비율) —
+        # 여기는 그 전에 담아 둔 줄과 그쪽에서 못 낸 줄이다. 음수(자본잠식)는 그대로 둔다 — 배수가 아니라 상태다
+        for 칸 in ("pbr", "ps_ratio"):
+            받은, 셈 = 칸들.get(칸), 낸.get(칸)
+            if 받은 is None or 셈 is None:
+                continue
+            견줌 = 받은 / 셈.where(셈 > 0)
+            어긋남 = (외국 > 0) & (받은 > 0) & ((견줌 > foreign_cap.닻_배) | (견줌 < 1 / foreign_cap.닻_배))
+            칸들[칸] = 받은.where(~어긋남.fillna(False), 셈)
     if 시총바꿈 and "revenue" in 칸들:
         # 야후 줄의 P/S 는 그 나라 돈 시가총액을 달러 매출로 나눈 것이다(묶음 시세로 다시 나눌 때) — 고친 줄은 다시.
         # 매출을 모르면 그대로(그때는 묶음 시세가 다시 나누지 않았다 — 야후가 낸 P/S 다)

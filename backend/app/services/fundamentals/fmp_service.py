@@ -110,6 +110,7 @@ class FMPService:
                 "gross_profit": item.get("grossProfit"),
                 "ebitda":     item.get("ebitda"),
                 "eps":        item.get("eps"),
+                "돈":         item.get("reportedCurrency"),      # 장부 돈 — 부른 쪽이 시세 돈으로 바꾸고 뺀다
             })
         result.sort(key=lambda x: str(x["period"]))
         cache.set(ck, result, 3600)

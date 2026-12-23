@@ -41,13 +41,15 @@ def _초(날: str) -> int:
     return int(datetime.strptime(날, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
 
 
-def _시계열답(값들: dict, 안온것=()) -> dict:
-    """야후 재무 시계열의 답 모양 — 값들 = {"annualTotalRevenue": {"2025-12-31": 100, …}}. 안온것은 이름표만 온다"""
+def _시계열답(값들: dict, 안온것=(), 돈="USD") -> dict:
+    """야후 재무 시계열의 답 모양 — 값들 = {"annualTotalRevenue": {"2025-12-31": 100, …}}. 안온것은 이름표만 온다.
+    돈 — 숫자마다 붙어 오는 돈 이름표(또는 {날: 돈})"""
     줄들 = []
     for 항목, 칸들 in 값들.items():
         줄들.append({"meta": {"symbol": ["X"], "type": [항목]}, "timestamp": [_초(d) for d in 칸들],
                    항목: [None if v is None else
-                        {"dataId": 20100, "asOfDate": d, "periodType": "12M", "currencyCode": "USD",
+                        {"dataId": 20100, "asOfDate": d, "periodType": "12M",
+                         "currencyCode": 돈.get(d) if isinstance(돈, dict) else 돈,
                          "reportedValue": {"raw": v, "fmt": "1"}} for d, v in 칸들.items()]})
     줄들 += [{"meta": {"symbol": ["X"], "type": [항목]}} for 항목 in 안온것]
     return {"timeseries": {"result": 줄들, "error": None}}
@@ -67,12 +69,19 @@ def _한벌() -> dict:
     return 값들
 
 
-def _가짜야후(monkeypatch, 재무=None, 주식수=(), 종가=(), 늦게=0.0):
-    """_받기 의 대역. 물은 것을 종류별로 센다"""
-    물음 = {"재무": [], "주식수": [], "종가": []}
+def _가짜야후(monkeypatch, 재무=None, 주식수=(), 종가=(), 늦게=0.0, 돈=None, 환율=None):
+    """_받기 의 대역. 물은 것을 종류별로 센다. 돈 — 장부 돈(안 주면 시세 돈), 환율 — {"TWDUSD=X": [(초, 값) …]}"""
+    물음 = {"재무": [], "주식수": [], "종가": [], "환율": []}
 
     def 받기(주소, 값들):
         time.sleep(늦게)
+        if 주소.endswith("=X"):
+            이름 = 주소.rsplit("/", 1)[1]
+            물음["환율"].append(이름)
+            if 이름 not in (환율 or {}):
+                raise OSError("그런 환율은 없다")
+            return {"chart": {"result": [{"timestamp": [t for t, _ in 환율[이름]], "indicators": {
+                "quote": [{"close": [v for _, v in 환율[이름]]}]}}]}}
         if "/chart/" in 주소:
             물음["종가"].append(값들)
             때, 값 = [t for t, _ in 종가], [v for _, v in 종가]
@@ -80,7 +89,8 @@ def _가짜야후(monkeypatch, 재무=None, 주식수=(), 종가=(), 늦게=0.0)
                 "quote": [{"close": [None if v is None else v * 2 for v in 값]}], "adjclose": [{"adjclose": 값}]}}]}}
         if "type" in 값들:
             물음["재무"].append(값들)
-            return _시계열답(재무 if 재무 is not None else _한벌())
+            return _시계열답(재무 if 재무 is not None else _한벌(),
+                         돈=돈 or ("KRW" if 값들["symbol"].endswith((".KS", ".KQ")) else "USD"))
         물음["주식수"].append(값들)
         return {"timeseries": {"result": [{"meta": {}, "timestamp": [t for t, _ in 주식수],
                                           "shares_out": [v for _, v in 주식수]}]}}

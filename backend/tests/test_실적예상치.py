@@ -3,7 +3,8 @@
  1  예상치의 이름 — yfinance 1.x 의 calendar 는 'Earnings Average'·'Revenue Average' 다. 예전 이름('EPS Estimate')으로
     찾아 운영에서 EPS·매출 예상이 늘 비었다(GitHub Actions 에서 야후에 물어 확인).
  2  예상치의 돈 — 야후는 회사마다, 칸마다 다른 돈으로 준다. TSMC 의 다음 분기 EPS 는 5.16 **달러**인데 매출은 1.7조 **대만
-    달러**다. 시세와 같은 돈인 것만 보인다. 어느 돈인지는 야후가 예상치와 함께 적어 준 것(실적 추정의 currency)을 보고,
+    달러**다. 지금 환율로 달러로 바꿔 보이고, 환율을 못 받은 칸은 비운다(그 빈칸을 하루 동안 굳히지 않는다).
+    어느 돈인지는 야후가 예상치와 함께 적어 준 것(실적 추정의 currency)을 보고,
     그것을 못 받은 때만 스크리닝 표의 장부 돈으로 가린다 — 늘 표만 보던 때는 서버가 막 뜬 뒤 몇 분 동안 표에 없는 종목의
     예상치가 통째로 빠졌다(운영에서 확인: 뜬 지 5분 뒤에도 CAVA·CELH·DUOL).
  3  야후가 답을 안 준 것(시한·막힘)은 '없는 종목' 이 아니다 — 한 시간이 아니라 1분만 기억한다.
@@ -21,6 +22,7 @@ from app.core import fetchcache as F
 from app.core.cache import cache
 from app.main import app
 from app.services.fundamentals import fundamentals_service as FS
+from app.services.market import 야후재무
 from app.services.screening import service as 스크리닝
 
 _일정 = {"Earnings Date": [datetime.date(2027, 1, 14)], "Earnings Average": 5.1641, "Revenue Average": 1711868195920}
@@ -108,8 +110,8 @@ class Test예상치의_돈:
         assert 야후["표본수"] == 0, "야후가 돈을 적어 줬는데 표까지 봤다"
         assert set(답) == {"history", "upcoming", "eps_estimate", "revenue_estimate"}, "담는 쪽의 표시가 답에 샜다"
 
-    def test_칸마다_따로_가린다(self, client, 야후):
-        """TSMC — EPS 는 달러라 보이고, 매출은 대만 달러라 뺀다"""
+    def test_환율을_못_받은_칸만_뺀다(self, client, 야후):
+        """TSMC — EPS 는 달러라 보이고, 매출은 대만 달러인데 바꿀 환율이 없어 뺀다"""
         야후["추정"] = _추정()
         야후["줄"] = {"fin_currency": "USD", "fin_fx": "TWD"}
         답 = self._받기(client)
@@ -117,7 +119,7 @@ class Test예상치의_돈:
         assert 답["upcoming"] == ["2027-01-14"]
 
     @pytest.mark.parametrize("돈", ["EUR", "CHF", "CNY", "KRW"])
-    def test_다른_돈이면_표가_달러라고_해도_뺀다(self, client, 야후, 돈):
+    def test_바꿀_환율이_없으면_표가_달러라고_해도_뺀다(self, client, 야후, 돈):
         야후["추정"] = _추정(0.29, 돈, 900772740, 돈)
         야후["줄"] = {"fin_currency": "USD"}
         답 = self._받기(client)
@@ -157,18 +159,37 @@ class Test예상치의_돈:
         assert self._받기(client)["upcoming"] == []
         assert 야후["추정부른수"] == 0, "실적이 없는 종목에 한 번 더 물었다"
 
-    def test_돈까지_담고_못_물었으면_다음에_다시_받는다(self, client, 야후, monkeypatch):
+    def test_다른_돈은_지금_환율로_바꿔_담는다(self, client, 야후, monkeypatch):
+        """TSMC — 매출 1.7조 대만 달러 → 513억 달러"""
         담김 = []
         monkeypatch.setattr(FS, "_db_set", lambda 표, 종목, 시장, 값: 담김.append(값))
+        monkeypatch.setattr(야후재무, "환율_달마다", lambda 돈, 바꿀: {("TWD", "USD"): [("2026-11-01", 0.031), ("2026-12-01", 0.03)],
+                                                                  ("EUR", "USD"): [("2026-12-01", 1.07)]}[돈, 바꿀])
         야후["추정"] = _추정()
-        self._받기(client)
+        답 = self._받기(client)
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (5.1641, round(1711868195920 * 0.03)), "달러인 EPS 는 그대로"
         assert 담김[-1]["_판"] == A.실적판
-        assert (담김[-1]["eps_currency"], 담김[-1]["revenue_currency"]) == ("USD", "TWD")
-        assert 담김[-1]["revenue_estimate"] == 1711868195920, "담는 것은 받은 그대로여야 한다"
+        assert (담김[-1]["eps_currency"], 담김[-1]["revenue_currency"]) == ("USD", "USD"), "바꾼 뒤의 돈을 적는다"
         cache.delete(A.실적열쇠("ZES", "US"))
+        야후["추정"] = _추정(6.1234, "EUR", 9_000_000_000, "EUR")
+        답 = self._받기(client)
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (round(6.1234 * 1.07, 4), 9_630_000_000)
+
+    def test_환율이나_돈을_못_받은_기록은_다음에_다시_받는다(self, client, 야후, monkeypatch):
+        담김 = []
+        monkeypatch.setattr(FS, "_db_set", lambda 표, 종목, 시장, 값: 담김.append(값))
+        야후["추정"] = _추정()                                       # 매출이 대만 달러인데 환율을 못 받는다(준비물이 막아 둔 채)
+        assert self._받기(client)["revenue_estimate"] is None
+        assert 담김[-1]["revenue_estimate"] == 1711868195920 and 담김[-1]["revenue_currency"] == "TWD", "받은 것은 버리지 않는다"
+        assert 담김[-1]["_판"] < A.실적판, "환율을 못 받은 빈칸이 하루 동안 굳는다"
         야후["추정"] = RuntimeError("Too Many Requests")
+        cache.delete(A.실적열쇠("ZES", "US"))
         self._받기(client)
         assert 담김[-1]["_판"] < A.실적판, "어느 돈인지 못 물은 기록을 다 받은 것으로 담았다"
+        야후["추정"] = _추정(2.9, "USD", 1.0e9, "USD")
+        cache.delete(A.실적열쇠("ZES", "US"))
+        self._받기(client)
+        assert 담김[-1]["_판"] == A.실적판
 
     def test_담긴_기록에_돈이_있으면_야후도_표도_안_본다(self, client, 야후, monkeypatch):
         """서버가 다시 뜬 뒤 — DB 에 남은 기록만으로 곧바로"""

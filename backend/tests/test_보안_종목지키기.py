@@ -247,7 +247,7 @@ class Test시장_열쇠:
         db = SessionLocal()
         db.query(ForecastsCache).filter_by(symbol="ZFC1").delete()
         db.add(ForecastsCache(symbol="ZFC1", market="US", fetched_at=옛때,
-                              data={"annual": [{"period": "2026", "eps_est": 5.0}], "quarterly": []}))
+                              data={"annual": [{"period": "2026", "eps_est": 5.0}], "quarterly": [], "fin_fx": None}))
         db.commit(); db.close()
         monkeypatch.setattr("yfinance.Ticker", _빈종목)
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)

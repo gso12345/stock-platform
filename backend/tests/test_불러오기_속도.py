@@ -1133,7 +1133,7 @@ class Test컨센서스_지난값_먼저:
         db = SessionLocal()
         db.query(ForecastsCache).filter_by(symbol="FCST1").delete()
         db.add(ForecastsCache(symbol="FCST1", market="US",
-                              data={"annual": [{"period": "2026", "eps_est": 5.0}], "quarterly": []},
+                              data={"annual": [{"period": "2026", "eps_est": 5.0}], "quarterly": [], "fin_fx": None},
                               fetched_at=datetime.utcnow() - timedelta(days=3)))
         db.commit(); db.close()
         for k in (R.컨센서스열쇠("FCST1", "US"),):

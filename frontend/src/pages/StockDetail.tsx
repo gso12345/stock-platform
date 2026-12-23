@@ -406,12 +406,11 @@ export default function StockDetail() {
       { label: "거래량",   v: d.volume ? fmtVolume(d.volume, isKR) : null },
       /* 네이버의 실제 누적 거래대금(amount). 해외 종목에는 없어 그때만 종가×거래량으로 어림한다 */
       { label: "거래대금", v: fmt(d.amount ?? (d.price && d.volume ? d.price * d.volume : null)) },
-      /* 0 은 '모른다' 다 — ETF 는 원천이 시가총액을 안 줘 0 이 그대로 '0' 으로 나왔다(서버가 ETF 표로 채운다) */
-      { label: "시가총액", v: fmt(d.market_cap || null) },
-      { label: "52주 고가", v: 값(d.week52_high) },
-      { label: "52주 저가", v: 값(d.week52_low) },
+      { label: "시가총액", v: fmt(기본.market_cap) },
+      { label: "52주 고가", v: 값(기본.week52_high) },
+      { label: "52주 저가", v: 값(기본.week52_low) },
       /* 배당수익률은 좋고 나쁨이 아니다 — 초록(=오름 색)으로 칠하면 '올랐다' 로 읽혔다 */
-      { label: "배당수익률", v: d.dividend_yield != null ? `${d.dividend_yield.toFixed(2)}%` : null },
+      { label: "배당수익률", v: 기본.dividend_yield != null ? `${기본.dividend_yield.toFixed(2)}%` : null },
       /* PER·EPS — 재무제표 탭과 같은 값(기본지표채우기). EPS 는 주당 금액이라 원화 환산을 따른다 */
       { label: "PER",      v: 배수글(기본PER),
                            받는중: 기본PER == null && 지표오는중 },
@@ -425,7 +424,7 @@ export default function StockDetail() {
       ...(d.ma50 != null  ? [{ label: "50일선",  v: 값(d.ma50) }] : []),
       ...(d.ma200 != null ? [{ label: "200일선", v: 값(d.ma200) }] : []),
     ] as 지표칸[];
-  }, [d, 기본PER, 기본EPS, 지표오는중, isKR, 돈, fmt, upColor, downColor]);
+  }, [d, 기본, 기본PER, 기본EPS, 지표오는중, isKR, 돈, fmt, upColor, downColor]);
 
   const [담기열림, set담기열림] = useState(false);
   const [복사됨, set복사됨] = useState(false);
@@ -707,12 +706,12 @@ export default function StockDetail() {
           <div className="flex flex-col gap-2">
             <h2 className="text-base font-bold text-text-primary px-1">통계</h2>
             {/* 52주 밴드에서 지금이 어디쯤인가 — 숫자 두 개로만 놓여 있어 위치를 알려면 암산해야 했다 */}
-            {d.week52_low != null && d.week52_high != null && d.price != null && (
+            {기본.week52_low != null && 기본.week52_high != null && d.price != null && (
               <div className="px-1 pb-1">
                 <RangeBar
-                  low={d.week52_low} high={d.week52_high} current={d.price}
-                  lowLabel={`52주 최저 ${가격글(d.week52_low, 돈) ?? "—"}`}
-                  highLabel={`52주 최고 ${가격글(d.week52_high, 돈) ?? "—"}`}
+                  low={기본.week52_low} high={기본.week52_high} current={d.price}
+                  lowLabel={`52주 최저 ${가격글(기본.week52_low, 돈) ?? "—"}`}
+                  highLabel={`52주 최고 ${가격글(기본.week52_high, 돈) ?? "—"}`}
                   fmt={(v) => 가격글(v, 돈) ?? "—"}
                 />
               </div>

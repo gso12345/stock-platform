@@ -564,7 +564,10 @@ def 재무_원천줄(시장: str, 종목: str) -> dict | None:
         df = _원천.get(칸)
         if df is None or 코드 not in df.index:
             continue
-        줄 = {k: float(v) for k, v in df.loc[코드].items() if isinstance(v, (int, float)) and math.isfinite(v)}
+        원줄 = df.loc[코드]
+        줄 = {k: float(v) for k, v in 원줄.items() if isinstance(v, (int, float)) and math.isfinite(v)}
+        if isinstance(원줄.get("fin_fx"), str) and 원줄["fin_fx"]:
+            줄["fin_fx"] = 원줄["fin_fx"]          # 달러로 바꾸기 전의 장부 돈(TSMC 'TWD')
         if 칸 == "kr_naver":
             # 네이버 줄은 지표(PER·52주)만 있고 연간 실적은 아직 없을 수 있다 — 그러면 재무가 아니다
             if "fin_year" not in 줄:
@@ -577,6 +580,16 @@ def 재무_원천줄(시장: str, 종목: str) -> dict | None:
         줄["_출처"] = 출처
         return 줄
     return None
+
+
+def 달러환율(돈: str) -> float | None:
+    """돈 1 = 몇 달러 — 스크리닝이 해외 회사의 재무를 바꾸려고 들고 있는 환율(반나절마다, DB 에 남는다). 모르면 None"""
+    _원천_불러오기()
+    df = _원천.get("us_fx")
+    if df is None or "usd" not in df.columns or 돈 not in df.index:
+        return None
+    v = df.at[돈, "usd"]
+    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) and v > 0 else None
 
 
 def 지금표(시장: str) -> 스크리닝표 | None:

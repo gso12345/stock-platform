@@ -53,6 +53,25 @@ def _now():
     return datetime.utcnow()
 
 
+async def 시세돈_장부인가(symbol: str, market: str) -> bool:
+    """장부를 주가와 같은 돈(국내 원 · 미국 달러)으로 쓰는 회사가 확실한가 — 스크리닝 표가 아는 것으로. 모르면 아니라고 본다.
+
+    'fin_fx' 를 같이 담기 전에 받아 둔 기록(재무제표·지표 추이·컨센서스·투자지표)은 금액이 어느 나라 돈인지 적혀 있지 않다.
+    이런 회사 것만 그대로 쓰고 나머지는 다시 받는다 — TSMC 의 대만 달러에 '$' 를 붙여 보이지 않게."""
+    if market != "US":
+        return True                 # 국내는 해외 회사(코드가 9 로 시작)까지 야후가 원으로 주고, ETF 는 장부가 없다
+    from app.services.screening import service as 스크리닝
+    줄 = await _스크리닝(스크리닝.한종목, market, symbol) or {}
+    return 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx")     # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
+
+
+async def 쓸_기록(담긴: "dict | None", symbol: str, market: str) -> "dict | None":
+    """담아 둔 기록이 어느 돈인지 알거나(fin_fx 칸이 있다) 시세 돈이 확실하면 그대로, 모르면 None"""
+    if not 담긴 or "fin_fx" in 담긴 or await 시세돈_장부인가(symbol, market):
+        return 담긴
+    return None
+
+
 async def _run(fn, *args):
     """블로킹 일을 이벤트 루프 밖 스레드풀에서 실행(스크리닝 표 읽기 등)"""
     return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
@@ -214,10 +233,11 @@ async def _fetch_fund(symbol: str, market: str) -> dict:
 
 
 async def _fetch_fin(symbol: str, market: str) -> dict:
-    """원천에서 받은 재무제표에 지금 판(재무판)을 단다 — 담아 둔 것의 판을 읽을 때 견준다"""
+    """원천에서 받은 재무제표에 지금 판(재무판)을 단다 — 담아 둔 것의 판을 읽을 때 견준다. fin_fx 는 금액을 시세 돈으로
+    바꿨으면 원래 장부 돈('TWD')"""
     r = await _fetch_fin_원천(symbol, market)
     if r and (r.get("annual") or r.get("quarterly")):
-        return {**r, "_판": 재무판}
+        return {"fin_fx": None, **r, "_판": 재무판}
     return r
 
 
@@ -236,7 +256,7 @@ async def _fetch_fin_원천(symbol: str, market: str) -> dict:
         from app.services.fundamentals.fmp_service import fmp_service
         try:
             r = await asyncio.wait_for(
-                loop.run_in_executor(None, fmp_service.get_financials, symbol), timeout=15
+                loop.run_in_executor(None, _fmp_재무, fmp_service, symbol, market), timeout=15
             )
             if r and (r.get("annual") or r.get("quarterly")):
                 return r
@@ -244,6 +264,15 @@ async def _fetch_fin_원천(symbol: str, market: str) -> dict:
             pass
 
     return await _yf_financials(symbol, market)
+
+
+def _fmp_재무(fmp_service, symbol: str, market: str) -> dict:
+    """FMP 재무제표를 시세 돈으로 — FMP 도 회사 장부의 돈 그대로 준다(줄마다 '돈' 칸)"""
+    from app.services.market import 야후재무
+    r = fmp_service.get_financials(symbol) or {}
+    답 = {k: [dict(줄) for 줄 in r.get(k) or ()] for k in ("annual", "quarterly")}
+    돈들 = {줄.get("period"): 줄.pop("돈", None) for 줄 in (*답["annual"], *답["quarterly"])}
+    return 야후재무.시세돈으로(답, 돈들, 야후재무.시세돈(market))
 
 
 async def _yf_financials(symbol: str, market: str) -> dict:
@@ -254,6 +283,7 @@ async def _yf_financials(symbol: str, market: str) -> dict:
     def _fetch():
         표 = 야후재무.여섯표(yf_sym)          # 지표 추이(metrics-history)와 한 벌을 나눠 쓴다
         result = {"annual": [], "quarterly": []}
+        돈들: dict = {}                       # 기간 → 장부 돈(TSMC 'TWD')
 
         def sv(df, row, col):
             try:
@@ -272,6 +302,7 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                 fin, cf, bal = 표[fa], 표[ca], 표[ba]
                 if fin.empty:
                     continue
+                돈들.update(getattr(fin, "돈", {}))
                 rows = []
                 for col in fin.columns:
                     period = str(col)[:10]
@@ -324,7 +355,7 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                 result[key] = sorted(rows, key=lambda x: x["period"])
             except Exception:
                 pass
-        return result
+        return 야후재무.시세돈으로(result, 돈들, 야후재무.시세돈(market))
 
     try:
         return await asyncio.wait_for(
@@ -410,7 +441,8 @@ def 일괄_재무(시장: str, 줄: dict | None) -> dict:
                 뒤[성장칸] = round((cv - pv) / abs(pv) * 100, 2)
     rows = [r for r in rows if len(r) > 1]
     출처 = 줄.get("_출처") or ("SEC" if 시장 == "US" else "DART")
-    return {"annual": rows, "quarterly": [], "source": 출처} if rows else 빈
+    # 해외 회사의 SEC 값은 이미 지금 환율로 달러다(sources.미국_SEC) — 원래 장부 돈을 같이 알린다
+    return {"annual": rows, "quarterly": [], "source": 출처, "fin_fx": 줄.get("fin_fx")} if rows else 빈
 
 
 async def _스크리닝(fn, *args):
@@ -534,6 +566,9 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
         return fresh
 
     담긴, 나이 = await _DB(_db_읽기, FundamentalsCache, symbol, market, FUND_STALE_H)
+    담긴 = await 쓸_기록(담긴, symbol, market)
+    if 담긴 and market != "KR" and "fin_fx" not in 담긴:
+        담긴 = {**담긴, "dividend_yield": None}     # 0.3% 아래 배당을 100배로 적던 때의 기록 — 스크리닝 표의 값이 채운다
     if 담긴 and 나이 <= FUND_FRESH_H:
         cache.set(ck, 담긴, 86400)
         return 담긴
@@ -577,6 +612,7 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
         return fresh
 
     담긴, 나이 = await _DB(_db_읽기, FinancialsCache, symbol, market, FIN_STALE_H)
+    담긴 = await 쓸_기록(담긴, symbol, market)
     if 담긴 and _지금판(담긴) and 나이 <= FIN_FRESH_H:
         cache.set(ck, 담긴, 3600)
         return 담긴

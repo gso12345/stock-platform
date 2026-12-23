@@ -45,6 +45,13 @@ describe("기본지표채우기 — 세 출처를 차례로", () => {
     expect(값.op_margin).toBe(0);
     expect(값.debt_ratio).toBe(0);
   });
+  it("시가총액·52주·배당수익률 — 시세 답이 비워 보낸 해외 회사(TSMC)는 지표 답의 것", () => {
+    const 지표 = { market_cap: 1.77e12, week52_high: 380, week52_low: 190, dividend_yield: 1.13 };
+    expect(기본지표채우기({ price: 341.76, market_cap: null, week52_high: null }, 지표, null)).toMatchObject(지표);
+    expect(기본지표채우기({ market_cap: 0 }, null, null).market_cap).toBeNull();      // 0 은 '모른다'
+    expect(기본지표채우기({ market_cap: 2e12, week52_high: 400, week52_low: 200, dividend_yield: 0 }, 지표, null))
+      .toMatchObject({ market_cap: 2e12, week52_high: 400, week52_low: 200, dividend_yield: 0 });   // 배당 0 은 '배당 없음'
+  });
   it("선행 PER 이 없으면 현재가 ÷ 다음 해 EPS 추정치로 어림한다(흑자일 때만)", () => {
     expect(기본지표채우기({ price: 100 }, {}, null, 8).forward_per).toBe(12.5);
     expect(기본지표채우기({ price: 100 }, {}, null, -5).forward_per).toBeNull();

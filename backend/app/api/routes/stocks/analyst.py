@@ -38,8 +38,8 @@ router = router_새로()
 #: 실적 DB — 하루 안이면 신선, 30일까지는 지난 값으로 쓴다
 실적_신선시간 = 24
 실적_지난시간 = 720
-#: 담는 판 — 2 는 예상치(EPS·매출)를 제 이름으로 꺼낸 것, 3 은 그것이 **어느 돈인지**도 같이 담은 것. 옛 기록은 하루
-#: 안이라도 다시 받는다
+#: 담는 판 — 2 는 예상치(EPS·매출)를 제 이름으로 꺼낸 것, 3 은 그것을 시세의 돈으로 맞추고 **어느 돈인지**도 같이 담은 것.
+#: 옛 기록은 하루 안이라도 다시 받는다
 실적판 = 3
 #: 예상치 칸 → 그 돈을 적어 두는 칸. 담는 쪽의 표시라 답에는 싣지 않는다
 _예상치돈 = {"eps_estimate": "eps_currency", "revenue_estimate": "revenue_currency"}
@@ -68,18 +68,10 @@ def _이번분기_추정(t) -> dict:
     return out
 
 
-async def _달러로_장부를_쓰나(symbol: str, market: str) -> bool:
-    """스크리닝 표가 아는 그 회사의 장부 돈이 달러인가. 모르면 아니라고 본다"""
-    from app.services.fundamentals.fundamentals_service import _스크리닝
-    from app.services.screening import service as 스크리닝
-    줄 = await _스크리닝(스크리닝.한종목, market, symbol) or {}
-    return 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx")   # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
-
-
 async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dict:
     """예상치는 시세와 같은 돈(국내 원 · 미국 달러)인 것만 보인다. 야후는 회사마다, 칸마다 다른 돈으로 준다 — TSMC 의 다음
-    분기 EPS 는 5.16 **달러**인데 매출은 1.7조 **대만 달러**라, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. 틀린 값보다
-    빈칸이 낫다.
+    분기 EPS 는 5.16 **달러**인데 매출은 1.7조 **대만 달러**라, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. 받을 때 지금 환율로
+    바꿔 담고(_fetch), 환율을 못 받은 것만 여기서 비운다 — 틀린 값보다 빈칸이 낫다.
 
     어느 돈인지는 야후가 예상치와 함께 적어 준 것(_이번분기_추정)을 본다. 그것을 못 받은 기록만 스크리닝 표의 장부 돈으로
     가린다. 예전엔 늘 그 표만 봤는데, 서버가 막 뜬 뒤에는 표가 없거나 일부 종목만 있다 — 그동안(운영에서 5분 넘게) 애플·
@@ -94,8 +86,10 @@ async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dic
             모름.append(칸)
         elif 돈 != 시세돈:
             속[칸] = None
-    if 모름 and market != "KR" and not await _달러로_장부를_쓰나(symbol, market):
-        속.update(dict.fromkeys(모름))
+    if 모름 and market != "KR":
+        from app.services.fundamentals.fundamentals_service import 시세돈_장부인가
+        if not await 시세돈_장부인가(symbol, market):
+            속.update(dict.fromkeys(모름))
     return 속
 
 
@@ -134,7 +128,9 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
             return 답
 
     from app.core.느린모듈 import yf
+    from app.services.market import 야후재무
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
+    시세돈 = 야후재무.시세돈(market)
 
     def _fetch():
         t = yf.Ticker(yf_sym)
@@ -173,6 +169,12 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
             try:
                 for 칸, (값, 돈) in _이번분기_추정(t).items():
                     if 값 is not None:
+                        # 장부 돈으로 온 것(TSMC 매출 — 대만 달러)은 지금 환율로
+                        배 = 야후재무.환율(돈, 시세돈)
+                        if 배 is None:              # 환율을 못 받았다 — 그 돈 그대로 담고(보일 때 비운다) 다음에 다시 받는다
+                            result["_판"] = 실적판 - 1
+                        elif 배 != 1.0:
+                            값, 돈 = round(값 * 배, 4 if 칸 == "eps_estimate" else None), 시세돈
                         result[칸] = 값
                     result[_예상치돈[칸]] = 돈
             except Exception:

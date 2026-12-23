@@ -40,6 +40,12 @@ export function 배수글(v: number | null | undefined): string | null {
   return v == null || !Number.isFinite(v) ? null : `${v.toFixed(2)}배`;
 }
 
+/** 나라 돈의 우리말 이름 — 'TWD' → '대만 달러'. 이름은 브라우저가 안다(모르는 돈·옛 브라우저면 코드 그대로) */
+export function 돈이름(코드: string): string {
+  if (코드 === "TWD") return "대만 달러";              // 브라우저는 '신 타이완 달러' 라고 한다
+  try { return new Intl.DisplayNames("ko", { type: "currency" }).of(코드) ?? 코드; } catch { return 코드; }
+}
+
 /** 전일 종가와 견준 색 — 네이버처럼 고가·저가·시가를 전일 종가보다 높으면 오름 색, 낮으면 내림 색, 같으면 글자색.
  *  예전엔 고가는 늘 빨강, 저가는 늘 파랑이라 초록=오름 설정에서는 고가가 '내림' 색이었고, 전일 종가보다 낮은 고가도
  *  빨강이었다 */

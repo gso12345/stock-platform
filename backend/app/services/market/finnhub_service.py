@@ -33,6 +33,29 @@ RESOLUTION_MAP = {
 #: 캔들이 막힌 때(time.time()) — 0 이면 안 막힘
 _캔들_막힌때 = [0.0]
 
+#: 상세 칸 가운데 **돈**인 것 — 배수·비율과 달리 어느 나라 돈인지, 주식 몇 주의 것인지에 따라 값이 달라진다
+_돈칸 = ("market_cap", "eps", "enterprise_value", "week52_high", "week52_low")
+
+
+def _미국시세_것만(d: dict, 나라: "str | None", 돈: "str | None") -> dict:
+    """미국에서 거래되는 그 주식(달러)의 값이 아닌 돈 칸을 비운다 — 비운 칸은 야후 지표와 스크리닝 표가 채운다(routes/
+    stocks/price).
+
+    핀허브는 해외 회사의 시가총액·EPS·52주 최고/최저·기업가치를 **제 나라에 상장한 주식**의 것으로 준다. 운영에서 TSMC 의
+    52주 최고가 2,590(대만 달러)·EPS 가 98.25, KB금융의 시가총액이 47.3조(원), HSBC 의 52주 최고가 1,610(펜스)이었고 화면은
+    거기에 '$' 를 붙였다. 장부가 달러여도 1주의 크기가 달라(HSBC 1 ADR = 5주) 맞지 않는다 — 그래서 회사의 나라로 가린다.
+    미국 회사도 주식 종류가 여럿이면 다른 종류의 것이 온다(버크셔 B 에 A 주의 EPS 53,755·52주 최고 894,950). 지금 시세와
+    견주어 말이 안 되는 것을 비운다."""
+    if (나라 or "US") != "US" or (돈 or "USD") != "USD":
+        return {**d, **dict.fromkeys(_돈칸)}
+    가격, 최고, 최저, per, eps = (d.get(k) for k in ("price", "week52_high", "week52_low", "per", "eps"))
+    비울것: tuple = ()
+    if 가격 and ((최고 and 가격 > 최고 * 1.5) or (최저 and 가격 < 최저 / 1.5)):
+        비울것 += ("week52_high", "week52_low")
+    if 가격 and per and eps and per * eps > 0 and not 1 / 3 <= 가격 / (per * eps) <= 3:
+        비울것 += ("eps",)
+    return {**d, **dict.fromkeys(비울것)} if 비울것 else d
+
 
 class FinnhubService:
     @property
@@ -125,30 +148,39 @@ class FinnhubService:
                 return None if (math.isnan(f) or math.isinf(f) or f == 0) else f
             except Exception:
                 return None
+
+        def 먼저(*이름들):
+            """앞에서부터 값이 있는 것"""
+            return next((v for 이름 in 이름들 if (v := _sf(m.get(이름))) is not None), None)
         mc_millions = _sf(m.get("marketCapitalization"))
         ev_millions = _sf(m.get("enterpriseValue"))
+        # '지금' 값이 먼저다 — 최근 12개월(TTM)·최근 분기(Quarterly), 없으면 지난 회계연도(Annual). 예전엔 거꾸로여서 엔비디아의
+        # PBR 이 28.8배(지난 회계연도 말의 것)로 나왔다. 같은 때 야후는 12.7배였다
+        빚비율 = 먼저("totalDebt/totalEquityQuarterly", "totalDebt/totalEquityAnnual",
+                   "longTermDebt/equityQuarterly", "longTermDebt/equityAnnual")
         result = {
-            "per":            _sf(m.get("peBasicExclExtraTTM") or m.get("peTTM")),
+            "per":            먼저("peBasicExclExtraTTM", "peTTM"),
             "forward_per":    _sf(m.get("forwardPE")),
-            "peg":            _sf(m.get("pegNormalizedAnnual") or m.get("peg5YExpected")),
-            "pbr":            _sf(m.get("pbAnnual") or m.get("pbQuarterly")),
-            "psr":            _sf(m.get("psAnnual") or m.get("psTTM")),
-            "ev_ebitda":      _sf(m.get("evEbitdaAnnual") or m.get("evEbitdaTTM")),
-            "ev_revenue":     _sf(m.get("evRevenueAnnual") or m.get("evRevenueTTM")),
+            "peg":            먼저("pegNormalizedAnnual", "peg5YExpected"),
+            "pbr":            먼저("pb", "pbQuarterly", "pbAnnual"),
+            "psr":            먼저("psTTM", "psAnnual"),
+            "ev_ebitda":      먼저("evEbitdaTTM", "evEbitdaAnnual"),
+            "ev_revenue":     먼저("evRevenueTTM", "evRevenueAnnual"),
             "market_cap":     int(mc_millions * 1_000_000) if mc_millions else None,
             "enterprise_value": int(ev_millions * 1_000_000) if ev_millions else None,
-            "roe":            _sf(m.get("roeTTM") or m.get("roeRfy")),
-            "roa":            _sf(m.get("roaTTM") or m.get("roaRfy")),
-            "op_margin":      _sf(m.get("operatingMarginAnnual") or m.get("operatingMarginTTM")),
-            "net_margin":     _sf(m.get("netProfitMarginAnnual") or m.get("netProfitMarginTTM")),
-            "gross_margin":   _sf(m.get("grossMarginAnnual") or m.get("grossMarginTTM")),
-            "eps":            _sf(m.get("epsBasicExclExtraItemsTTM") or m.get("epsTTM")),
-            "current_ratio":  _sf(m.get("currentRatioAnnual") or m.get("currentRatioQuarterly")),
-            "quick_ratio":    _sf(m.get("quickRatioAnnual") or m.get("quickRatioQuarterly")),
-            "debt_ratio":     _sf(m.get("totalDebt/totalEquityAnnual") or m.get("longTermDebt/equityAnnual")),
+            "roe":            먼저("roeTTM", "roeRfy"),
+            "roa":            먼저("roaTTM", "roaRfy"),
+            "op_margin":      먼저("operatingMarginTTM", "operatingMarginAnnual"),
+            "net_margin":     먼저("netProfitMarginTTM", "netProfitMarginAnnual"),
+            "gross_margin":   먼저("grossMarginTTM", "grossMarginAnnual"),
+            "eps":            먼저("epsBasicExclExtraItemsTTM", "epsTTM"),
+            "current_ratio":  먼저("currentRatioQuarterly", "currentRatioAnnual"),
+            "quick_ratio":    먼저("quickRatioQuarterly", "quickRatioAnnual"),
+            # 핀허브는 배수(0.84)로 준다 — 다른 원천처럼 % 로. 그대로 내보내 애플의 부채비율이 '1%' 로 나왔다
+            "debt_ratio":     None if 빚비율 is None else round(빚비율 * 100, 2),
             "week52_high":    _sf(m.get("52WeekHigh")),
             "week52_low":     _sf(m.get("52WeekLow")),
-            "dividend_yield": _sf(m.get("dividendYieldIndicatedAnnual")),
+            "dividend_yield": 먼저("currentDividendYieldTTM", "dividendYieldIndicatedAnnual"),
             "beta":           _sf(m.get("beta")),
         }
         cache.set(ck, result, 3600)
@@ -246,12 +278,12 @@ class FinnhubService:
             (self.get_quote, symbol), (self.get_profile, symbol), (self.get_metrics, symbol)])
         quote, profile, metrics = quote or {}, profile or {}, metrics or {}
         mc_raw = profile.get("market_cap", 0) or 0
-        return {
+        return _미국시세_것만({
             **quote,
             "name":           profile.get("name") or quote.get("name", symbol),
             "exchange":       profile.get("exchange"),
             "sector":         profile.get("industry"),
-            "market_cap":     int(mc_raw * 1_000_000),  # 백만 → 실제값
+            "market_cap":     int(mc_raw * 1_000_000) or None,  # 백만 → 실제값(모르면 빈칸)
             "per":            metrics.get("per"),
             "pbr":            metrics.get("pbr"),
             "psr":            metrics.get("psr"),
@@ -273,8 +305,8 @@ class FinnhubService:
             "week52_low":     metrics.get("week52_low"),
             "dividend_yield": metrics.get("dividend_yield"),
             "beta":           metrics.get("beta"),
-            "currency":       profile.get("currency", "USD"),
-        }
+            "currency":       "USD",         # 시세의 돈 — profile 의 currency 는 그 회사가 제 나라에 상장한 주식의 것이다(TWD)
+        }, profile.get("country"), profile.get("currency"))
 
 
     # ── 종목 검색 ──────────────────────────────────────

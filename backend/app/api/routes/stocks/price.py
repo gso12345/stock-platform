@@ -332,6 +332,17 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
     return out
 
 
+def _표의_지금배수(market: str, symbol: str) -> dict:
+    """야후 지표를 아직 못 받은 종목 — 스크리닝 표에서 **지금 시세로 나눈** PBR·배당수익률만 먼저 가져온다. Finnhub 의 것은 지난
+    분기·회계연도 말의 시세로 나눈 값이다. 나머지는 Finnhub(최근 12개월)이 표(SEC 의 지난 회계연도일 수 있다)보다 새것이다"""
+    try:
+        from app.services.screening.service import 한종목
+        줄 = 한종목(market, symbol) or {}
+    except Exception:
+        return {}
+    return {k: 줄[k] for k in ("pbr", "dividend_yield") if 줄.get(k) is not None}
+
+
 async def _상세(market: str, symbol: str) -> dict:
     if market == "KR":
         code6 = symbol.replace(".KS","").replace(".KQ","")
@@ -528,31 +539,32 @@ async def _상세(market: str, symbol: str) -> dict:
                     # 거래대금 계산
                     if detail.get("price") and detail.get("volume"):
                         detail["amount"] = detail["price"] * detail["volume"]
-                    # Finnhub이 제공하지 않는 밸류에이션 지표 보완
-                    # (fund 캐시 우선, 없으면 yfinance 비동기 보완)
-                    # per·eps·pbr·bps 가 이 목록에 없었다. Finnhub 이 주면
-                    # 문제없지만, 그 종목의 metrics 를 못 주거나 키가 없어
-                    # 아래 폴백으로 내려온 경우에는 채울 길이 없어졌다 —
-                    # 그러면 기본정보의 EPS 가 끝까지 빈다.
+                    # 지표는 야후 것(스크리닝·재무제표 탭과 같은 값)이 먼저, 없는 칸만 Finnhub 의 것을 남긴다. 예전엔 거꾸로
+                    # 였는데 Finnhub 은 배수를 지난 회계연도 말의 것으로 줘, 운영에서 엔비디아 PBR 이 28.8배(야후 12.7배)·
+                    # 코카콜라 배당이 3.14%(2.28%)로 나왔다. 둘 다 하루에 한 번 바뀌는 값이라 '실시간' 을 묵은 것으로
+                    # 덮는 것이 아니다 — 시세에서 바로 나오는 것과 글(_빈칸만)은 Finnhub 이 먼저다
                     #
-                    # 국내(_KR_FUND_KEYS)에서 똑같은 빠짐을 이미 고쳤는데
-                    # 해외 쪽은 그대로였다. 같은 버그가 두 곳에 있었다.
+                    # per·eps·pbr·bps 는 예전에 이 목록에 없었다. Finnhub 이 그 종목의 metrics 를 못 주면 채울 길이
+                    # 없어 기본정보의 EPS 가 끝까지 비었다(국내의 _KR_FUND_KEYS 와 같은 빠짐)
                     _VALUATION_FIELDS = (
                         "per", "eps", "pbr", "bps",
                         "forward_per", "peg", "ev_ebitda", "ev_revenue",
                         "enterprise_value", "psr", "forward_eps",
                         "gross_margin", "op_margin", "net_margin",
-                        "roa", "current_ratio", "quick_ratio",
-                        "payout_ratio", "description", "sector", "industry",
+                        "roe", "roa", "debt_ratio", "current_ratio", "quick_ratio",
+                        "dividend_yield", "payout_ratio", "beta", "description", "sector", "industry",
+                        # 해외 회사는 Finnhub 이 제 나라 주식의 것을 줘 비워 둔 칸(finnhub_service._미국시세_것만)
+                        "market_cap", "week52_high", "week52_low",
                     )
+                    _빈칸만 = ("market_cap", "week52_high", "week52_low", "description", "sector", "industry")
                     fund_ck = 지표열쇠(symbol, market)
-                    fund_cached = cache.get(fund_ck) or cache.get_stale(fund_ck)
-                    if fund_cached:
-                        for f in _VALUATION_FIELDS:
-                            if detail.get(f) is None and fund_cached.get(f) is not None:
-                                detail[f] = fund_cached[f]
-                    else:
-                        # 캐시가 없으면 백그라운드로 채우고 이번 응답은 그대로
+                    fund_cached = cache.get(fund_ck)
+                    지표 = fund_cached or cache.get_stale(fund_ck) or _표의_지금배수(market, symbol)
+                    for f in _VALUATION_FIELDS:
+                        if 지표.get(f) is not None and (f not in _빈칸만 or not detail.get(f)):
+                            detail[f] = 지표[f]
+                    if not fund_cached:
+                        # 캐시가 없으면(묵은 것뿐이어도) 백그라운드로 채우고 이번 응답은 그대로
                         # 보낸다. 예전에는 여기서 최대 4초를 동기 대기했는데,
                         # 그 4초는 종목상세를 처음 여는 사람이 전부 문다.
                         # 화면 쪽이 detail 에 지표가 비면 fundamentals 를 따로

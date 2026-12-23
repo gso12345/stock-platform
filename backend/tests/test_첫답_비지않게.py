@@ -25,7 +25,7 @@ from app.services.fundamentals import fundamentals_service as FS
 _재무 = {"annual": [{"period": "2024-12-31", "revenue": 100, "op_income": 10}],
          "quarterly": [{"period": "2025-03-31", "revenue": 30}]}
 _지표 = {"per": 12.0, "eps": 3.0, "gross_margin": 41.0}
-_다온것 = {"financials": {**_재무, "_판": FS.재무판}, "fundamentals": _지표}
+_다온것 = {"financials": {**_재무, "_판": FS.재무판, "fin_fx": None}, "fundamentals": _지표}
 _열쇠 = {"financials": FS.재무열쇠, "fundamentals": FS.지표열쇠}
 
 
