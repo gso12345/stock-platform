@@ -1,0 +1,36 @@
+name: 점검(임시) — 운영이 아는 시가총액들
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/live-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: 운영 읽기만
+        run: |
+          cat > /tmp/f.py <<'PY'
+          import json, time, urllib.request
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길):
+              q = urllib.request.Request(API + 길, headers={"User-Agent": "Mozilla/5.0"})
+              try:
+                  with urllib.request.urlopen(q, timeout=60) as r: return json.loads(r.read())
+              except Exception as e: return {"탈": repr(e)[:100]}
+          def 훑기(d, 앞=""):
+              out = {}
+              if isinstance(d, dict):
+                  for k, v in d.items():
+                      if isinstance(v, (dict, list)): out.update(훑기(v, 앞 + k + "."))
+                      elif any(x in k.lower() for x in ("cap", "share", "per", "pbr", "pe_", "eps", "source", "출처", "price", "week52", "yield")): out[앞 + k] = v
+              elif isinstance(d, list) and d and isinstance(d[0], dict): out.update(훑기(d[0], 앞 + "0."))
+              return out
+          for s in "SNDK IBKR MNST SITM EMBJ BIP SWKS".split():
+              for 길 in ("detail", "price", "fundamentals"):
+                  d = 받기(f"/stocks/US/{s}/{길}"); print(s, 길, json.dumps(훑기(d) or d, ensure_ascii=False)[:900], flush=True); time.sleep(2.5)
+              time.sleep(3)
+          PY
+          python3 -W ignore /tmp/f.py
