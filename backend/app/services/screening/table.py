@@ -47,6 +47,9 @@ _흐름돈 = {"US": "USD", "KR": "KRW"}
 성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
 #: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 상세가 PER·EPS·PSR 까지 이 표의 것을 쓴다(routes/stocks/price.py)
 최근칸 = "_최근재무"
+#: 회사가 장부를 쓰는 돈('USD'·'TWD' …) — 야후 재무를 받은 줄만 안다. 화면에는 안 보낸다: 예상치·옛 기록이 어느 돈인지 가릴 때
+#: 본다(fundamentals_service.시세돈_장부인가)
+장부돈칸 = "_장부돈"
 #: 종목별 야후 줄(주요 종목)의 요약이 이보다 묵었으면(초) 최근 1년 실적으로 낸 이 칸들을 먼저 쓴다. 요약은 여섯 시간마다 오지만
 #: 야후가 서버를 막으면 몇 주도 묵는다. 그보다 짧으면 요약이 낫다 — 이쪽 재무는 발표보다 몇 주 늦게 온다(마이크론은 발표 한 주
 #: 뒤에도 앞 분기 것이었다: 1년 매출 1,332억 달러 — 요약은 1,832억)
@@ -359,7 +362,7 @@ def _재무_잇기(sec: pd.DataFrame | None, 야후: pd.DataFrame | None) -> pd.
     (sources.야후_연간재무 — 같은 꼴이고 이미 달러다)을 잇는다. 물어봤는데 재무제표가 없던 종목(펀드)은 받은 때만 있으니 뺀다.
 
     SEC 에 있는 회사에는 야후의 최근 값('…_now' — 최근 1년 실적, 최근 분기의 자본·주식 수)만 얹는다. SEC 묶음 자료는 지난
-    회계연도 것이라 PER 이 상세 화면(최근 1년)과 달랐다 — 2,154곳의 EPS 를 야후와 견주면 10% 안으로 맞는 곳이 684 → 1,770곳"""
+    회계연도 것이라 PER 이 상세 화면(최근 1년)과 달랐다 — 2,587곳의 EPS 를 야후와 견주면 10% 안으로 맞는 곳이 700 → 2,042곳"""
     if 야후 is None or not len(야후):
         return sec
     있는 = 재무있음(야후)
@@ -787,7 +790,7 @@ class 스크리닝표:
         return 고름
 
     def 한줄(self, 종목: str) -> dict | None:
-        """한 종목의 줄(화면에 보내는 꼴) + 퀀트가 쓰는 전년 대비 성장률(성장칸)·최근칸. 없으면 None"""
+        """한 종목의 줄(화면에 보내는 꼴) + 퀀트가 쓰는 전년 대비 성장률(성장칸)·최근칸·장부돈칸. 없으면 None"""
         if 종목 not in self.df.index:
             return None
         r = {"symbol": 종목, **self.df.loc[종목].to_dict()}
@@ -796,6 +799,8 @@ class 스크리닝표:
             v = r.get(k)
             if isinstance(v, (int, float)) and math.isfinite(v):
                 줄[k] = float(v)
+        if isinstance(돈 := r.get(장부돈칸), str):
+            줄[장부돈칸] = 돈
         return 줄
 
     def 결과(self, filters: dict, q: str, 세울칸: str, 내림: bool, 앞: int, 몇: int) -> tuple[list[dict], int]:
@@ -950,6 +955,10 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             칸들[칸] = 받은.where(~어긋남.fillna(False), 셈)
         if 최근재무 is not None:
             칸들[최근칸] = 최근재무.notna().astype(float).where(최근재무.notna())
+        if (야후 := 원천.get("us_fin")) is not None and len(야후):
+            있음 = 야후.drop(columns=["at", "v", "fin_fx"], errors="ignore").notna().any(axis=1)
+            돈 = 야후["fin_fx"] if "fin_fx" in 야후.columns else pd.Series(None, index=야후.index, dtype=object)
+            칸들[장부돈칸] = 돈.where(돈.notna(), "USD").where(있음).reindex(idx)
         if "per" in 칸들 and "eps" in 칸들:
             칸들["per"] = 칸들["per"].where(~(칸들["eps"] <= 0))     # 적자인데 지난 이익으로 낸 PER 이 남은 줄(쿠팡 166배)
     if 시총바꿈 and "revenue" in 칸들:

@@ -567,12 +567,13 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
 
 
 def 최근값만(줄: dict, 오늘: date | None = None) -> dict:
-    """SEC 에 연간 재무가 있는 회사의 야후 줄에서 가장 최근 값만 → {칸_now: 값}. 해마다의 값·성장률은 SEC 것을 쓰니 들고 있지
-    않는다(3천 줄이면 몇 MB). 야후의 마지막 값이 묵었으면 빈 것 — SEC 의 지난해를 쓴다"""
+    """SEC 에 연간 재무가 있는 회사의 야후 줄에서 가장 최근 값만 → {칸_now: 값, 장부가 달러가 아니면 "fin_fx": 그 돈}. 해마다의
+    값·성장률은 SEC 것을 쓰니 들고 있지 않는다(3천 줄이면 몇 MB). 야후의 마지막 값이 묵었으면 빈 것 — SEC 의 지난해를 쓴다"""
     끝 = 줄.get("fin_end")
     if not 끝 or date(끝 // 10000, 끝 // 100 % 100, 끝 % 100) < (오늘 or date.today()) - timedelta(days=_최근_묵음):
         return {}
-    return {f"{칸}_now": v for 칸 in (*_야후흐름칸, *_야후잔액칸) if (v := 줄.get(f"{칸}_now", 줄.get(칸))) is not None}
+    값 = {f"{칸}_now": v for 칸 in (*_야후흐름칸, *_야후잔액칸) if (v := 줄.get(f"{칸}_now", 줄.get(칸))) is not None}
+    return {**값, "fin_fx": 줄["fin_fx"]} if 값 and 줄.get("fin_fx") else 값
 
 
 def 야후_연간재무(심볼들: list[str], 동시: int = 3) -> dict[str, dict]:

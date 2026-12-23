@@ -226,7 +226,7 @@ class Test컨센서스:
             earnings_estimate = 표("USD", avg=15.5, low=14.0, high=17.0, numberOfAnalysts=20)
             revenue_estimate = 표("TWD", avg=5.0e12, low=4.8e12, high=5.2e12)
             eps_trend = 표("USD", **{"current": 15.5, "7daysAgo": 15.4, "30daysAgo": 15.0, "90daysAgo": 14.0})
-            growth_estimates = pd.DataFrame({"stock": [0.3]}, index=["0y"])
+            growth_estimates = pd.DataFrame({"stockTrend": [0.3], "indexTrend": [0.1]}, index=["0y"])
         monkeypatch.setattr("yfinance.Ticker", 종목)
         fetchcache.잊기(M.컨센서스열쇠("ZFA", "US"))
         M._컨센서스받는중.clear()

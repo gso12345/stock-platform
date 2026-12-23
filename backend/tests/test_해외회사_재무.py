@@ -155,13 +155,15 @@ class Test_최근값만:
         assert sources.최근값만(줄, date(2026, 6, 1)) == {
             "revenue_now": 44.4e9, "earnings_now": 8.4e9, "op_income_now": 12e9, "ocf_now": 10.8e9, "capex_now": 1.2e9,
             "dividends_now": 3.6e9, "equity_now": 60e9, "liabilities_now": 32.4e9, "assets_now": 86.4e9,
-            "equity_all_now": 72e9, "shares_now": 1_200_000_000}
+            "equity_all_now": 72e9, "shares_now": 1_200_000_000, "fin_fx": "EUR"}
 
     def test_묵었으면_SEC_것을_쓰게_빈_것(self):
         assert sources.최근값만(sources.연간재무_줄(SAP, self.오늘), self.오늘) == {}, "358일 전 것이다"
         흐름 = _값(앞="trailing", TotalRevenue={"2026-09-30": 39e9}, NetIncomeCommonStockholders={"2026-09-30": 9e9})
         줄 = sources.연간재무_줄({**SAP, **흐름}, self.오늘)
         assert 줄["fin_end"] == 20260930 and sources.최근값만(줄, self.오늘)["earnings_now"] == 10.8e9
+        assert sources.최근값만(줄, self.오늘)["fin_fx"] == "EUR", "어느 돈의 장부인지는 남긴다"
+        assert "fin_fx" not in sources.최근값만({k: v for k, v in 줄.items() if k != "fin_fx"}, self.오늘)
         assert sources.최근값만({}) == {}, "재무제표가 없는 종목"
 
 
@@ -250,6 +252,22 @@ class Test_표:
         assert r[최근칸] == 1.0, "상세 화면이 이 줄의 PER 을 쓴다"
         옛 = self._표({"us_sec": sec}).한줄("SAP")
         assert (옛["eps"], 옛["per"], 옛["revenue"]) == (8.0, 25.0, 50e9) and 최근칸 not in 옛
+
+    def test_장부를_어느_돈으로_쓰나(self, monkeypatch):
+        """예상치가 어느 돈인지 안 적혀 오면 이것으로 가린다 — 카바처럼 종목별 야후 줄이 없는 달러 회사의 예상치가 비었다"""
+        import asyncio
+        from app.services.fundamentals import fundamentals_service as FS
+        sec = 원천표("us_sec", {"SAP": {"revenue": 50e9, "earnings": 10e9}, "AAPL": {"revenue": 1.0}})
+        def 줄(칸):
+            r = self._표({"us_sec": sec, "us_fin": 원천표("us_fin", {"SAP": {**칸, "at": 1.0, "v": 2}, "AAPL": {"at": 1.0}})}).한줄("SAP")
+            monkeypatch.setattr(S, "한종목", lambda 시장, 종목: r)
+            return r, asyncio.run(FS.시세돈_장부인가("SAP", "US"))
+        r, 달러 = 줄({"revenue_now": 6e10, "earnings_now": 1e10})
+        assert (r["_장부돈"], 달러) == ("USD", True)
+        r, 달러 = 줄({"revenue_now": 6e10, "earnings_now": 1e10, "fin_fx": "CNY"})
+        assert (r["_장부돈"], 달러) == ("CNY", False) and "fin_fx" not in r, "4년 막대는 SEC 의 달러라 '환율로 바꿈' 이 아니다"
+        r, 달러 = 줄({})
+        assert "_장부돈" not in r and 달러 is False, "재무제표가 없던 줄은 모른다"
 
     def test_얹을_것이_없는_줄뿐이어도_그대로(self):
         sec = 원천표("us_sec", {"SAP": {"revenue": 50e9, "earnings": 10e9, "equity": 60e9}})

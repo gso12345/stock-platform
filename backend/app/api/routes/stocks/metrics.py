@@ -605,7 +605,8 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
                     p, bucket = conv
                     store = quarterly if bucket == "quarterly" else annual
                     _upsert(store, p,
-                        growth_est=_safe_float(row.get(yf_sym) or row.get("stock")),
+                        # yfinance 1.x 의 이름은 'stockTrend' — 예전 이름(종목 기호)으로 찾아 늘 비어 있었다
+                        growth_est=_safe_float(row.get("stockTrend")),
                     )
         except Exception:
             pass
