@@ -1,0 +1,60 @@
+name: "점검(임시) — 배포 뒤 확인"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/live-1224a.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, re, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          B, V = "https://stock-platform-ksmu.onrender.com", "https://stock-platform-one.vercel.app"
+          def 받기(u, 몸=None, 시한=60):
+              t = time.time()
+              try:
+                  머리 = {"User-Agent": "deploy-check", **({"Content-Type": "application/json"} if 몸 else {})}
+                  with urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(몸).encode() if 몸 else None, headers=머리), timeout=시한) as r: d = r.read()
+              except urllib.error.HTTPError as e: return {"_": e.code, "글": e.read()[:160].decode("utf-8", "replace")}, time.time() - t
+              except Exception as e: return {"_": type(e).__name__}, time.time() - t
+              try: return json.loads(d), time.time() - t
+              except Exception: return d.decode("utf-8", "replace"), time.time() - t
+          def 때(): return time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          def 적기(*x): print("@@", 때(), *x, flush=True)
+          시작 = time.time()
+          while time.time() - 시작 < 420:
+              d, 초 = 받기(B + "/health", 시한=100)
+              if isinstance(d, dict) and "yahoo" in d: break
+              time.sleep(5)
+          적기("새 서버", round(time.time() - 시작), "초 뒤", json.dumps(d, ensure_ascii=False)[:300])
+          def 스크(시장, q): return 받기(B + "/api/v1/screening/run", {"market": 시장, "q": q, "limit": 50, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"})
+          def 줄들(시장, q, 칸들):
+              d, 초 = 스크(시장, q); rs = d.get("results") or [] if isinstance(d, dict) else []
+              적기(시장, "표", d.get("total") if isinstance(d, dict) else None, round(초, 2), "초" if rs else str(d)[:200])
+              for r in rs: 적기("  ", r.get("symbol"), {k: (float(f"{r[k]:.4g}") if isinstance(r.get(k), (int, float)) else r.get(k)) for k in 칸들})
+          US칸, ETF칸 = ("market_cap", "per", "pbr", "eps", "ps_ratio", "revenue", "dividend_yield"), ("price", "market_cap", "dividend_yield")
+          for 시장 in ("US", "ETF", "KR"):
+              d, 초 = 스크(시장, ""); 적기("전체", 시장, d.get("total") if isinstance(d, dict) else d, round(초, 2))
+          줄들("ETF", "SCHD, JEPI, JEPQ, SGOV, IBIT, TQQQ, SPY, QQQ, TLT, VOO", ETF칸)
+          줄들("US", "TSM, BRK-B, IBKR, SITM, KMB, SWKS, CPNG, MTB, FIX, GILD, AAPL, NVDA", US칸)
+          def 줄임(d): return {k: (f"목록 {len(v)}" if isinstance(v, list) else v) for k, v in d.items()} if isinstance(d, dict) else str(d)[:80]
+          for s in ("PYPL", "GM", "CAVA", "TSM"):
+              for 길 in ("earnings", "analyst", "forecasts"):
+                  d, 초 = 받기(f"{B}/api/v1/stocks/US/{s}/{길}"); 적기(s, 길, round(초, 2), json.dumps(줄임(d), ensure_ascii=False)[:460])
+              적기("health", json.dumps(받기(B + "/health")[0], ensure_ascii=False)[:200]); time.sleep(3)
+          for 시장, s in (("ETF", "SCHD"), ("ETF", "SPY"), ("US", "IBKR"), ("US", "SITM")):
+              d, 초 = 받기(f"{B}/api/v1/stocks/{시장}/{s}/detail"); 적기(s, "detail", round(초, 2), {k: d.get(k) for k in ("price", "market_cap", "per", "pbr", "eps", "psr", "dividend_yield", "_")}); time.sleep(4)
+          # 화면 묶음에 업데이트 내역이 들었나
+          h, _ = 받기(V + "/"); 본, 볼, 찾 = set(), re.findall(r'(?:src|href)="(/assets/[^"]+\.js)"', h if isinstance(h, str) else ""), []
+          while 볼 and len(본) < 260:
+              묶음 = [u for u in dict.fromkeys(볼) if u not in 본][:40]; 볼 = [u for u in 볼 if u not in 묶음]; 본.update(묶음)
+              with ThreadPoolExecutor(10) as ex:
+                  for u, (js, _) in zip(묶음, ex.map(lambda u: 받기(V + u), 묶음)):
+                      if not isinstance(js, str): continue
+                      if "2026-05-31" in js and "34일 → 114일" in js: 찾.append((u, len(re.findall(r'\d{4}-\d\d-\d\d', js)), "종류" in js or "kind" in js))
+                      볼 += [("/assets/" + n) for n in re.findall(r'["\'/]([A-Za-z0-9_\-가-힣.%]+-[A-Za-z0-9_\-]{8}\.js)', js)]
+          적기("화면 묶음", len(본), "개에서 업데이트 내역", 찾)
+          적기("health", json.dumps(받기(B + "/health")[0], ensure_ascii=False)[:200])
+          PY
