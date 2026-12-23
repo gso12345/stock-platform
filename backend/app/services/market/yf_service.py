@@ -915,6 +915,8 @@ def _줄_잇기(옛: dict, 새: dict) -> dict:
     합친 = dict(옛)
     합친.update({k: v for k, v in 새.items() if v is not None and k != "name"})
     합친["name"] = 옛.get("name") or 새.get("name")
+    # 요약이 온 때(_screen_one 이 적는다)를 모르는 줄은 이제부터 센다 — 오래 막히면 표가 다른 원천을 먼저 쓴다(table.요약_묵음)
+    합친.setdefault("info_at", time.time())
     return 합친
 
 
@@ -1519,7 +1521,8 @@ class YFinanceService:
             # 종목마다 받은 때 — 시장 전체를 언제 마지막으로 통째로 받았는지 여기서 안다(DB 사진에도 남는다)
             row["scanned_at"] = time.time()
             if _요약이_왔나(row):
-                row["v"] = 스크리닝줄_판
+                #: 요약이 온 때 — 막혀서 며칠 묵으면 스크리닝 표가 최근 재무로 낸 배수를 먼저 쓴다(table.요약_묵음)
+                row["v"], row["info_at"] = 스크리닝줄_판, row["scanned_at"]
             cache.set(ck, row, SCREEN_ROW_TTL)
         return row
 

@@ -45,10 +45,12 @@ log = logging.getLogger(__name__)
 시세_한번 = int(os.getenv("SCREEN_PX_PER_RUN", 300))
 시세_간격 = int(os.getenv("SCREEN_PX_EVERY_SEC", 600))
 시세_수명 = 20 * 3600
-#: 연간 재무(야후 — 종목마다 요청 하나)는 SEC 에 없는 종목만 — 국제회계기준으로 적는 해외 회사(SAP·소니 …)와 막 상장한 곳.
-#: 시가총액 큰 2백여 곳은 40분이면 찬다. 한 해에 한 번 바뀌는 값이라 이레마다 다시 본다
-재무_한번 = int(os.getenv("SCREEN_FIN_PER_RUN", 60))
+#: 재무(야후 — 종목마다 요청 하나). SEC 에 없는 회사(국제회계기준으로 적는 SAP·소니 … 와 막 상장한 곳)는 다, 있는 회사는
+#: 시가총액 큰 이만큼만 — SEC 묶음 자료는 지난 회계연도 것이라 최근 1년 실적·최근 분기 자본을 얹는다. 큰 것부터 다섯 시간이면
+#: 찬다. 석 달에 한 번 바뀌는 값이라 이레마다 다시 본다
+재무_한번 = int(os.getenv("SCREEN_FIN_PER_RUN", 100))
 재무_간격 = int(os.getenv("SCREEN_FIN_EVERY_SEC", 600))
+재무_상위 = int(os.getenv("SCREEN_FIN_TOP", 3000))
 재무_수명 = 7 * 86400
 #: 돌아가며 받는 원천이 어느 종목만 못 받았을 때 그 종목을 다시 묻기까지 — 없으면 수명만큼. 이레에 한 번 묻는 재무를 한 번
 #: 못 받았다고 이레를 비워 두지 않는다
@@ -281,13 +283,22 @@ def _원천_모음() -> dict:
 
 
 def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
-    """연간 재무를 따로 묻지 않을 미국 종목 — SEC 에 있거나, 종목별 야후 줄·형제 주식으로 표가 이미 찬 곳(제가 받아 채운 것은
-    수명이 지나면 다시 묻는다), 국내 원주로 채우는 ADR, 주식이 아닌 것(우선주·워런트 — 회사의 재무가 그 종목의 값이 아니다)"""
+    """재무를 따로 묻지 않을 미국 종목 — 시가총액 상위(재무_상위) 밖인데 SEC 나 종목별 야후 줄·형제 주식으로 표가 이미 찬 곳
+    (제가 받아 채운 것은 수명이 지나면 다시 묻는다), 국내 원주로 채우는 ADR, 주식이 아닌 것(우선주·워런트 — 회사의 재무가 그
+    종목의 값이 아니다)"""
     sec = _원천.get("us_sec")
     이름들 = 표.df["name_en"] if "name_en" in 표.df.columns else {}
-    return (set(국내_ADR) | set(재무있음(sec) if sec is not None else ())
-            | {s for s in 재무있음(표.df) if s not in 있던}
+    찬곳 = set(재무있음(sec) if sec is not None else ()) | {s for s in 재무있음(표.df) if s not in 있던}
+    return (set(국내_ADR) | (찬곳 - set(표.df.index[:재무_상위]))         # 표는 시가총액 큰 차례다
             | {s for s, 이름 in 이름들.items() if isinstance(이름, str) and _버릴이름인가(이름)})
+
+
+def _재무_받기(심볼들: list[str]) -> dict[str, dict]:
+    """SEC 에 있는 회사의 줄은 가장 최근 값만 남긴다"""
+    sec = _원천.get("us_sec")
+    있는 = set(재무있음(sec)) if sec is not None else set()
+    return {s: {**sources.최근값만(줄), "at": 줄["at"]} if s in 있는 else 줄
+            for s, 줄 in sources.야후_연간재무(심볼들).items()}
 
 
 def _돌아가며_받기(칸: str) -> dict | None:
@@ -324,7 +335,7 @@ def _돌아가며_받기(칸: str) -> dict | None:
     else:
         받음 = (sources.국내_네이버(고를) if 칸 == "kr_naver" else
                sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else
-               sources.야후_연간재무(고를) if 칸 == "us_fin" else sources.미국_시세흐름(고를))
+               _재무_받기(고를) if 칸 == "us_fin" else sources.미국_시세흐름(고를))
     if not 받음:
         return None
     # 물었는데 안 온 종목도 받은 때를 남긴다(있던 값은 둔다) — 안 남기면 그 종목은 늘 '오래된 것' 이라 차례마다

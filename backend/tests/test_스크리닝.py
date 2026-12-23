@@ -252,8 +252,11 @@ def test_요약이_막혀도_시세로_내는_값은_나온다(monkeypatch):
     옛 = {"symbol": "TSM", "name": "Taiwan Semiconductor", "price": 1.0, "pbr": 66.67, "v": 모듈.스크리닝줄_판 - 1, "scanned_at": 5.0}
     이은 = 모듈._줄_잇기(옛, 새)
     assert (이은["v"], 이은["pbr"], 이은["price"]) == (모듈.스크리닝줄_판 - 1, 66.67, 새["price"]) and 이은["scanned_at"] > 5
+    assert "info_at" not in 새 and 이은["info_at"] >= 새["scanned_at"], "요약이 온 때를 모르는 옛 줄은 이제부터 센다"
+    assert 모듈._줄_잇기({**옛, "info_at": 7.0}, 새)["info_at"] == 7.0, "아는 줄은 그대로 — 막힌 동안 자꾸 새것이 되면 안 된다"
     monkeypatch.setattr(모듈.yf, "Ticker", _가짜야후([]))
-    assert yf_service._screen_one("UMC", "US")["v"] == 모듈.스크리닝줄_판
+    온줄 = yf_service._screen_one("UMC", "US")
+    assert 온줄["v"] == 모듈.스크리닝줄_판 and 온줄["info_at"] == 온줄["scanned_at"]
 
 
 def test_환율을_못_받으면_그_종목의_실적만_비운다(monkeypatch):

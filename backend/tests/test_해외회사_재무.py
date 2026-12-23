@@ -12,7 +12,7 @@ import pytest
 from app.services.market import 야후재무
 from app.services.screening import service as S
 from app.services.screening import sources
-from app.services.screening.table import 만들기, 원천표
+from app.services.screening.table import 만들기, 원천표, 요약_묵음, 최근칸
 
 환율표 = {"EUR": 1.2, "DKK": 0.15, "JPY": 0.0065, "TWD": 0.03, "INR": 0.011}
 
@@ -137,6 +137,34 @@ class Test_최근값:
         assert r["rev_hist"][-1] == 44.4e9 and r["fin_years"][-1] == 2025
 
 
+class Test_최근값만:
+    """SEC 에 있는 회사 — 해마다의 값은 SEC 것, 야후에서는 가장 최근 값만"""
+    오늘 = date(2026, 12, 24)
+    잔액 = _값(앞="quarterly", CommonStockEquity={"2026-09-30": 50e9}, TotalEquityGrossMinorityInterest={"2026-09-30": 60e9},
+             OrdinarySharesNumber={"2026-06-30": 1.0, "2026-09-30": 1.2e9})
+
+    def test_주식_수는_환율로_바꾸지_않는다(self):
+        줄 = sources.연간재무_줄({**SAP, **self.잔액, **_값(OrdinarySharesNumber={"2025-12-31": 1.1e9})}, self.오늘)
+        assert (줄["shares"], 줄["shares_now"]) == (1_100_000_000, 1_200_000_000), "야후는 주식 수에도 돈 이름(EUR)을 붙인다"
+        assert (줄["equity_now"], 줄["equity_all_now"]) == (60e9, 72e9)
+
+    def test_최근_것이_없으면_마지막_회계연도(self):
+        """9월 결산 회사(애플)는 막 끝난 회계연도가 곧 최근 1년이다 — SEC 묶음은 아직 지난해 것이다"""
+        줄 = sources.연간재무_줄({**SAP, **self.잔액}, self.오늘)
+        assert 줄["fin_end"] == 20251231 and "revenue_now" not in 줄
+        assert sources.최근값만(줄, date(2026, 6, 1)) == {
+            "revenue_now": 44.4e9, "earnings_now": 8.4e9, "op_income_now": 12e9, "ocf_now": 10.8e9, "capex_now": 1.2e9,
+            "dividends_now": 3.6e9, "equity_now": 60e9, "liabilities_now": 32.4e9, "assets_now": 86.4e9,
+            "equity_all_now": 72e9, "shares_now": 1_200_000_000}
+
+    def test_묵었으면_SEC_것을_쓰게_빈_것(self):
+        assert sources.최근값만(sources.연간재무_줄(SAP, self.오늘), self.오늘) == {}, "358일 전 것이다"
+        흐름 = _값(앞="trailing", TotalRevenue={"2026-09-30": 39e9}, NetIncomeCommonStockholders={"2026-09-30": 9e9})
+        줄 = sources.연간재무_줄({**SAP, **흐름}, self.오늘)
+        assert 줄["fin_end"] == 20260930 and sources.최근값만(줄, self.오늘)["earnings_now"] == 10.8e9
+        assert sources.최근값만({}) == {}, "재무제표가 없는 종목"
+
+
 class Test_야후_연간재무:
     def _야후(self, monkeypatch, 답들):
         물음: list = []
@@ -208,6 +236,26 @@ class Test_표:
         r = self._표({"us_sec": sec, "us_fin": 원천표("us_fin", {"SAP": _줄()})}).한줄("SAP")
         assert (r["revenue"], r["per"], r["pbr"]) == (50e9, 24.0, 4.0) and "fcf" not in r, "두 곳을 섞지 않는다"
 
+    def test_SEC_에_있는_회사에는_최근_값만_얹는다(self):
+        """SEC 묶음은 지난 회계연도 것이다 — PER 은 상세처럼 최근 1년으로, 4년 흐름·성장률은 SEC 의 회계연도끼리"""
+        sec = 원천표("us_sec", {"SAP": {"revenue": 50e9, "earnings": 10e9, "earnings_prev": 8e9, "eps": 8.0, "equity": 60e9,
+                                      "fin_years": [2024, 2025], "rev_hist": [40e9, 50e9], "eps_hist": [6.0, 8.0]},
+                               "AAPL": {"revenue": 1.0, "earnings": 1.0, "eps": 1.0}})
+        최근 = {"revenue_now": 60e9, "earnings_now": 12e9, "equity_now": 80e9, "op_income_now": 15e9, "shares_now": 1.2e9}
+        r = self._표({"us_sec": sec, "us_fin": 원천표("us_fin", {"SAP": {**최근, "at": 1.0, "v": 2}})}).한줄("SAP")
+        assert (r["revenue"], r["earnings"], r["eps"], r["per"]) == (60e9, 12e9, 10.0, 20.0)
+        assert (r["pbr"], r["ps_ratio"], r["roe"], r["operating_margin"]) == (3.0, 4.0, 15.0, 25.0)
+        assert r["fin_years"][-2:] == [2024, 2025] and r["eps_hist"][-2:] == [6.0, 8.0], "막대는 회계연도 것 그대로"
+        assert (r["_ni_yoy"], r["_rev_yoy"]) == (25.0, 25.0), "최근 1년 ÷ 지지난해가 되면 안 된다"
+        assert r[최근칸] == 1.0, "상세 화면이 이 줄의 PER 을 쓴다"
+        옛 = self._표({"us_sec": sec}).한줄("SAP")
+        assert (옛["eps"], 옛["per"], 옛["revenue"]) == (8.0, 25.0, 50e9) and 최근칸 not in 옛
+
+    def test_얹을_것이_없는_줄뿐이어도_그대로(self):
+        sec = 원천표("us_sec", {"SAP": {"revenue": 50e9, "earnings": 10e9, "equity": 60e9}})
+        r = self._표({"us_sec": sec, "us_fin": 원천표("us_fin", {"SAP": {"at": 1.0, "v": 2}})}).한줄("SAP")
+        assert (r["revenue"], r["per"]) == (50e9, 24.0)
+
     def test_SEC_에_자산만_있으면_야후_것(self):
         sec = 원천표("us_sec", {"SAP": {"assets": 1.0, "dps": 9.0}, "AAPL": {"revenue": 1.0}})
         r = self._표({"us_sec": sec, "us_fin": 원천표("us_fin", {"SAP": _줄()})}).한줄("SAP")
@@ -231,6 +279,77 @@ class Test_표:
                 {"symbol": "BBDO", "price": 3.0, "market_cap": 30e9, "name_en": "Banco Bradesco Sa", "country": "Brazil"}]
         표 = self._표({"us_fin": 원천표("us_fin", {"BBD": _줄()})}, 기초)
         assert 표.한줄("BBDO")["revenue"] == 표.한줄("BBD")["revenue"] == 44.4e9
+
+
+class Test_주당_주식수:
+    """시가총액은 회사의 모든 지분인데 순이익·자본은 상장사 몫이거나, 공시 뒤에 주식이 늘어난 회사. 실제 값이다(2026-12-24)"""
+
+    def _줄(self, 가격, 지금주, 순이익, 자본, 전체, 공시주, 외국=None):
+        sec = 원천표("us_sec", {"X": {"revenue": 1e9, "earnings": 순이익, "foreign": 외국}, "Y": {"revenue": 1.0}})
+        최근 = {"revenue_now": 1e9, "earnings_now": 순이익, "equity_now": 자본, "equity_all_now": 전체, "shares_now": 공시주}
+        기초 = [{"symbol": "X", "price": 가격, "market_cap": 가격 * 지금주, "country": "United States"}]
+        return 만들기("US", 기초, [], {"us_sec": sec, "us_fin": 원천표("us_fin", {"X": {**최근, "at": 1.0}})}).한줄("X")
+
+    @pytest.mark.parametrize("이름,가격,지금주,순이익,자본,전체,공시주,eps,pbr", [
+        ("인터랙티브브로커스 — 창업자 지분이 상장사 밖에", 81.74, 1704e6, 1177e6, 6215e6, 23251e6, 453e6, 2.5982, 5.96),
+        ("스카이웍스 — 공시 뒤 합병", 78.61, 235e6, 172e6, 5710e6, 5710e6, 149e6, 1.1544, 2.05),
+        ("메드라인 — 배가 1.5 로 떨어져도 남의 몫이 크면 공시 때", 41.79, 1316e6, 560e6, 11800e6, 19350e6, 877e6, 0.6385, 3.11),
+        ("키네틱 — 자본이 음수여도 남의 몫은 안다", 58.82, 163e6, 206e6, -1360e6, 1000e6, 81e6, 2.5432, None),
+    ])
+    def test_공시_때의_주식_수로(self, 이름, 가격, 지금주, 순이익, 자본, 전체, 공시주, eps, pbr):
+        r = self._줄(가격, 지금주, 순이익, 자본, 전체, 공시주)
+        assert r["eps"] == eps and r.get("pbr") == pbr, 이름
+        assert r["market_cap"] == round(가격 * 지금주) and r["ps_ratio"] == pytest.approx(가격 * 지금주 / 1e9, abs=0.006), \
+            "매출은 회사 전체의 것이다 — PSR 은 시가총액으로"
+
+    @pytest.mark.parametrize("이름,가격,지금주,순이익,자본,전체,공시주,외국", [
+        ("애플 — 자사주를 사들여 조금 준 곳", 341.04, 14.53e9, 132e9, 112e9, 112e9, 14.69e9, None),
+        ("조금 는 곳", 10.0, 1.2e9, 1e9, 5e9, 5e9, 1e9, None),
+        ("ADR 1주 = 1/3주", 10.04, 558e6, 740e6, 4210e6, 4210e6, 186e6, None),
+        ("3대 1로 쪼개고 합병까지 한 곳(사이타임)", 159.55, 91e6, 26.6e6, 3500e6, 3500e6, 26.6e6, None),
+        ("버크셔 B — 공시는 A 주로 센다", 587.28, 2091e6, 77e9, 761e9, 763e9, 1.4189e6, None),
+        ("ADR 1주 = 원주 5주(TSMC)", 344.17, 5186e6, 76e9, 212e9, 213e9, 25932e6, 1.0),
+        ("원주로 센 해외 회사", 10.0, 2e9, 1e9, 5e9, 9e9, 1.2e9, 1.0),
+    ])
+    def test_지금_주식_수로(self, 이름, 가격, 지금주, 순이익, 자본, 전체, 공시주, 외국):
+        r = self._줄(가격, 지금주, 순이익, 자본, 전체, 공시주, 외국)
+        assert r["eps"] == round(순이익 / 지금주, 4) and r["pbr"] == round(가격 * 지금주 / 자본, 2), 이름
+
+
+class Test_주요_종목의_야후_줄:
+    """종목별 야후 줄(주요 종목 318곳)이 준 배수가 엉뚱하거나 묵었을 때"""
+
+    def _표(self, 풍부, 재무, 최근=None):
+        sec = 원천표("us_sec", {"X": {"revenue": 100.0, "earnings": 50.0, "eps": 5.0, "equity": 200.0, **재무}})
+        원천 = {"us_sec": sec, **({"us_fin": 원천표("us_fin", {"X": {**최근, "at": 1.0}})} if 최근 else {})}
+        return 만들기("US", [], [{"symbol": "X", "price": 100.0, "market_cap": 1000.0, **풍부}], 원천).한줄("X")
+
+    def test_미국_회사도_엉뚱한_PBR_은_낸_값으로(self):
+        """버크셔 B 의 PBR 이 0.001배였다 — 야후가 B 주 시세를 A 주의 주당 장부가로 나눈 것이다"""
+        최근 = {"earnings_now": 60.0, "equity_now": 210.0, "revenue_now": 100.0}
+        r = self._표({"pbr": 0.001, "ps_ratio": 0.5}, {}, 최근)
+        assert (r["pbr"], r["ps_ratio"]) == (4.76, 10.0)
+        r = self._표({"pbr": 5.1, "ps_ratio": 9.0}, {}, 최근)
+        assert (r["pbr"], r["ps_ratio"]) == (5.1, 9.0), "가까우면 야후 것"
+        r = self._표({"pbr": 0.001, "ps_ratio": 0.5}, {})
+        assert (r["pbr"], r["ps_ratio"]) == (0.001, 0.5), "지난 회계연도의 자본·매출로는 덮지 않는다"
+        assert self._표({"pbr": -3.0}, {}, 최근)["pbr"] == -3.0, "자본잠식은 상태다"
+
+    def test_적자인데_남은_PER_은_비운다(self):
+        assert "per" not in self._표({"per": 166.6, "eps": -0.76}, {}), "쿠팡이 EPS −0.76 에 PER 166배였다"
+        assert self._표({"per": 20.0, "eps": 5.0}, {})["per"] == 20.0
+
+    def test_요약이_두_주_넘게_묵으면_최근_재무로_낸_값이_먼저(self):
+        묵은 = {"per": 30.0, "eps": 3.3, "pbr": 6.0, "revenue": 90.0, "forward_per": 15.0}
+        최근 = {"earnings_now": 60.0, "equity_now": 250.0, "revenue_now": 120.0}
+        r = self._표({**묵은, "info_at": time.time() - 요약_묵음 - 60}, {}, 최근)
+        assert (r["per"], r["eps"], r["pbr"], r["revenue"], r["forward_per"]) == (16.67, 6.0, 4.0, 120.0, 15.0)
+        for 때 in ({"info_at": time.time() - 요약_묵음 + 600}, {}):
+            r = self._표({**묵은, **때}, {}, 최근)
+            assert (r["per"], r["eps"], r["pbr"], r["revenue"]) == (30.0, 3.3, 6.0, 90.0), \
+                "요약이 새것이면(또는 온 때를 모르면) 요약 — 이쪽 재무는 발표보다 몇 주 늦다"
+        r = self._표({**묵은, "info_at": 1.0}, {})
+        assert (r["per"], r["eps"]) == (30.0, 3.3), "최근 재무가 없으면 지난 회계연도로 덮지 않는다"
 
 
 class Test_시가총액:
@@ -291,6 +410,19 @@ class Test_돌아가며_받기:
         S._넣기("us_sec", {"rows": {"AAPL": {"revenue": 1.0, "earnings": 1.0}, "KB": {"assets": 5.0}}}, time.time())
         S._표["US"] = 만들기("US", 기초, [{"symbol": "ASML", "price": 10.0, "revenue": 4e10}], S._원천_모음())
         monkeypatch.setattr(S, "재무_한번", 2)
+        monkeypatch.setattr(S, "재무_상위", 0)
+
+    def test_상위_종목은_SEC_에_있어도_최근_값을_받는다(self, monkeypatch, 서비스):
+        """TSMC 는 종목별 야후 줄이 있다고 건너뛰어 PBR 66.67배가 바로잡히지 않았다"""
+        물음: list = []
+        self._준비(monkeypatch, 물음)
+        monkeypatch.setattr(S, "재무_상위", 5)
+        monkeypatch.setattr(S, "재무_한번", 20)
+        monkeypatch.setattr(sources, "최근값만", lambda 줄: {"earnings_now": 줄["earnings"]})
+        값 = S._돌아가며_받기("us_fin")
+        assert 물음 == [["AAPL", "SAP", "NVO", "ASML", "SONY", "KB"]], "상위 다섯은 있어도, 그 밖은 빈 곳만(우선주·국내 ADR 은 빼고)"
+        assert set(값["rows"]["AAPL"]) == {"earnings_now", "at", "v"}, "SEC 에 있는 회사는 최근 값만 든다(메모리)"
+        assert "rev_hist" in 값["rows"]["ASML"] and "rev_hist" in 값["rows"]["SAP"], "SEC 에 없는 회사는 통째로"
 
     def test_빈_회사만_시가총액_큰_것부터(self, monkeypatch, 서비스):
         물음: list = []

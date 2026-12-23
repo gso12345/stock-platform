@@ -38,8 +38,8 @@ SEC_판 = 2
 #: 1년 시세 줄의 판 — 6개월 수익률·200일선 이격도·변동성이 붙은 줄(퀀트 점수가 전 종목 분포로 쓴다). 국내 1년
 #: 수익률도 이 판부터 나온다(아래 일년_최소거래일). 옛 판 줄은 받은 지 20시간이 안 됐어도 먼저 다시 받는다
 시세_판 = 2
-#: 야후 연간 재무 줄의 판
-야후재무_판 = 1
+#: 야후 재무 줄의 판. 2 — 최근 분기의 주식 수·전체 자본(남의 몫까지)을 같이 받고, SEC 에 있는 회사도 받는다
+야후재무_판 = 2
 #: 1년 수익률을 '받은 첫날 대비' 로 낼 만큼 긴가(거래일). 받는 기간(1y)이 1년이라 첫날이 곧 1년 전이다 — 상장한 지
 #: 1년이 안 된 종목만 첫날이 상장일이라 거른다. 예전엔 245 였는데 국내 증시는 휴장일이 많아 1년 거래일이 244일
 #: 안팎이다(2026년: 평일 261 − 휴장 17). 그래서 국내 주식은 거의 다 1년 수익률이 비었고, 퀀트의 12-1 모멘텀을
@@ -490,6 +490,8 @@ _야후흐름칸 = {
 _야후잔액칸 = {
     "equity": ("CommonStockEquity", "StockholdersEquity"),
     "liabilities": ("TotalLiabilitiesNetMinorityInterest",), "assets": ("TotalAssets",),
+    #: 남의 몫(비지배지분)까지 든 자본, 그때의 주식 수 — 주당 값을 낼 주식 수를 고르는 데 쓴다(table._주당_주식수)
+    "equity_all": ("TotalEquityGrossMinorityInterest",), "shares": ("OrdinarySharesNumber", "ShareIssued"),
 }
 
 
@@ -502,6 +504,8 @@ _야후재무항목 = (*_야후항목들("annual", {**_야후흐름칸, **_야�
             *_야후항목들("trailing", _야후흐름칸), "trailingTotalExpenses", *_야후항목들("quarterly", _야후잔액칸))
 #: 마지막 회계연도가 이보다 오래됐으면(날) 재무제표를 더 안 내는 회사다 — 몇 해 묵은 이익으로 PER 을 내지 않는다
 _재무_묵음 = 800
+#: SEC 에 연간 재무가 있는 회사는 이보다 새 값이 있을 때만 야후 것을 얹는다(날) — 더 묵었으면 SEC 의 지난해와 다를 게 없다
+_최근_묵음 = 300
 
 
 def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
@@ -524,6 +528,8 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
         if (짝 := 표.get(칸, {}).get(날)) is None:
             return None
         v, 돈 = 짝
+        if 칸 == "shares":
+            return round(v)                             # 주식 수 — 돈 이름이 같이 오지만 돈이 아니다
         if 돈 not in 배들:
             if (배 := 야후재무.환율(돈, "USD")) is None:
                 raise OSError(f"환율을 못 받았다: {돈}")
@@ -547,14 +553,26 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
         줄["fin_fx"] = 돈
 
     # 마지막 회계연도 뒤의 값 — 한 때의 것끼리만(매출만 최근 1년이고 순이익은 지난해면 이익률이 어긋난다)
+    줄["fin_end"] = int(끝.replace("-", ""))
     for 표, 있어야 in ((칸별("trailing", _야후흐름칸), [칸 for 칸 in ("revenue", "earnings") if 칸 in 줄]),
                     (칸별("quarterly", _야후잔액칸), ["equity"])):
         때들 = set.intersection(*({날 for 날 in 표[칸] if 날 > 끝} for 칸 in 있어야))
         새 = {칸: v for 칸 in 표 if (v := 달러(표, 칸, max(때들))) is not None} if 때들 else {}
+        if "revenue" in 새 or "earnings" in 새:
+            줄["fin_end"] = int(max(때들).replace("-", ""))
         if ("ocf" in 새) != ("capex" in 새):            # 잉여현금흐름은 둘의 차다
             새.pop("ocf", None), 새.pop("capex", None)
         줄.update({f"{칸}_now": v for 칸, v in 새.items()})
     return 줄
+
+
+def 최근값만(줄: dict, 오늘: date | None = None) -> dict:
+    """SEC 에 연간 재무가 있는 회사의 야후 줄에서 가장 최근 값만 → {칸_now: 값}. 해마다의 값·성장률은 SEC 것을 쓰니 들고 있지
+    않는다(3천 줄이면 몇 MB). 야후의 마지막 값이 묵었으면 빈 것 — SEC 의 지난해를 쓴다"""
+    끝 = 줄.get("fin_end")
+    if not 끝 or date(끝 // 10000, 끝 // 100 % 100, 끝 % 100) < (오늘 or date.today()) - timedelta(days=_최근_묵음):
+        return {}
+    return {f"{칸}_now": v for 칸 in (*_야후흐름칸, *_야후잔액칸) if (v := 줄.get(f"{칸}_now", 줄.get(칸))) is not None}
 
 
 def 야후_연간재무(심볼들: list[str], 동시: int = 3) -> dict[str, dict]:

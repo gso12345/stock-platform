@@ -583,6 +583,20 @@ class Test상세:
         assert r["market_cap"] == round(1.76e12 / 340.0 * 341.76)
         assert self.받으러감 == ["ZFA"], "뒤에서 야후 지표를 받지 않는다"
 
+    def test_표가_최근_1년_실적이면_PER_도_표의_것(self):
+        """인터랙티브브로커스 — 핀허브는 회사 전체의 시가총액을 상장사 몫의 순이익으로 나눠 118배, 스크리닝은 31배였다"""
+        self.핀.update(per=118.7, eps=2.2, psr=57.0)
+        self.줄 = {"price": 340.0, "pbr": 5.96, "per": 31.5, "eps": 2.6, "ps_ratio": 12.1, table.최근칸: 1.0}
+        r = self._상세()
+        assert (r["pbr"], r["per"], r["eps"], r["psr"]) == (5.96, 31.5, 2.6, 12.1)
+        assert table.최근칸 not in r
+
+    def test_적자면_PER_은_없다(self):
+        """사이타임 — 핀허브가 EPS −0.44 와 PER 590 을 같이 줬다"""
+        self.핀.update(per=590.0, eps=-0.44)
+        r = self._상세()
+        assert r["eps"] == -0.44 and r["per"] is None
+
     def test_묵은_지표뿐이면_그것을_쓰고_뒤에서_새로(self, monkeypatch):
         묵은 = {"pbr": 8.0, "eps": 14.0}
         원래 = cache.get_stale

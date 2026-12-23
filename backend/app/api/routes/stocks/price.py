@@ -333,14 +333,18 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
 
 
 def _표의_지금배수(market: str, symbol: str) -> dict:
-    """야후 지표를 아직 못 받은 종목 — 스크리닝 표에서 **지금 시세로 나눈** PBR·배당수익률만 먼저 가져온다. Finnhub 의 것은 지난
-    분기·회계연도 말의 시세로 나눈 값이다. 나머지는 Finnhub(최근 12개월)이 표(SEC 의 지난 회계연도일 수 있다)보다 새것이다"""
+    """야후 지표를 아직 못 받은 종목 — 스크리닝 표에서 **지금 시세로 나눈** PBR·배당수익률을 먼저 가져온다. Finnhub 의 것은 지난
+    분기·회계연도 말의 시세로 나눈 값이다. 표가 최근 1년 실적으로 낸 줄이면 PER·EPS·PSR 도 — Finnhub 은 회사 전체의 시가총액을
+    상장사 몫의 순이익으로 나눠 인터랙티브브로커스가 118배였다(스크리닝 31배). 지난 회계연도로 낸 줄이면 Finnhub 이 더 새것이다"""
     try:
         from app.services.screening.service import 한종목
+        from app.services.screening.table import 최근칸
         줄 = 한종목(market, symbol) or {}
     except Exception:
         return {}
-    return {k: 줄[k] for k in ("pbr", "dividend_yield") if 줄.get(k) is not None}
+    칸들 = {"pbr": "pbr", "dividend_yield": "dividend_yield",
+          **({"per": "per", "eps": "eps", "psr": "ps_ratio"} if 줄.get(최근칸) else {})}
+    return {k: 줄[표칸] for k, 표칸 in 칸들.items() if 줄.get(표칸) is not None}
 
 
 async def _상세(market: str, symbol: str) -> dict:
@@ -563,6 +567,8 @@ async def _상세(market: str, symbol: str) -> dict:
                     for f in _VALUATION_FIELDS:
                         if 지표.get(f) is not None and (f not in _빈칸만 or not detail.get(f)):
                             detail[f] = 지표[f]
+                    if (detail.get("eps") or 0) < 0:
+                        detail["per"] = None          # 적자면 PER 은 없다 — 두 원천이 갈려 EPS −0.44 에 PER 590 이 서지 않게
                     if not fund_cached:
                         # 캐시가 없으면(묵은 것뿐이어도) 백그라운드로 채우고 이번 응답은 그대로
                         # 보낸다. 예전에는 여기서 최대 4초를 동기 대기했는데,
