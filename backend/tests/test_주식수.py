@@ -204,6 +204,24 @@ class Test표_시가총액:
         표 = 지은(기초, 네표({"GOOGL": 6.56e9, "GOOG": 5.4e9}))
         assert 표.한줄("GOOGL")["market_cap"] == 3.5e12 and not 표.시총바꿈
 
+    def test_형제_주식의_줄이_아직_없어도_상장_명단으로_안다(self, monkeypatch):
+        """서버가 뜬 직후에는 줄이 차례로 찬다 — 유홀 보통주만 먼저 오면 네이버의 적은 수(10분의 1)로 바뀌었다"""
+        기초 = [줄("UHAL", 51.0, 1.0e10, 상장이름="U-Haul Holding Company Common Stock")]
+        명단 = {"UHAL": "U-Haul Holding Company Common Stock", "UHAL-B": "U-Haul Holding Company Series N Non-Voting Common Stock"}
+        네 = 네표({"UHAL": 1.96e7})
+        assert 지은(기초, 네, us_names=명단).한줄("UHAL")["market_cap"] == 1.0e10
+        assert 지은(기초, 네).한줄("UHAL")["market_cap"] == 9.996e8, "명단이 없으면 모른다"
+        # 서비스가 그 명단을 넘긴다
+        from app.services.listings import ticker_service as ts
+        monkeypatch.setattr(ts, "get_us_db", lambda: [{"s": s, "n": n} for s, n in 명단.items()])
+        받은 = {}
+        monkeypatch.setattr(S, "만들기", lambda 시장, 기초, 풍부, 원천: 받은.update(원천) or 만들기(시장, 기초, 풍부, 원천))
+        monkeypatch.setattr(S, "기초줄", lambda 시장: _큰곳)
+        monkeypatch.setattr(S, "_표", {})
+        monkeypatch.setattr(S, "_표판", {})
+        S._짓기("US", [], (0, 0, 0))
+        assert 받은["us_names"] == 명단
+
     def test_다른_돈으로_센_해외_회사도_네이버로_고치고_닻도_그_수로(self):
         """인포시스 — 나스닥 목록이 루피로 4.5조라 스크리닝 2위였다. 닻(나스닥 주식 수)까지 그대로면 고친 값을 되돌린다"""
         기초 = [줄("INFY", 12.0, 4.5253e12, "India")]

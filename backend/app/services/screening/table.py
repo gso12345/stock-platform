@@ -497,7 +497,8 @@ def _주식수_맞추기(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, �
     장부 = pd.Series(np.nan, index=idx) if 순이익 is None or eps is None else 순이익 / eps.where(eps != 0)
     if 외국 is not None:
         장부 = 장부.where(~(외국 > 0))
-    이름들 = _먼저(idx, _글자(기, "_상장이름", idx), _글자(기, "name_en", idx), 숫자=False).to_dict()
+    이름들 = {**(원천.get("us_names") or {}),
+           **_먼저(idx, _글자(기, "_상장이름", idx), _글자(기, "name_en", idx), 숫자=False).dropna().to_dict()}
     고른 = pd.Series(주식수.고르기(
         나스닥.to_numpy(dtype=float), 네이버.where(볼것).to_numpy(dtype=float), 미국=미국,
         형제=idx.isin(list(주식수.여러종류(이름들))), 장부=장부.where(장부 > 0).to_numpy(dtype=float),
