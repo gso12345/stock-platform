@@ -1,0 +1,45 @@
+name: "점검(임시) — 배포 뒤 넓게"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/wide-1224.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error, urllib.parse
+          B = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸=None, 시한=40):
+              t = time.time(); u = 길 if 길.startswith("http") else B + urllib.parse.quote(길, safe="/?=&%")
+              try:
+                  머리 = {"User-Agent": "deploy-check", **({"Content-Type": "application/json"} if 몸 else {})}
+                  with urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(몸).encode() if 몸 else None, headers=머리), timeout=시한) as r: d = json.loads(r.read())
+              except urllib.error.HTTPError as e: d = {"_": e.code, "글": e.read()[:120].decode("utf-8", "replace")}
+              except Exception as e: d = {"_": type(e).__name__}
+              return d, time.time() - t
+          def 적기(*x): print("@@", time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600)), *x, flush=True)
+          def 짧게(v): return float(f"{v:.4g}") if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+          def 요약(d, 깊이=0):
+              if isinstance(d, list): return f"목록 {len(d)}"
+              if isinstance(d, dict): return {k: (요약(v, 1) if isinstance(v, (list, dict)) and 깊이 == 0 else (f"묶음 {len(v)}" if isinstance(v, dict) else 짧게(v) if not isinstance(v, str) else v[:18])) for k, v in list(d.items())[:16]} if 깊이 == 0 else f"묶음 {len(d)}(빈칸 {sum(x is None for x in d.values())})"
+              return 짧게(d)
+          적기("health", json.dumps(받기("https://stock-platform-ksmu.onrender.com/health")[0], ensure_ascii=False)[:200])
+          for 길 in ("/dashboard/indices", "/dashboard/kr", "/dashboard/us", "/dashboard/us/rates", "/dashboard/kr/rates", "/dashboard/exchange", "/dashboard/news/kr", "/dashboard/news/us", "/dashboard/rankings/kr?category=시가총액", "/dashboard/rankings/us?category=시가총액", "/gurus", "/gurus/holders/AAPL"):
+              d, 초 = 받기(길); 적기(길, round(초, 2), json.dumps(요약(d), ensure_ascii=False)[:260])
+          탭 = ("detail", "financials", "metrics-history", "forecasts", "analyst", "earnings", "disclosures", "valuation-position", "ohlcv?period=1y&interval=1d")
+          for 시장, s, 탭들 in (("KR", "005930", 탭), ("US", "AAPL", 탭), ("US", "LMT", ("detail", "earnings", "analyst", "financials", "metrics-history")), ("US", "DE", ("earnings", "analyst"))):
+              for x in 탭들:
+                  d, 초 = 받기(f"/stocks/{시장}/{s}/{x}"); 적기(시장, s, x.split("?")[0], round(초, 2), json.dumps(요약(d), ensure_ascii=False)[:330])
+          d, _ = 받기("/stocks/US/LMT/analyst"); 적기("LMT 목표주가", d.get("price_targets"))
+          d, _ = 받기("/stocks/US/DE/analyst"); 적기("DE 목표주가", d.get("price_targets"))
+          def 스크(시장, q=""): return 받기("/screening/run", {"market": 시장, "q": q, "limit": 50, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"})
+          for 시장 in ("US", "ETF", "KR"):
+              d, 초 = 스크(시장); 줄 = d.get("results") or []
+              적기("전체", 시장, d.get("total"), round(초, 2), "위 50곳에서 빈칸", {k: sum(r.get(k) is None for r in 줄) for k in ("price", "market_cap", "per", "pbr", "roe", "revenue", "dividend_yield", "debt_ratio")})
+          for q in (["IBKR", "SITM", "KMB", "SWKS", "CPNG", "MTB", "FIX", "KB"], ["INTC", "GILD", "MRK", "KO", "IBM", "GE", "CAT", "WFC"]):
+              d, _ = 스크("US", ", ".join(q)); 표 = {r.get("symbol"): r for r in d.get("results") or []}
+              for s in q: 적기("  ", s, {k: 짧게(표[s].get(k)) for k in ("market_cap", "per", "pbr", "eps", "ps_ratio", "revenue", "dividend_yield")} if s in 표 else "없음")
+          적기("health", json.dumps(받기("https://stock-platform-ksmu.onrender.com/health")[0], ensure_ascii=False)[:200])
+          PY
