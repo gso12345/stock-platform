@@ -613,17 +613,22 @@ def 환율들(돈들: tuple[str, ...] = 장부돈들) -> dict | None:
     return {"at": time.time(), "rows": 줄들}
 
 
+#: 네이버 해외 목록에서 읽는 것이 바뀌면 올린다 — 2: 한글 이름에 주식 수·배당을 더했다
+네이버목록_판 = 2
+
+
 def 미국_한글이름() -> dict | None:
-    """미국 종목 한글 이름(네이버 해외주식 시가총액 목록)"""
+    """네이버 해외주식 시가총액 목록 → {"at", "v", "rows": {티커: 한글 이름}, "shares": {티커: 주식 수}, "dps": {티커: 1년
+    주당 배당(달러)}}"""
     from app.services.listings import naver_world
     시작 = time.time()
     try:
-        이름들 = naver_world.fetch_names()
+        받음 = naver_world.받기()
     except Exception as e:
         health.record_fail(이름_한글, f"{type(e).__name__}")
         return None
-    if not 이름들:
+    if not 받음:
         health.record_fail(이름_한글, "못 받음(네이버가 막혔거나 응답 모양이 바뀜) — 주요 159곳만 한글")
         return None
-    health.record_ok(이름_한글, _재기(시작), f"{len(이름들):,}종목")
-    return {"at": time.time(), "rows": 이름들}
+    health.record_ok(이름_한글, _재기(시작), f"{len(받음['names']):,}종목 · 주식 수 {len(받음['shares']):,}종목")
+    return {"at": time.time(), "v": 네이버목록_판, "rows": 받음["names"], "shares": 받음["shares"], "dps": 받음["dps"]}

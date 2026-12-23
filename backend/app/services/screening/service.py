@@ -24,9 +24,11 @@ from numbers import Real
 
 from app.core.cache import cache
 from app.core.cpu import 낮은_우선순위
+from app.core.느린모듈 import pd
 from app.services.screening import sources, store
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.screening.table import 국내_ADR, 만들기, 스크리닝표, 원천표, 재무있음
+from app.services.screening.table import (국내_ADR, 만들기, 스크리닝표, 원천표, 재무있음, 주식수_고침,
+                                           주식수_채움)
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +64,8 @@ _남길수, _남길때 = 400, 3600
     "kr_px": ("KR_PX", 0, 시세_간격, "KR"),
     "kr_dart": ("KR_DART", 7 * 86400, 6 * 3600, "KR"),
     "us_sec": ("US_SEC", 7 * 86400, 6 * 3600, "US"),
-    "us_ko": ("US_KO", 7 * 86400, 12 * 3600, "US"),
+    #: 한글 이름은 거의 안 바뀌지만 같은 목록의 주식 수는 주식을 쪼갠 날 바뀐다 — 하루 두 번
+    "us_ko": ("US_KO", 12 * 3600, 3600, "US"),
     "us_fx": ("US_FX", 12 * 3600, 3600, "US"),
     "us_fin": ("US_FIN", 0, 재무_간격, "US"),
     "us_px": ("US_PX", 0, 시세_간격, "US"),
@@ -70,7 +73,7 @@ _남길수, _남길때 = 400, 3600
     "etf_px": ("ETF_PX", 0, 시세_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
-_원천판들 = {"us_sec": sources.SEC_판}
+_원천판들 = {"us_sec": sources.SEC_판, "us_ko": sources.네이버목록_판}
 _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판,
         "us_fin": sources.야후재무_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
@@ -79,6 +82,8 @@ _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "u
            "us_fin": ("US", "재무_한번", "재무_수명")}
 #: 1년 시세 원천 — 종목별 야후 줄이 이미 RSI 를 주는 주요 종목은 건너뛴다(그 줄이 52주 고저·수익률도 준다)
 _시세원천 = ("kr_px", "us_px", "etf_px")
+#: 네이버 해외 목록에서 이름 말고 읽는 것 — 주식 수, 1년 주당 배당
+_네이버칸 = ("shares", "dps")
 #: KRX 가 로그인을 요구하는데 회원 아이디(KRX_ID)가 없으면 다시 물어도 같다 — 이만큼 쉰다
 KRX_로그인_쉼 = 12 * 3600
 #: 검사에서는 바깥 원천을 받지 않는다(conftest 가 끈다)
@@ -237,6 +242,8 @@ def _넣기(칸: str, 값: dict, 때: float) -> None:
     줄들 = 값.get("rows") or {}
     if 칸 == "us_ko":
         _원천[칸] = dict(줄들)
+        # 같은 목록의 주식 수·배당 — 스크리닝 표가 시가총액과 배당수익률에 쓴다(table._주식수_맞추기)
+        _원천["us_nv"] = pd.DataFrame({k: pd.Series(값.get(k) or {}, dtype=float) for k in _네이버칸})
         from app.services.listings.ticker_service import set_ko_names
         set_ko_names(_원천[칸])            # 관심종목·검색·종목 상세·투자 대가도 같은 한글 이름을 쓴다
     else:
@@ -270,7 +277,7 @@ def _원천_불러오기() -> None:
 
 def _원천_모음() -> dict:
     return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_fin", "us_px",
-                                       "us_fx", "etf_px")}
+                                       "us_fx", "us_nv", "etf_px")}
 
 
 def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
@@ -334,6 +341,17 @@ def _돌아가며_받기(칸: str) -> dict | None:
     return {"at": 지금, "rows": 있던}
 
 
+def _네이버_잇기(새: dict | None) -> dict | None:
+    """네이버 해외 목록은 72쪽이라 어느 쪽부터 못 받을 수 있다 — 이번에 안 온 종목은 지난번 것을 그대로 둔다(안 그러면 그
+    종목들이 다음에 받을 때까지 영문 이름과 옛 주식 수로 돌아간다)"""
+    if not 새:
+        return 새
+    옛 = _원천.get("us_nv")
+    있던 = {k: 옛[k].dropna().to_dict() if 옛 is not None else {} for k in _네이버칸}
+    return {**새, "rows": {**(_원천.get("us_ko") or {}), **새["rows"]},
+            **{k: {**있던[k], **(새.get(k) or {})} for k in _네이버칸}}
+
+
 def _받기(칸: str) -> dict | None:
     if 칸 == "kr_krx":
         return sources.국내_KRX()
@@ -347,7 +365,7 @@ def _받기(칸: str) -> dict | None:
     if 칸 == "us_sec":
         return sources.미국_SEC()
     if 칸 == "us_ko":
-        return sources.미국_한글이름()
+        return _네이버_잇기(sources.미국_한글이름())
     if 칸 == "us_fx":
         return sources.환율들()
     return None
@@ -496,33 +514,34 @@ def _짓기(시장: str, 풍부: list, 판: tuple) -> 스크리닝표:
 
 
 이름_시총 = "스크리닝 · 해외 회사 시가총액(나라 돈 → 달러)"
+이름_주식수 = "스크리닝 · 해외 종목 주식 수(나스닥 ↔ 네이버)"
 
 
 def _시총바꿈_남기기(표: 스크리닝표) -> None:
-    """관리자 화면(바깥 원천)에 어느 해외 회사의 시가총액을 고쳤는지 — 야후가 어느 회사를 그 나라 돈으로 주는지는
-    운영에서만 보인다(검사 환경은 바깥에 못 나간다)"""
+    """관리자 화면(바깥 원천)에 어느 해외 종목의 시가총액을 고쳤는지 — 야후가 어느 회사를 그 나라 돈으로 주는지, 나스닥이
+    어느 회사의 주식 수를 옛것으로 주는지는 운영에서만 보인다(검사 환경은 바깥에 못 나간다)"""
     from app.core import health
-    바꿈 = 표.시총바꿈
+    수바꿈 = {s: 까닭 for s, 까닭 in 표.시총바꿈.items() if 까닭 in (주식수_고침, 주식수_채움)}
+    바꿈 = {s: 까닭 for s, 까닭 in 표.시총바꿈.items() if s not in 수바꿈}
     글 = " · ".join(f"{s}({까닭})" for s, 까닭 in list(바꿈.items())[:12])
     health.record_ok(이름_시총, None, f"{len(바꿈)}곳 고침 — {글}" + (" …" if len(바꿈) > 12 else "")
                      if 바꿈 else "고친 곳 없음(모두 달러로 옴)")
+    if 수바꿈:
+        고침 = 표.df["market_cap"].reindex([s for s, 까닭 in 수바꿈.items() if 까닭 == 주식수_고침])
+        글 = " · ".join(고침.sort_values(ascending=False).index[:12])
+        health.record_ok(이름_주식수, None, f"{len(고침)}곳을 네이버 주식 수로 고침 — {글}" + (" …" if len(고침) > 12 else "")
+                         + f" · 나스닥이 안 적은 {len(수바꿈) - len(고침)}곳은 네이버 것으로 채움")
 
 
 def 해외시총_주식수() -> dict[str, float]:
-    """미국 표가 시가총액을 바로잡은 해외 회사 → 주식 수(바로잡은 시가총액 ÷ 시세 — 비운 곳은 0). 대시보드 해외
-    순위가 지금 시세에 곱해 같은 값을 쓴다. 표가 없으면 빈 것"""
+    """미국 표가 시가총액을 바로잡은 종목 → 주식 수(바로잡은 시가총액 ÷ 시세 — 비운 곳은 0). 대시보드 해외 순위가 지금
+    시세에 곱해 같은 값을 쓴다. 표가 없으면 빈 것"""
     표 = _표.get("US")
-    if 표 is None or not 표.시총바꿈:
+    if 표 is None or not 표.시총바꿈 or "market_cap" not in 표.df.columns:
         return {}
-    df, out = 표.df, {}
-    for s in 표.시총바꿈:
-        if s not in df.index or "market_cap" not in df.columns:
-            continue
-        시총, 가격 = df.at[s, "market_cap"], df.at[s, "price"]
-        if not (가격 == 가격 and 가격 > 0):
-            continue
-        out[s] = float(시총) / float(가격) if 시총 == 시총 and 시총 > 0 else 0.0
-    return out
+    줄들 = 표.df.loc[표.df.index.intersection(list(표.시총바꿈)), ["market_cap", "price"]].astype(float)
+    줄들 = 줄들[줄들["price"] > 0]
+    return (줄들["market_cap"].where(줄들["market_cap"] > 0, 0.0) / 줄들["price"]).to_dict()
 
 
 def _뒤에서_새로(시장: str) -> None:

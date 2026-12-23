@@ -426,10 +426,10 @@ class Test_네이버_한글이름:
                         if params["page"] <= 2 else []}
             return {"stocks": [{"stockName": "뉴욕", "symbolCode": "NY"}]}          # 쪽을 넘겨도 같은 쪽
         monkeypatch.setattr(N.httpx, "Client", lambda **kw: 가짜웹({"marketValue": 쪽}, 물음))
-        assert N.fetch_names() == {"N1": "나스닥1", "N2": "나스닥2", "NY": "뉴욕"}
+        assert N.받기()["names"] == {"N1": "나스닥1", "N2": "나스닥2", "NY": "뉴욕"}
         assert sum(1 for u, _ in 물음 if "NYSE" in u) == 2, "같은 쪽이 오면 다음 쪽을 더 묻지 않는다"
         monkeypatch.setattr(N, "최소이름수", 10)
-        assert N.fetch_names() == {}, "모자라면 못 받은 것으로 친다 — 지난 것을 쓰게"
+        assert N.받기() == {}, "모자라면 못 받은 것으로 친다 — 지난 것을 쓰게"
 
 
 def test_DART_주요계정은_연결을_먼저_쓰고_이름이_조금_달라도_읽는다():

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 from typing import Iterable
 
 #: 회사 이름에서 주식 종류를 떼는 꼬리 — 'Alphabet Inc. Class C Capital Stock' → 'alphabet'
@@ -29,6 +30,8 @@ _예탁말 = re.compile(r"depositary|\badrs?\b|\bads\b", re.I)
 _이름꼬리 = re.compile(r"\s*(?:\b(?:class|series)\s+[a-z0-9]{1,2}|무의결권주|의결권주|보통주)\s*$", re.I)
 
 
+# 표를 지을 때마다(5분) 같은 이름 6천 개를 세 번씩 묻는다
+@lru_cache(maxsize=16384)
 def 회사이름(이름: object) -> str | None:
     """주식 종류를 뺀 회사 이름 — 'Alphabet Inc. Class A Common Stock' 과 'Alphabet Inc. Class C Capital Stock' 이 같다"""
     if not isinstance(이름, str) or not 이름.strip():
