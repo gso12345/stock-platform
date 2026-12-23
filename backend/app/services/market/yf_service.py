@@ -186,16 +186,6 @@ def _clean(d: dict) -> dict:
     return {k: _safe(v) if isinstance(v, float) else v for k, v in d.items()}
 
 
-def _dividend_pct(raw, max_val: float = 30) -> Optional[float]:
-    """yfinance dividendYield를 퍼센트 단위로 정규화 (0.02 → 2.0, 2.0 → 2.0)"""
-    v = _safe(raw)
-    if not v:
-        return None
-    pct = round(v, 2) if v > 1 else round(v * 100, 2)
-    if pct > max_val:
-        return None
-    return pct
-
 #: 야후 기간 이름에 없어 시작 날짜로 받는 기간 — 이름 → 오늘부터 거슬러 갈 날수(get_ohlcv)
 날짜로받는기간 = {"15y": 5479}
 
@@ -623,22 +613,23 @@ def _시세셈(closes: pd.Series) -> dict:
         return {}
 
 
-def _연배당금(info: dict) -> Optional[float]:
-    """1주에 한 해 배당 얼마. 안 주는 종목은 0, 모르면 None"""
+def _연배당금(info: dict, 시세: Optional[float]) -> Optional[float]:
+    """1주에 한 해 배당 얼마. 안 주는 종목은 0, 모르면 None.
+    ETF 는 비율(yield 0.0298)로 낸다 — 연 배당금 칸은 0(SCHD·JEPI)이나 모자란 값(SPY 0.78%, 맞는 값 1.03%)으로 온다."""
+    if (비율 := _safe(info.get("yield"))) is not None:
+        return 비율 * 시세 if 시세 else None
     v = _safe(info.get("dividendRate"))
     return v if v is not None else _safe(info.get("trailingAnnualDividendRate"))
 
 
 def _배당수익률(info: dict, 시세: Optional[float]) -> Optional[float]:
-    """연 배당금 ÷ 지금 시세(%). ETF 는 연 배당금 대신 비율(yield 0.012)만 온다.
+    """연 배당금 ÷ 지금 시세(%).
 
     야후의 dividendYield 는 버전에 따라 0.02 로도 2.0 으로도 와서 믿기 어렵다 — 1 보다 작으면 비율로 보고 100을 곱하던
     때는 배당이 0.3% 아래인 종목이 100배로 나오고(0.25% → 25%), 애플(0.32%)은 32% 라 엉터리로 보고 버렸다.
     배당을 안 주는 종목은 0 이다 — '모름'으로 두면 '배당 1% 이하'를 찾을 때 무배당주가 빠진다."""
-    연배당 = _연배당금(info)
-    if 연배당 is not None:
-        return round(연배당 / 시세 * 100, 2) if 시세 else None
-    return _dividend_pct(info.get("yield"))
+    연배당 = _연배당금(info, 시세)
+    return round(연배당 / 시세 * 100, 2) if 연배당 is not None and 시세 else None
 
 
 #: 야후의 PBR 이 자본으로 낸 것과 이만큼(배) 넘게 다르면 돈이나 주식의 단위가 어긋난 것일 수 있다 — 재무상태표에서 확인한다.
@@ -739,7 +730,7 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
     고점 = float(일년.max()) if len(일년) else _safe(info.get("fiftyTwoWeekHigh"))
     저점 = float(일년.min()) if len(일년) else _safe(info.get("fiftyTwoWeekLow"))
 
-    연배당, 배당 = _연배당금(info), _배당수익률(info, curr)
+    연배당, 배당 = _연배당금(info, curr), _배당수익률(info, curr)
 
     빚, 현금 = _safe(info.get("totalDebt")), _safe(info.get("totalCash"))
     다음eps, 지난eps = _safe(info.get("forwardEps")), _safe(info.get("trailingEps"))
