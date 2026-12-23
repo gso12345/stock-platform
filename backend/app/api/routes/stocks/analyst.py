@@ -38,6 +38,8 @@ router = router_새로()
 #: 실적 DB — 하루 안이면 신선, 30일까지는 지난 값으로 쓴다
 실적_신선시간 = 24
 실적_지난시간 = 720
+#: 담는 판 — 2 는 예상치(EPS·매출)를 제 이름으로 꺼낸 것. 옛 기록은 예상치가 늘 비어 있어 하루 안이라도 다시 받는다
+실적판 = 2
 
 
 def 실적열쇠(symbol: str, market: str) -> str:
@@ -91,7 +93,7 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
         담긴, 나이 = await DB에서(_db_읽기, EarningsCache, symbol, market, 실적_지난시간)
     except Exception:
         담긴, 나이 = None, None
-    if 담긴 and 나이 is not None and 나이 <= 실적_신선시간:
+    if 담긴 and 나이 is not None and 나이 <= 실적_신선시간 and 담긴.get("_판") == 실적판:
         cache.set(ck, 담긴, 3600)
         return 담긴
     지난 = 담긴 or cache.get_stale(ck)
@@ -138,7 +140,7 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
 
     async def _받기():
         r = await asyncio.get_running_loop().run_in_executor(None, _fetch)
-        return None if _실적이_비었나(r) else r       # 빈 것은 빈손 표시로만(한 시간) — 좋은 값을 안 덮는다
+        return None if _실적이_비었나(r) else {**r, "_판": 실적판}   # 빈 것은 빈손 표시로만(한 시간) — 좋은 값을 안 덮는다
 
     async def _담기(r):
         cache.set(ck, r, 3600)

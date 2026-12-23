@@ -378,9 +378,10 @@ class Test실적:
 
     def test_DB_에_담긴_실적은_야후에_안_묻는다(self, client, monkeypatch):
         from app.db.database import Base, SessionLocal, engine
+        from app.api.routes.stocks.analyst import 실적판
         from app.models.stock import EarningsCache
         Base.metadata.create_all(engine)
-        담긴 = {"history": [{"period": "2025", "revenue": 1, "earnings": 1}], "upcoming": ["2026-02-01"]}
+        담긴 = {"history": [{"period": "2025", "revenue": 1, "earnings": 1}], "upcoming": ["2026-02-01"], "_판": 실적판}
         db = SessionLocal()
         db.query(EarningsCache).filter_by(symbol="ZER3").delete()
         db.add(EarningsCache(symbol="ZER3", market="US", data=담긴, fetched_at=datetime.utcnow() - timedelta(hours=2)))

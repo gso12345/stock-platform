@@ -101,6 +101,23 @@ class Test예상치:
         assert client.get("/api/v1/stocks/US/ZES/earnings").json()["eps_estimate"] == 5.1641
         assert 야후["부른수"] == 1, "야후에 또 물었다"
 
+    def test_예상치가_빈_옛_기록은_하루_안이라도_다시_받는다(self, client, 야후, monkeypatch):
+        """고치기 전에 담긴 기록은 예상치가 늘 비어 있다 — 그대로 믿으면 오늘 열어 본 종목은 내일에야 나온다"""
+        옛것 = {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": None, "revenue_estimate": None}
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (dict(옛것), 2.0))
+        assert client.get("/api/v1/stocks/KR/005930/earnings").json()["eps_estimate"] == 5.1641
+        # 그런데 야후가 막혔으면 옛 기록이라도 — 발표일까지 사라지면 안 된다
+        cache.delete(A.실적열쇠("005930", "KR"))
+        F.잊기(A.실적열쇠("005930", "KR"))
+        야후["일정"] = RuntimeError("막힘")
+        assert client.get("/api/v1/stocks/KR/005930/earnings").json()["upcoming"] == ["2027-01-14"]
+
+    def test_지금_판의_기록은_하루_동안_그대로(self, client, 야후, monkeypatch):
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (
+            {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": 7.0, "revenue_estimate": None, "_판": A.실적판}, 2.0))
+        assert client.get("/api/v1/stocks/KR/005930/earnings").json()["eps_estimate"] == 7.0
+        assert 야후["부른수"] == 0, "담긴 지 두 시간 된 기록이 있는데 야후에 물었다"
+
     def test_숫자가_아니면_빈칸(self, client, 야후):
         야후["줄"] = {"fin_currency": "USD"}
         야후["일정"] = {**_일정, "Earnings Average": None, "Revenue Average": float("nan")}
