@@ -14,6 +14,7 @@ from app.core.utils import safe_float as _safe
 from app.core.느린모듈 import pd, yf
 from app.core.cpu import 낮은_우선순위
 from app.core.겹침 import 한번만_스레드
+from app.services.market.야후열쇠 import 야후열쇠_걸기
 
 log = logging.getLogger(__name__)
 
@@ -103,9 +104,10 @@ def 야후세션():
         return None
 
 
-# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 연다
+# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 열고 열쇠를 아끼게 한다
 yf.읽은뒤(야후세션_시한_걸기)
 yf.읽은뒤(야후저장소_준비)
+yf.읽은뒤(야후열쇠_걸기)
 
 # 일봉은 history(raise_errors=True) 로 받는다(아래 _야후일봉). yfinance 는 이 인자 대신 전역 설정
 # (yf.config.debug.hide_exceptions)을 끄라고 경고하지만, 전역을 끄면 앱의 다른 야후 호출이 모두 예외를 던지게 된다.

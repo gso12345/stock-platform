@@ -66,8 +66,13 @@ def _야후_쉼_풀기():
         try:
             from app.services.market import price_fetcher as pf
             pf._인증_막힌때 = 0.0
+            pf._맨몸_막힌때 = 0.0
             pf._spark_막힌때 = 0.0
             pf._spark_판 = "v7"
+            # 열쇠(crumb)도 — DB 에는 안 남긴다(검사용 DB 에 가짜 열쇠가 남으면 다음 검사가 그것을 쓴다)
+            from app.services.market import 야후열쇠
+            야후열쇠.다시()
+            야후열쇠.DB씀 = False
         except Exception:
             pass
     풀기()
