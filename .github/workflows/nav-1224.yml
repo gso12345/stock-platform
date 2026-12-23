@@ -1,0 +1,59 @@
+name: 점검(임시) — 네이버 해외 목록의 시가총액
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/nav-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: pip install -q yfinance==1.7.0 httpx
+      - name: 네이버 목록과 야후 견줌
+        run: |
+          cat > /tmp/f.py <<'PY'
+          import json, time, collections, httpx
+          H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Referer": "https://m.stock.naver.com/"}
+          cl = httpx.Client(headers=H, timeout=20, follow_redirects=True)
+          모, 첫 = {}, None
+          t0 = time.time(); 쪽수 = {}
+          for 거 in ("NASDAQ", "NYSE", "AMEX"):
+              for 쪽 in range(1, 61):
+                  try: r = cl.get(f"https://api.stock.naver.com/stock/exchange/{거}/marketValue", params={"page": 쪽, "pageSize": 100})
+                  except Exception as e: print(거, 쪽, repr(e)[:120]); break
+                  if r.status_code != 200: print(거, 쪽, r.status_code, r.text[:200]); break
+                  j = r.json()
+                  if 첫 is None: 첫 = j; print("모양", {k: (v if not isinstance(v, (list, dict)) else type(v).__name__) for k, v in j.items()}); print(json.dumps((j.get("stocks") or [None])[0], ensure_ascii=False)[:2500])
+                  줄 = j.get("stocks") or []
+                  새 = [z for z in 줄 if (거, z.get("symbolCode") or z.get("reutersCode")) not in 모]
+                  if not 새: break
+                  for z in 새: 모[(거, z.get("symbolCode") or z.get("reutersCode"))] = z
+                  쪽수[거] = 쪽
+                  time.sleep(.05)
+          print("받은 것", len(모), 쪽수, round(time.time() - t0, 1), "초")
+          나 = {}
+          for (거, s), z in 모.items(): 나[str(z.get("symbolCode") or "").upper().replace(".", "-")] = z
+          def 수(v):
+              try: return float(str(v).replace(",", ""))
+              except Exception: return None
+          for s in "SNDK IBKR MNST SITM EMBJ INFY TSM BRK-B BRK-A GOOGL GOOG BIP SWKS SENEA VNOM HESM ONON KLAR SUPN HSBC CET CII".split():
+              z = 나.get(s); print(s, z and {k: v for k, v in z.items() if any(x in k.lower() for x in ("market", "price", "code", "stockname", "currency", "eps", "per", "divid"))} and json.dumps({k: v for k, v in z.items() if k in ("closePrice", "marketValue", "marketValueFull", "marketValueHangeul", "marketValueKrwHangeul", "marketValueRaw", "marketValueFullRaw", "currencyType", "localTradedAt", "dividend", "dividendPayAt")}, ensure_ascii=False, default=str)[:700])
+          from yfinance.data import YfData
+          y = {}; 심 = [s for s in 나 if s]
+          for i in range(0, len(심), 100):
+              try:
+                  for q in YfData().get_raw_json("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(심[i:i + 100]), "formatted": "false"})["quoteResponse"]["result"]: y[q["symbol"]] = q
+              except Exception as e: print("묶음", i, repr(e)[:80])
+          칸들 = [k for k in next(iter(모.values())) if "arket" in k and "alue" in k]; print("시총 칸", 칸들)
+          for 칸 in 칸들:
+              비 = [(s, 수(z.get(칸)), y[s]["marketCap"], y[s].get("sharesOutstanding"), y[s].get("regularMarketPrice"), z.get("closePrice")) for s, z in 나.items() if s in y and y[s].get("marketCap") and 수(z.get(칸))]
+              if not 비: continue
+              중 = sorted(b[1] / b[2] for b in 비)[len(비) // 2]
+              나눔 = [(b[0], round(b[1] / b[2] / 중, 3), round(b[2] / 1e9, 2), b[5], b[4], b[3] and round(b[3] / 1e6, 1)) for b in 비]
+              셈 = collections.Counter("같음" if .93 < b[1] < 1.07 else "0.8~1.25" if .8 < b[1] < 1.25 else "0.5~2" if .5 < b[1] < 2 else "밖" for b in 나눔)
+              print(칸, "견준 곳", len(비), "가운데 비율", 중, dict(셈)); print([b for b in sorted(나눔, key=lambda b: -b[2]) if not .8 < b[1] < 1.25][:70])
+          print("야후에 있는데 네이버에 없는", len([s for s in y if s not in 나]))
+          PY
+          python -W ignore /tmp/f.py
