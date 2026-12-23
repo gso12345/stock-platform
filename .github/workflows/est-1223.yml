@@ -1,0 +1,34 @@
+name: 점검(임시) — 예상치가 빈 까닭과 크기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/est-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 보기
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error, urllib.parse
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(u, 시한=60):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(API + u, headers={"User-Agent": "Mozilla/5.0 (check)"}), timeout=시한); return r.status, json.loads(r.read()), time.time() - t
+              except urllib.error.HTTPError as e: return e.code, {}, time.time() - t
+              except Exception as e: return -1, {"예외": repr(e)[:100]}, time.time() - t
+          print("예상치 — 아까 비었던 미국 회사(이미 물은 종목)")
+          for m, c in (("US", "BROS"), ("US", "LEVI"), ("US", "CAVA"), ("US", "ONON"), ("US", "BIRK"), ("US", "CPNG"), ("US", "SPOT"), ("US", "CELH"), ("US", "DUOL")):
+              s, d, t = 받기(f"/stocks/{m}/{c}/earnings"); print(f"  {m}/{c} {s} {t:.1f}s", d.get("upcoming"), d.get("eps_estimate"), d.get("revenue_estimate"), "" if "eps_estimate" in d else "칸 없음", flush=True)
+          print("분기 매출과 견주기(다음 분기 예상이 말이 되나)")
+          for m, c in (("KR", "005930"), ("KR", "000660"), ("KR", "240810"), ("US", "AAPL"), ("US", "KO")):
+              s, d, t = 받기(f"/stocks/{m}/{c}/financials"); s2, e, _ = 받기(f"/stocks/{m}/{c}/earnings"); s3, h, _ = 받기(f"/stocks/{m}/{c}/metrics-history")
+              분 = [(q.get("period"), q.get("revenue")) for q in (d.get("quarterly") or [])][-6:]; 주 = [(q.get("period"), q.get("eps")) for q in (h.get("quarterly") or [])][-5:]
+              print(f"  {m}/{c} 분기 매출 {분}\n     분기 EPS {주}\n     예상 EPS {e.get('eps_estimate')} 매출 {e.get('revenue_estimate')}", flush=True)
+          print("스크리닝 표가 아는 장부 돈")
+          for 길 in ("/screening/rows?market=US&symbols=BROS,LEVI,CAVA,AAPL", "/screening/symbols?market=US&symbols=BROS,LEVI,CAVA,AAPL"):
+              s, d, t = 받기(길); print("  ", 길, s, str(d)[:300], flush=True)
