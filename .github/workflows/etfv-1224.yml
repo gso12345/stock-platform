@@ -1,0 +1,45 @@
+name: 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/etfv-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 점검
+        run: |
+          pip install -q curl_cffi 2>&1 | tail -1
+          cat > p.py <<'PY'
+          import json, time, gzip, base64, collections, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          from curl_cffi import requests as R
+          def 쪽(n):
+              u = "https://api.stock.naver.com/etf/marketValue?page=%d&pageSize=100" % n
+              for _ in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer": "https://m.stock.naver.com/"}), timeout=15) as f: return json.loads(f.read())
+                  except Exception as e: 끝 = type(e).__name__; time.sleep(0.5)
+              print("@@ 못받은쪽", n, 끝, flush=True); return {}
+          t = time.time(); 첫 = 쪽(1); 수 = 첫["totalCount"]; print("@@ 첫", {k: v for k, v in 첫.items() if k != "etfs"}, json.dumps({k: v for k, v in 첫["etfs"][0].items() if k not in ("stockExchangeType",)}, ensure_ascii=False)[:1500], flush=True)
+          with ThreadPoolExecutor(6) as p: 쪽들 = [첫] + list(p.map(쪽, range(2, (수 + 99) // 100 + 1)))
+          다 = [x for j in 쪽들 for x in j.get("etfs", [])]
+          print("@@ 모두", len(다), round(time.time() - t, 1), "초", collections.Counter(x.get("nationType") for x in 다), collections.Counter((x.get("stockExchangeType") or {}).get("code") for x in 다), collections.Counter((x.get("currencyType") or {}).get("code") for x in 다), "배당", sum(1 for x in 다 if x.get("dividend")), "시총", sum(1 for x in 다 if x.get("marketValueRaw")), flush=True)
+          줄 = {x["symbolCode"]: [x.get("reutersCode"), x.get("stockName"), x.get("closePriceRaw"), x.get("marketValueRaw"), x.get("dividend"), x.get("dividendPayAt"), (x.get("currencyType") or {}).get("code"), x.get("nationType")] for x in 다}
+          s = R.Session(impersonate="chrome"); s.get("https://fc.yahoo.com", timeout=12); k = s.get("https://query1.finance.yahoo.com/v1/test/getcrumb", timeout=12).text; print("@@ 열쇠", len(k), flush=True)
+          심 = [x.replace(".", "-") for x in 줄]; 야 = {}
+          def 묶(i):
+              r = s.get("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(심[i:i + 200]), "fields": "regularMarketPrice,netAssets,marketCap,dividendYield,dividendRate,trailingAnnualDividendRate,trailingAnnualDividendYield,yield,quoteType", "crumb": k}, timeout=20)
+              return r.status_code, (r.json().get("quoteResponse", {}).get("result") or []) if r.status_code == 200 else []
+          for i in range(0, len(심), 200):
+              c, q = 묶(i)
+              if c != 200: print("@@ 야후", i, c, flush=True)
+              for z in q: 야[z["symbol"]] = [z.get(a) for a in ("regularMarketPrice", "netAssets", "marketCap", "dividendYield", "dividendRate", "trailingAnnualDividendRate", "yield", "quoteType")]
+          print("@@ 야후", len(야), "초", round(time.time() - t, 1), flush=True)
+          b = base64.b64encode(gzip.compress(json.dumps({"n": 줄, "y": 야}, ensure_ascii=False).encode(), 9)).decode(); 조 = [b[i:i + 60000] for i in range(0, len(b), 60000)]
+          for i, z in enumerate(조): print("@@DAT", i + 1, len(조), z, flush=True)
+          PY
+          python3 p.py
