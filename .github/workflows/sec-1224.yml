@@ -1,0 +1,48 @@
+name: 점검(임시) — 해외 회사 공시 자료
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/sec-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: SEC 가 해외 회사(IFRS) 값을 주나 · 순위에 인포시스가 몇 위인가
+        run: |
+          cat > /tmp/b.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          def 물음(u, 머리):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=머리), timeout=40) as a: return a.status, a.read()
+              except urllib.error.HTTPError as e: return e.code, e.read()[:300]
+              except Exception as e: return type(e).__name__, b""
+          P = "https://data.sec.gov/api/xbrl/frames/"
+          쓸 = None
+          for 이름 in ("screener-check/1.0", "Mozilla/5.0 (compatible; screener-check/1.0)"):
+              s, b = 물음(P + "us-gaap/Revenues/USD/CY2025.json", {"User-Agent": 이름, "Accept": "application/json"}); print(이름, s, len(b), b[:160] if s != 200 else ""); time.sleep(1)
+              if s == 200: 쓸 = 이름; break
+          if 쓸:
+              for 길 in ("ifrs-full/Revenue/USD/CY2025", "ifrs-full/Revenue/USD/CY2024", "ifrs-full/RevenueFromContractsWithCustomers/USD/CY2025", "ifrs-full/ProfitLoss/USD/CY2025", "ifrs-full/ProfitLossAttributableToOwnersOfParent/USD/CY2025", "ifrs-full/ProfitLoss/EUR/CY2025", "ifrs-full/ProfitLoss/JPY/CY2025", "ifrs-full/Assets/USD/CY2025Q4I", "ifrs-full/Equity/EUR/CY2025Q4I", "ifrs-full/ProfitLoss/USD/CY2023", "us-gaap/ProfitLoss/JPY/CY2025"):
+                  s, b = 물음(P + 길 + ".json", {"User-Agent": 쓸, "Accept": "application/json"}); n = None
+                  if s == 200:
+                      j = json.loads(b); n = len(j.get("data") or []); 본 = [d["entityName"] for d in j["data"][:4]]
+                  print(길, s, n, 본 if s == 200 else b[:120]); time.sleep(0.5)
+              for cik, 이름 in (("0001089113", "HSBC"), ("0000313838", "SONY"), ("0001000184", "SAP"), ("0000353278", "NVO")):
+                  s, b = 물음(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json", {"User-Agent": 쓸, "Accept": "application/json"})
+                  if s == 200:
+                      f = json.loads(b)["facts"]; 답 = {}
+                      for 분류, 칸 in (("ifrs-full", "ProfitLoss"), ("ifrs-full", "Revenue"), ("ifrs-full", "Equity")):
+                          for 돈, 값 in ((f.get(분류) or {}).get(칸) or {}).get("units", {}).items(): 답[f"{칸}/{돈}"] = [(v.get("start"), v["end"], v["val"], v.get("form"), v.get("frame")) for v in 값[-4:]]
+                      print(이름, list(f), 답)
+                  else: print(이름, s, b[:120])
+                  time.sleep(0.5)
+          for 칸 in ("시가총액",):
+              import urllib.parse
+              s, b = 물음("https://stock-platform-ksmu.onrender.com/api/v1/dashboard/rankings/us?category=" + urllib.parse.quote(칸), {"User-Agent": "Mozilla/5.0"})
+              j = json.loads(b); 줄 = j.get("items") or j.get("results") or j if isinstance(j, dict) else j
+              print("운영 해외 순위", s, [(x.get("symbol"), round((x.get("market_cap") or 0) / 1e9)) for x in (줄 if isinstance(줄, list) else next((v for v in 줄.values() if isinstance(v, list)), []))][:50])
+          PY
+          python3 /tmp/b.py
