@@ -1,0 +1,28 @@
+name: "점검(임시) — 실적 예상치가 왜 비나"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/est-1224.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"
+          def 물음(p):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + p, headers={"User-Agent": "deploy-check"}), timeout=60) as r: d = json.load(r)
+              except urllib.error.HTTPError as e: d = {"_": e.code}
+              except Exception as e: d = {"_": type(e).__name__}
+              return d, round(time.time() - t, 2)
+          def 때(): return time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          for s in ("CAVA", "TSM", "AAPL", "CELH", "MRVL", "NFLX", "PLTR", "ADBE", "NKE"):
+              d, 초 = 물음(f"/api/v1/stocks/US/{s}/earnings"); print(때(), "실적", s, 초, json.dumps(d, ensure_ascii=False)[:300], flush=True)
+              f, 초 = 물음(f"/api/v1/stocks/US/{s}/forecasts"); print(때(), "전망", s, 초, f.get("fin_fx"), [(x.get("period"), x.get("eps_est"), x.get("revenue_est")) for x in (f.get("annual") or [])[-2:]], [(x.get("period"), x.get("eps_est"), x.get("revenue_est")) for x in (f.get("quarterly") or [])[-2:]], f.get("_") or "", flush=True)
+              time.sleep(6.5)
+          for s in ("CAVA", "TSM", "AAPL", "CELH", "MRVL", "NFLX", "PLTR", "ADBE", "NKE"):
+              d, 초 = 물음(f"/api/v1/stocks/US/{s}/earnings"); print(때(), "다시", s, 초, d.get("eps_estimate"), d.get("revenue_estimate"), d.get("upcoming"), flush=True); time.sleep(1)
+          PY
