@@ -779,24 +779,31 @@ def _배경갱신(ck: str, feeds: list, limit_per_source: int, total_limit: int)
         _refreshing.pop(ck, None)
 
 
-def _뉴스가져오기(ck: str, feeds: list, limit_per_source: int, total_limit: int) -> list[dict]:
+def _뒤에서_받기(ck: str, feeds: list, limit_per_source: int, total_limit: int) -> None:
+    """갱신을 배경에 맡긴다 — 이미 누가 받는 중이면 그냥 둔다."""
+    if _refreshing.get(ck):
+        return
+    _refreshing[ck] = True
+    try:
+        background_executor.submit(_배경갱신, ck, feeds, limit_per_source, total_limit)
+    except Exception:
+        # 밀어 넣는 것 자체가 실패하면(풀이 닫혔다든지) 표시를 그대로
+        # 두면 안 된다 — 그 뒤로 뉴스가 영영 안 갱신된다
+        _refreshing.pop(ck, None)
+
+
+def _뉴스가져오기(ck: str, feeds: list, limit_per_source: int, total_limit: int, 기다림: bool = True) -> list[dict]:
     """캐시 → 지난 값 → (한 번만) 직접 수집.
 
-    어느 갈래로 가든 요청을 오래 잡지 않는 것이 규칙이다."""
+    어느 갈래로 가든 요청을 오래 잡지 않는 것이 규칙이다. 기다림=False 면 담아 둔 것이 하나도 없을 때도 훑는 것을
+    기다리지 않는다 — 배경에 맡기고 빈 목록을 준다(종목 뉴스처럼 다른 출처가 있어 이것이 덤인 곳이 쓴다)."""
     if c := cache.get(ck):
         return _strip_ts(c)
 
     stale = cache.get_stale(ck)
     if stale:
         # 지난 값이 있으면 그걸 주고 갱신은 배경으로 넘긴다
-        if not _refreshing.get(ck):
-            _refreshing[ck] = True
-            try:
-                background_executor.submit(_배경갱신, ck, feeds, limit_per_source, total_limit)
-            except Exception:
-                # 밀어 넣는 것 자체가 실패하면(풀이 닫혔다든지) 표시를 그대로
-                # 두면 안 된다 — 그 뒤로 뉴스가 영영 안 갱신된다
-                _refreshing.pop(ck, None)
+        _뒤에서_받기(ck, feeds, limit_per_source, total_limit)
         return _strip_ts(stale)
 
     # 여기부터가 캐시가 통째로 빈 상태(재시작 직후)다.
@@ -804,6 +811,9 @@ def _뉴스가져오기(ck: str, feeds: list, limit_per_source: int, total_limit
         return []                      # 방금 훑었는데 빈손이었다
     if _refreshing.get(ck):
         return []                      # 이미 누가 훑는 중 — 줄 서지 않는다
+    if not 기다림:
+        _뒤에서_받기(ck, feeds, limit_per_source, total_limit)
+        return []
     _refreshing[ck] = True
     try:
         return _do_refresh_news(ck, feeds, limit_per_source, total_limit)
@@ -811,8 +821,8 @@ def _뉴스가져오기(ck: str, feeds: list, limit_per_source: int, total_limit
         _refreshing.pop(ck, None)
 
 
-def get_kr_news(limit_per_source: int = 40, total_limit: int = 800) -> list[dict]:
-    return _뉴스가져오기("news:kr", KR_FEEDS, limit_per_source, total_limit)
+def get_kr_news(limit_per_source: int = 40, total_limit: int = 800, 기다림: bool = True) -> list[dict]:
+    return _뉴스가져오기("news:kr", KR_FEEDS, limit_per_source, total_limit, 기다림)
 
 
 def _주기갱신(ck: str, feeds: list, limit_per_source: int, total_limit: int) -> None:
@@ -833,9 +843,14 @@ def refresh_us_news() -> None:
     _주기갱신("news:us", US_FEEDS, 35, 500)
 
 
-def get_us_news(limit_per_source: int = 35, total_limit: int = 500) -> list[dict]:
+def get_us_news(limit_per_source: int = 35, total_limit: int = 500, 기다림: bool = True) -> list[dict]:
     """해외(미국 등) 증시·경제 뉴스 — 해외 언론사 RSS(Yahoo Finance/CNBC 등)에서 직접 수집"""
-    return _뉴스가져오기("news:us", US_FEEDS, limit_per_source, total_limit)
+    return _뉴스가져오기("news:us", US_FEEDS, limit_per_source, total_limit, 기다림)
+
+
+def 종합뉴스_담겼나(시장: str) -> bool:
+    """종합 뉴스(kr·us)를 한 번이라도 받아 담았나 — 막 깨어난 서버는 아직이다"""
+    return bool(cache.get_stale(f"news:{시장}"))
 
 
 def pick_top_image_first(articles: list, limit: int) -> list:

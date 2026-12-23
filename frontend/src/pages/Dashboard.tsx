@@ -423,7 +423,7 @@ const RankingPanel = memo(function RankingPanel({
         <Trophy size={16} className="text-text-muted classic:w-[14px] classic:h-[14px]" />
         <h2 className="text-lg font-bold tracking-tight text-text-primary classic:text-sm classic:font-semibold classic:tracking-normal">{isKR ? "국내" : "해외"} 순위</h2>
         {기준시각 && (
-          <span className="ml-auto text-2xs text-text-muted font-mono" title={isKR ? "순위를 받은 시각" : "미국 정규장 마지막 체결 시각"}>
+          <span className="ml-auto text-2xs text-text-muted font-mono" title={isKR ? "국내 시장 마지막 체결 시각" : "미국 정규장 마지막 체결 시각"}>
             {기준시각} 기준
           </span>
         )}

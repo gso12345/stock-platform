@@ -57,6 +57,10 @@ _US_NAME_KO = {
 }
 
 
+#: 종합 뉴스가 아직 안 담겼을 때(서버가 막 깨어났을 때) 종목 뉴스를 담아 두는 시간(초)
+종합뉴스_없을때초 = 60
+
+
 def _us_search_terms(symbol: str, name: str | None) -> list[str]:
     """해외 종합피드에서 이 종목을 언급한 기사를 찾기 위한 검색어 목록"""
     terms = []
@@ -462,7 +466,7 @@ async def get_stock_news(
     if (지난 := 예산_쓰기(request, "news", cache.get_stale(ck))) is not None:
         return _응답(지난, sort)
 
-    from app.services.news_service import _add_trending_score, get_kr_news, get_us_news, _safe_url
+    from app.services.news_service import _add_trending_score, get_kr_news, get_us_news, 종합뉴스_담겼나, _safe_url
     code6 = symbol.replace(".KS","").replace(".KQ","")
 
     if market == "KR":
@@ -492,7 +496,7 @@ async def get_stock_news(
 
         def _match_feed_kr():
             matched = [
-                dict(a) for a in get_kr_news()
+                dict(a) for a in get_kr_news(기다림=False)
                 if stock_name in a.get("title", "") or stock_name in a.get("summary", "")
             ]
             for a in matched:
@@ -542,7 +546,7 @@ async def get_stock_news(
                         return True
                 return False
             matched = [
-                dict(a) for a in get_us_news()
+                dict(a) for a in get_us_news(기다림=False)
                 if _hit(a.get("title", "")) or _hit(a.get("summary", ""))
             ]
             for a in matched:
@@ -601,5 +605,7 @@ async def get_stock_news(
     if result:
         result = _add_trending_score(result)
 
-    cache.set(ck, result, 300)
+    # 종합 뉴스(언론사 49곳)는 기다리지 않는다 — 막 깨어난 서버에서는 훑는 데 10초가 넘고, 종목 기사는 대부분 네이버·구글에서
+    # 온다. 아직 안 담겼으면 짧게만 담아 두고, 다 훑은 뒤의 다음 조회에서 그 기사까지 섞는다
+    cache.set(ck, result, 300 if 종합뉴스_담겼나("kr" if market == "KR" else "us") else 종합뉴스_없을때초)
     return _응답(result, sort)

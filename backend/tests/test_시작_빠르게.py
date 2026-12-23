@@ -284,3 +284,20 @@ class Test깨어있기:
     def test_한_번_못_닿아도_15분_안에_다시_한다(self, monkeypatch):
         두드림 = self._돌려(monkeypatch, lambda 지금: 0.0, [False, False, True], 2000)
         assert 두드림[2] - 0 < 900, 두드림
+
+
+class Test쓰레기_청소:
+    def test_뜰_때_읽은_것은_다시_훑지_않는다(self):
+        import gc
+        from app.core import memory
+        try:
+            assert memory.얼리기() > 50_000
+            assert len(gc.get_objects()) < 5_000, "얼린 뒤에도 청소가 살아 있는 것을 거의 다 훑는다"
+        finally:
+            gc.unfreeze()
+
+    def test_시작_프리페치가_라이브러리를_읽은_뒤에_얼린다(self):
+        import inspect
+        from app.services import scheduler
+        글 = inspect.getsource(scheduler.run_startup_prefetch)
+        assert 글.index("refresh_us_indices()") < 글.index("memory.얼리기") < 글.index("startup_jobs = []")

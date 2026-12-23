@@ -978,6 +978,10 @@ async def run_startup_prefetch():
         loop.run_in_executor(None, get_kr_rates),
         return_exceptions=True,
     )
+    # 여기까지 오면 큰 라이브러리도 다 읽었다(core/느린모듈) — 이제부터 쓰레기 청소가 그것들을 다시 훑지 않게 얼린다
+    얼린수 = await loop.run_in_executor(None, memory.얼리기)
+    log.info(f"뜰 때 읽은 객체 {얼린수:,}개를 청소 대상에서 뺐습니다")
+
     # 종목 갱신 (후순위) — 장이 열려 있을 때만.
     # 전 사용자 보유종목 선제 캐싱(refresh_held_symbols)은 뺐다. 시작 시점엔
     # 아무도 보고 있지 않고, 누군가 화면을 열면 refresh_watched_loop 가

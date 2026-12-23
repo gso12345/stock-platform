@@ -255,12 +255,12 @@ async def _fetch_fin_원천(symbol: str, market: str) -> dict:
 
 
 async def _yf_financials(symbol: str, market: str) -> dict:
-    from app.core.느린모듈 import yf
+    from app.services.market import 야후재무
     from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():
-        t = yf.Ticker(yf_sym)
+        표 = 야후재무.여섯표(yf_sym)          # 지표 추이(metrics-history)와 한 벌을 나눠 쓴다
         result = {"annual": [], "quarterly": []}
 
         def sv(df, row, col):
@@ -277,10 +277,8 @@ async def _yf_financials(symbol: str, market: str) -> dict:
         ]
         for (fa, ca, ba, key) in pairs:
             try:
-                fin = getattr(t, fa, None)
-                cf  = getattr(t, ca, None)
-                bal = getattr(t, ba, None)
-                if fin is None or fin.empty:
+                fin, cf, bal = 표[fa], 표[ca], 표[ba]
+                if fin.empty:
                     continue
                 rows = []
                 for col in fin.columns:
@@ -301,14 +299,14 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                         "ebitda":       정수(손익["EBITDA"]),
                         "eps":          손익["EPS"],
                     }
-                    if cf is not None and not cf.empty and col in cf.columns:
-                        rd["operating_cf"] = sv(cf, "Operating Cash Flow", col) or sv(cf, "Total Cash From Operating Activities", col)
-                        rd["investing_cf"] = sv(cf, "Investing Cash Flow", col) or sv(cf, "Total Cash From Investing Activities", col)
-                        rd["financing_cf"] = sv(cf, "Financing Cash Flow", col) or sv(cf, "Total Cash From Financing Activities", col)
+                    if col in cf.columns:
+                        rd["operating_cf"] = sv(cf, "Operating Cash Flow", col)
+                        rd["investing_cf"] = sv(cf, "Investing Cash Flow", col)
+                        rd["financing_cf"] = sv(cf, "Financing Cash Flow", col)
                         rd["capex"]         = sv(cf, "Capital Expenditure", col)
                         fcf, cap = rd.get("operating_cf"), rd.get("capex")
                         rd["free_cf"] = (fcf + cap) if fcf and cap else None
-                    if bal is not None and not bal.empty and col in bal.columns:
+                    if col in bal.columns:
                         rd["total_debt"]   = sv(bal, "Total Debt", col)
                         rd["total_equity"] = sv(bal, "Stockholders Equity", col) or sv(bal, "Common Stock Equity", col)
                         rd["total_assets"] = sv(bal, "Total Assets", col)

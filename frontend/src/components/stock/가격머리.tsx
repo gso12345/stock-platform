@@ -111,7 +111,7 @@ function 가격머리({
           오른쪽 끝이다 — 누르면 가격이 길어져도 단추가 가격 아래로 떨어지지 않는다(사용자: "원화환산 누르면 버튼이 종목
           밑으로 내려가는 거 별로야"). 환율은 단추 밑에 늘 작게 적는다. 국내 종목은 오른쪽이 비므로, NXT 시세가 없으면
           시각을 등락과 같은 줄 오른쪽 끝에 둔다(시각 혼자 한 줄을 차지하지 않게) */}
-      <div className="px-1 pb-3 flex flex-col gap-2">
+      <div className="pb-3 flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5 min-w-0" data-testid="가격줄">
             <span className="font-mono font-bold text-text-primary num text-[2.125rem] leading-none whitespace-nowrap" style={가격글씨}>{가격문자}</span>

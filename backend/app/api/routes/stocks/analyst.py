@@ -425,19 +425,17 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
         return {}                              # 남이 받는 중 — 줄 서지 않는다(곧 담긴다)
     예산_쓰기(request, "analyst")              # 지난 값이 없다 — 다 썼으면 429
     fetchcache._받는중[ck] = __import__("time").time()
-    try:
-        try:
-            result = await asyncio.wait_for(
-                asyncio.get_running_loop().run_in_executor(None, _fetch),
-                timeout=20
-            )
-        except Exception:
-            result = {}
 
-        # KR 종목: Naver 컨센서스 목표주가·의견 보완
-        if market == "KR":
-            naver_analyst = await _fetch_kr_analyst()
-            # Naver 데이터를 우선, yfinance로 보완
+    async def _빈손(): return {}
+    try:
+        # 야후와 네이버(국내)를 함께 묻는다 — 예전엔 야후가 다 온 뒤에야 네이버에 물어 그만큼 더 기다렸다
+        result, naver_analyst = await asyncio.gather(
+            asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, _fetch), timeout=20),
+            _fetch_kr_analyst() if market == "KR" else _빈손(),
+            return_exceptions=True)
+        result = {} if isinstance(result, BaseException) else result
+        # 네이버 값을 앞세우고 야후로 메운다
+        if not isinstance(naver_analyst, BaseException):
             result = {**result, **naver_analyst}
 
         _enrich_analyst_fallback(result, yf_sym, market, symbol)

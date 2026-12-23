@@ -133,7 +133,8 @@ def _fetch_futures_yf() -> list:
 def _batch_close(symbols: list) -> "pd.DataFrame | None":
     """여러 심볼을 yf.download 1회로 배치 조회 — 순차 N회 → 1회"""
     try:
-        raw = yf.download(symbols, period="5d", progress=False, auto_adjust=True)
+        from app.services.market.yf_service import 야후세션
+        raw = yf.download(symbols, period="5d", progress=False, auto_adjust=True, session=야후세션())
         if raw.empty:
             return None
         if hasattr(raw.columns, "levels"):
@@ -299,6 +300,87 @@ _네이버_금리목록주소 = [
     "https://m.stock.naver.com/api/rate/index",
     "https://m.stock.naver.com/api/market/domestic/interest",
 ]
+
+#: 네이버 시장지표의 새 API — 네이버 증권 '시장지표' 화면이 쓰는 주소다. 세 번 물으면 국내 금리가 다 온다
+_네이버지표_주소 = "https://api.stock.naver.com/marketindex/"
+_네이버지표_길 = ("standardInterest", "domesticInterest", "bond/nation/KOR")
+
+#: 그 API 의 코드 → 화면 이름(실측 12/23: 기준금리 3.25 · CD 3.42 · 콜 3.266 · 국고채 3년 3.475 …)
+_네이버지표_이름 = {
+    "KROCRT=ECIX": "한국 기준금리",
+    "KFIA114000":  "CD금리(91일)",
+    "KR3YT=RR":    "국고채 3년",
+    "KR5YT=RR":    "국고채 5년",
+    "KR10YT=RR":   "국고채 10년",
+    "KRCALLBOKK":  "콜금리(1일)",
+    "KFIA103009":  "회사채 AA- 3년",
+    "KFIA103010":  "회사채 BBB- 3년",
+    "KRCOFIXMANF": "코픽스",
+}
+
+#: 이보다 오래전에 바뀐 값에는 변동을 적지 않는다(일). 기준금리·코픽스는 한 번 정해지면 몇 주씩 그대로인데, API 는 '지난
+#: 결정과의 차이' 를 계속 준다 — 그대로 실으면 화면에 '+25.0bp' 가 몇 주씩 떠 오늘 오른 것처럼 읽힌다
+_금리변동_며칠 = 5
+
+
+def _fetch_kr_rates_네이버지표() -> "tuple[list, dict | None]":
+    """네이버 시장지표 새 API 로 국내 금리를 받는다 → (금리들, CD금리).
+
+    아래 두 옛 주소(모바일 /api/rate/…, PC marketindex/interestDailyQuote)는 네이버가 없앴다(실측 12/23: 404·410).
+    그래서 화면의 기준금리·CD금리가 코드에 적어 둔 값(2.75%·3.62%)에 멈춰 있었고 — 진짜는 3.25%·3.42% — 국고채·콜금리·
+    회사채는 아예 안 떴다."""
+    import datetime
+    원천 = "네이버 시장지표(API)"
+    머리 = {"User-Agent": "Mozilla/5.0 (Linux; Android 10; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/120.0 Mobile Safari/537.36",
+            "Accept": "application/json, text/plain, */*", "Referer": "https://m.stock.naver.com/"}
+
+    def 받기(길: str) -> list:
+        try:
+            r = httpx.get(_네이버지표_주소 + 길, headers=머리, timeout=6, verify=SSL)
+            if r.status_code != 200:
+                _응답_남기기(원천, f"{길} HTTP {r.status_code}")
+                return []
+            d = r.json()
+        except Exception as e:
+            _응답_남기기(원천, f"{길} 연결 실패({type(e).__name__})")
+            return []
+        if isinstance(d, list):
+            return d
+        _응답_남기기(원천, f"{길} 모양이 다름")
+        return []
+
+    풀 = _ThreadPool(max_workers=len(_네이버지표_길))
+    try:
+        묶음들 = list(풀.map(받기, _네이버지표_길))
+    finally:
+        풀.shutdown(wait=False)
+
+    오늘 = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
+    모은: dict = {}
+    for x in (x for 묶음 in 묶음들 for x in 묶음 if isinstance(x, dict)):
+        이름 = _네이버지표_이름.get(str(x.get("reutersCode") or ""))
+        if not 이름 or 이름 in 모은:
+            continue
+        try:
+            값 = float(str(x.get("closePrice") or "").replace(",", ""))
+        except ValueError:
+            continue
+        if not 0 < 값 < 30:
+            continue
+        try:
+            변동 = float(str(x.get("fluctuations") or 0).replace(",", ""))
+            날 = datetime.date.fromisoformat(str(x.get("localTradedAt") or "")[:10])
+            if (오늘 - 날).days > _금리변동_며칠:
+                변동 = 0.0
+        except ValueError:
+            변동 = 0.0
+        모은[이름] = {"name": 이름, "value": round(값, 3), "change": round(변동, 3), "change_rate": round(변동, 3),
+                      "unit": "%", "is_rate": True}
+    # 화면에 놓이는 차례는 위 표를 따른다
+    금리들 = [모은[이름] for 이름 in _네이버지표_이름.values() if 이름 in 모은]
+    return [x for x in 금리들 if x["name"] != "CD금리(91일)"], 모은.get("CD금리(91일)")
+
 
 #: 네이버 개별 금리 코드 후보. (화면 이름, CD인가, 후보 코드들)
 _네이버_금리후보: list = [
@@ -1013,31 +1095,44 @@ def _do_fetch_kr_rates() -> list:
     그밖: list = []                  # 콜금리·회사채·CP·코픽스 등
     cd_override: "dict | None" = None
 
-    # 1순위: 네이버 모바일 API (주식/환율과 동일 도메인, 서버에서 작동)
+    def _갈라담기(받은: list, cd: "dict | None") -> None:
+        """국고채와 '그 밖의 금리' 를 갈라, 아직 없는 것만 담는다.
+
+        예전에는 국고채만 골라 담고 나머지(콜금리·회사채·CP·코픽스)는 버렸다."""
+        nonlocal base, bonds, 그밖, cd_override
+        if not base and (새기준 := next((r for r in 받은 if "기준금리" in r["name"]), None)):
+            base = 새기준
+            cache.set("extra:kr_base_rate", base, 86400)
+        bonds = _국고채_채우기(bonds, [r for r in 받은 if "국고채" in r["name"]])
+        있는것 = {x["name"] for x in 그밖}
+        그밖 = 그밖 + [r for r in 받은 if "국고채" not in r["name"] and "기준금리" not in r["name"] and r["name"] not in 있는것]
+        cd_override = cd_override or cd
+
+    # 1순위: 네이버 시장지표의 새 API — 세 번 물으면 아래 원천들이 나눠 맡던 것이 다 온다
     try:
-        naver_rates, naver_cd = _fetch_kr_rates_naver()
-        if not base:
-            base = next((r for r in naver_rates if "기준금리" in r["name"]), None)
-            if base:
-                cache.set("extra:kr_base_rate", base, 86400)
-        """국고채와 '그 밖의 금리' 를 갈라 담는다.
-
-        예전에는 국고채만 골라 담고 나머지는 버렸다. 위 _display 가
-        새로 알아보게 된 것들(콜금리·회사채·CP·코픽스)이 여기서 또
-        떨어지면 살린 뜻이 없다.
-
-        둘을 `if not bonds` 안에 같이 묶어 두지 않는다 — 네이버가
-        국고채는 안 주고 콜금리만 줄 수도 있는데, 묶어 두면 그때
-        국고채가 없다는 이유로 콜금리까지 못 담는다."""
-        bonds = [r for r in naver_rates if "국고채" in r["name"]]
-        그밖 = [r for r in naver_rates
-                if "국고채" not in r["name"] and "기준금리" not in r["name"]]
-        if naver_cd:
-            cd_override = naver_cd
-        _남기기("네이버 모바일 API", "받음" if naver_rates else "빈손",
-                len(naver_rates), naver_rates)
+        새금리, 새cd = _fetch_kr_rates_네이버지표()
+        _갈라담기(새금리, 새cd)
+        받은것 = 새금리 + ([새cd] if 새cd else [])
+        _남기기("네이버 시장지표(API)", "받음" if 받은것 else "빈손", len(받은것), 받은것)
     except Exception as e:
-        _남기기("네이버 모바일 API", f"실패({type(e).__name__})")
+        _남기기("네이버 시장지표(API)", f"실패({type(e).__name__})")
+
+    있는이름 = {x["name"] for x in 그밖}
+    다있나 = bool(base and cd_override and not _빠진_국고채(bonds)
+                  and {"콜금리(1일)", "회사채 AA- 3년", "회사채 BBB- 3년"} <= 있는이름)
+
+    # 2순위: 네이버 모바일 API 의 옛 주소. 12/23 현재 다 없어진 주소지만(404·410) 위가 모자랄 때를 위해 남겨 둔다 —
+    # 안 되는 후보는 스스로 쉰다(금리쉼표)
+    if 다있나:
+        _남기기("네이버 모바일 API", "건너뜀(이미 있음)")
+    else:
+        try:
+            naver_rates, naver_cd = _fetch_kr_rates_naver()
+            _갈라담기(naver_rates, naver_cd)
+            _남기기("네이버 모바일 API", "받음" if naver_rates else "빈손",
+                    len(naver_rates), naver_rates)
+        except Exception as e:
+            _남기기("네이버 모바일 API", f"실패({type(e).__name__})")
 
     def _채우기(원천: str, 부르기, 조건: bool = True):
         """원천 하나를 시도하고, 없던 것만 채우고, 결과를 남긴다.
@@ -1057,13 +1152,12 @@ def _do_fetch_kr_rates() -> list:
         except Exception as e:
             _남기기(원천, f"실패({type(e).__name__}: {str(e)[:60]})")
 
-    # 2순위: 네이버 시장지표 페이지 (키가 필요 없고, 코드가 주소에 드러나 있다)
+    # 3순위: 네이버 시장지표 페이지 (키가 필요 없고, 코드가 주소에 드러나 있다)
     #
-    # 콜금리·회사채·CP 가 여기 다 있다. 위 모바일 API 는 금리 코드가
-    # 짐작이었는데 이쪽은 사람이 브라우저로 열어 확인할 수 있는 주소다.
+    # 콜금리·회사채·CP 가 여기 다 있었다. 이 주소도 이제 없다(12/23 실측 404) — 위가 모자랄 때만 묻는다.
     부족한것 = {"콜금리", "회사채", "CP"}
     있는이름 = " ".join(x["name"] for x in 그밖)
-    if any(k not in 있는이름 for k in 부족한것):
+    if not 다있나 and any(k not in 있는이름 for k in 부족한것):
         _채우기("네이버 시장지표(HTML)", _fetch_kr_rates_시장지표)
         # 여기서 국고채도 같이 오면 그쪽으로도 채운다
         국고채들 = [x for x in 그밖 if "국고채" in x["name"]]
@@ -1075,7 +1169,7 @@ def _do_fetch_kr_rates() -> list:
             if cd_override:
                 그밖 = [x for x in 그밖 if "CD금리" not in x["name"]]
 
-    # 3순위: 한국은행 ECOS API — 기준금리·국고채
+    # 4순위: 한국은행 ECOS API — 기준금리·국고채
     if not base or _빠진_국고채(bonds):
         try:
             bok_base, bok_bonds = _fetch_bok_rates_ecos()
@@ -1131,13 +1225,13 @@ def _do_fetch_kr_rates() -> list:
 
     # CD금리: 위 소스 중 하나에서 얻었거나, 캐시·정적 값
     cd_rate = cd_override or cache.get_stale("extra:cd_rate") or \
-        {"name": "CD금리(91일)", "value": 3.62, "change": 0.0, "change_rate": 0.0, "unit": "%", "is_rate": True, "_static": True}
+        {"name": "CD금리(91일)", "value": 3.42, "change": 0.0, "change_rate": 0.0, "unit": "%", "is_rate": True, "_static": True}
     cache.set("extra:cd_rate", cd_rate, 86400)
 
     # 기준금리: 위 소스 없으면 캐시 or 정적 값 (BOK 변경 빈도 낮음)
     if not base:
         base = cache.get_stale("extra:kr_base_rate") or \
-            {"name": "한국 기준금리", "value": 2.75, "change": 0.0, "change_rate": 0.0, "unit": "%", "is_rate": True, "_static": True}
+            {"name": "한국 기준금리", "value": 3.25, "change": 0.0, "change_rate": 0.0, "unit": "%", "is_rate": True, "_static": True}
 
     # 순서: 원/유로 → 원/100엔 → 기준금리 → CD금리 → 국고채 3/5/10년 → VKOSPI
     #
@@ -1220,7 +1314,7 @@ def _do_fetch_kr_rates() -> list:
     그래서 여기서는 **원천에서 실제로 받은 것이 있나**만 본다.
 
     '금리가 하나라도 있나' 로는 안 된다 — 아무 데서도 못 받으면 위에서
-    정적 기본값(기준금리 2.75%)을 하나 세우기 때문에 그 조건이 늘 참이
+    정적 기본값(기준금리)을 하나 세우기 때문에 그 조건이 늘 참이
     된다. 검사로 잡았다. 정적 표시(_static)가 붙은 것을 빼고 센다."""
     받아온것 = [x for x in rates if x.get("is_rate") and not x.get("_static")]
     온전한가 = bool(받아온것)

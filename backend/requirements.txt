@@ -35,7 +35,7 @@ slowapi==0.1.9
 psycopg2-binary==2.9.10
 beautifulsoup4==4.12.3
 # XXE 권고(PYSEC-2026-87)는 XML 파서를 기본 설정으로 쓸 때의 이야기다.
-# 이 앱은 lxml 을 bs4 의 HTML 파서 백엔드로만 쓰고(ranking_service), XML 은
+# 이 앱은 lxml 을 bs4 의 HTML 파서 백엔드로만 쓰고(ipo_service), XML 은
 # 표준 라이브러리 ElementTree 로 읽는다(dart_service) — 해당 없음.
 # 6.x 는 엔티티 처리 기본값이 바뀌는 메이저라 검증 없이 올리지 않는다.
 lxml==5.3.0

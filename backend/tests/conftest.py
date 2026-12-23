@@ -194,6 +194,40 @@ def _국내분기_받기_끄기():
 
 
 @pytest.fixture(autouse=True)
+def _국내금리_새주소_끄기():
+    """국내 금리 1순위(네이버 시장지표 API)를 검사에서는 묻지 않는다 — 바깥에 나갈 수 있는 곳(CI)에서는 그날의 진짜
+    금리가 와서, 옛 원천·쉼표·고정값을 보는 검사가 그 길에 닿지 못한다. 새 주소를 보는 검사(test_국내금리_새주소)는
+    진짜 함수를 따로 들고 있다가 직접 부른다"""
+    try:
+        from app.services.market import market_extras as M
+    except Exception:
+        yield
+        return
+    원래 = M._fetch_kr_rates_네이버지표
+    M._fetch_kr_rates_네이버지표 = lambda: ([], None)
+    yield
+    M._fetch_kr_rates_네이버지표 = 원래
+
+
+@pytest.fixture(autouse=True)
+def _야후재무_받기_끄기():
+    """야후 재무 시계열·월별 종가(services/market/야후재무)도 검사에서는 바깥에 묻지 않는다(= 못 받은 것).
+    그 답을 보는 검사는 _받기 를 직접 가짜로 바꾼다"""
+    try:
+        from app.services.market import 야후재무 as Y
+    except Exception:
+        yield
+        return
+    원래 = Y._받기
+
+    def 막힘(*a, **k):
+        raise OSError("검사에서는 야후에 묻지 않는다")
+    Y._받기 = 막힘
+    yield
+    Y._받기 = 원래
+
+
+@pytest.fixture(autouse=True)
 def _스크리닝_원천_끄기():
     """스크리닝 원천(KRX·SEC·네이버·DART)은 검사에서 받지 않는다 — 바깥에 나가면 느리고, 받은 것이
     검사용 DB 에 남아 다음 검사의 표에 섞인다. 들고 있는 시장 표도 검사마다 버린다

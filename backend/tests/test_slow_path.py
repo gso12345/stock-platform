@@ -87,7 +87,9 @@ def test_지난_값도_없으면_빈_값이라도_바로_준다(monkeypatch):
     async def 재기():
         시작 = time.monotonic()
         결과 = await pf.get_usdkrw()
-        return time.monotonic() - 시작, 결과
+        걸린 = time.monotonic() - 시작
+        문.set()                    # 다 쟀다 — 안 열면 asyncio.run 이 뒷정리에서 배치를 30초 기다린다
+        return 걸린, 결과
 
     try:
         걸린시간, 결과 = asyncio.run(재기())
@@ -150,6 +152,7 @@ def test_시간을_넘긴_것도_실패로_담아_둔다(monkeypatch):
             시작 = time.monotonic()
             await pf.get_usdkrw()
             걸린것.append(time.monotonic() - 시작)
+        문.set()                    # 다 쟀다 — 뒷정리에서 30초를 기다리지 않게
         return 걸린것
 
     try:
