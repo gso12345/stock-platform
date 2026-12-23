@@ -1,0 +1,58 @@
+name: 점검(임시) — 시가총액이 크게 다른 미국 회사(샌디스크)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/cap-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: pip install -q yfinance==1.7.0
+      - name: 운영(읽기만)과 야후의 시가총액·시세
+        run: |
+          cat > /tmp/f.py <<'PY'
+          import json, time, urllib.request, collections, warnings
+          warnings.filterwarnings("ignore")
+          import yfinance as yf
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸=None):
+              q = urllib.request.Request(API + 길, data=json.dumps(몸).encode() if 몸 else None, headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(q, timeout=60) as r: return json.loads(r.read())
+          줄들 = []
+          for off in range(0, 7000, 100):
+              새 = 받기("/screening/run", {"market": "US", "limit": 100, "offset": off, "sort_by": "market_cap", "sort_dir": "desc"}).get("results") or []
+              줄들 += 새; time.sleep(1.6)
+              if len(새) < 100: break
+          print("받은 줄", len(줄들), flush=True)
+          for s in ("SNDK", "CII", "BIP", "BEPC", "VALE", "INFY", "EMBJ"):
+              r = next((x for x in 줄들 if x["symbol"] == s), None); print("운영 줄", s, r and {k: r.get(k) for k in ("name", "price", "market_cap", "change_rate", "volume", "per", "pbr", "high_52w", "low_52w", "country")})
+          try: d = 받기("/stocks/US/SNDK/detail"); print("운영 상세 SNDK", {k: d.get(k) for k in ("price", "market_cap", "per", "week52_high", "week52_low")})
+          except Exception as e: print("상세", e)
+          # 야후 묶음 시세(100곳씩)로 시가총액·시세를 견준다
+          from yfinance.data import YfData
+          y = {}
+          심 = [r["symbol"] for r in 줄들]
+          for i in range(0, len(심), 100):
+              try:
+                  a = YfData().get_raw_json("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(심[i:i + 100]), "formatted": "false"})
+                  for q in a["quoteResponse"]["result"]: y[q["symbol"]] = q
+              except Exception as e: print("묶음", i, repr(e)[:100])
+              time.sleep(.3)
+          print("야후 묶음", len(y), "칸", sorted(next(iter(y.values())).keys())[:200])
+          배 = []; 시세배 = []
+          for r in 줄들:
+              q = y.get(r["symbol"])
+              if not q: continue
+              if r.get("market_cap") and q.get("marketCap"): 배.append((r["symbol"], r.get("country"), round(r["market_cap"] / q["marketCap"], 3), round(r["market_cap"] / 1e9, 2), round(q["marketCap"] / 1e9, 2), r.get("price"), q.get("regularMarketPrice"), q.get("sharesOutstanding") and round(q["sharesOutstanding"] / 1e6, 1)))
+              if r.get("price") and q.get("regularMarketPrice"): 시세배.append((r["symbol"], round(r["price"] / q["regularMarketPrice"], 3), r["price"], q["regularMarketPrice"]))
+          칸 = collections.Counter("같음" if .95 < b[2] < 1.05 else "0.8~1.25" if .8 < b[2] < 1.25 else "0.5~2" if .5 < b[2] < 2 else "밖" for b in 배); print("시가총액 운영 ÷ 야후", dict(칸))
+          print("두 배 넘게 다른 곳", len([b for b in 배 if not .5 < b[2] < 2])); [print("   ", *b) for b in sorted(배, key=lambda b: -b[4]) if not .5 < b[2] < 2][:90]
+          print("1.25~2배 다른 큰 곳"); [print("   ", *b) for b in [b for b in sorted(배, key=lambda b: -b[4]) if not .8 < b[2] < 1.25 and .5 < b[2] < 2][:40]]
+          print("시세가 3% 넘게 다른 곳", len([b for b in 시세배 if not .97 < b[1] < 1.03]), [b for b in 시세배 if not .97 < b[1] < 1.03][:60])
+          배당 = [(r["symbol"], r.get("dividend_yield"), y[r["symbol"]].get("dividendYield")) for r in 줄들 if r["symbol"] in y and y[r["symbol"]].get("dividendYield")]
+          print("배당 — 야후에 있는 곳", len(배당), "운영이 빈 곳", sum(1 for b in 배당 if b[1] is None), "크게 다른 곳", len([b for b in 배당 if b[1] is not None and not .7 < (b[1] or 0) / b[2] < 1.4]), [b for b in 배당 if b[1] is not None and not .7 < (b[1] or 0) / b[2] < 1.4][:50])
+          PY
+          python -W ignore /tmp/f.py
