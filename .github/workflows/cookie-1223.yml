@@ -1,0 +1,70 @@
+name: 점검(임시) — 야후 쿠키를 왜 매번 받나
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/cookie-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  cookie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/initial-load-performance-2RJGW
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r backend/requirements.txt 2>&1 | tail -1
+      - name: 재기
+        run: |
+          cat > /tmp/c.py <<'PY'
+          import time, collections, sys, logging
+          import yfinance as yf, yfinance.data as D
+          from yfinance.data import YfData
+          d = YfData(); 말 = collections.Counter()
+          class 듣기(logging.Handler):
+              def emit(self, r):
+                  m = r.getMessage()
+                  for 낱 in ("reusing cookie", "reusing persistent cookie", "Multiple Yahoo cookies", "cached cookie expired", "toggling", "Didn't receive crumb", "Failed to create CookieCache", "Rate"):
+                      if 낱 in m: 말[m[:110] if 낱 in ("toggling", "Multiple Yahoo cookies") else 낱] += 1
+          L = logging.getLogger("yfinance"); L.setLevel(logging.DEBUG); L.addHandler(듣기()); L.propagate = False
+          센 = collections.Counter(); 원 = d._session.request
+          def 센요청(method, url, *a, **k):
+              t, c = time.time(), time.process_time()
+              r = 원(method, url, *a, **k)
+              집 = url.split("//")[1].split("?")[0]; 집 = 집.split("/")[0] + ("/…" + 집.split("/")[-2] if "/" in 집 else "")
+              센[(집, r.status_code)] += 1; 걸[집] += time.time() - t; 씨[집] += time.process_time() - c
+              return r
+          걸, 씨 = collections.Counter(), collections.Counter(); d._session.request = 센요청
+          def 단지():
+              jar = D.cookie_jar(d._session)._cookies
+              return {dom: sorted(f"{n}{'' if c.expires else '(만료 없음)'}" for p in v.values() for n, c in p.items()) for dom, v in jar.items()}
+          def 해(이름, f):
+              센.clear(); 말.clear(); 걸.clear(); 씨.clear(); t, c = time.time(), time.process_time()
+              try: r = f(); r = getattr(r, "shape", type(r).__name__)
+              except Exception as e: r = type(e).__name__
+              print(f"{이름:26s} {time.time() - t:.2f}s CPU {time.process_time() - c:.2f}s → {r}\n     요청 {dict(센)}\n     CPU {({k: round(v, 3) for k, v in 씨.items()})}\n     말 {dict(말)}\n     단지 {단지()} · _cookie {type(d._cookie).__name__}", flush=True)
+          def 일():
+              해("미국 일봉", lambda: yf.Ticker("AAPL").history(period="5d"))
+              해("미국 일봉 또", lambda: yf.Ticker("MSFT").history(period="5d"))
+              해("미국 info", lambda: yf.Ticker("MSFT").info)
+              해("미국 재무", lambda: yf.Ticker("MSFT").financials)
+              해("국내 추천 분포", lambda: yf.Ticker("095340.KQ").recommendations_summary)
+              해("국내 의견 바뀜", lambda: yf.Ticker("095340.KQ").upgrades_downgrades)
+              해("국내 목표가", lambda: yf.Ticker("095340.KQ").analyst_price_targets)
+              해("국내 재무", lambda: yf.Ticker("095340.KQ").financials)
+              해("미국 재무 또", lambda: yf.Ticker("AAPL").balance_sheet)
+              해("없는 종목", lambda: yf.Ticker("ZZZZQQ").info)
+              해("미국 재무 또 또", lambda: yf.Ticker("AAPL").cashflow)
+          print("######## 그대로"); 일()
+          print("\n######## 받은 쿠키를 기억하면")
+          받 = YfData._get_cookie_basic
+          def 기억(self, timeout=30):
+              됐 = 받(self, timeout)
+              if 됐 and self._cookie is None: self._cookie = True
+              return 됐
+          YfData._get_cookie_basic = 기억; d._cookie = d._crumb = None; d._session.cookies.clear(); 일()
+          PY
+          python /tmp/c.py 2>&1 | cut -c1-600
