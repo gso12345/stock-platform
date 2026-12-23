@@ -291,6 +291,11 @@ async def get_us_price(symbol: str) -> dict:
         try:
             result = await _run(finnhub_service.get_quote, symbol)
             if result and result.get("price"):
+                # 시세만 온다 — 알던 이름·거래량·시가총액은 남긴다(종목 상세와 같은 규칙). 그대로 덮으면 관심종목에 담으려고
+                # 연 종목이 해외 목록에서 거래량 0 이 되어 거래 순위에서 빠졌다
+                지난 = cache.get_stale(ck) or {}
+                남길것 = {} if 지난.get("_demo") else {k: 지난[k] for k in ("name", "volume", "market_cap") if 지난.get(k)}
+                result = {**남길것, **result}
                 cache.set(ck, result, 15)
                 return result
         except Exception:
