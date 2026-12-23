@@ -133,10 +133,33 @@ class Test네이버목록:
 
     def test_먼저_온_거래소의_것을_쓰고_한_거래소가_막혀도_나머지는(self, monkeypatch):
         def 쪽(거래소, n):
-            return None if 거래소 == "NASDAQ" else {"stocks": [네줄("AA", "10" if 거래소 == "NYSE" else "99", "1"),
-                                                             네줄(거래소[:2], "7", "1")]}
+            return None if 거래소 in ("NASDAQ", "etf") else {"stocks": [네줄("AA", "10" if 거래소 == "NYSE" else "99", "1"),
+                                                                      네줄(거래소[:2], "7", "1")]}
         self._웹(monkeypatch, 쪽)
         assert N.받기()["shares"] == {"AA": 10.0, "NY": 7.0, "AM": 7.0}
+
+    def test_ETF_는_따로_있는_목록에서_60곳씩(self, monkeypatch):
+        """ETF 목록은 한 쪽 60곳까지만 주고(100 이면 400), 시세를 글자로만 준다. 받은 모양 그대로다(2026-12-24)"""
+        ETF = {"stockName": "Schwab US Dividend Equity ETF", "symbolCode": "SCHD", "reutersCode": "SCHD.K", "closePrice": "34.50",
+               "marketValueRaw": "123714407460", "dividend": "1.06", "dividendPayAt": "2026-12-14T21:00:00Z", "currencyType": {"code": "USD"}}
+        본: list = []
+        monkeypatch.setattr(N, "ETF쪽크기", 1)
+
+        def 쪽(거래소, n):
+            본.append((거래소, n))
+            if 거래소 == "etf":
+                return {"etfs": [ETF] if n == 1 else [{**ETF, "symbolCode": "AA", "marketValueRaw": "9"}] if n == 2 else []}
+            return {"stocks": [네줄("AA", "10", "1"), 네줄("BB", "20", "1")] if n == 1 else []}
+        self._웹(monkeypatch, 쪽)
+        r = N.받기()
+        assert r["shares"]["SCHD"] == pytest.approx(3.586e9, rel=1e-3) and r["dps"]["SCHD"] == 1.06
+        assert r["shares"]["AA"] == 10.0, "같은 티커면 주식 것"
+        assert r["names"] == {"AA": "회사", "BB": "회사"}, "ETF 이름은 영문이라 안 쓴다"
+        assert [n for 곳, n in 본 if 곳 == "etf"] == [1, 2, 3] and N.ETF주소.endswith("/etf/marketValue")
+
+    def test_ETF_목록이_막혀도_주식_것은_산다(self, monkeypatch):
+        self._웹(monkeypatch, lambda 거래소, n: None if 거래소 == "etf" else {"stocks": [네줄("AA", "10", "1"), 네줄("BB", "20", "1")]})
+        assert N.받기()["shares"] == {"AA": 10.0, "BB": 20.0}
 
     def test_원천은_이름과_함께_판을_달고_못_받으면_None(self, monkeypatch):
         받음 = {"names": {"A": "에이"}, "shares": {"A": 1.0}, "dps": {}}
@@ -264,6 +287,42 @@ class Test표_배당:
         표 = 지은([줄("KO", 90.0, 4.0e11)], 네표(dps={"KO": 2.12}), {"KO": {"dps": 1.94}},
                  풍부=[{"symbol": "KO", "price": 90.0, "dividend_yield": 2.27}])
         assert 표.한줄("KO")["dividend_yield"] == 2.27
+
+
+class Test해외_ETF:
+    """SCHD·JEPI 의 배당·시가총액이 비고 SPY 배당이 0.77%(실제 1.08%)였다 — 야후 요약이 막힌 서버라서. 네이버 ETF 목록으로"""
+
+    @staticmethod
+    def _표(기초, 네이버, 풍부=()):
+        return 만들기("ETF", [{"market": "ETF", "currency": "USD", **r} for r in 기초], list(풍부), {"us_nv": 네이버})
+
+    def test_주식_수와_분배금으로_낸다(self):
+        표 = self._표([{"symbol": "SCHD", "price": 34.5, "volume": 1.0e7}, {"symbol": "IBIT", "price": 26.0, "volume": 1.0e7},
+                     {"symbol": "NEW", "price": 10.0, "volume": 5.0}], 네표({"SCHD": 3.586e9, "IBIT": 1.234e9}, {"SCHD": 1.06, "IBIT": 0.0}))
+        r = 표.한줄("SCHD")
+        assert r["market_cap"] == pytest.approx(1.237e11, rel=1e-3) and r["dividend_yield"] == 3.07 and r["dividend_rate"] == 1.06
+        assert 표.한줄("IBIT")["dividend_yield"] == 0.0, "안 주는 곳은 0"
+        assert 표.한줄("NEW").get("market_cap") is None and 표.한줄("NEW").get("dividend_yield") is None
+        assert [r["symbol"] for r in 표.결과({}, "", "market_cap", True, 0, 3)[0]] == ["SCHD", "IBIT", "NEW"]
+
+    def test_묵은_야후_줄보다_먼저_다만_열_배_넘게_적으면_야후(self):
+        풍부 = [{"symbol": "SPY", "market": "ETF", "price": 732.0, "market_cap": 7.8e11, "dividend_yield": 0.77, "dividend_rate": 5.66, "beta": 1.0},
+              {"symbol": "DLCU", "market": "ETF", "price": 47.0, "market_cap": 1.38e10}]
+        표 = self._표([], 네표({"SPY": 1.079e9, "DLCU": 550000.0}, {"SPY": 7.93}), 풍부)
+        r = 표.한줄("SPY")
+        assert r["dividend_yield"] == 1.08 and r["dividend_rate"] == 7.93 and r["market_cap"] == pytest.approx(7.9e11, rel=1e-2) and r["beta"] == 1.0
+        assert 표.한줄("DLCU")["market_cap"] == 1.38e10
+
+    def test_막_상장해_첫날_주식_수면_비운다(self):
+        """HWO — 순자산 9억 달러인데 목록의 주식 수는 2만 주(50만 달러)"""
+        표 = self._표([{"symbol": "HWO", "price": 25.2, "volume": 3.0e5}, {"symbol": "TINY", "price": 25.0, "volume": 900.0}],
+                     네표({"HWO": 19953.0, "TINY": 20000.0}))
+        assert 표.한줄("HWO").get("market_cap") is None and 표.한줄("TINY")["market_cap"] == 500000
+
+    def test_국내_ETF_는_그대로(self):
+        기초 = [{"symbol": "069500", "market": "KR", "currency": "KRW", "price": 40000.0, "market_cap": 7.0e12}]
+        표 = self._표(기초, 네표({"SPY": 1.0e9}, {"SPY": 7.9}), [{"symbol": "069500", "market": "KR", "price": 40000.0, "dividend_yield": 1.9}])
+        assert 표.한줄("069500")["market_cap"] == 7.0e12 and 표.한줄("069500")["dividend_yield"] == 1.9
 
 
 class Test순이익_단위:

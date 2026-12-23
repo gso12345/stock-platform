@@ -38,6 +38,8 @@ from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 
 _정수칸 = frozenset({"volume", "market_cap", "ipo_year"})
 #: 원천(부채총계 ÷ 자본총계)을 야후 줄보다 먼저 쓰는 칸
 _원천먼저 = frozenset({"debt_ratio"})
+#: ETF 는 배당도 — 야후 요약의 배당수익률이 묵은 곳이 많다(naver_world 머리말)
+_ETF_원천먼저 = _원천먼저 | {"dividend_rate", "dividend_yield"}
 #: 4년 흐름 — 해 수와, 원천에서 낸 흐름의 돈(SEC 는 달러로 적은 값만 받고, DART·KRX 는 원이다)
 흐름해수 = 4
 _흐름돈 = {"US": "USD", "KR": "KRW"}
@@ -512,6 +514,23 @@ def _주식수_맞추기(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, �
     return 시총.where(~바뀜, 새것), 까닭, dict(zip(고친, 고른[바뀜].tolist()))
 
 
+#: 네이버 ETF 목록은 막 상장한 곳의 주식 수를 첫날 것(2만 주 안팎)으로 들고 있기도 하다 — 순자산 9억 달러인 HWO 가 50만
+#: 달러였다. 시가총액이 이보다 작은데 하루 거래대금이 그 3할을 넘으면 그런 곳으로 보고 비운다(순자산 1억 달러 넘는 2,753곳 중
+#: 5분의 1도 안 되게 적힌 곳은 27곳이다)
+ETF_작은시총, _ETF_회전 = 2e7, 0.3
+
+
+def _ETF_시총(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 거래량: pd.Series, 원천: dict) -> pd.Series:
+    """해외 ETF 의 시가총액 = 네이버 목록의 주식 수 × 시세. 예전엔 종목별 야후 줄이 있는 몇십 곳만 채워졌고, 그 값(순자산)은
+    ETF 밖의 펀드까지 든 것이었다(VOO 1.7조 — ETF 는 1.05조 달러). 야후 것이 열 배를 넘으면 네이버의 주식 수가 틀린 것이다"""
+    주식수 = _수(원천.get("us_nv"), "shares", idx)
+    if 주식수 is None:
+        return 시총
+    낸 = (주식수 * 가격.where(가격 > 0)).round()
+    틀림 = (시총 > 낸 * 10) | ((낸 < ETF_작은시총) & (가격 * 거래량 > 낸 * _ETF_회전))
+    return _먼저(idx, 낸.where(~틀림), 시총)
+
+
 def _네이버배당(idx: pd.Index, 풍: pd.DataFrame, 기: pd.DataFrame, 원천: dict) -> pd.Series | None:
     """네이버 목록의 1년 주당 배당(달러) — SEC 것보다 먼저 쓴다. SEC 의 주당 배당은 지난 회계연도 값이라 그만둔 회사에도
     남고(월풀 24.7%), 안 적은 회사가 절반이다. 배당을 주는 1,987종목을 야후와 견주면 10% 안으로 맞는 곳이 570 → 1,761곳,
@@ -652,6 +671,9 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
             현금, 설비 = 지금("ocf"), 지금("capex")
             if 현금 is not None and 설비 is not None:
                 둠("fcf", 현금 - 설비)
+        elif 시장 == "ETF" and (dps := _수(원천.get("us_nv"), "dps", idx)) is not None:
+            둠("dividend_rate", dps)
+            둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False))
         # 1년 시세(야후 spark) — 주요 종목 밖의 52주 고저·수익률·RSI. ETF 는 미국·국내 ETF 를 함께 돈다(etf_px)
         시세 = 원천.get("us_px" if 시장 == "US" else "etf_px")
         if 시세 is not None:
@@ -817,6 +839,8 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         시총, 달러로 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
         시총바꿈 |= 달러로
         칸들["market_cap"] = 시총
+    elif 시장 == "ETF":
+        칸들["market_cap"] = 시총 = _ETF_시총(idx, 가격, 시총, 칸들["volume"], 원천)
     # 상장한 해(나스닥) — 화면이 새로 상장한 종목에 '첫 연간 공시 전' 을 알린다(재무 칸이 비는 까닭)
     if (상장해 := _수(기, "ipo_year", idx)) is not None and 상장해.notna().any():
         칸들["ipo_year"] = 상장해
@@ -851,7 +875,8 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         if 칸 in 칸들:
             continue
         풍값 = _수(풍, 칸, idx)
-        값 = _먼저(idx, 낸.get(칸), 풍값) if 칸 in _원천먼저 else _먼저(idx, 풍값, 낸.get(칸))
+        먼저 = 칸 in (_ETF_원천먼저 if 시장 == "ETF" else _원천먼저)
+        값 = _먼저(idx, 낸.get(칸), 풍값) if 먼저 else _먼저(idx, 풍값, 낸.get(칸))
         # 기초 줄이 준 값은 마지막 갈래 — 국내 ETF 목록(네이버)의 3개월 수익률. 주식의 기초 줄에는 이런 칸이 없다
         if (기값 := _수(기, 칸, idx)) is not None:
             값 = _먼저(idx, 값, 기값)
