@@ -425,7 +425,9 @@ def 스크리닝_종목들(market: str) -> list[str]:
 스크리닝_글자키 = frozenset({"sector", "country", "industry", "exchange"})
 
 #: 연간 재무 흐름(4년 매출·EPS 막대와 3년 성장률)이 줄에 붙는 칸. fin_at 은 받은 때
-흐름_칸 = ("fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "eps_basis", "fin_at")
+흐름_칸 = ("fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "eps_basis", "fin_at", "fin_v")
+#: 흐름을 셈하는 법의 판 — 예전 판으로 받아 둔 흐름은 흐름_수명을 기다리지 않고 다시 받는다. 2: 매출을 총매출로(되살린_총매출)
+흐름_판 = 2
 #: 연간 재무는 분기마다 바뀐다 — 시세처럼 30분마다 물을 일이 없어 이만큼 둔다(초)
 흐름_수명 = 7 * 86400
 #: 스크리닝을 뒤에서 새로 찍을 때 연간 흐름을 새로 받는 종목 수와 시간 상한(초).
@@ -462,10 +464,9 @@ def _연평균성장(값들: list) -> Optional[float]:
 
 
 def _옛판흐름(r: dict) -> bool:
-    """예전 판으로 받아 둔 흐름인가 — 받은 때(fin_at)는 있는데 eps_basis 칸이 없다. 그때는 야후가 EPS 줄을 안 줘
-    EPS 흐름이 비어 있었으므로(연간흐름) 흐름_수명(7일)을 기다리지 않고 다시 받는다. 새 판은 받을 때 늘 이 칸을
-    단다(빈 흐름이어도) — 한 번 다시 받으면 끝난다"""
-    return bool(r.get("fin_at")) and "eps_basis" not in r
+    """예전 판(흐름_판)으로 받아 둔 흐름인가 — 흐름_수명(7일)을 기다리지 않고 다시 받는다. 받을 때 늘 판을 단다(빈
+    흐름이어도) — 한 번 다시 받으면 끝난다"""
+    return bool(r.get("fin_at")) and r.get("fin_v") != 흐름_판
 
 
 def _어림주식수(r: dict) -> "float | None":
@@ -516,6 +517,22 @@ def 야후값(표, 이름들, 칸) -> Optional[float]:
     return None
 
 
+#: 'Operating Revenue' 와 되살린 총매출이 이만큼은 달라야(비율) 다른 것으로 본다 — 그 안쪽은 반올림·작은 기타 수익이다
+총매출_어긋남 = 0.02
+
+
+def 되살린_총매출(영업수익: dict, 영업이익: dict, 총비용: dict) -> "tuple[dict, bool]":
+    """야후의 세 줄({기간: 수}) → ({기간: 총매출}, 영업수익과 어긋난 기간이 있나).
+
+    야후가 'Total Revenue' 를 빼서(2026-12) 'Operating Revenue' 를 매출로 읽는데, 둘이 다른 회사가 있다 — 세금·환급을 빼기
+    전의 판매액이거나(필립모리스 2.3배·노보노디스크 2.4배·비자 1.3배) 매출의 한 갈래다(쿠팡 0.76배·델타항공 0.83배). 야후의
+    영업이익은 총매출 − 총비용이라, 더하면 총매출이 되돌아온다. 운영에서 1,400곳을 재 보니 둘이 어긋난 회사는 모두 이쪽이 야후
+    상세의 매출과 같았다(2026-12-24). 총비용을 안 주는 은행·보험은 되살릴 수 없다 — 빈 것"""
+    합 = {날: v for 날 in 영업수익 if 날 in 영업이익 and 날 in 총비용 and (v := 영업이익[날] + 총비용[날]) > 0}
+    어긋난 = {날 for 날, v in 합.items() if abs(영업수익[날] / v - 1) > 총매출_어긋남}
+    return {날: v if 날 in 어긋난 else 영업수익[날] for 날, v in 합.items()}, bool(어긋난)
+
+
 def 야후손익(표, 칸) -> dict:
     """한 기간의 손익 — 매출·영업이익·순이익·매출총이익·EBIT·EBITDA·EPS·이자비용(없으면 None).
     매출총이익 줄이 없으면 매출 − 매출원가(국내 종목은 이제 그 줄을 안 준다)"""
@@ -548,6 +565,11 @@ def 연간흐름(표, 주식수: "float | None" = None) -> dict:
         return [None] * len(해들)
 
     매출 = 줄(("Total Revenue", "Operating Revenue"))
+    if "Total Revenue" not in 표.index:
+        되살린, 어긋남 = 되살린_총매출(*({c: v for c, v in zip(해들, 줄((이름,))) if v is not None}
+                                  for 이름 in ("Operating Revenue", "Operating Income", "Total Expenses")))
+        if 어긋남:
+            매출 = [되살린.get(c) for c in 해들]
     eps = 줄(("Diluted EPS", "Basic EPS"))
     어림 = False
     if all(v is None for v in eps) and 주식수 and 주식수 > 0:
@@ -1612,8 +1634,8 @@ class YFinanceService:
                 continue
             # 받았는데 비었어도(재무가 없는 종목) 받은 때는 남긴다 — 찍을 때마다 다시 묻지 않게
             r.update(흐름)
-            r.setdefault("eps_basis", None)      # 이 판으로 받았다는 표시 — 빈 흐름이어도(_옛판흐름)
-            r["fin_at"] = 지금
+            r.setdefault("eps_basis", None)
+            r["fin_at"], r["fin_v"] = 지금, 흐름_판      # 이 판으로 받았다는 표시 — 빈 흐름이어도(_옛판흐름)
             붙임 += 1
         return 붙임
 
