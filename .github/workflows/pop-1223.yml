@@ -1,0 +1,13 @@
+name: 점검(임시) — 알림 띠
+on:
+  push:
+    branches: ["claude/initial-load-performance-2RJGW"]
+    paths: [".github/workflows/pop-1223.yml"]
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 화면 맨 위 알림 띠가 어디로 가는지(읽기만)
+        run: |
+          curl -sS --max-time 60 -w '\n%{http_code} %{time_total}s\n' https://stock-platform-ksmu.onrender.com/api/v1/admin/popups/active
