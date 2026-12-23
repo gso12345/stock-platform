@@ -502,9 +502,12 @@ def _짓기(시장: str, 풍부: list, 판: tuple) -> 스크리닝표:
     # 기초 줄을 읽기 **전에** 본다 — 짓는 사이에 목록이 오면 한 번 더 짓는다
     목록전 = 시장 == "US" and not _전종목_왔나()
     if 시장 == "US":
+        from app.services.listings.ticker_service import get_us_db
         from app.services.market.ranking_service import 나스닥_주식수
         원천["kr_adr"] = _원주_줄들()
         원천["us_shares"] = 나스닥_주식수()          # 해외 회사 시가총액의 닻(table._시총_달러로)
+        # 상장 명단 전체 — 기초 줄은 뜬 뒤 차례로 차므로 형제 주식(유홀 B)의 줄이 아직 없을 수 있다(table._주식수_맞추기)
+        원천["us_names"] = {t["s"]: t.get("n") for t in get_us_db() if t.get("s")}
     새것 = 만들기(시장, 기초줄(시장), 풍부, 원천)
     _표[시장], _표판[시장] = 새것, 판
     (_목록전_표.add if 목록전 else _목록전_표.discard)(시장)
