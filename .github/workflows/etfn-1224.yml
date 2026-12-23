@@ -1,0 +1,36 @@
+name: 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/etfn-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 점검
+        run: |
+          cat > p.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          def 물음(u, 머리=None):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", **(머리 or {})}), timeout=12) as f:
+                      b = f.read(); return f.status, b, round(time.time() - t, 2)
+              except urllib.error.HTTPError as e: return e.code, e.read()[:200], round(time.time() - t, 2)
+              except Exception as e: return type(e).__name__, b"", round(time.time() - t, 2)
+          for 코드 in ("SCHD.K", "SCHD", "SPY", "QQQ.O", "JEPI.K", "SGOV.K"):
+              for 갈래 in ("etf", "stock"):
+                  s, b, t = 물음(f"https://api.stock.naver.com/{갈래}/{코드}/basic")
+                  글 = b.decode("utf-8", "replace")
+                  try: d = json.loads(글)
+                  except Exception: d = {}
+                  print("@@", 갈래, 코드, s, len(b), t, json.dumps(d.get("stockItemTotalInfos"), ensure_ascii=False)[:1800] if d.get("stockItemTotalInfos") else 글[:120], flush=True)
+          a = int(time.time() * 1000); z = a + 40 * 86400000
+          for u in (f"https://query1.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?countPerDay=25&economicEventsHighImportanceOnly=true&economicEventsRegionFilter=&endDate={z}&modules=earnings&startDate={a}&lang=en-US&region=US",
+                    "https://query2.finance.yahoo.com/v1/test/getcrumb", "https://query1.finance.yahoo.com/v1/test/getcrumb"):
+              s, b, t = 물음(u); print("@@", u.split("?")[0].split("/")[-1], u[8:14], s, len(b), t, b[:900].decode("utf-8", "replace"), flush=True)
+          PY
+          python3 p.py
