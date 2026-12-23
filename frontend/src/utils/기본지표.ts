@@ -30,6 +30,7 @@ export interface 기본지표값 {
   gross_margin: number | null; debt_ratio: number | null; current_ratio: number | null; quick_ratio: number | null;
   forward_per: number | null; peg: number | null; ev_ebitda: number | null; ev_revenue: number | null;
   enterprise_value: number | null; forward_eps: number | null; beta: number | null; payout_ratio: number | null;
+  market_cap: number | null; week52_high: number | null; week52_low: number | null; dividend_yield: number | null;
 }
 
 /**
@@ -69,6 +70,13 @@ export function 기본지표채우기(d: 행 | null | undefined, fd: 행 | null 
     forward_eps:      원.forward_eps      ?? f.forward_eps      ?? (다음EPS != null && 다음EPS !== 0 ? 다음EPS : null),
     beta:             원.beta             ?? f.beta             ?? null,
     payout_ratio:     원.payout_ratio     ?? f.payout_ratio     ?? null,
+    /* 시세와 같이 와야 할 것들 — 미국에 상장한 해외 회사(TSMC·소니)는 시세 원천이 제 나라 주식의 값을 줘서 서버가 비워 보낸다.
+       그때는 지표 응답(야후 — 달러)의 것. 0 은 '모른다' 다(ETF 는 원천이 시가총액을 안 줘 '0' 으로 나왔다).
+       배당수익률의 0 은 '배당 없음' 이라 그대로 둔다 */
+    market_cap:     유효(원.market_cap)  ?? 유효(f.market_cap)  ?? null,
+    week52_high:    유효(원.week52_high) ?? 유효(f.week52_high) ?? null,
+    week52_low:     유효(원.week52_low)  ?? 유효(f.week52_low)  ?? null,
+    dividend_yield: 원.dividend_yield    ?? f.dividend_yield    ?? null,
   };
 }
 

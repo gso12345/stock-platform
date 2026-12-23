@@ -76,6 +76,8 @@ class Test해외_상세도_재무지표를_채운다:
     EPS 가 끝까지 빈다 — 국내에서 고친 것과 같은 증상이다.
 
     한 곳만 고치면 다음에 해외 종목으로 똑같은 문의가 온다.
+
+    어느 쪽 값이 이기는지(야후 지표가 먼저, 시세에서 바로 나오는 칸만 Finnhub 이 먼저)는 test_해외회사_돈 이 불러 본다.
     """
 
     def test_현재_EPS_를_채운다(self):
@@ -99,11 +101,3 @@ class Test해외_상세도_재무지표를_채운다:
         핵심 = {"per", "eps", "pbr", "bps", "forward_per", "forward_eps", "peg"}
         assert 핵심 <= 국내, f"국내에 빠진 것: {핵심 - 국내}"
         assert 핵심 <= 해외, f"해외에 빠진 것: {핵심 - 해외}"
-
-    def test_비어_있을_때만_채운다(self):
-        """Finnhub 이 준 값이 있으면 그걸 쓴다. 덮어쓰면 실시간 값이
-        하루 묵은 캐시로 바뀐다."""
-        본문 = _SRC.read_text(encoding="utf-8")
-        i = 본문.index("_VALUATION_FIELDS = (")
-        구역 = 본문[i:i + 1600]
-        assert "detail.get(f) is None" in 구역 or "detail.get(key) is None" in 구역, "무조건 덮어쓰고 있다"

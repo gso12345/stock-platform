@@ -3,13 +3,23 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  원화인가, 환산값, 가격글, 배수글, 전일대비색,
+  원화인가, 환산값, 가격글, 배수글, 돈이름, 전일대비색,
   등급한글, 등급쪽, 의견변화, 합의이름, 합의쪽, 합의점수,
 } from "@/utils/종목표기";
 
 const 국내 = { isKR: true };
 const 미국 = { isKR: false };
 const 미국원화 = { isKR: false, 원화로: true, 환율: 1400 };
+
+describe("돈이름 — 해외 회사가 장부에 쓰는 돈", () => {
+  it("우리말로, 모르는 코드는 그대로", () => {
+    expect(돈이름("TWD")).toBe("대만 달러");
+    expect(돈이름("EUR")).toBe("유로");
+    expect(돈이름("JPY")).toMatch(/엔/);
+    expect(돈이름("XYZ")).toBe("XYZ");
+    expect(돈이름("이상한 값")).toBe("이상한 값");
+  });
+});
 
 describe("가격글 — 어디서나 같은 모양", () => {
   it("국내는 '₩' + 반올림한 정수", () => {

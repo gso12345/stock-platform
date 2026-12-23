@@ -329,7 +329,7 @@ export default function 재무제표탭({
                 <StatCell label="PBR"          value={배수글(dEnhanced.pbr)} />
                 <StatCell label="PSR"          value={배수글(dEnhanced.psr)} />
                 <StatCell label="EV/EBITDA"    value={배수글(dEnhanced.ev_ebitda)} />
-                <StatCell label="시가총액"     value={fmtFinVal(d.market_cap || null)} />
+                <StatCell label="시가총액"     value={fmtFinVal(dEnhanced.market_cap)} />
                 <StatCell label="기업가치(EV)" value={fmtFinVal(dEnhanced.enterprise_value)} />
               </div>
             )}
@@ -524,7 +524,7 @@ export default function 재무제표탭({
                 <StatCell label="당좌비율"  value={dEnhanced.quick_ratio!=null?`${(dEnhanced.quick_ratio*100).toFixed(0)}%`:null}/>
                 {/* 배당수익률·베타는 칠하지 않는다 — 배당은 늘 초록이라 '좋다' 로 읽혔고(높은 배당이 늘 좋은 것은 아니다),
                     베타는 높고 낮음이 좋고 나쁨이 아니다(성향의 문제다) */}
-                <StatCell label="배당수익률" value={d.dividend_yield!=null?`${d.dividend_yield.toFixed(2)}%`:null}/>
+                <StatCell label="배당수익률" value={dEnhanced.dividend_yield!=null?`${dEnhanced.dividend_yield.toFixed(2)}%`:null}/>
                 <StatCell label="배당성향"  value={dEnhanced.payout_ratio!=null?`${dEnhanced.payout_ratio.toFixed(1)}%`:null}/>
                 <StatCell label="베타"      value={dEnhanced.beta!=null?dEnhanced.beta.toFixed(2):null}/>
               </div>

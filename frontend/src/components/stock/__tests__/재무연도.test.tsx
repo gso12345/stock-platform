@@ -21,6 +21,7 @@ const 가짜 = vi.hoisted(() => {
       quarterly: [],
     },
     불림: { 전망: 0 },
+    재무: { annual: [], quarterly: [] } as Record<string, unknown>,
   };
 });
 
@@ -30,7 +31,7 @@ vi.mock("@/api/stocks", () => ({
     getFundamentals: () => Promise.resolve({}),
     getForecasts: () => { 가짜.불림.전망++; return Promise.resolve(가짜.전망); },
   },
-  financialsApi: { get: () => Promise.resolve({ annual: [], quarterly: [] }) },
+  financialsApi: { get: () => Promise.resolve(가짜.재무) },
 }));
 vi.mock("@/api/valuation", () => ({ valuationApi: { get: () => new Promise(() => {}) } }));
 
@@ -52,6 +53,7 @@ const 표머리 = () => screen.getAllByRole("columnheader").map((th) => th.textC
 beforeEach(() => {
   localStorage.clear();
   가짜.불림.전망 = 0;
+  가짜.재무 = { annual: [], quarterly: [] };
 });
 
 describe("연도 고르기", () => {
@@ -109,6 +111,28 @@ describe("연도 고르기와 원화환산이 한 줄에", () => {
     그리기();
     await screen.findByTestId("연도범위");
     expect(screen.queryByRole("button", { name: /원화환산/ })).toBeNull();
+  });
+});
+
+describe("달러로 장부를 쓰지 않는 회사", () => {
+  it("TSMC — 어느 돈을 바꾼 값인지 표 밑에 한 줄. 금액이 없는 항목에는 안 적는다", async () => {
+    가짜.재무 = { annual: [{ period: "2025-12-31", revenue: 114e9 }], quarterly: [], fin_fx: "TWD" };
+    그리기({ isKR: false, symbol: "TSM" });
+    expect((await screen.findByTestId("장부돈")).textContent).toBe("대만 달러 장부를 지금 환율로 바꾼 값이에요");
+    expect(screen.getByTestId("연도범위").contains(screen.getByTestId("장부돈"))).toBe(false);   // 연도·원화 줄은 한 줄로
+    for (const 항목 of ["수익성", "재무건전성"]) {
+      fireEvent.click(screen.getByRole("tab", { name: 항목 }));
+      expect(screen.queryByTestId("장부돈")).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "현금흐름" }));
+    expect(screen.getByTestId("장부돈")).toBeTruthy();
+  });
+
+  it("달러 회사에는 없다", async () => {
+    가짜.재무 = { annual: [{ period: "2025-12-31", revenue: 416e9 }], quarterly: [], fin_fx: null };
+    그리기({ isKR: false, symbol: "AAPL" });
+    await waitFor(() => expect(표머리()).toContain("2026E"));
+    expect(screen.queryByTestId("장부돈")).toBeNull();
   });
 });
 

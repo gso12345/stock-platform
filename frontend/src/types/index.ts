@@ -280,6 +280,8 @@ export interface 재무제표응답 {
   source?: string;
   /** 서버가 아직 뒤에서 받는 중 — 있는 것만 먼저 온 답이다(utils/refetch 받는중이면재촉) */
   pending?: boolean;
+  /** 장부의 돈(TSMC 'TWD') — 금액은 지금 환율로 시세의 돈(달러)으로 바꾼 값이다. 시세와 같은 돈이면 없다 */
+  fin_fx?: string | null;
 }
 
 /** 애널리스트 전망 한 줄.
@@ -341,4 +343,6 @@ export interface 전망응답 {
 export interface 지표흐름 {
   annual: Record<string, unknown>[];
   quarterly: Record<string, unknown>[];
+  /** 장부의 돈(재무제표응답의 fin_fx 와 같다) */
+  fin_fx?: string | null;
 }
