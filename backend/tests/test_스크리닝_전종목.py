@@ -294,7 +294,8 @@ class Test_SEC:
         assert 받을해(date(2026, 10, 21)) == 2025
 
     def _해외준비(self, monkeypatch):
-        """미국 회사 AAA(1)·BBB(2)·CCC(3)·ZZZ(9), IFRS 대만 달러 TSM(5), IFRS 달러 SHEL(6), 위안 미국 회계기준 BABA(7)"""
+        """미국 회사 AAA(1)·BBB(2)·CCC(3)·ZZZ(9), 미국 회계기준을 제 나라 돈으로 적는 MUFG(5 — 엔)·BABA(7 — 위안),
+        국제회계기준으로 적는 SHEL(6 — frames 에 없다)"""
         from app.services.fundamentals import sec_frames as F
         monkeypatch.setattr(F, "_간격", 0)
         monkeypatch.setattr(F, "최소회사수", 3)
@@ -303,51 +304,49 @@ class Test_SEC:
 
         def 틀(url, params):
             분류, 개념, 단위, 기간 = url.rsplit("/", 4)[1:]
+            assert 분류 == "us-gaap", "국제회계기준은 어느 돈·어느 해로 물어도 404 다 — 묻지 않는다"
             기간 = 기간.removesuffix(".json")
             해 = int(기간[2:6])
-            if 분류 == "us-gaap" and 단위.startswith("USD"):
+            if 단위.startswith("USD"):
                 답 = {"Revenues": [(1, 100.0), (2, 50.0), (9, 1.0)],
                       "RevenueFromContractWithCustomerIncludingAssessedTax": [(3, 70.0)],
                       "EarningsPerShareBasicAndDiluted": [(2, 3.0)],
                       "NetIncomeLoss": [(1, 10.0)],
                       "CommonStockDividendsPerShareDeclared": [(7, 1.0)],
                       "Assets": [(1, 500.0)]}.get(개념)
-            elif 분류 == "ifrs-full" and 단위 in ("TWD", "TWD-per-shares"):
-                if 개념 == "EquityAttributableToOwnersOfParent":
+            elif 단위 in ("JPY", "JPY-per-shares"):
+                if 개념 == "StockholdersEquity":
                     assert 기간.endswith("Q4I"), "자본은 그해 말의 값"
-                주당 = 개념 == "DilutedEarningsLossPerShare"
-                답 = None if 주당 != (단위 == "TWD-per-shares") else {      # 주당 값은 '돈-per-shares' 로만 온다
-                    "Revenue": [(5, 1000.0 * (해 - 2021)), (1, 9e9)],
-                    "ProfitLossAttributableToOwnersOfParent": [(5, 400.0)],
-                    "DilutedEarningsLossPerShare": [(5, 10.0 * (해 - 2021))],
-                    "EquityAttributableToOwnersOfParent": [(5, 2000.0)]}.get(개념)
-            elif 분류 == "ifrs-full" and 단위 == "USD":
-                답 = {"ProfitLossAttributableToOwnersOfParent": [(6, 20.0)]}.get(개념)
-            elif 분류 == "us-gaap" and 단위.startswith("CNY"):
+                주당 = 개념 == "EarningsPerShareDiluted"
+                답 = None if 주당 != (단위 == "JPY-per-shares") else {      # 주당 값은 '돈-per-shares' 로만 온다
+                    "Revenues": [(5, 1000.0 * (해 - 2021)), (1, 9e9)],
+                    "NetIncomeLoss": [(5, 400.0)],
+                    "EarningsPerShareDiluted": [(5, 10.0 * (해 - 2021))],
+                    "StockholdersEquity": [(5, 2000.0)]}.get(개념)
+            elif 단위.startswith("CNY"):
                 답 = {"Revenues": [(7, 700.0)], "NetIncomeLoss": [(7, 70.0)]}.get(개념)
             else:
                 답 = None
             return {"data": [{"cik": c, "val": v} for c, v in 답]} if 답 else 응답({}, 404)
 
         답 = {"company_tickers.json": {str(i): {"cik_str": c, "ticker": t} for i, (c, t) in enumerate(
-            [(1, "AAA"), (2, "BBB"), (3, "CCC"), (5, "TSM"), (6, "SHEL"), (7, "BABA"), (9, "ZZZ")])},
+            [(1, "AAA"), (2, "BBB"), (3, "CCC"), (5, "MUFG"), (6, "SHEL"), (7, "BABA"), (9, "ZZZ")])},
               "/frames/": 틀}
         monkeypatch.setattr(F.httpx, "Client", lambda **kw: 가짜웹(답, 물음))
         return F, 물음
 
-    def test_해외_상장사는_IFRS_와_자기_나라_돈의_값을_달러로_바꿔_넣는다(self, monkeypatch):
-        """사용자: "스크리닝 지표가 아예 안나오는 종목이 있어(… SK하이닉스 ADR …)" — 달러로 적은 미국 회계기준만 받아
-        TSMC·셸·알리바바 같은 해외 상장사가 통째로 빠졌다"""
+    def test_자기_나라_돈으로_적는_해외_상장사의_값은_달러로_바꿔_넣는다(self, monkeypatch):
+        """사용자: "스크리닝 지표가 아예 안나오는 종목이 있어(… SK하이닉스 ADR …)" — 달러로 적은 값만 받아 알리바바·MUFG
+        같은 해외 상장사가 통째로 빠졌다"""
         F, 물음 = self._해외준비(monkeypatch)
-        줄들, 해 = F.fetch_fundamentals(2025, 환율={"TWD": 0.03, "CNY": 0.14, "JPY": 0.0067})
+        줄들, 해 = F.fetch_fundamentals(2025, 환율={"JPY": 0.03, "CNY": 0.14, "TWD": 0.031})
         assert 해 == 2025
-        t = 줄들["TSM"]
+        t = 줄들["MUFG"]
         assert (t["revenue"], t["earnings"], t["eps"], t["equity"]) == (120.0, 12.0, 1.2, 60.0)
         assert t["fin_years"] == [2022, 2023, 2024, 2025] and t["rev_hist"] == [30, 60, 90, 120]
         assert t["eps_hist"] == [0.3, 0.6, 0.9, 1.2] and t["earnings_prev"] == 12.0
-        assert (t["foreign"], t["fin_fx"]) == (1.0, "TWD")
-        s = 줄들["SHEL"]
-        assert s["earnings"] == 20.0 and s["foreign"] == 1.0 and "fin_fx" not in s, "달러로 적은 IFRS — 매출이 없어도"
+        assert (t["foreign"], t["fin_fx"]) == (1.0, "JPY")
+        assert "SHEL" not in 줄들, "국제회계기준 회사는 야후 연간 재무로 채운다(sources.야후_연간재무)"
         b = 줄들["BABA"]
         assert (b["revenue"], b["earnings"], b["dps"]) == (98.0, 9.8, 1.0), "달러로 적은 칸(주당배당)은 그대로"
         assert (b["foreign"], b["fin_fx"]) == (1.0, "CNY")
@@ -358,15 +357,14 @@ class Test_SEC:
         assert 줄들["CCC"]["revenue"] == 70.0, "판매세를 넣어 적는 매출"
         주소 = [u for u, _ in 물음]
         assert not any("/EUR" in u for u in 주소), "환율을 모르는 돈은 묻지도 않는다"
-        엔 = [u for u in 주소 if "/JPY" in u]
-        assert 엔 and all(("Revenue" in u or "ProfitLoss" in u or "NetIncome" in u) for u in 엔), \
-            "엔으로 적은 회사가 없으면 그해 매출·순이익만 묻고 그만"
+        대만 = [u for u in 주소 if "/TWD" in u]
+        assert 대만 and all(("Revenue" in u or "ProfitLoss" in u or "NetIncome" in u) for u in 대만), \
+            "대만 달러로 적은 회사가 없으면 그해 매출·순이익만 묻고 그만"
 
-    def test_환율이_없으면_달러로_적은_IFRS_만(self, monkeypatch):
+    def test_환율이_없으면_자기_나라_돈으로_적는_회사는_넣지_않는다(self, monkeypatch):
         F, 물음 = self._해외준비(monkeypatch)
         줄들, _ = F.fetch_fundamentals(2025)
-        assert "TSM" not in 줄들 and "BABA" in 줄들 and "revenue" not in 줄들["BABA"]
-        assert 줄들["SHEL"]["foreign"] == 1.0
+        assert "MUFG" not in 줄들 and "revenue" not in 줄들["BABA"] and "foreign" not in 줄들["BABA"]
 
 
 class Test_환율:

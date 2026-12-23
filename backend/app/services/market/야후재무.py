@@ -37,6 +37,8 @@ _현금흐름 = ("Operating Cash Flow", "Investing Cash Flow", "Financing Cash F
     "quarterly_cashflow": ("quarterly", _현금흐름),
 }
 
+#: 2016-12-31 부터(yfinance 와 같다) — 언제부터라 적든 야후는 연간 넷·분기 다섯쯤만 준다
+_언제부터 = 1483142400
 #: 받은 것을 담아 두는 시간(초). 두 탭이 나눠 쓰게만 — 오래 담는 것은 부른 쪽(메모리·DB)이 한다
 _보관초 = 600
 
@@ -90,11 +92,9 @@ def _시계열(야후기호: str, **값들) -> list:
     return 줄들
 
 
-def _읽기(줄들: list) -> "dict[str, 재무표]":
-    """시계열 목록 → 표 여섯. 항목마다 {"annualTotalRevenue": [{"asOfDate", "currencyCode", "reportedValue": {"raw"}} |
-    null …]}"""
-    값: dict[str, dict[str, float]] = {}
-    돈: dict[str, dict[str, str]] = {"annual": {}, "quarterly": {}}
+def _값들(줄들: list):
+    """시계열 목록의 값 하나하나 → (항목, 날, 수, 돈). 항목마다 {"annualTotalRevenue": [{"asOfDate", "currencyCode",
+    "reportedValue": {"raw"}} | null …]}"""
     for x in 줄들:
         for 항목, 줄 in x.items():
             if 항목 in ("meta", "timestamp") or not isinstance(줄, list):
@@ -105,11 +105,18 @@ def _읽기(줄들: list) -> "dict[str, 재무표]":
                 except (TypeError, KeyError, ValueError):
                     continue                        # 빈 자리(null)
                 if math.isfinite(수):
-                    값.setdefault(항목, {})[날] = 수
-                    if 항목.endswith("EPS"):
-                        continue                    # 기간의 돈은 금액 줄로 안다 — 주당 값은 다른 돈으로 올 수도 있다
-                    if isinstance(그돈 := v.get("currencyCode"), str) and 그돈:
-                        돈["annual" if 항목.startswith("annual") else "quarterly"][날] = 그돈
+                    돈 = v.get("currencyCode")
+                    yield 항목, 날, 수, 돈 if isinstance(돈, str) and 돈 else None
+
+
+def _읽기(줄들: list) -> "dict[str, 재무표]":
+    """시계열 목록 → 표 여섯"""
+    값: dict[str, dict[str, float]] = {}
+    돈: dict[str, dict[str, str]] = {"annual": {}, "quarterly": {}}
+    for 항목, 날, 수, 그돈 in _값들(줄들):
+        값.setdefault(항목, {})[날] = 수
+        if 그돈 and not 항목.endswith("EPS"):         # 기간의 돈은 금액 줄로 안다 — 주당 값은 다른 돈으로 올 수도 있다
+            돈["annual" if 항목.startswith("annual") else "quarterly"][날] = 그돈
     return {표: 재무표({이름: 값.get(앞 + 이름.replace(" ", ""), {}) for 이름 in 이름들}, 돈[앞])
             for 표, (앞, 이름들) in 표들.items()}
 
@@ -124,12 +131,20 @@ def 여섯표(야후기호: str) -> "dict[str, 재무표]":
 
     def 받아담기():
         항목 = ",".join(앞 + 이름.replace(" ", "") for 앞, 이름들 in 표들.values() for 이름 in 이름들)
-        # 2016-12-31 부터(yfinance 와 같다) — 언제부터라 적든 야후는 연간 넷·분기 다섯쯤만 준다
-        받은 = _읽기(_시계열(야후기호, type=항목, period1=1483142400))
+        받은 = _읽기(_시계열(야후기호, type=항목, period1=_언제부터))
         cache.set(ck, 받은, _보관초)
         return 받은
 
     return 한번만_스레드(ck, 받아담기)
+
+
+def 연간값(야후기호: str, 항목들: "tuple[str, ...]") -> "dict[str, dict[str, tuple[float, str | None]]]":
+    """고른 연간 항목('TotalRevenue' …)만 요청 하나로 → {항목: {회계연도 끝: (값, 돈)}}. 재무제표가 없는 종목(펀드·우선주)은 빈
+    것, 못 받으면 예외."""
+    out: dict = {}
+    for 항목, 날, 수, 돈 in _값들(_시계열(야후기호, type=",".join(f"annual{k}" for k in 항목들), period1=_언제부터)):
+        out.setdefault(항목.removeprefix("annual"), {})[날] = (수, 돈)
+    return out
 
 
 def 주식수(야후기호: str) -> "float | None":
