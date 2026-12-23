@@ -1365,6 +1365,7 @@ class Test스크리닝_사진:
         Y.yf_service.screen_stocks("US", {})
         줄들, _ = Y._스크리닝_사진["US"]
         Y._스크리닝_사진["US"] = (줄들, time.time() - 4000)          # 30분이 지났다
+        Y._통째_해본때["US"] -= 4000
         불림["늦음"], 불림["값"] = 0.3, 2.0
         t = time.perf_counter()
         결과 = Y.yf_service.screen_stocks("US", {})
