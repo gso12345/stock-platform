@@ -1,0 +1,60 @@
+name: 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/bulk-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 점검
+        run: |
+          pip install -q curl_cffi 2>&1 | tail -1
+          cat > p.py <<'PY'
+          import json, time, collections, threading, base64, gzip, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
+          from curl_cffi import requests as R
+          s = R.Session(impersonate="chrome")
+          s.get("https://fc.yahoo.com", timeout=15)
+          c = s.get("https://query1.finance.yahoo.com/v1/test/getcrumb", timeout=15)
+          print("@@ 열쇠", c.status_code, len(c.text), flush=True); crumb = c.text
+          줄 = []
+          for 시장 in ("nasdaq", "nyse", "amex"):
+              u = f"https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{시장}/{시장}_full_tickers.json"
+              줄 += json.loads(urllib.request.urlopen(u, timeout=30).read())
+          def 수(v):
+              try: return float(str(v).replace("$", "").replace(",", "") or 0)
+              except Exception: return 0.0
+          이름 = [x["symbol"].strip().replace("/", "-") for x in sorted(줄, key=lambda x: -수(x.get("marketCap"))) if "^" not in x["symbol"]]
+          print("@@ 목록", len(이름), "1B+", sum(수(x.get("marketCap")) >= 1e9 for x in 줄), "2B+", sum(수(x.get("marketCap")) >= 2e9 for x in 줄), flush=True)
+          t = time.time()
+          q = s.get("https://query1.finance.yahoo.com/v7/finance/quote", params={"symbols": ",".join(이름[:200] + ["SCHD", "JEPI", "SPY", "QQQ", "TLT", "SGOV"]), "crumb": crumb}, timeout=20)
+          r = q.json()["quoteResponse"]["result"]
+          print("@@ 묶음", q.status_code, len(r), len(q.content), round(time.time() - t, 2), flush=True)
+          for x in r:
+              if x["symbol"] in ("SCHD", "JEPI", "TSM", "AAPL"): print("@@ 줄", json.dumps(x, ensure_ascii=False)[:2600], flush=True)
+          칸 = "price,summaryDetail,defaultKeyStatistics,financialData,assetProfile,calendarEvents,earningsTrend"
+          셈, 크기, 잠금, 첫막힘 = collections.Counter(), [0], threading.Lock(), []
+          t = time.time()
+          def 하나(k):
+              if time.time() - t > 170: return
+              try:
+                  a = s.get("https://query2.finance.yahoo.com/v10/finance/quoteSummary/" + k, params={"modules": 칸, "crumb": crumb}, timeout=15)
+                  st = a.status_code
+              except Exception as e: st, a = type(e).__name__, None
+              with 잠금:
+                  셈[st] += 1; 크기[0] += len(a.content) if a is not None else 0
+                  if st == 429 and not 첫막힘: 첫막힘.append((sum(셈.values()), round(time.time() - t)))
+                  n = sum(셈.values())
+                  if n % 400 == 0: print("@@ 진행", n, dict(셈), round(time.time() - t), "초", flush=True)
+              if k == "TSM" and st == 200: print("@@ TSM", json.dumps(a.json()["quoteSummary"]["result"][0], ensure_ascii=False)[:200], flush=True)
+              if k == "CAVA" and st == 200:
+                  d = a.json()["quoteSummary"]["result"][0]
+                  print("@@ CAVA", json.dumps(d["calendarEvents"], ensure_ascii=False)[:900], "||", json.dumps(d["earningsTrend"]["trend"][0], ensure_ascii=False)[:2500], flush=True)
+          with ThreadPoolExecutor(6) as ex: list(ex.map(하나, 이름[:3000]))
+          print("@@ 끝", dict(셈), "첫 막힘", 첫막힘, round(time.time() - t), "초", round(크기[0] / 1e6, 1), "MB", flush=True)
+          PY
+          python3 p.py
