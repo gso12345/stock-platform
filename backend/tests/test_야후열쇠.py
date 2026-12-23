@@ -135,7 +135,7 @@ class Test막혔을_때:
             with _막혔다():                                     # '자료 없음'(빈 dict)이 아니라 '못 받음'
                 yf.Ticker(f"T{i}").info
         assert 야후.센["열쇠"] == 2 and 야후.센["요약"] == 0       # 두 주소에 한 번씩
-        assert K.쉬는중인가() and K.상태() == {"key": False, "rest": 300, "asked": 2, "refused": 1}
+        assert K.쉬는중인가() and K.상태() == {"key": False, "rest": 300, "asked": 2, "refused": 1, "why": 429}
 
     def test_쉬는_시간은_두_배씩_반_시간까지(self, 야후):
         야후.막힘 = True
@@ -148,7 +148,7 @@ class Test막혔을_때:
         assert 쉼들 == [300, 600, 1200, 1800, 1800] and 야후.센["열쇠"] == 10
         야후.막힘 = False                                       # 풀렸다 — 다음에 묻는 사람부터 된다
         assert 야후.묻기()["quoteSummary"]["result"]
-        assert K.상태() == {"key": True, "rest": 0, "asked": 11, "refused": 5} and not K.쉬는중인가()
+        assert K.상태() == {"key": True, "rest": 0, "asked": 11, "refused": 5, "why": None} and not K.쉬는중인가()
 
     def test_막혔다는_글을_열쇠로_들고_다니지_않는다(self, 야후):
         for 글 in ("Too Many Requests", "<html>동의</html>", "", '{"finance":{"error":"x"}}'):
@@ -273,4 +273,4 @@ def test_상태를_밖에서_본다():
     from fastapi.testclient import TestClient
     from app.main import app
     r = TestClient(app).get("/health").json()
-    assert r["status"] == "healthy" and set(r["yahoo"]) == {"key", "rest", "asked", "refused"}
+    assert r["status"] == "healthy" and set(r["yahoo"]) == {"key", "rest", "asked", "refused", "why"}

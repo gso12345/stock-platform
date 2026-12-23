@@ -50,6 +50,7 @@ class _상태:
         self.쉼끝 = self.쉼 = 0.0                  # 열쇠를 다시 물을 때, 지금 쉬는 길이
         self.자료쉼끝 = self.자료쉼 = 0.0
         self.물음 = self.거절 = 0                  # 뜬 뒤로 getcrumb 에 물은 수, 그중 못 받은 수
+        self.왜 = None                             # 마지막으로 못 받은 까닭 — HTTP 상태나 오류 이름
 
 
 _지금 = _상태()
@@ -63,10 +64,10 @@ def 다시() -> None:
 
 
 def 상태() -> dict:
-    """/health 에 싣는 한 줄 — 열쇠가 있나, 몇 초 더 쉬나, 뜬 뒤로 몇 번 물어 몇 번 거절됐나"""
+    """/health 에 싣는 한 줄 — 열쇠가 있나, 몇 초 더 쉬나, 뜬 뒤로 몇 번 물어 몇 번 거절됐나, 마지막 거절은 왜였나"""
     s, 지금 = _지금, time.time()
     return {"key": s.짝 is not None, "rest": max(0, round(max(s.쉼끝 if s.짝 is None else 0.0, s.자료쉼끝) - 지금)),
-            "asked": s.물음, "refused": s.거절}
+            "asked": s.물음, "refused": s.거절, "why": s.왜}
 
 
 def 쉬는중인가() -> bool:
@@ -145,10 +146,11 @@ def _새로받기(야후) -> bool:
                 상태값, 글 = _묻기(세션, _열쇠주소[1])
     if not _열쇠인가(상태값, 글):
         _지금.거절 += 1
+        _지금.왜 = 상태값 or 글
         _쉬기()
         log.info("야후 열쇠를 못 받았다(%s) — %d초 쉰다", 상태값 or 글, _지금.쉼)
         return False
-    _지금.짝, _지금.쉼, _지금.쉼끝 = (글, tuple(_쿠키들(세션))), 0.0, 0.0
+    _지금.짝, _지금.쉼, _지금.쉼끝, _지금.왜 = (글, tuple(_쿠키들(세션))), 0.0, 0.0, None
     return True
 
 
