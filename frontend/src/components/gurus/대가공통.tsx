@@ -79,24 +79,25 @@ export function 분할표시({ split }: { split?: number | null }) {
   );
 }
 
-/** 앞 분기보다 — 신규 · +17.8% · −34.5% · 유지 · 매도(다 팜). 말은 목록 카드(신규·추가·축소·매도)와 같다 */
+/** 앞 분기보다 — 신규 · +17.8% · −34.5% · 유지 · 매도(다 팜). 말은 목록 카드(신규·추가·축소·매도)와 같다.
+ *  글은 한 줄로만 — 휴대폰의 좁은 칸에서 '−12.1' 과 '%' 가 두 줄로 갈렸다 */
 export function 변화표시({ change, pct, 다팜 = false }: {
   change?: 보유변화;
   pct?: number | null;
   다팜?: boolean;
 }) {
   const { 산색, 판색 } = use사고판색();
-  if (다팜) return <span className={`text-xs font-semibold ${판색}`} title="이번 분기에 다 팔았어요">매도</span>;
-  if (change === "new") return <span className={`text-xs font-semibold ${산색}`}>신규</span>;
+  if (다팜) return <span className={`text-xs font-semibold whitespace-nowrap ${판색}`} title="이번 분기에 다 팔았어요">매도</span>;
+  if (change === "new") return <span className={`text-xs font-semibold whitespace-nowrap ${산색}`}>신규</span>;
   if ((change === "add" || change === "reduce") && pct != null) {
     return (
-      <span className={`text-xs font-semibold tabular-nums ${change === "add" ? 산색 : 판색}`}
+      <span className={`text-xs font-semibold tabular-nums whitespace-nowrap ${change === "add" ? 산색 : 판색}`}
             title="앞 분기보다 주식 수가 늘고 준 몫">
         {바뀐율(pct)}
       </span>
     );
   }
-  if (change === "same") return <span className="text-xs text-text-dim">유지</span>;
+  if (change === "same") return <span className="text-xs whitespace-nowrap text-text-dim">유지</span>;
   return <span className="text-xs text-text-dim">—</span>;
 }
 

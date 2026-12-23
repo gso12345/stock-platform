@@ -87,20 +87,13 @@ class Test줄이름:
         assert 야후값(_요즘_야후_국내(), ("Diluted EPS", "Basic EPS"), _해들[0]) is None
 
 
-class _가짜종목:
-    def __init__(self, *a, **k):
-        self.financials = _요즘_야후_국내()
-        self.quarterly_financials = _요즘_야후_국내()
-        self.cashflow = pd.DataFrame()
-        self.quarterly_cashflow = pd.DataFrame()
-        self.balance_sheet = pd.DataFrame()
-        self.quarterly_balance_sheet = pd.DataFrame()
-
-
 def test_재무제표에_매출이_실린다(monkeypatch):
     """운영 응답의 매출이 모든 종목 null 이던 자리 — 요즘 야후 모양으로 받아도 매출·이익률이 있다"""
-    import yfinance as yf
-    monkeypatch.setattr(yf, "Ticker", _가짜종목)
+    from app.services.market import 야후재무
+    빈표 = pd.DataFrame()
+    monkeypatch.setattr(야후재무, "여섯표", lambda 기호: {
+        "financials": _요즘_야후_국내(), "quarterly_financials": _요즘_야후_국내(),
+        "cashflow": 빈표, "quarterly_cashflow": 빈표, "balance_sheet": 빈표, "quarterly_balance_sheet": 빈표})
     r = asyncio.run(FS._yf_financials("005930", "KR"))
     줄 = {x["period"]: x for x in r["annual"]}
     올해 = 줄["2025-12-31"]

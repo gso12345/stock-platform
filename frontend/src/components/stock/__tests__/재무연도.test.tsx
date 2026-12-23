@@ -36,12 +36,12 @@ vi.mock("@/api/valuation", () => ({ valuationApi: { get: () => new Promise(() =>
 
 import 재무탭묶음 from "../재무탭묶음";
 
-function 그리기() {
+function 그리기({ isKR = true, symbol = "005930", setShowKRW = vi.fn() } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <재무탭묶음 market="KR" symbol="005930" isKR isMobile={false} d={{ price: 6000 }}
-        showKRW={false} setShowKRW={vi.fn()} exchangeRate={1400} />
+      <재무탭묶음 market={isKR ? "KR" : "US"} symbol={symbol} isKR={isKR} isMobile={false} d={{ price: 6000 }}
+        showKRW={false} setShowKRW={setShowKRW} exchangeRate={1400} />
     </QueryClientProvider>,
   );
 }
@@ -59,14 +59,13 @@ describe("연도 고르기", () => {
     그리기();
     const 줄 = await screen.findByTestId("연도범위");
     await waitFor(() => expect(표머리()).toEqual(["2021", "2022", "2023", "2024", "2025", "2026E"]));
-    expect(within(줄).getByText("6/6개 보는 중")).toBeTruthy();
-    // 예상 해는 고르는 칸에서 '(예상)' 으로
-    expect(within(within(줄).getByLabelText("끝 해")).getByText("2026(예상)")).toBeTruthy();
+    // 예상 해는 표 머리·그래프와 같은 글('2026E') · 이름표나 '6/6개 보는 중' 같은 글은 없다(한 줄에 들어가게)
+    expect(within(within(줄).getByLabelText("끝 해")).getByText("2026E")).toBeTruthy();
+    expect(줄.textContent).not.toMatch(/보는 중|연도/);
 
     fireEvent.change(within(줄).getByLabelText("처음 해"), { target: { value: "2023" } });
     fireEvent.change(within(줄).getByLabelText("끝 해"), { target: { value: "2025" } });
     expect(표머리()).toEqual(["2023", "2024", "2025"]);
-    expect(within(줄).getByText("3/6개 보는 중")).toBeTruthy();
 
     fireEvent.click(within(줄).getByRole("button", { name: "전체" }));
     expect(표머리()).toHaveLength(6);
@@ -88,6 +87,28 @@ describe("연도 고르기", () => {
     localStorage.setItem("내자산:재무연도:annual", JSON.stringify({ 시작: 2024, 끝: { x: 1 } }));
     그리기();
     await waitFor(() => expect(표머리()).toHaveLength(6));
+  });
+});
+
+describe("연도 고르기와 원화환산이 한 줄에", () => {
+  /* 사용자: "재무제표에서 연도선택과 원화환산 버튼 1줄로 오도록 해줘" */
+  it("해외 — 같은 줄 오른쪽 끝에 단추 하나, 눌러서 바꾼다", async () => {
+    const setShowKRW = vi.fn();
+    그리기({ isKR: false, symbol: "AAPL", setShowKRW });
+    const 줄 = await screen.findByTestId("연도범위");
+    await waitFor(() => expect(within(줄).getByLabelText("처음 해")).toBeTruthy());
+    const 단추들 = screen.getAllByRole("button", { name: "₩ 원화환산" });
+    expect(단추들).toHaveLength(1);
+    expect(줄.contains(단추들[0])).toBe(true);
+    expect(단추들[0].className).toMatch(/\bml-auto\b/);
+    fireEvent.click(단추들[0]);
+    expect(setShowKRW).toHaveBeenCalled();
+  });
+
+  it("국내 — 원화 단추가 없다", async () => {
+    그리기();
+    await screen.findByTestId("연도범위");
+    expect(screen.queryByRole("button", { name: /원화환산/ })).toBeNull();
   });
 });
 

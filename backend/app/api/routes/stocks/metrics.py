@@ -12,7 +12,7 @@ from fastapi import Path, Request
 from app.core import fetchcache, 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
-from app.services.fundamentals.dart_service import dart_service
+from app.services.market import 야후재무
 from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
 
 from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
@@ -38,7 +38,7 @@ def 지표추이열쇠(symbol: str, market: str) -> str:
     """재무지표 추이 캐시 열쇠 — **시장을 넣는다.** 예전 열쇠(metrics_hist6:{종목})에는 시장이 없어, 같은 기호를
     다른 시장으로 부른 결과(예: 'AAPL' 을 KR 로 — 야후에 'AAPL.KS' 로 물어 빈손)가 미국 AAPL 자리에 담길 수
     있었다(점검). DB 캐시는 원래 (종목, 시장)으로 담겨 있어 그대로 쓴다.
-    v6: 야후 'Operating Revenue'(지표판 2) · v5: DART 첫 연도 성장률 보완"""
+    v6: 야후 'Operating Revenue'(지표판 2)"""
     return f"metrics_hist6:{market}:{symbol}"
 
 
@@ -104,11 +104,11 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     if 겹침.도는중인가(ck) and _stale_mh:
         return _stale_mh                     # 이미 뒤에서 받고 있다 — 지난 값으로 답한다
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
-    def _process(fin_df, bal_df, shares, hist):
-        """income + balance sheet 결합하여 지표 dict 반환"""
+    def _process(fin_df, bal_df, shares, 종가):
+        """income + balance sheet 결합하여 지표 dict 반환. 종가 = [(그달 첫날, 종가)] 오래된 달부터"""
         rows: dict = {}
 
         def sv(df, row, col):
@@ -174,16 +174,13 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                     if inv: rows[p]["quick_ratio"] = round((cur_a - inv) / cur_l, 2)
 
         # 해당 기간 말 주가로 PER/PBR/PSR 계산
-        if hist is not None and not hist.empty:
-            import pandas as pd
+        if 종가:
             for p, row in rows.items():
                 try:
-                    p_date = pd.Timestamp(p)
-                    # 기간 말 이전 가장 가까운 종가
-                    past = hist[hist.index <= p_date]
-                    if past.empty:
+                    # 기간 말 이전 가장 가까운 달의 종가(날은 둘 다 'YYYY-MM-DD')
+                    close = next((값 for 날, 값 in reversed(종가) if 날 <= p), None)
+                    if close is None:
                         continue
-                    close = float(past["Close"].iloc[-1])
                     row["period_close"] = round(close, 2)
                     if row.get("eps") and row["eps"] != 0:
                         row["per"] = round(close / row["eps"], 2)
@@ -253,107 +250,55 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                 result[p]["free_cf"] = op + capex
         return result
 
-    def _fetch():
+    def _주식수_다른길():
+        """재무 시계열에 주식 수가 없을 때 — 야후 정보(느리지만), 국내는 시가총액 ÷ 시세로 어림"""
+        t = yf.Ticker(yf_sym)
         try:
-            t = yf.Ticker(yf_sym)
-            shares = None
-
-            # 1차: fast_info (IP 차단에 강함)
+            if shares := float(t.info.get("sharesOutstanding") or 0):
+                return shares
+        except Exception:
+            pass
+        if market == "KR":
             try:
                 fi = t.fast_info
-                shares = float(getattr(fi, "shares", None) or 0) or None
+                mc, lp = getattr(fi, "market_cap", None), getattr(fi, "last_price", None)
+                if mc and lp and lp > 0:
+                    return mc / lp
             except Exception:
                 pass
+        return None
 
-            # 2차: info (느리지만 fallback)
-            if not shares:
-                try:
-                    shares = float(t.info.get("sharesOutstanding") or 0) or None
-                except Exception:
-                    pass
-
-            # 3차: KR 종목은 market_cap / price 로 추정
-            if not shares and market == "KR":
-                try:
-                    fi2 = t.fast_info
-                    mc = getattr(fi2, "market_cap", None)
-                    lp = getattr(fi2, "last_price", None)
-                    if mc and lp and lp > 0:
-                        shares = mc / lp
-                except Exception:
-                    pass
-
-            hist = None
-            try:
-                # PER/PBR/PSR 계산용 주가 이력 — 6년으로 2020년부터 커버
-                hist = t.history(period="6y", interval="1mo")
-                if hist.index.tz is not None:
-                    hist.index = hist.index.tz_localize(None)
-            except Exception:
-                pass
-
-            # 재무 DataFrame 6종을 공용 풀에서 병렬 조회
+    def _fetch():
+        try:
+            # 재무표 여섯 장·주식 수·월별 종가(6년 — 2020년부터의 PER·PBR·PSR 에 쓴다)를 함께 묻는다. 마감은 셋 전체에
+            # 한 번(20초) — 하나씩 기다리면 다 늦을 때 그만큼씩 붙든다
             from app.core.executor import detail_executor
-
-            def _get(attr):
-                try:
-                    return getattr(yf.Ticker(yf_sym), attr)
-                except Exception:
-                    return None
-
-            _futures = {attr: detail_executor.submit(_get, attr) for attr in (
-                "financials", "balance_sheet",
-                "quarterly_financials", "quarterly_balance_sheet",
-                "cashflow", "quarterly_cashflow",
-            )}
-            # 마감은 여섯 개 전체에 한 번(20초) — 하나씩 기다리면 다 늦을 때 6 × 20초를 붙들었다
-            dfs = dict(zip(_futures, 시한내결과들(list(_futures.values()), 20)))
-            if all(v is None for v in dfs.values()):
-                # 여섯 가지가 모두 오류·시간 초과 — 야후가 막힌 것이지 재무제표가 없는 종목이 아니다.
+            표, shares, 종가 = 시한내결과들(
+                [detail_executor.submit(f, yf_sym) for f in (야후재무.여섯표, 야후재무.주식수, 야후재무.월별종가)], 20)
+            if 표 is None:
+                # 오류·시간 초과 — 야후가 막힌 것이지 재무제표가 없는 종목이 아니다.
                 # '빈손 3시간' 으로 굳히지 않고 1분 뒤 다시 시도하게 실패로 알린다
                 return {"annual": [], "quarterly": [], "_실패": True}
+            if all(t.empty for t in 표.values()):
+                return {"annual": [], "quarterly": []}      # 재무제표가 없는 종목(ETF·스팩 …)
+            shares = shares or _주식수_다른길()
 
-            annual    = _process(dfs["financials"],          dfs["balance_sheet"],          shares, hist)
-            quarterly = _process(dfs["quarterly_financials"], dfs["quarterly_balance_sheet"], shares, hist)
+            annual    = _process(표["financials"],           표["balance_sheet"],           shares, 종가)
+            quarterly = _process(표["quarterly_financials"], 표["quarterly_balance_sheet"], shares, 종가)
 
             # YoY 성장률 추가
             _add_growth(annual)
             _add_growth(quarterly)
 
-            # KR 종목: DART로 연간 첫 해 성장률 보완
-            # yfinance가 최신 4년만 반환하면 가장 오래된 해(예: 2022)에 이전 연도 데이터가 없어
-            # 성장률을 계산할 수 없음 — DART 5년 데이터로 전년도 수치를 가져와 보완
-            if market == "KR" and annual:
-                first = annual[0]
-                has_growth = any(first.get(k) for k in ["revenue_growth", "op_income_growth", "net_income_growth"])
-                has_data = any(first.get(k) for k in ["revenue", "op_income", "net_income"])
-                if not has_growth and has_data:
-                    first_year = first.get("period", "")[:4]
-                    try:
-                        dart_annual = dart_service.get_financials(symbol).get("annual", [])
-                        prev_year = str(int(first_year) - 1)
-                        prev = next((r for r in dart_annual if str(r.get("period", ""))[:4] == prev_year), None)
-                        if prev:
-                            for key, gkey in [
-                                ("revenue",    "revenue_growth"),
-                                ("op_income",  "op_income_growth"),
-                                ("net_income", "net_income_growth"),
-                            ]:
-                                cv, pv = first.get(key), prev.get(key)
-                                if cv and pv and pv != 0:
-                                    first[gkey] = round((cv - pv) / abs(pv) * 100, 2)
-                    except Exception:
-                        pass
-
             # 현금흐름 병합
             try:
-                cf_a = _process_cf(dfs["cashflow"])
+                cf_a = _process_cf(표["cashflow"])
                 for row in annual:
                     row.update({k: v for k, v in cf_a.get(row["period"], {}).items() if k != "period"})
             except Exception:
                 pass
             try:
-                cf_q = _process_cf(dfs["quarterly_cashflow"])
+                cf_q = _process_cf(표["quarterly_cashflow"])
                 for row in quarterly:
                     row.update({k: v for k, v in cf_q.get(row["period"], {}).items() if k != "period"})
             except Exception:
@@ -478,7 +423,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
     if fetchcache.빈손인가(ck):
         return stale or 옛판 or 빈값         # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
 
-    import yfinance as yf
+    from app.core.느린모듈 import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     # 네이버 종목 코드 — 국내 여섯 자리('005930', 새 코드는 '0000J0' 처럼 글자가 섞인다)만
     네이버코드 = symbol.split(".")[0].upper() if market == "KR" else ""

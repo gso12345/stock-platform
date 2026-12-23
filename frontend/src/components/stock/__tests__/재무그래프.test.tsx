@@ -28,7 +28,7 @@ type 줄 = Record<string, number | string | null>;
 
 function 그리기({
   연간 = [] as 줄[], finSubTab = "income", isKR = true, showKRW = false, loadingFin = false, loadingMetrics = false,
-  selectedMetric = "revenue", customMetricKeys = [] as string[],
+  selectedMetric = "revenue", customMetricKeys = [] as string[], symbol = "TEST",
 } = {}) {
   const 해들 = 연간.map((r) => String(r.period));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -41,9 +41,9 @@ function 그리기({
           getVal: (k: string, y: string) => (연간.find((r) => r.period === y)?.[k] as number | null) ?? null,
         }}
         financials={{ annual: 연간, quarterly: [] }} isKR={isKR} isMobile={false}
-        loadingFin={loadingFin} loadingMetrics={loadingMetrics} market={isKR ? "KR" : "US"} symbol="TEST"
+        loadingFin={loadingFin} loadingMetrics={loadingMetrics} market={isKR ? "KR" : "US"} symbol={symbol}
         selectedMetric={selectedMetric}
-        setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
+        setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
         showCustomSelector={false} showKRW={showKRW} updateCustomMetricKeys={vi.fn()} />
     </QueryClientProvider>,
   );
@@ -104,7 +104,7 @@ describe("같은 것은 같은 색 — 계열 색 토큰", () => {
             getVal: (k: string, y: string) => 지표[y]?.[k] ?? (k === "op_income" ? 5e11 : null) }}
           financials={{ annual: 해들.map((p) => ({ period: p, revenue: null, op_income: 5e11 })), quarterly: [] }}
           isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST" selectedMetric="revenue"
-          setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
+          setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
           showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
       </QueryClientProvider>,
     );
@@ -166,10 +166,80 @@ describe("PER·PBR·PSR 을 한꺼번에 — 눌러서 빼고 넣기", () => {
           finTabData={{ mh: [], dEnhanced: { per: 9.3, pbr: 1.4 }, mhYears: [], allYears: [], getVal: () => null }}
           financials={{ annual: [], quarterly: [] }} isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST"
           selectedMetric="revenue" setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
-          setShowKRW={vi.fn()} showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
+        showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
       </QueryClientProvider>,
     );
     expect(await screen.findByRole("img", { name: /^지금 PER·PBR 막대 그래프/ })).toBeTruthy();
+  });
+});
+
+describe("막대 밑 연도를 눌러 빼고 넣기", () => {
+  /* 사용자: "재무제표에서 그래프에 있는 연표 누르면 삭제 추가 가능" — PER 이 튄 해 하나가 나머지를 눌러 버릴 때 그 해만 뺀다 */
+  const 연간 = [
+    { period: "2023", per: 312, pbr: 1.3, psr: 2, revenue: 2e12, op_income: 1e11, net_income: 1e10 },
+    { period: "2024", per: 15.2, pbr: 1.21, psr: 2.1, revenue: 3e12, op_income: 2e11, net_income: 1e11 },
+    { period: "2025", per: 12.8, pbr: 1.05, psr: 1.9, revenue: 4e12, op_income: 3e11, net_income: 2e11 },
+  ];
+  const 연도들 = () => within(screen.getByRole("group", { name: "그래프에 넣을 연도" }));
+  const 꼭대기 = () => Math.max(...눈금글(screen.getByRole("img", { name: /PER·PBR·PSR 막대 그래프/ }))
+    .map((t) => parseFloat(t ?? "")).filter(Number.isFinite));
+
+  it("2023 을 누르면 그 해가 빠지고 남은 막대가 제 눈금으로 커진다 — 아래에 남은 것을 누르면 다시", async () => {
+    const u = userEvent.setup();
+    그리기({ 연간, finSubTab: "valuation", symbol: "해빼기1" });
+    await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    expect(연도들().getAllByRole("button").map((b) => b.textContent)).toEqual(["2023", "2024", "2025"]);
+    expect(꼭대기()).toBeGreaterThanOrEqual(312);
+    await u.click(연도들().getByRole("button", { name: "2023" }));
+    expect(꼭대기()).toBeLessThanOrEqual(20);
+    expect(screen.getByRole("img", { name: /2023 뺌$/ })).toBeTruthy();
+    expect(연도들().getByRole("button", { name: "2023" })).toHaveAttribute("aria-pressed", "false");
+    // 표는 그대로 — 세 해가 다 있다
+    expect(within(screen.getByRole("table")).getByText("2023")).toBeTruthy();
+    await u.click(연도들().getByRole("button", { name: "2023" }));
+    expect(꼭대기()).toBeGreaterThanOrEqual(312);
+    expect(연도들().getAllByRole("button").map((b) => b.textContent)).toEqual(["2023", "2024", "2025"]);
+  });
+
+  it("같은 종목의 다른 그래프에서도 빠져 있다 — 다른 종목은 그대로", async () => {
+    const u = userEvent.setup();
+    const { unmount } = 그리기({ 연간, finSubTab: "valuation", symbol: "해빼기2" });
+    await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    await u.click(연도들().getByRole("button", { name: "2023" }));
+    unmount();
+    const 손익 = 그리기({ 연간, symbol: "해빼기2" });
+    expect(await screen.findByRole("img", { name: /매출·영업이익·당기순이익 막대 그래프.*2023 뺌/ })).toBeTruthy();
+    손익.unmount();
+    그리기({ 연간, symbol: "해빼기3" });
+    expect((await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ })).getAttribute("aria-label")).not.toMatch(/뺌/);
+  });
+
+  it("마지막 한 해는 남는다", async () => {
+    const u = userEvent.setup();
+    그리기({ 연간, finSubTab: "valuation", symbol: "해빼기4" });
+    await screen.findByRole("img", { name: /^PER·PBR·PSR 막대 그래프/ });
+    await u.click(연도들().getByRole("button", { name: "2023" }));
+    await u.click(연도들().getByRole("button", { name: "2024" }));
+    expect(연도들().getByRole("button", { name: "2025" })).toBeDisabled();
+    await u.click(연도들().getByRole("button", { name: "모두 넣기" }));
+    expect(연도들().getAllByRole("button").map((b) => b.textContent)).toEqual(["2023", "2024", "2025"]);
+  });
+
+  it("그림 안에는 연도 글자를 따로 안 적는다 — 단추가 축 글자 자리다", async () => {
+    그리기({ 연간, symbol: "해빼기5" });
+    const 그림 = await screen.findByRole("img", { name: /매출·영업이익·당기순이익/ });
+    expect(그림.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick-value")).toHaveLength(0);
+  });
+
+  it("사용자설정 그래프도 — 예상 해(E)까지", async () => {
+    const u = userEvent.setup();
+    그리기({ finSubTab: "custom", customMetricKeys: ["revenue"], symbol: "해빼기6",
+      연간: [{ period: "2024", revenue: 3e12 }, { period: "2025", revenue: 4e12 }, { period: "2026E", revenue: 4.5e12 }] });
+    await screen.findByRole("img", { name: /매출 막대 그래프/ });
+    expect(screen.getByText(/컨센서스 추정치/)).toBeTruthy();
+    await u.click(연도들().getByRole("button", { name: "2026E" }));
+    expect(screen.getByRole("img", { name: /매출 막대 그래프 — 2026E 뺌/ })).toBeTruthy();
+    expect(screen.queryByText(/컨센서스 추정치/), "추정 막대가 없으면 안내도 없다").toBeNull();
   });
 });
 
@@ -313,7 +383,7 @@ function 지표로그리기(dEnhanced: Record<string, number | null>, finSubTab:
         finTabData={{ mh: [], dEnhanced, mhYears: [], allYears: [], getVal: () => null }}
         financials={{ annual: [], quarterly: [] }} isKR isMobile={false} loadingFin={false} market="KR" symbol="TEST"
         selectedMetric="revenue" setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
-        setShowKRW={vi.fn()} showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
+        showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />
     </QueryClientProvider>,
   );
 }

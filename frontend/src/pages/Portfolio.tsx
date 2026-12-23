@@ -1560,7 +1560,7 @@ export default function Portfolio() {
                           <div className="h-full rounded-full transition-all"
                             style={{ width: `${Math.min(100, pct)}%`, background: entry.색 }} />
                         </div>
-                        <span className="text-xs font-mono font-semibold text-text-primary w-10 text-right flex-shrink-0">
+                        <span className="text-xs font-mono font-semibold text-text-primary w-12 whitespace-nowrap text-right flex-shrink-0">
                           {pct.toFixed(1)}%
                         </span>
                         <span className="text-xs font-mono text-text-muted text-right flex-shrink-0 w-20 hidden sm:block">

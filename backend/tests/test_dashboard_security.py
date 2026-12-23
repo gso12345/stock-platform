@@ -80,8 +80,8 @@ class Test카테고리_검증:
 
     def test_허용_목록이_실제_구현과_맞는다(self):
         # 목록에서 빠뜨리면 정상 기능이 422 가 된다
-        from app.services.market.ranking_service import NAVER_SISE_PAGES, DERIVED_CATEGORIES
-        assert set(ALLOWED_CATEGORIES) == set(NAVER_SISE_PAGES) | DERIVED_CATEGORIES
+        from app.services.market.ranking_service import NAVER_RANK_KINDS
+        assert set(ALLOWED_CATEGORIES) == set(NAVER_RANK_KINDS)
 
 
 class Test요청_제한:

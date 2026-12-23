@@ -281,7 +281,7 @@ export default function Layout() {
           style={{ height: "calc(52px + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
           <SearchBar />
           <div className="flex-1" />
-          <div className="flex items-center gap-2 text-2xs text-text-dim">
+          <div className="flex flex-shrink-0 items-center gap-2 text-2xs text-text-dim">
             <span className="font-mono hidden lg:block">
               {new Date().toLocaleDateString("ko-KR", { year:"numeric", month:"long", day:"numeric", weekday:"short" })}
             </span>

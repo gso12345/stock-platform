@@ -25,6 +25,8 @@ import 퀀트탭 from "../stock/QuantTab.tsx?raw";
 import 재무묶음 from "../stock/재무탭묶음.tsx?raw";
 import 투자의견묶음 from "../stock/투자의견탭묶음.tsx?raw";
 import 탭경계 from "../stock/탭경계.tsx?raw";
+import 실적발표 from "../stock/실적발표.tsx?raw";
+import 해토글 from "../chart/해토글.tsx?raw";
 import 재무표 from "../../utils/재무표.ts?raw";
 import 기본지표 from "../../utils/기본지표.ts?raw";
 import 종목표기 from "../../utils/종목표기.ts?raw";
@@ -32,7 +34,7 @@ import 종목표기 from "../../utils/종목표기.ts?raw";
 /** 화면을 이루는 모든 파일을 이어 붙인 것 */
 export const 종목상세원문 = [
   본문, 재무제표탭, 투자의견탭, 작은부품, 뉴스탭, 일별탭, 보유비중탭,
-  차트탭, 가격머리, 퀀트탭, 재무묶음, 투자의견묶음, 탭경계, 재무표, 기본지표, 종목표기,
+  차트탭, 가격머리, 퀀트탭, 재무묶음, 투자의견묶음, 탭경계, 실적발표, 해토글, 재무표, 기본지표, 종목표기,
 ].join("\n");
 
 /** 본문 파일만 (파일 크기·lazy 처럼 '어느 파일인가' 가 뜻을 갖는 검사용) */

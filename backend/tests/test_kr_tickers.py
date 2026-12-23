@@ -531,8 +531,8 @@ class Test컬럼_확장_마이그레이션:
         """create_all 은 없는 테이블만 만든다. 이미 VARCHAR(10) 으로 배포된
         컬럼은 ALTER 로 늘려야 한다 — 그게 없으면 배포해도 계속 실패한다."""
         import inspect as _i
-        from app.main import lifespan
-        src = _i.getsource(lifespan)
+        from app.main import _표_준비
+        src = _i.getsource(_표_준비)
         assert "_widen_col" in src, "컬럼 확장 마이그레이션이 없다"
         늘리는것 = [ln.strip() for ln in src.splitlines()
                  if "_widen_col(" in ln and "def " not in ln]

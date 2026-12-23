@@ -61,19 +61,22 @@ class _빈종목:
         return None
 
 
-class _표없는종목:
-    """yfinance.Ticker 대역 — 답은 오는데 재무제표가 없다(빈 표)"""
-    fast_info = None
-    info: dict = {}
+def _야후재무_답(monkeypatch, 답):
+    """야후 재무 시계열의 대역 — 답이 예외면 던진다. 물은 (주소 끝, 값들)을 적어 돌려준다"""
+    from app.services.market import 야후재무
+    물음 = []
 
-    def __init__(self, *a, **k):
-        pass
+    def 가짜(주소, 값들):
+        물음.append((주소.rsplit("/", 1)[1], 값들))
+        if isinstance(답, Exception):
+            raise 답
+        return 답
+    monkeypatch.setattr(야후재무, "_받기", 가짜)
+    return 물음
 
-    def history(self, *a, **k):
-        return pd.DataFrame()
 
-    def __getattr__(self, name):
-        return pd.DataFrame()
+#: 답은 오는데 재무제표가 없다(ETF 따위) — 항목마다 이름표만 온다
+_표없는답 = {"timeseries": {"result": [{"meta": {"symbol": ["X"], "type": ["annualTotalRevenue"]}}], "error": None}}
 
 
 # ── 14) 국내 상세 ─────────────────────────────────────────────
@@ -152,8 +155,8 @@ class Test마감_하나:
         assert 걸린 < 0.5, f"{걸린:.2f}초 — 마감이 작업마다 새로 시작한다"
 
     def test_야후_요청마다_시한(self):
-        from yfinance.data import YfData
         from app.services.market import yf_service as Y
+        YfData = Y.yf.data.YfData          # 처음 쓸 때 읽고, 읽은 바로 뒤 시한을 건다(core/느린모듈)
         assert Y._시한_줄이기(None) == Y.YF_요청시한
         assert Y._시한_줄이기(Y.YF_요청시한 + 20) == Y.YF_요청시한
         assert Y._시한_줄이기(1) == 1                       # 더 짧게 부른 것은 그대로
@@ -163,8 +166,8 @@ class Test마감_하나:
     def test_나중에_끼운_세션에도_시한(self):
         """yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다 — 그 세션에도 시한이 붙어야 한다"""
         from yfinance._http import new_session
-        from yfinance.data import YfData
         from app.services.market import yf_service as Y
+        YfData = Y.yf.data.YfData
         옛세션 = YfData()._session
         새 = new_session()
         받은 = {}
@@ -293,12 +296,14 @@ class Test지표추이:
         from app.api.routes.stocks.metrics import 지표추이열쇠, 지표추이_실패초, 지표추이_빈손초
         monkeypatch.setattr("yfinance.Ticker", _빈종목)
         _빈종목.만든수 = 0
+        물음 = _야후재무_답(monkeypatch, OSError("막힘"))
         assert client.get("/api/v1/stocks/US/ZMH1/metrics-history").json() == {"annual": [], "quarterly": []}
-        만든수 = _빈종목.만든수
+        assert len(물음) == 3, "재무표·주식 수·월별 종가를 한 번씩 묻는다"
         assert client.get("/api/v1/stocks/US/ZMH1/metrics-history").status_code == 200
-        assert _빈종목.만든수 == 만든수, "방금 못 받은 종목을 또 물었다"
-        monkeypatch.setattr("yfinance.Ticker", _표없는종목)
+        assert len(물음) == 3, "방금 못 받은 종목을 또 물었다"
+        _야후재무_답(monkeypatch, _표없는답)
         assert client.get("/api/v1/stocks/US/ZMH2/metrics-history").json() == {"annual": [], "quarterly": []}
+        assert _빈종목.만든수 == 0, "재무제표를 못 받았거나 없는데 주식 수를 다른 길로 찾았다"
         assert 빈손기록 == [(지표추이열쇠("ZMH1", "US"), 지표추이_실패초), (지표추이열쇠("ZMH2", "US"), 지표추이_빈손초)]
         assert 지표추이_실패초 <= 60 and 지표추이_빈손초 >= 3 * 3600
 
@@ -308,7 +313,7 @@ class Test지표추이:
         ck = 지표추이열쇠("ZMH3", "US")
         지난 = {"annual": [{"period": "2024-12-31", "revenue": 1.0}], "quarterly": []}
         cache.set(ck, 지난, -1)                                # 묵은 값만 남아 있다
-        monkeypatch.setattr("yfinance.Ticker", _빈종목)
+        _야후재무_답(monkeypatch, OSError("막힘"))
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)
         with TestClient(app) as c:
             assert c.get("/api/v1/stocks/US/ZMH3/metrics-history").json() == 지난

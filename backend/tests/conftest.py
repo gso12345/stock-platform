@@ -37,10 +37,13 @@ def _해외순위_사진_끄기():
         return
     import time
     이름들 = ("_사진_불러옴", "_순위사진_남기기", "_주식수", "_주식수_불러옴",
-             "_나스닥_장", "_나스닥_줄수", "_나스닥_시도때", "_한바퀴")
+             "_나스닥_장", "_나스닥_줄수", "_나스닥_시도때", "_한바퀴", "_국내사진", "_국내사진_남기기")
     원래 = {k: getattr(rs, k) for k in 이름들}
     rs._사진_불러옴 = True
     rs._순위사진_남기기 = lambda 모두: None
+    # 국내 순위 사진도(test_순위_정확도 가 임시 DB 로 직접 켠다)
+    rs._국내사진 = {**원래["_국내사진"], "불러옴": True}
+    rs._국내사진_남기기 = lambda 모두, 기준: None
     # 나스닥 전종목 목록도 — 순위표를 쌓는 검사마다 나스닥에 묻지 않게
     # (바깥에 나갈 수 있는 곳에서 돌리면 2MB 를 받아 공용 DB 에 쓴다)
     rs._주식수, rs._주식수_불러옴, rs._나스닥_시도때 = {}, True, time.time()
@@ -188,6 +191,40 @@ def _국내분기_받기_끄기():
     settings.KR_QUARTERLY_URL = ""
     yield
     settings.KR_QUARTERLY_URL = 원래
+
+
+@pytest.fixture(autouse=True)
+def _국내금리_새주소_끄기():
+    """국내 금리 1순위(네이버 시장지표 API)를 검사에서는 묻지 않는다 — 바깥에 나갈 수 있는 곳(CI)에서는 그날의 진짜
+    금리가 와서, 옛 원천·쉼표·고정값을 보는 검사가 그 길에 닿지 못한다. 새 주소를 보는 검사(test_국내금리_새주소)는
+    진짜 함수를 따로 들고 있다가 직접 부른다"""
+    try:
+        from app.services.market import market_extras as M
+    except Exception:
+        yield
+        return
+    원래 = M._fetch_kr_rates_네이버지표
+    M._fetch_kr_rates_네이버지표 = lambda: ([], None)
+    yield
+    M._fetch_kr_rates_네이버지표 = 원래
+
+
+@pytest.fixture(autouse=True)
+def _야후재무_받기_끄기():
+    """야후 재무 시계열·월별 종가(services/market/야후재무)도 검사에서는 바깥에 묻지 않는다(= 못 받은 것).
+    그 답을 보는 검사는 _받기 를 직접 가짜로 바꾼다"""
+    try:
+        from app.services.market import 야후재무 as Y
+    except Exception:
+        yield
+        return
+    원래 = Y._받기
+
+    def 막힘(*a, **k):
+        raise OSError("검사에서는 야후에 묻지 않는다")
+    Y._받기 = 막힘
+    yield
+    Y._받기 = 원래
 
 
 @pytest.fixture(autouse=True)

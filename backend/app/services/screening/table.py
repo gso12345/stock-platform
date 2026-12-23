@@ -21,9 +21,7 @@ import os
 import re
 import time
 
-import numpy as np
-import pandas as pd
-
+from app.core.느린모듈 import np, pd
 from app.services.listings.us_listing import _버릴이름인가
 from app.services.market import foreign_cap, 형제주식
 from app.services.market.foreign_cap import 국내_ADR

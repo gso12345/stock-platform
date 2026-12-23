@@ -344,14 +344,14 @@ def _뒤에서_국내순위_갱신() -> None:
 async def _get_kr_rankings(category: str) -> list:
     """국내 순위.
 
-    네이버 시세표 한 곳에서 다섯 순위를 함께 만든다(ranking_service 참고).
+    네이버 순위 목록에서 한꺼번에 받는다(ranking_service 참고).
     예전에는 신선한 캐시가 없으면 KIS 를 먼저 불렀다. 그런데 —
       · KIS 순위는 20위까지뿐이고, 줄 모양(종목코드 접미사·등락)도 달랐다.
       · 거래량·거래대금은 KIS 의 **시가총액** 주소로 묻고 있었다(분류와 상관없이).
       · 결과를 담아 두지 않아, 그동안 매 요청이 최대 6초씩 KIS 를 기다렸다.
     그래서 순위를 열 때마다 목록이 들쭉날쭉했고 느렸다. KIS 는 이제 안 쓴다."""
     from app.services.market.ranking_service import (
-        get_kr_rankings, refresh_kr_rankings_from_naver, 국내갱신_막힘,
+        get_kr_rankings, refresh_kr_rankings_from_naver, 국내갱신_막힘, 국내순위_사진_불러오기,
     )
     from app.services.market import market_hours
 
@@ -361,6 +361,13 @@ async def _get_kr_rankings(category: str) -> list:
         return cached
 
     지난것 = cache.get_stale(ck)
+    if not 지난것:
+        # 서버가 막 떴다 — DB 에 남긴 마지막 순위를 먼저 깐다
+        try:
+            await _run(국내순위_사진_불러오기)
+        except Exception as e:
+            log.debug("국내 순위 사진 읽기 실패: %s", type(e).__name__)
+        지난것 = cache.get_stale(ck)
     # 장이 닫혀 있으면 지난 순위도 그대로 맞다(종가는 안 변한다) — 곧바로
     # 주고 뒤에서 새로 받는다. 장중이면 지난 것은 이미 틀렸다. 새로 받는
     # 동안(보통 1~2초) 기다리고, 상한을 넘기면 그때 지난 것을 준다.

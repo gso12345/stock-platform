@@ -5,7 +5,9 @@ services:
     region: singapore
     plan: free
     rootDir: backend
-    buildCommand: pip install -r requirements.txt
+    # compileall: 앱 코드를 미리 번역해 둔다. 무료 서버는 깰 때마다 새 디스크로 떠서, 안 해 두면 그때마다 파일
+    # 120여 개를 처음부터 번역한다 — 0.15 CPU 에서 재 보니 2~3초였다
+    buildCommand: pip install -r requirements.txt && python -m compileall -q app
     # --forwarded-allow-ips: Render는 프록시 뒤에 있어 이 옵션이 없으면
     # 모든 접속자의 client.host가 프록시 주소 하나로 잡힌다. 그러면 IP 기준
     # 제한(WebSocket 동시 연결 수 등)이 '서비스 전체' 상한처럼 작동해,

@@ -320,6 +320,7 @@ class Test시가총액:
         }
         monkeypatch.setattr(rs, "get_kr_db", lambda: 종목)
         monkeypatch.setattr(rs, "get_fdr_price", lambda s: 시세.get(s))
+        monkeypatch.setattr(rs, "KR_MIN_ROWS", 1)
         out = rs.get_kr_rankings("시가총액")
         assert [r["name"] for r in out] == ["큰회사", "중간회사", "작은회사"], (
             "주가가 비싼 것과 회사가 큰 것은 다르다 — 주식수를 곱해야 한다")

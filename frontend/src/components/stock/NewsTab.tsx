@@ -1,4 +1,4 @@
-/** 뉴스·공시 탭 — 종목 상세의 '뉴스/공시'.
+/** 뉴스·공시 탭 — 종목 상세의 '뉴스/공시'. 실적발표(일정·지난 실적)는 공시 쪽에 있다(실적발표.tsx).
  *
  * 원래 StockDetail.tsx 본문 안에 있었다. 화면 본체가 2,082줄이라
  * 값 하나를 고치려고 열면 어디를 봐야 하는지부터 찾아야 했다.
@@ -8,14 +8,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Newspaper, FileText, ExternalLink, DollarSign } from "lucide-react";
+import { Newspaper, FileText, ExternalLink } from "lucide-react";
 import { Tabs, 못불러옴 } from "@/components/ui";
 import { stocksApi } from "@/api/stocks";
-import { 원화인가, 환산값, 가격글, type 돈표기 } from "@/utils/종목표기";
+import type { 돈표기 } from "@/utils/종목표기";
 import { DisclosurePanel } from "@/components/stock/EtfHoldingsTab";
-import { SectionTitle } from "@/components/stock/DetailBits";
+import 실적발표 from "@/components/stock/실적발표";
 import { safeExternalUrl } from "@/utils/url";
-import { fmtNewsDateTime, fmtKRW, fmtUSD } from "@/utils/formatters";
+import { fmtNewsDateTime } from "@/utils/formatters";
 import { 한국기사인가 } from "@/utils/뉴스";
 import type { 뉴스항목 } from "@/types";
 
@@ -83,10 +83,12 @@ export function 기사사진({ item }: { item: Pick<뉴스항목, "link" | "imag
   );
 }
 
-export default function NewsTab({ market, symbol, isKR, 돈 }: {
+export default function NewsTab({ market, symbol, isKR, isETF, 돈 }: {
   market: string;
   symbol: string;
   isKR: boolean;
+  /** ETF 는 실적이 없다 — 실적발표를 묻지도 그리지도 않는다 */
+  isETF: boolean;
   /** 금액 적기 — 해외 종목을 원화로 보면 원화로(화면 본체의 '원화환산' 과 같은 것) */
   돈: 돈표기;
 }) {
@@ -107,17 +109,6 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
     staleTime: 300_000,
     retry: 1,
   });
-  /* 실적 — 본체가 머리의 'D-day' 배지로 이미 받아 둔 것을 같은 열쇠로 읽는다(새 요청 없음) */
-  const { data: earningsData } = useQuery({
-    queryKey: ["earnings", market, symbol],
-    queryFn: () => stocksApi.getEarnings(market, symbol),
-    enabled: !!symbol,
-    staleTime: 3_600_000,
-  });
-  /** 큰 금액 — 원화로 보면 원화로. 예전엔 본체의 fmt 를 받아 썼다 */
-  const fmt = (v: number | null | undefined) =>
-    v == null ? "—" : 원화인가(돈) ? fmtKRW(환산값(v, 돈)) : fmtUSD(v);
-
   return (
     <div className="flex flex-col gap-4">
       {/* 서브탭 선택 */}
@@ -126,7 +117,7 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
         ariaLabel="뉴스·공시 선택"
         tabs={[
           { id: "news", label: "뉴스", icon: Newspaper },
-          { id: "disclosure", label: "공시", icon: FileText },
+          { id: "disclosure", label: isETF ? "공시" : "공시·실적", icon: FileText },
         ]}
         active={newsSubTab}
         onChange={(id) => setNewsSubTab(id as "news" | "disclosure")}
@@ -236,83 +227,28 @@ export default function NewsTab({ market, symbol, isKR, 돈 }: {
           <p className="py-8 text-center text-text-muted text-base">최근 뉴스가 없어요</p>
         )}
       </div>
-      {/* 실적발표 */}
-      {earningsData && (earningsData.upcoming?.length > 0 || earningsData.history?.length > 0) && (
-        <div className="rounded-xl overflow-hidden border border-border bg-bg-card">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-            <h2 className="text-base font-semibold text-text-primary">실적발표</h2>
-            <DollarSign size={14} className="text-text-muted"/>
-          </div>
-          <div className="p-4 flex flex-col gap-4">
-            {/* 예정 실적 */}
-            {earningsData.upcoming?.length > 0 && (
-              <div>
-                <SectionTitle>예정 발표일</SectionTitle>
-                <div className="flex flex-wrap gap-2">
-                  {earningsData.upcoming.filter(Boolean).map((dt: string, i: number) => (
-                    <span key={i} className="px-3 py-1.5 rounded-lg bg-accent-blue/10 border border-accent-blue/30 text-accent-blue text-sm font-mono font-semibold">
-                      {dt}
-                    </span>
-                  ))}
-                  {earningsData.eps_estimate != null && (
-                    <span className="px-3 py-1.5 rounded-lg bg-bg-elevated border border-border text-text-muted text-sm">
-                      EPS 예상: {가격글(earningsData.eps_estimate, 돈) ?? "—"}
-                    </span>
-                  )}
-                  {/* 매출 예상도 같이 온다. EPS 만 쓰고 버리고 있었다 */}
-                  {earningsData.revenue_estimate != null && (
-                    <span className="px-3 py-1.5 rounded-lg bg-bg-elevated border border-border text-text-muted text-sm">
-                      매출 예상: {fmt(earningsData.revenue_estimate)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-            {/* 과거 실적 */}
-            {earningsData.history?.length > 0 && (
-              <div>
-                <SectionTitle>과거 실적</SectionTitle>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-text-muted border-b border-border">
-                        <th className="text-left pb-2 font-medium">연도</th>
-                        <th className="text-right pb-2 font-medium">매출</th>
-                        <th className="text-right pb-2 font-medium">순이익</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...earningsData.history].reverse().map((row: any) => (
-                        <tr key={row.period} className="border-b border-border/30 hover:bg-bg-hover">
-                          <td className="py-1.5 font-mono text-text-muted">{row.period}</td>
-                          {/* 값은 글자색 — 초록·빨강은 오름·내림 색(설정에 따라 뜻이 바뀐다)이라 '흑자·적자' 를 칠하면 반대로
-                              읽힌다. 적자는 '-' 가 말한다 */}
-                          <td className="py-1.5 text-right font-mono text-text-primary num">{fmt(row.revenue)}</td>
-                          <td className="py-1.5 text-right font-mono text-text-primary num">{fmt(row.earnings)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
         </>
       )}
 
-      {/* ── 공시 서브탭 ── */}
+      {/* ── 공시·실적 서브탭 ── 실적발표가 먼저, 그 아래 공시 목록(국내만 — DART) */}
       {newsSubTab==="disclosure" && (
-        isKR
-          ? <DisclosurePanel symbol={sym} />
-          : (
-            <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
-              <p className="text-text-muted text-base">공시는 국내 종목만 볼 수 있어요</p>
-            </div>
-          )
+        <>
+          {!isETF && (
+            <실적발표 market={market} symbol={sym} 돈={돈}
+              없을때={isKR ? null : <빈칸글>실적발표 일정이 아직 없어요</빈칸글>} />
+          )}
+          {isKR ? <DisclosurePanel symbol={sym} />
+            : isETF && <빈칸글>공시는 국내 종목만 볼 수 있어요</빈칸글>}
+        </>
       )}
+    </div>
+  );
+}
+
+function 빈칸글({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-border bg-bg-card flex items-center justify-center py-16">
+      <p className="text-text-muted text-base">{children}</p>
     </div>
   );
 }

@@ -12,7 +12,8 @@ import React from "react";
  * 그래프는 한 모양(재무막대)으로 그린다 — 색은 계열표(매출은 어느 칸에서나 1번 색), 막대는 40px 이하(chartTheme 막대 — 추정·수급과 같다)·끝만
  * 둥글게·움직임 없이, 음수가 있으면 0 선. 계열이 여럿이면 아래 이름표(계열토글)를 눌러 그 계열을 빼고 넣는다 —
  * PER·PBR·PSR 을 한꺼번에 보다가 PER 을 빼면 PBR·PSR 이 제 눈금으로 커진다(사용자: "PER PBR PSR을 한꺼번에 보되
- * PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 … 다른 곳도 통일해줘").
+ * PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 … 다른 곳도 통일해줘"). 막대 밑의 연도도 같다 — 누르면 그
+ * 해가 빠지고, 아랫줄에 남은 것을 누르면 다시 들어온다(해토글).
  *
  * 값을 적는 규칙은 종목 상세 한 자리(utils/종목표기)를 따른다 — PER·PBR·PSR·EV/EBITDA 는 어디서나 '12.34배'
  * (예전엔 통계 '12.34배' · 여기 '12.3배' · 사용자설정 '12.30x' 가 같은 값이었다).
@@ -27,6 +28,7 @@ import { 칩바탕 } from "@/utils/칩바탕";
 import { Settings2, X } from "lucide-react";
 import 차트틀 from "@/components/chart/ChartFrame";
 import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
+import 해토글, { use뺀해, 보이는해 } from "@/components/chart/해토글";
 import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
 import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 import { StatCell, PeriodToggle, TransTable } from "@/components/stock/DetailBits";
@@ -70,49 +72,61 @@ interface 재무막대속성 {
   /** 뺀 계열을 기억할 그래프 이름(손익·배수…) */
   열쇠: string;
   /** 탭의 축·격자·툴팁·여백(chartProps) */
-  틀: { margin: object; cartesianGridProps: object; xAxisProps: object; yAxisProps: object; tooltipProps: object };
+  틀: { margin: { left: number; right: number; top: number; bottom: number }; cartesianGridProps: object; xAxisProps: object; yAxisProps: object; tooltipProps: object };
+  /** 연도 단추 — 뺀 해와 바꾸는 법(탭의 그래프들이 함께 쓴다) */
+  해: { 뺀: readonly string[]; 바꾸기: (해: string) => void; 모두넣기: () => void; 글: (해: string) => string; 좁음: boolean; 이름: string };
 }
 
-/** 막대 그래프 한 벌 — 축·격자·툴팁·0 선을 한 모양으로. 계열이 둘 이상이면 아래 이름표를 눌러 빼고 넣는다(계열토글).
- *  부품으로 둔다 — 뺀 계열을 기억하는 훅을 그래프마다 부른다 */
-function 재무막대({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "period", 열쇠, 틀 }: 재무막대속성) {
+/** 막대 밑 연도 줄의 높이 — 그래프에서 이만큼 덜어, 연도까지 합친 키가 빈 자리(차트자리)와 같게 */
+const 해줄높이 = 28;
+
+/** 막대 그래프 한 벌 — 축·격자·툴팁·0 선을 한 모양으로. 막대 밑 연도(해토글)와, 계열이 둘 이상이면 아래 이름표(계열토글)를
+ *  눌러 빼고 넣는다. 부품으로 둔다 — 뺀 계열을 기억하는 훅을 그래프마다 부른다 */
+function 재무막대({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "period", 열쇠, 틀, 해 }: 재무막대속성) {
   const [숨긴, 바꾸기] = use숨긴계열(`재무:${열쇠}`);
   const { 보이는, 숨김 } = 보이는계열(계열들, 숨긴);
+  const { 남은, 뺀해 } = 보이는해(자료, x, 해.뺀);
   const 이름표: Record<string, string> = Object.fromEntries(계열들.map((g) => [g.칸, g.이름]));
   /* 음수(적자·투자 현금 유출·마이너스 PER)가 있으면 0 에 선 — 아래로 뻗은 막대가 어디서 시작하는지 */
-  const 음수 = 자료.some((r) => 보이는.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
-  const 뺀것 = 계열들.filter((g) => 숨김.has(g.칸)).map((g) => g.이름);
+  const 음수 = 남은.some((r) => 보이는.some((g) => typeof r[g.칸] === "number" && r[g.칸] < 0));
+  const 뺀것 = [...뺀해.map(해.글), ...계열들.filter((g) => 숨김.has(g.칸)).map((g) => g.이름)];
   /* 그릴 값이 하나도 없으면(고른 지표가 이 종목엔 없거나, 남긴 계열이 다 비었을 때) 축만 선 빈 틀 대신 다른 그래프와
      같은 빈 자리 — 무엇이 없는지 한 문장. 예전엔 눈금 '0' 하나만 있는 틀이라 그래프가 고장 난 줄 알았다 */
-  const 값있음 = 자료.some((r) => 보이는.some((g) => typeof r[g.칸] === "number" && Number.isFinite(r[g.칸])));
+  const 값있음 = 남은.some((r) => 보이는.some((g) => typeof r[g.칸] === "number" && Number.isFinite(r[g.칸])));
   /* 컨센서스 추정 해(2026E)는 실적과 같은 색으로 옅게 — 예전엔 실적과 똑같이 그려 추정이 실적처럼 읽혔다 */
-  const 추정있음 = 자료.some((r) => 추정해인가(r[x]));
+  const 추정있음 = 남은.some((r) => 추정해인가(r[x]));
   const R틀 = 틀 as any;
   return (
     <div className="flex flex-col gap-1.5">
-      {값있음 ? (
-        <차트틀 height={높이} 설명={뺀것.length ? `${설명} — ${뺀것.join("·")} 뺌` : 설명}>
-          {(R) => (
-            <R.BarChart data={자료} margin={R틀.margin} {...막대묶음}>
-              <R.CartesianGrid {...R틀.cartesianGridProps}/>
-              <R.XAxis dataKey={x} {...R틀.xAxisProps}/>
-              <R.YAxis {...R틀.yAxisProps} tickFormatter={눈금}/>
-              <R.Tooltip {...R틀.tooltipProps}
-                formatter={((v: unknown, n: string) => [v == null ? "—" : 값글(Number(v), n), 이름표[n] ?? n]) as any}/>
-              {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
-              {보이는.map((g) => (
-                <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}>
-                  {추정있음 && 자료.map((r, i) => (
-                    <R.Cell key={i} fillOpacity={추정해인가(r[x]) ? 추정막대투명도 : 1}/>
-                  ))}
-                </R.Bar>
-              ))}
-            </R.BarChart>
-          )}
-        </차트틀>
-      ) : (
-        <차트빈자리 높이={높이} 글={`${보이는.map((g) => g.이름).join("·")} 자료가 아직 없어요`} />
-      )}
+      <div>
+        {값있음 ? (
+          <차트틀 height={높이 - 해줄높이} 설명={뺀것.length ? `${설명} — ${뺀것.join("·")} 뺌` : 설명}>
+            {(R) => (
+              <R.BarChart data={남은} margin={R틀.margin} {...막대묶음}>
+                <R.CartesianGrid {...R틀.cartesianGridProps}/>
+                {/* 연도 글자는 아래 단추(해토글)가 적는다 — 그림 안의 글자는 화면 읽기·키보드로 누를 수 없다 */}
+                <R.XAxis dataKey={x} {...R틀.xAxisProps} tick={false} height={1}/>
+                <R.YAxis {...R틀.yAxisProps} tickFormatter={눈금}/>
+                <R.Tooltip {...R틀.tooltipProps}
+                  formatter={((v: unknown, n: string) => [v == null ? "—" : 값글(Number(v), n), 이름표[n] ?? n]) as any}/>
+                {음수 && <R.ReferenceLine y={0} stroke="var(--text-dim)" strokeWidth={1}/>}
+                {보이는.map((g) => (
+                  <R.Bar key={g.칸} dataKey={g.칸} fill={g.색} {...막대}>
+                    {추정있음 && 남은.map((r, i) => (
+                      <R.Cell key={i} fillOpacity={추정해인가(r[x]) ? 추정막대투명도 : 1}/>
+                    ))}
+                  </R.Bar>
+                ))}
+              </R.BarChart>
+            )}
+          </차트틀>
+        ) : (
+          <차트빈자리 높이={높이 - 해줄높이} 글={`${보이는.map((g) => g.이름).join("·")} 자료가 아직 없어요`} />
+        )}
+        <해토글 해들={값있음 ? 남은.map((r) => String(r[x])) : []} 뺀해={뺀해} 바꾸기={해.바꾸기} 모두넣기={해.모두넣기}
+          글={해.글} 좁음={해.좁음} 이름={해.이름}
+          안쪽={{ 왼쪽: 틀.margin.left + R틀.yAxisProps.width, 오른쪽: 틀.margin.right }} />
+      </div>
       {값있음 && 추정있음 && (
         <p className="text-2xs text-text-muted text-center">옅은 막대(E)는 애널리스트 컨센서스 추정치예요</p>
       )}
@@ -122,7 +136,7 @@ function 재무막대({ 자료, 계열들, 높이, 눈금, 값글, 설명, x = "
 }
 
 export default function 재무제표탭({
-  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, loadingMetrics = false, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, setShowKRW, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
+  customMetricKeys, d, exchangeRate, finPeriod, finSubTab, finTabData, financials, isKR, isMobile, loadingFin, loadingMetrics = false, market, selectedMetric, setFinPeriod, setSelectedMetric, setShowCustomSelector, showCustomSelector, showKRW, symbol, updateCustomMetricKeys,
 }: {
   customMetricKeys: string[];
   /* detail 을 any 로 본 것. 본문이 이미 만들어 둔 것을 그대로 받는다 */
@@ -143,13 +157,14 @@ export default function 재무제표탭({
   setFinPeriod: React.Dispatch<React.SetStateAction<"annual" | "quarterly">>;
   setSelectedMetric: React.Dispatch<React.SetStateAction<string>>;
   setShowCustomSelector: React.Dispatch<React.SetStateAction<boolean>>;
-  setShowKRW: React.Dispatch<React.SetStateAction<boolean>>;
   showCustomSelector: boolean;
   showKRW: boolean;
   symbol: string;
   updateCustomMetricKeys: (keys: string[]) => void;
 }) {
     const { dEnhanced, mhYears, allYears, getVal } = finTabData;
+    /* 그래프에서 뺀 해 — 이 탭의 그래프들이 함께 쓴다(표는 그대로) */
+    const [뺀, 해바꾸기, 모두넣기] = use뺀해(`${market}:${symbol}:${finPeriod}`);
     /* 표·그래프가 기다리는 자료(재무제표·지표 이력)를 아직 받는 중인가 */
     const 받는중 = loadingFin || loadingMetrics;
 
@@ -221,7 +236,10 @@ export default function 재무제표탭({
     };
 
     /** 막대 그래프 하나 — 모양은 재무막대 한 곳에. 탭의 축·격자·툴팁(chartProps)을 넘긴다 */
-    const 막대그래프 = (속성: Omit<재무막대속성, "틀">) => <재무막대 {...속성} 틀={chartProps} />;
+    const 막대그래프 = (속성: Omit<재무막대속성, "틀" | "해">) => (
+      <재무막대 {...속성} 틀={chartProps}
+        해={{ 뺀, 바꾸기: 해바꾸기, 모두넣기, 글: 기간글, 좁음: isMobile, 이름: `그래프에 넣을 ${기간이름}` }} />
+    );
 
     /* 그래프·표 자리 — 받는 중이면 같은 높이의 빈 자리, 다 받았는데 없으면 그렇다고 */
     const 비었을때 = (높이: number, 글: string) =>
@@ -230,24 +248,7 @@ export default function 재무제표탭({
     return (
       <div className="flex flex-col gap-4">
 
-      {/* 원화 환산 토글 (US 종목만) */}
-      {!isKR && (
-        <div className="flex justify-end">
-          <button
-            aria-pressed={showKRW} onClick={() => setShowKRW(v => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg border transition-all ${
-              showKRW
-                ? "bg-accent-blue/20 border-accent-blue/50 text-accent-blue"
-                : "border-border text-text-muted hover:text-text-primary hover:border-accent-blue/40"
-            }`}
-          >
-            ₩ 원화
-            {showKRW && <span className="text-2xs text-text-muted">(1USD≈{exchangeRate.toLocaleString("ko-KR")}₩)</span>}
-          </button>
-        </div>
-      )}
-
-      {/* 종목별 원천(야후·FMP·DART 단일)이 비어 서버가 스크리닝과 같은 공시 일괄 자료로 채운 표 — 어디 것인지 밝힌다 */}
+      {/* 종목별 원천(야후·FMP)이 비어 서버가 스크리닝과 같은 공시 일괄 자료로 채운 표 — 어디 것인지 밝힌다 */}
       {financials?.source && (
         <p className="text-2xs text-text-muted">
           {financials.source === "네이버"

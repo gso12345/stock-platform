@@ -1,6 +1,6 @@
 """
 주식 순위 서비스
-- 한국: FDR 전체 KRX 종목(~2500개) + Naver 실시간 순위
+- 한국: 네이버 증권 순위 목록(JSON) — 못 받으면 DB 에 남긴 마지막 순위, 그것도 없으면 전일 종가(FDR)
 - 미국: Yahoo Finance 캐시 기반
 """
 import math
@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 import httpx
-from app.core.http import SSL
+from app.core.http import SSL, 빌린_비동기
 import re
 from app.core.cache import cache
 from app.core import memory
@@ -38,23 +38,29 @@ RANK_TTL = 900          # 15분 (휴장 중 갱신 주기 10분보다 길게)
 # 안 하면 같은 계산을 7번 한다.
 ROWS_TTL = 60
 
-NAVER_PC_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+#: 네이버 증권의 순위 목록 — 네이버 화면이 읽는 JSON 그대로다(코스피·코스닥을 합쳐 매긴 순위, 한 쪽에 100줄까지).
+#:
+#: 예전에는 finance.naver.com/sise/*.nhn 의 HTML 표를 읽었다. 네이버가 그 쪽들을 없애고 새 화면으로 돌리면서
+#: (표가 없는 빈 껍데기가 온다) 국내 순위가 통째로 비었다(사용자: "국내순위가 안나와").
+NAVER_RANK_URL = "https://m.stock.naver.com/api/stocks/{종류}/all"
+NAVER_RANK_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36",
     "Accept-Language": "ko-KR,ko;q=0.9",
-    "Referer": "https://finance.naver.com/",
+    "Referer": "https://m.stock.naver.com/",
 }
-
-# Naver Finance 시세 페이지 URL 매핑
-# (url, kospi_code, kosdaq_code)
-NAVER_SISE_PAGES = {
-    "시가총액": "https://finance.naver.com/sise/sise_market_sum.nhn",
-    "상승률":   "https://finance.naver.com/sise/sise_rise.nhn",
-    "하락률":   "https://finance.naver.com/sise/sise_fall.nhn",
-    "거래량":   "https://finance.naver.com/sise/sise_quant.nhn",
+#: 분류 → 네이버 목록 이름. 거래대금·신고가·신저가도 네이버가 따로 매긴 목록이 있다 — 예전에는 그 셋이 없어 다른
+#: 넷에서 어림했다(신고가는 그냥 '오늘 오른 종목' 이었다)
+NAVER_RANK_KINDS = {
+    "시가총액": "marketValue",
+    "상승률":   "up",
+    "하락률":   "down",
+    "거래량":   "quantTop",
+    "거래대금": "priceTop",
+    "신고가":   "high52week",
+    "신저가":   "low52week",
 }
-
-# 거래대금 / 신고가 / 신저가는 상승률/하락률/거래량 데이터에서 계산
-DERIVED_CATEGORIES = {"거래대금", "신고가", "신저가"}
+#: 목록 줄의 시장(sosok) → (심볼 꼬리, 시장 이름)
+_소속 = {"0": (".KS", "KOSPI"), "1": (".KQ", "KOSDAQ")}
 
 # 허용된 순위 카테고리 — 이 목록에 없는 값은 라우트에서 거절한다.
 #
@@ -62,237 +68,106 @@ DERIVED_CATEGORIES = {"거래대금", "신고가", "신저가"}
 # 모르는 값이면 '시가총액'으로 취급해 2,873개 종목을 전부 정렬한 뒤 그 임의
 # 키로 저장했다. 인증 없이 40번만 불러도 캐시가 4.3MB → 10.2MB 로 불었고,
 # 500번이면 시세·차트·뉴스 캐시가 전부 밀려난다.
-ALLOWED_CATEGORIES = tuple(NAVER_SISE_PAGES.keys()) + tuple(sorted(DERIVED_CATEGORIES))
+ALLOWED_CATEGORIES = tuple(NAVER_RANK_KINDS)
 CATEGORY_PATTERN = "^(" + "|".join(ALLOWED_CATEGORIES) + ")$"
 
 
-def _칸숫자(td) -> "float | None":
-    """시세표 칸 하나의 숫자. '+1.50%'·'4,200,000' 같은 꼴을 읽는다. 숫자가 아니면 None."""
-    txt = td.get_text(strip=True).replace(",", "").replace("+", "").replace("%", "").strip()
+def _수(v) -> "float | None":
+    """'178,900' · '-0.12' · '10,458,992' → 숫자. '-'(아직 거래 없음)·빈칸은 None."""
     try:
-        return float(txt)
-    except Exception:
+        n = float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+def _체결때(글) -> "int | None":
+    """'2026-12-22T15:30:00+09:00' → 유닉스 초."""
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(str(글)).timestamp())
+    except (TypeError, ValueError):
         return None
 
 
-def _트리끊기(soup) -> None:
-    """다 쓴 HTML 트리를 즉시 놓아준다.
-
-    트리는 부모와 자식이 서로를 가리키는 구조라, 변수를 놓아도 참조가
-    얽혀 있어 참조 세기만으로는 정리되지 않는다. 순환참조 수집기가 와야
-    치워지는데 객체가 많을수록 그게 뜸하게 오고, 그 사이 계속 쌓인다.
-    순위 갱신은 장중 60초마다 8페이지를 파싱하므로 그동안 계속 불어난다
-    — 프로덕션 메모리에서 파싱 결과 문자열이 47,409개 남아 있었다.
-
-    루트에 대고 soup.decompose() 를 부르면 안 된다. bs4 4.15 기준 루트의
-    next_element 가 None 이라 순회가 첫걸음에서 끝나고, 정작 자식 트리는
-    통째로 남는다(재 봤다: 태그 140,400개 그대로, +118MB). 실제로 듣는 건
-    자식마다 끊는 쪽이다.
-
-        100줄짜리 페이지를 수집기 끈 채 100번 파싱
-          아무것도 안 함    +126.5MB   태그 140,400개 잔존
-          soup.decompose()  +118.4MB   태그 140,400개 잔존
-          자식마다 끊기       -1.1MB   태그     100개 잔존
-    """
-    if soup is None:          # 응답이 200 이 아니면 파싱을 안 했다 — 정상 경로다
-        return
-    try:
-        from bs4.element import Tag
-        for 자식 in list(soup.contents or ()):
-            if isinstance(자식, Tag):
-                자식.decompose()
-        soup.contents = []
-    except Exception as e:
-        # 정리하다 터져서 순위표가 통째로 사라지면 본말전도라 삼킨다.
-        # 다만 조용히 삼키면 '끊고 있다고 믿는데 사실은 매번 실패' 를
-        # 알아챌 방법이 없으므로 흔적은 남긴다.
-        log.debug(f"HTML 트리 정리 실패: {e}")
+def _거래대금_원(백만원, 가격: float, 거래량: int) -> int:
+    """네이버의 누적 거래대금(백만원 단위)을 원으로. 지금가 × 거래량과 두 배 넘게 다르면(단위가 바뀌었으면) 그 곱을
+    쓴다 — 하루 가격 제한폭이 ±30% 라 옳은 값이면 그만큼 벌어질 수 없다."""
+    어림 = 가격 * 거래량
+    if not 백만원 or not 어림:
+        return int(어림)
+    원 = 백만원 * 1_000_000
+    return int(원 if 0.5 < 원 / 어림 < 2 else 어림)
 
 
-async def _fetch_naver_sise_page(url: str, market_code: int = 0, has_market_cap: bool = False) -> list[dict]:
-    """Naver Finance 시세 HTML 파싱 — name TD 기준 상대 인덱스 사용
-    체크박스 TD 등 앞쪽 TD 개수와 무관하게 정확한 컬럼 추출.
+def _순위줄(x: dict) -> "dict | None":
+    """네이버 목록 한 줄 → 우리 순위 줄. 가격이 없으면 None."""
+    코드, 가격 = str(x.get("itemCode") or ""), _수(x.get("closePrice"))
+    소속 = _소속.get(str(x.get("sosok")))
+    if not 소속 or not re.fullmatch(r"[0-9A-Z]{6}", 코드) or not 가격 or 가격 <= 0:
+        return None
+    거래량 = int(_수(x.get("accumulatedTradingVolume")) or 0)
+    등락률 = _수(x.get("fluctuationsRatio")) or 0.0
+    # 변동폭은 크기만 읽고 부호는 등락률을 따른다 — 둘의 부호가 어긋난 줄이 화면에 서지 않게
+    변동 = abs(_수(x.get("compareToPreviousClosePrice")) or 0.0)
+    return {
+        "symbol":      f"{코드}{소속[0]}",
+        "name":        str(x.get("stockName") or 코드),
+        "market":      소속[1],
+        "price":       가격,
+        "change":      round(math.copysign(변동, 등락률), 2) if 등락률 else 0,
+        "change_rate": 등락률,
+        "volume":      거래량,
+        "amount":      _거래대금_원(_수(x.get("accumulatedTradingValue")), 가격, 거래량),
+        "market_cap":  int((_수(x.get("marketValue")) or 0) * 100_000_000),     # 억원
+        "_종류":       str(x.get("stockEndType") or ""),
+        "_체결":       _체결때(x.get("localTradedAt")),
+    }
 
-    시가총액 페이지 (name 이후): 현재가|전일비|등락률|시총(억)|상장주식수|외인비율|거래량|PER|ROE
-    상승률/하락률/거래량 페이지 (name 이후): 현재가|전일비|등락률|거래량|거래대금(억)|시총(억)|PER
-    """
-    try:
-        async with httpx.AsyncClient(timeout=8, headers=NAVER_PC_HEADERS, verify=SSL) as cl:
-            r = await cl.get(url, params={"sosok": market_code})
-        if r.status_code != 200:
-            return []
-        # 받은 HTML 을 읽는 일은 스레드에서 한다.
-        #
-        # 예전에는 여기(async 함수 안)에서 바로 BeautifulSoup 으로 읽었다.
-        # 한 페이지에 0.05~0.4초인데 0.15 CPU 에서는 그 일곱 배라, 장중 1분마다
-        # 여덟 페이지를 읽는 동안 이벤트 루프가 통째로 멈췄다 — 그 순간 들어온
-        # 모든 사람의 요청이 같이 섰다. 스레드로 보내면 일하는 양은 같아도
-        # 루프는 그사이 다른 요청을 받는다.
-        return await asyncio.to_thread(_시세표_읽기, r.text, market_code, has_market_cap)
-    except Exception as e:
-        log.debug(f"Naver sise 받기 실패 ({url}): {e}")
-        return []
+
+def _목록_읽기(몸: bytes) -> "tuple[list[dict], str]":
+    """네이버 순위 목록 응답 → (순위 줄들, 장 상태). 스레드에서 돈다 — 한 쪽이 190KB 라 이벤트 루프에서 풀면
+    0.15 CPU 에서 그동안 모든 요청이 선다."""
+    import json
+    j = json.loads(몸)
+    if not isinstance(j, dict):
+        return [], ""
+    줄들 = [r for x in j.get("stocks") or [] if isinstance(x, dict) and (r := _순위줄(x))]
+    return 줄들, str(j.get("marketStatus") or "")
 
 
-#: 표 머리줄의 칸 이름 → 우리가 쓰는 이름.
-#:
-#: 예전에는 '종목명 다음 몇 번째 칸' 으로만 읽었다. 그런데 시가총액 페이지에는
-#: 등락률과 시가총액 사이에 **액면가** 칸이 있다. 칸 하나가 밀리면 시가총액
-#: 자리에서 액면가를(삼성전자가 시가총액 순위에서 사라진 일), 거래량 자리에서
-#: 외국인비율을 읽는다 — 숫자가 나오긴 하므로 아무도 눈치채지 못한다.
-#: 머리줄이 있으면 칸 이름으로 찾는다. 없으면(머리줄 모양이 바뀌었을 때) 예전
-#: 위치로 읽는다.
-_머리칸 = {
-    "종목명": "name",
-    "현재가": "price", "전일비": "change", "등락률": "change_rate",
-    "거래량": "volume", "시가총액": "market_cap",
+#: 분류마다 무엇으로 줄 세우나(값이 큰 쪽부터) — 네이버가 이미 줄 세워 주지만, 화면에 적는 값과 순서가 어긋나지 않게
+#: 그 값으로 한 번 더 세운다. 신고가·신저가는 네이버가 준 차례 그대로 둔다
+_줄세움 = {
+    "시가총액": lambda r: r["market_cap"],
+    "상승률":   lambda r: r["change_rate"],
+    "하락률":   lambda r: -r["change_rate"],
+    "거래량":   lambda r: r["volume"],
+    "거래대금": lambda r: r["amount"],
 }
 
 
-#: 이 칸들이 머리줄에 다 있어야 머리줄을 믿는다. 이름이 바뀌어(예: '등락률(%)')
-#: 하나라도 못 찾으면 머리줄을 버리고 예전 위치로 읽는다 — 반쯤 맞는 머리줄로
-#: 읽으면 등락률이 통째로 0 이 되는 식으로 조용히 틀린다.
-_꼭있어야할칸 = ("종목명", "현재가", "등락률", "거래량")
-
-
-def _머리줄_읽기(soup) -> dict[str, int]:
-    """시세표 머리줄에서 칸 이름 → 위치. 믿을 만한 머리줄이 없으면 빈 dict."""
-    for 표 in soup.select("table"):
-        이름들 = [th.get_text(strip=True) for th in 표.select("tr th")]
-        if all(n in 이름들 for n in _꼭있어야할칸):
-            return {_머리칸[n]: i for i, n in enumerate(이름들) if n in _머리칸}
-    return {}
-
-
-def _시세표_읽기(html: str, market_code: int, has_market_cap: bool) -> list[dict]:
-    """네이버 시세 페이지 HTML → 순위 줄. 스레드에서 돈다 (_fetch_naver_sise_page 참고)."""
-    soup = None
+async def fetch_naver_rank(category: str) -> "tuple[list[dict], str]":
+    """네이버 순위 목록 하나 → (줄들, 장 상태). 못 받으면 ([], "")."""
+    종류 = NAVER_RANK_KINDS.get(category)
+    if not 종류:
+        return [], ""
     try:
-        from bs4 import BeautifulSoup
-        suffix   = ".KS" if market_code == 0 else ".KQ"
-        mkt_name = "KOSPI" if market_code == 0 else "KOSDAQ"
-        soup = BeautifulSoup(html, "lxml")
-        머리 = _머리줄_읽기(soup)
-        rows = []
-        # 아래에서 뽑는 값은 전부 평범한 str/float 다. 트리에 매달린
-        # 문자열(NavigableString)을 그대로 담으면 그 하나가 트리 전체를
-        # 붙잡으므로, 끝의 _트리끊기 가 무의미해진다.
-        for a_tag in soup.select('a[href*="/item/main.naver?code="]'):
-            code_match = re.search(r"code=(\d{6})", a_tag.get("href", ""))
-            if not code_match:
-                continue
-            code = code_match.group(1)
-            name = a_tag.get_text(strip=True)
-            tr = a_tag.find_parent("tr")
-            if not tr:
-                continue
-            tds = tr.find_all("td")
-
-            # name TD 위치 찾기 (a 태그에 해당 code가 있는 td)
-            name_idx = None
-            for i, td in enumerate(tds):
-                if td.find("a", href=lambda h: h and f"code={code}" in h):
-                    name_idx = i
-                    break
-            if name_idx is None:
-                continue
-
-            # name TD 이후 데이터 TD만 숫자로 파싱
-            nums: list = []
-            for td in tds[name_idx + 1:]:
-                nums.append(_칸숫자(td))
-
-            if len(nums) < 4:
-                continue
-
-            # 머리줄이 있으면 칸 이름으로 읽는다(_머리칸 참고). 줄 앞에 머리줄에
-            # 없는 칸이 더 있으면 종목명 칸 위치로 그만큼 밀어 맞춘다
-            어긋남 = name_idx - 머리["name"] if "name" in 머리 else None
-
-            def 칸(필드: str, 예전위치: int):
-                if 어긋남 is not None:
-                    # 머리줄을 읽었으면 그것만 믿는다. 머리줄에 없는 칸은 그
-                    # 페이지에 없는 것이다(상승률 페이지에는 시가총액이 없다) —
-                    # 예전 위치로 읽으면 매도호가 같은 옆 칸을 시가총액으로 읽는다
-                    if 필드 not in 머리:
-                        return None
-                    i = 머리[필드] + 어긋남
-                    return _칸숫자(tds[i]) if 0 <= i < len(tds) else None
-                return nums[예전위치] if len(nums) > 예전위치 else None
-
-            # 머리줄이 없을 때의 예전 위치(종목명 다음부터 0):
-            #   시가총액 페이지  [0]현재가 [1]전일비 [2]등락률 [3]시총(억) … [6]거래량
-            #   나머지 페이지    [0]현재가 [1]전일비 [2]등락률 [3]거래량 … [5]시총(억)
-            현재가, 전일비, 등락률 = 칸("price", 0), 칸("change", 1), 칸("change_rate", 2)
-            거래량 = 칸("volume", 6 if has_market_cap else 3)
-            시총억 = 칸("market_cap", 3 if has_market_cap else 5)
-
-            price       = 현재가 if 현재가 and 현재가 > 0 else 0
-            change_raw  = 전일비 if 전일비 is not None else 0
-            change_rate = 등락률 if 등락률 is not None and abs(등락률) <= 100 else 0
-            volume      = int(거래량) if 거래량 and 거래량 > 0 else 0
-            market_cap  = int(시총억 * 1e8) if 시총억 and 시총억 > 0 else 0
-
-            # 변동폭 — 네이버의 전일비(크기)에 등락률의 부호를 붙인다. 전일비가 없으면 지금가 × 률 ÷ (100 + 률)
-            # (지금가 = 전일 × (1 + 률)). 예전엔 지금가 × 률 ÷ 100 이라 기준이 틀렸다 — +29.9% 13,000원이 3,887원
-            # (맞는 값 2,992원, 점검)
-            if change_rate and change_raw:
-                change = round(math.copysign(abs(change_raw), change_rate), 2)
-            elif price and change_rate:
-                change = round(price * change_rate / (100 + change_rate), 2)
-            else:
-                change = round(change_raw, 2)
-            rows.append({
-                "symbol":      f"{code}{suffix}",
-                "name":        name,
-                "market":      mkt_name,
-                "price":       price,
-                "change":      change,
-                "change_rate": change_rate,
-                "volume":      volume,
-                "amount":      price * volume if price and volume else 0,
-                "market_cap":  market_cap,
-            })
-            if len(rows) >= 100:
-                break
-        return rows
+        async with 빌린_비동기("네이버순위", timeout=8, headers=NAVER_RANK_HEADERS) as cl:
+            r = await cl.get(NAVER_RANK_URL.format(종류=종류), params={"page": 1, "pageSize": 100})
+        if r.status_code != 200:
+            log.warning("국내 순위 %s: 네이버 %s", category, r.status_code)
+            return [], ""
+        줄들, 장 = await asyncio.to_thread(_목록_읽기, r.content)
     except Exception as e:
-        log.debug(f"Naver sise 파싱 실패: {e}")
-        return []
-    finally:
-        # 성공하든 실패하든 트리는 끊는다. rows 에 담은 것은 이미 평범한
-        # 문자열·숫자라 트리를 끊어도 멀쩡하다.
-        _트리끊기(soup)
-
-
-async def fetch_naver_rank(category: str) -> list[dict]:
-    """Naver Finance 순위 HTML 파싱 (KOSPI + KOSDAQ 합산 후 재정렬)"""
-    url = NAVER_SISE_PAGES.get(category)
-    if not url:
-        return []
-    has_mc = (category == "시가총액")
-    results = await asyncio.gather(
-        _fetch_naver_sise_page(url, market_code=0, has_market_cap=has_mc),
-        _fetch_naver_sise_page(url, market_code=1, has_market_cap=has_mc),
-        return_exceptions=True,
-    )
-    all_rows = []
-    for r in results:
-        if isinstance(r, list):
-            all_rows.extend(r)
-
-    # KOSPI+KOSDAQ 합산 후 카테고리별 재정렬 (101위가 100위보다 더 상승/하락인 문제 방지)
-    if all_rows:
-        if category == "상승률":
-            all_rows.sort(key=lambda x: x.get("change_rate") or -9999, reverse=True)
-        elif category == "하락률":
-            all_rows.sort(key=lambda x: x.get("change_rate") or 9999)
-        elif category == "거래량":
-            all_rows.sort(key=lambda x: x.get("volume") or 0, reverse=True)
-        elif category == "시가총액":
-            all_rows.sort(key=lambda x: x.get("market_cap") or 0, reverse=True)
-        log.info(f"Naver 순위: {category} {len(all_rows)}개")
-    return all_rows
+        log.warning("국내 순위 %s 받기 실패: %s", category, type(e).__name__)
+        return [], ""
+    if category in ("신고가", "신저가"):
+        # 52주 목록은 금리·채권 ETF 가 채운다(날마다 조금씩 올라 늘 신고가다) — 회사만 남긴다
+        줄들 = [r for r in 줄들 if r["_종류"] == "stock"]
+    if 세움 := _줄세움.get(category):
+        줄들.sort(key=세움, reverse=True)
+    return 줄들, 장
 
 
 def 상장주식수(symbol: str) -> int:
@@ -1363,11 +1238,15 @@ def _sort_us(rows: list[dict], category: str, 장거름: bool = True, 묶음: di
 #: 오래 담아 두면 네이버가 돌아와도 그동안 어제 순위를 낸다.
 FDR_RANK_TTL = 60
 
+#: 대체 순위를 만들 수 있는 최소 종목 수. 전일 종가 표가 비어 있으면(KRX 가 막힌 날) 방금 누가 본 몇 종목만 값이
+#: 있는데, 그것으로 줄을 세우면 '국내 1위 …, 2위 …' 하고 끝나는 두 줄짜리 순위가 됐다(사용자: "국내순위가 안나와")
+KR_MIN_ROWS = 100
+
 
 def get_kr_rankings(category: str = "시가총액") -> list[dict]:
     """국내 순위 — 담아 둔 것이 없을 때만 쓰는 **대체 경로**(전일 종가 기준).
 
-    평소 순위는 refresh_kr_rankings_from_naver 가 네이버 시세표로 만든다."""
+    평소 순위는 refresh_kr_rankings_from_naver 가 네이버 순위 목록으로 만든다."""
     ck = f"rank:kr:{category}"
     cached = cache.get(ck)
     if cached:
@@ -1379,6 +1258,8 @@ def get_kr_rankings(category: str = "시가총액") -> list[dict]:
         return stale
 
     rows = _build_all_kr_rows()
+    if len(rows) < KR_MIN_ROWS:
+        return []
     result = _sort_kr(rows, category)
     if result:
         cache.set(ck, result, FDR_RANK_TTL)
@@ -1388,7 +1269,7 @@ def get_kr_rankings(category: str = "시가총액") -> list[dict]:
 def _시가총액_다시매기기(rows: list[dict]) -> list[dict]:
     """시가총액 순위를 현재가 × 상장주식수 로 다시 매겨 줄 세운다.
 
-    HTML 에서 읽은 시가총액을 그대로 믿지 않는다. 예전에는 '캐시 값과 파싱
+    받은 시가총액을 그대로 믿지 않는다. 예전에는 '캐시 값과 파싱
     값 중 큰 쪽' 을 골랐는데, 한쪽이 엉뚱하게 크면 그 종목이 그대로 1위가
     됐다. 실제로 시가총액 순위에서 삼성전자가 사라졌다. 현재가 × 상장주식수는
     추측이 아니다 — 계산할 수 없는 종목만 받아 온 값을 쓴다.
@@ -1414,66 +1295,93 @@ def _시가총액_다시매기기(rows: list[dict]) -> list[dict]:
     return rows
 
 
-def _거래대금_순위(표: dict[str, list[dict]]) -> list[dict]:
-    """거래대금 순위 — 받은 네 페이지(시총·상승·하락·거래량)의 줄을 모두 합쳐 매긴다.
+#: 국내 순위 사진(ranking_snapshots 의 'KR' 줄) — 해외와 같은 까닭이다. 순위가 메모리에만 있어, 서버가 잠들었다 깨면
+#: 네이버가 답할 때까지(장 시작 전 한 시간은 네이버도 비어 있다) 국내 순위 카드가 비었다
+_국내사진 = {"불러옴": False, "실패때": -1e9, "남긴때": 0.0, "남긴기준": 0}
 
-    예전에는 '거래량 상위 100' 안에서만 다시 줄 세웠다. 거래량 상위는 값싼
-    종목과 ETF 가 채우므로, 주가가 높은 대형주(SK하이닉스·삼성바이오로직스
-    같은)는 거래대금이 1·2위권인데도 후보에 아예 없었다. 시총 상위를 합치면
-    대형주가, 상승·하락 상위를 합치면 크게 움직인 종목이 들어온다 — 실제
-    거래대금 상위는 이 넷 중 어딘가에 있다.
 
-    같은 종목이 여러 페이지에 있으면 거래량이 가장 큰(가장 나중에 받은) 줄을 쓴다."""
-    모음: dict[str, dict] = {}
-    for 줄들 in 표.values():
-        for r in 줄들:
-            sym, 가격, 거래량 = r.get("symbol"), r.get("price") or 0, r.get("volume") or 0
-            if not sym or not 가격 or not 거래량:
-                continue
-            if sym not in 모음 or 거래량 > (모음[sym].get("volume") or 0):
-                모음[sym] = r
-    줄들 = [dict(r, amount=r["price"] * r["volume"]) for r in 모음.values()]
-    줄들.sort(key=lambda r: r["amount"], reverse=True)
-    return 줄들[:100]
+def _국내사진_남기기(모두: dict, 기준: int) -> None:
+    지금 = time.time()
+    # 읽기 전에는 쓰지 않고, 마지막 체결이 그대로면(장이 끝났다) 같은 것을 또 쓰지 않는다
+    if (not _국내사진["불러옴"] or 지금 - _국내사진["남긴때"] < US_SNAPSHOT_EVERY
+            or 기준 == _국내사진["남긴기준"]):
+        return
+    _국내사진.update(남긴때=지금, 남긴기준=기준)
+    threading.Thread(target=_순위사진_쓰기, args=("KR", 모두), daemon=True).start()
+
+
+def 국내순위_사진_불러오기() -> bool:
+    """DB 에 남긴 마지막 국내 순위를 '지난 순위' 로 깐다(프로세스당 한 번). DB 를 읽으므로 스레드에서 부른다.
+
+    1초만 신선한 값으로 담는다 — 부르는 쪽(_get_kr_rankings)이 지난 순위로 다룬다: 장이 닫혀 있으면 곧바로 보여 주고
+    뒤에서 새로 받고, 장중이면 새로 받는 동안만 기다린다. 줄마다 언제 값인지(as_of) 실려 있다."""
+    if _국내사진["불러옴"] or time.monotonic() - _국내사진["실패때"] < _DB_다시읽기_초:
+        return False
+    try:
+        from app.db.database import SessionLocal
+        from app.models.stock import RankingSnapshot
+        db = SessionLocal()
+        try:
+            줄 = db.get(RankingSnapshot, "KR")
+        finally:
+            db.close()
+    except Exception as e:
+        log.debug("국내 순위 사진 읽기 실패: %s", type(e).__name__)
+        _국내사진["실패때"] = time.monotonic()
+        return False
+    _국내사진["불러옴"] = True
+    깐것 = {}
+    for c, 줄들 in (줄.data if 줄 and isinstance(줄.data, dict) else {}).items():
+        ck = f"rank:kr:{c}"
+        if c in ALLOWED_CATEGORIES and 줄들 and not (cache.get(ck) or cache.get_stale(ck)):
+            cache.set(ck, 줄들, 1)
+            깐것[c] = len(줄들)
+    if 깐것:
+        log.info("국내 순위 사진을 깔았다 (%s)", ", ".join(f"{c} {n}" for c, n in 깐것.items()))
+    return bool(깐것)
 
 
 async def _국내순위_만들기() -> bool:
-    """네이버 시세표 네 페이지로 국내 순위 일곱 가지를 한꺼번에 만든다.
-
-    거래대금·신고가·신저가는 따로 받는 페이지가 없어 네 페이지에서 만든다.
-    예전에는 이 셋을 '누가 순위를 열 때' 지난 캐시에서 만들었고, 스케줄러는
-    네 가지만 새로 받았다. 그래서 거래대금은 처음 한 번 만든 것이 그 뒤로
-    **계속** 나갔다 — 15분이 지나 만료되면 KIS 를 거쳐(최대 6초) 다시 지난
-    것을 꺼내 주었고, 그걸 새로 만들 길이 없었다."""
-    분류들 = list(NAVER_SISE_PAGES)
-    # 네 페이지를 한꺼번에 받는다(각 페이지는 코스피·코스닥 둘). 차례로 받으면
-    # 네 배가 걸린다 — 순위를 처음 여는 사람은 그동안 기다린다
-    받은것 = await asyncio.gather(*(fetch_naver_rank(c) for c in 분류들),
-                                  return_exceptions=True)
-    표 = {c: r for c, r in zip(분류들, 받은것) if isinstance(r, list) and r}
+    """네이버 순위 목록 일곱 가지를 한꺼번에 받아 담는다 — 차례로 받으면 일곱 배가 걸려, 순위를 처음 여는 사람이 그동안
+    기다린다. 못 받은 분류는 지난 것을 그대로 둔다."""
+    global _국내갱신_실패
+    if not _국내사진["불러옴"]:
+        await asyncio.to_thread(국내순위_사진_불러오기)
+    분류들 = list(NAVER_RANK_KINDS)
+    받은것 = await asyncio.gather(*(fetch_naver_rank(c) for c in 분류들), return_exceptions=True)
+    답 = {c: r for c, r in zip(분류들, 받은것) if isinstance(r, tuple)}
+    표 = {c: 줄들 for c, (줄들, _장) in 답.items() if 줄들}
+    장전 = any(장 == "PREOPEN" for _줄들, 장 in 답.values())
+    if not 표 and not 장전:
+        _국내갱신_실패 = time.time()
+        log.warning("국내 순위: 네이버 순위 목록을 하나도 못 받았다")
+        return False
+    _국내갱신_실패 = 0.0
+    if 장전:
+        # 장 시작 전(08~09시) — 네이버가 하루치를 비운다(상승·하락·거래량·거래대금은 0줄, 시가총액은 등락이 모두 0).
+        # 지난 장의 순위가 아직 맞는 순위다 — 그대로 두고 수명만 늘린다. 아직 없는 분류만 받은 것으로 채운다
+        for c in 분류들:
+            ck = f"rank:kr:{c}"
+            if 지난 := (cache.get(ck) or cache.get_stale(ck)):
+                cache.set(ck, 지난, RANK_TTL)
+                표.pop(c, None)
     if "시가총액" in 표:
         _시가총액_다시매기기(표["시가총액"])
-    if "거래량" in 표:
-        표["거래대금"] = _거래대금_순위(표)
-    if "상승률" in 표:
-        표["신고가"] = [r for r in 표["상승률"] if (r.get("change_rate") or 0) > 0]
-    if "하락률" in 표:
-        표["신저가"] = [r for r in 표["하락률"] if (r.get("change_rate") or 0) < 0]
 
-    # 언제 받은 순위인가 — 화면이 'HH:MM 기준' 으로 보여 준다
-    기준 = int(time.time())
+    지금 = int(time.time())
+    담은것 = {}
     for 분류, 줄들 in 표.items():
-        # 분류마다 새 dict 로 — 같은 종목 줄을 두 분류가 함께 쓰면 순위 번호를 서로 덮어쓴다
-        담을것 = [dict(r, rank=i + 1, as_of=기준) for i, r in enumerate(줄들[:100])]
-        cache.set(f"rank:kr:{분류}", 담을것, RANK_TTL)
-    global _국내갱신_실패
-    if 표:
-        _국내갱신_실패 = 0.0
-        log.info("국내 순위 갱신: %s", ", ".join(f"{k} {len(v)}" for k, v in 표.items()))
-    else:
-        _국내갱신_실패 = time.time()
-        log.warning("국내 순위: 네이버 시세표를 하나도 못 받았다")
-    return bool(표)
+        # 언제의 순위인가 — 마지막 체결 때. 쉬는 날에 받아도 '지금 기준' 이라고 적지 않는다(화면이 'M/D HH:MM 기준')
+        때 = max((r.get("_체결") or 0 for r in 줄들), default=0)
+        기준 = min(때, 지금) if 때 else 지금
+        담은것[분류] = [{**{k: v for k, v in r.items() if not k.startswith("_")}, "rank": i + 1, "as_of": 기준}
+                     for i, r in enumerate(줄들[:100])]
+        cache.set(f"rank:kr:{분류}", 담은것[분류], RANK_TTL)
+    if 담은것:
+        log.info("국내 순위 갱신: %s", ", ".join(f"{k} {len(v)}" for k, v in 담은것.items()))
+        if not 장전:
+            _국내사진_남기기(담은것, max(v[0]["as_of"] for v in 담은것.values()))
+    return True
 
 
 #: 지금 돌고 있는 국내 순위 갱신 (refresh_kr_rankings_from_naver 참고)
@@ -1494,7 +1402,7 @@ async def refresh_kr_rankings_from_naver() -> bool:
     """국내 순위를 새로 만든다. 이미 만드는 중이면 그 결과를 같이 기다린다.
 
     스케줄러·시작 프리페치·순위를 여는 사람이 같은 순간에 부를 수 있다.
-    따로 돌면 네이버에 같은 여덟 페이지를 겹쳐 묻는다. 기다리던 쪽이 시간
+    따로 돌면 네이버에 같은 목록 일곱을 겹쳐 묻는다. 기다리던 쪽이 시간
     상한으로 그만둬도(wait_for) 갱신 자체는 끝까지 돈다(shield)."""
     global _국내갱신
     loop = asyncio.get_running_loop()

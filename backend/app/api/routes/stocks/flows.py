@@ -68,7 +68,7 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
     def _fetch():
         """미국 ETF — yfinance funds_data(상위 종목 + 섹터 비중). 국내 ETF 는 여기로 오지 않는다"""
         try:
-            import yfinance as yf
+            from app.core.느린모듈 import yf
             ticker = yf.Ticker(symbol)
             result: dict = {"holdings": [], "sector_weights": []}
 

@@ -169,7 +169,7 @@ describe("종목 상세 — 재무제표 → 밸류에이션에만", () => {
         finTabData={{ mh: [], dEnhanced: { per: 9.33, pbr: 2.42 }, mhYears: allYears, allYears, getVal: () => 1 }}
         financials={{ annual: [], quarterly: [] }} isKR={market === "KR"} isMobile={false} loadingFin={false}
         market={market} symbol="005930" selectedMetric="revenue"
-        setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()} setShowKRW={vi.fn()}
+        setFinPeriod={vi.fn()} setSelectedMetric={vi.fn()} setShowCustomSelector={vi.fn()}
         showCustomSelector={false} showKRW={false} updateCustomMetricKeys={vi.fn()} />,
     );
   }

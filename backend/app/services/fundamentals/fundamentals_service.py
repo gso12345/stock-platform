@@ -33,7 +33,7 @@ def 재무열쇠(symbol: str, market: str) -> str:
     return f"financials:{market}:{symbol}"
 
 
-#: 원천이 빈손이었을 때 다시 안 묻는 시간(초). 국내 재무 미스 한 번이 DART 최대 22번이라 재무는 길게,
+#: 원천이 빈손이었을 때 다시 안 묻는 시간(초). 미국 재무 미스 한 번이 FMP 4번(무료 하루 250회)이라 재무는 길게,
 #: 투자지표(네이버 1번 + 야후 1번)는 짧게 — 잠깐 막힌 것이 오래 굳지 않게
 지표_빈손초 = 120
 재무_빈손초 = 600
@@ -228,39 +228,31 @@ def _지금판(d) -> bool:
 async def _fetch_fin_원천(symbol: str, market: str) -> dict:
     loop = asyncio.get_running_loop()
 
-    if market == "KR":
-        if settings.DART_API_KEY:
-            from app.services.fundamentals.dart_service import dart_service
-            try:
-                r = await asyncio.wait_for(
-                    loop.run_in_executor(None, dart_service.get_financials, symbol), timeout=15
-                )
-                if r and (r.get("annual") or r.get("quarterly")):
-                    return r
-            except Exception:
-                pass
-    else:
-        if settings.FMP_API_KEY:
-            from app.services.fundamentals.fmp_service import fmp_service
-            try:
-                r = await asyncio.wait_for(
-                    loop.run_in_executor(None, fmp_service.get_financials, symbol), timeout=15
-                )
-                if r and (r.get("annual") or r.get("quarterly")):
-                    return r
-            except Exception:
-                pass
+    # 국내는 곧장 야후로 간다. 예전엔 DART 에 해마다·분기마다 하나씩(많으면 22번) 먼저 물었는데, 운영에서 본 국내
+    # 재무제표는 모두 야후 것이었다 — 답의 계정을 account_id 로 찾은 탓으로 보인다(잘 되는 일괄 조회는 account_nm 으로
+    # 읽는다). 고쳐 쓰지 않고 뺐다: DART 주요계정에는 EBITDA·현금흐름이 없어 표가 오히려 빈다. 종목을 처음 열 때마다
+    # 기다리기만 하던 자리다. 야후가 빈 종목은 get_financials 의 일괄 원천(DART → 네이버)이 채운다
+    if market != "KR" and settings.FMP_API_KEY:
+        from app.services.fundamentals.fmp_service import fmp_service
+        try:
+            r = await asyncio.wait_for(
+                loop.run_in_executor(None, fmp_service.get_financials, symbol), timeout=15
+            )
+            if r and (r.get("annual") or r.get("quarterly")):
+                return r
+        except Exception:
+            pass
 
     return await _yf_financials(symbol, market)
 
 
 async def _yf_financials(symbol: str, market: str) -> dict:
-    import yfinance as yf
+    from app.services.market import 야후재무
     from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():
-        t = yf.Ticker(yf_sym)
+        표 = 야후재무.여섯표(yf_sym)          # 지표 추이(metrics-history)와 한 벌을 나눠 쓴다
         result = {"annual": [], "quarterly": []}
 
         def sv(df, row, col):
@@ -277,10 +269,8 @@ async def _yf_financials(symbol: str, market: str) -> dict:
         ]
         for (fa, ca, ba, key) in pairs:
             try:
-                fin = getattr(t, fa, None)
-                cf  = getattr(t, ca, None)
-                bal = getattr(t, ba, None)
-                if fin is None or fin.empty:
+                fin, cf, bal = 표[fa], 표[ca], 표[ba]
+                if fin.empty:
                     continue
                 rows = []
                 for col in fin.columns:
@@ -301,14 +291,14 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                         "ebitda":       정수(손익["EBITDA"]),
                         "eps":          손익["EPS"],
                     }
-                    if cf is not None and not cf.empty and col in cf.columns:
-                        rd["operating_cf"] = sv(cf, "Operating Cash Flow", col) or sv(cf, "Total Cash From Operating Activities", col)
-                        rd["investing_cf"] = sv(cf, "Investing Cash Flow", col) or sv(cf, "Total Cash From Investing Activities", col)
-                        rd["financing_cf"] = sv(cf, "Financing Cash Flow", col) or sv(cf, "Total Cash From Financing Activities", col)
+                    if col in cf.columns:
+                        rd["operating_cf"] = sv(cf, "Operating Cash Flow", col)
+                        rd["investing_cf"] = sv(cf, "Investing Cash Flow", col)
+                        rd["financing_cf"] = sv(cf, "Financing Cash Flow", col)
                         rd["capex"]         = sv(cf, "Capital Expenditure", col)
                         fcf, cap = rd.get("operating_cf"), rd.get("capex")
                         rd["free_cf"] = (fcf + cap) if fcf and cap else None
-                    if bal is not None and not bal.empty and col in bal.columns:
+                    if col in bal.columns:
                         rd["total_debt"]   = sv(bal, "Total Debt", col)
                         rd["total_equity"] = sv(bal, "Stockholders Equity", col) or sv(bal, "Common Stock Equity", col)
                         rd["total_assets"] = sv(bal, "Total Assets", col)
@@ -345,7 +335,7 @@ async def _yf_financials(symbol: str, market: str) -> dict:
 
 
 # ── 스크리닝과 같은 원천으로 빈 것 채우기 ──────────────────────
-# 종목 상세는 종목별 원천(야후·네이버·FMP·DART 단일)만 보고, 스크리닝은 전 종목 일괄 원천(SEC·DART 일괄·KRX·네이버)을
+# 종목 상세는 종목별 원천(야후·네이버·FMP)만 보고, 스크리닝은 전 종목 일괄 원천(SEC·DART 일괄·KRX·네이버)을
 # 본다. 운영에서는 야후 상세가 막혀, 스크리닝에는 매출·순이익·PER 이 있는 종목이 상세에서는 비었다(사용자: "스크리닝이랑
 # 재무제표가 같이 연동되야하는 거 아니야?"). 종목별 원천이 비운 것만 스크리닝의 것으로 채운다 — 있는 값은 그대로.
 # 캐시에는 넣지 않는다(읽을 때마다 지금의 스크리닝 표로) — 종목별 원천은 다음에 다시 받아 본다.
@@ -571,7 +561,7 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
     옛판 = 담긴
 
     if not _바깥에_물어도_되나(symbol, market):
-        return cache.get_stale(ck) or 옛판 or 빈표   # 상장 목록에 없는 종목 — DART·FMP 에 안 묻는다
+        return cache.get_stale(ck) or 옛판 or 빈표   # 상장 목록에 없는 종목 — 바깥에 안 묻는다
     if (지난 := _예산_확인(ck, 바깥허락)) is not None:
         return 지난
 

@@ -375,7 +375,7 @@ def _다음_예상(마지막: date, 주기: "str | None") -> "date | None":
 
 def _가져오기(symbol: str, market: str) -> dict:
     """야후에서 한 종목의 배당을 읽는다. 실패하면 빈 dict."""
-    import yfinance as yf
+    from app.core.느린모듈 import yf
 
     야후 = _야후심볼(symbol, market)
     t = yf.Ticker(야후)

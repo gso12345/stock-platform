@@ -16,17 +16,6 @@ from app.models.stock import DisclosuresCache, DartCorpMapCache
 BASE = "https://opendart.fss.or.kr/api"
 
 
-# 재무제표 계정과목 코드
-ACCOUNT_CODES = {
-    "revenue":    ["ifrs-full_Revenue", "dart_Revenue"],
-    "op_income":  ["ifrs-full_ProfitLossFromOperatingActivities", "dart_OperatingIncomeLoss"],
-    "net_income": ["ifrs-full_ProfitLoss", "dart_ProfitLoss"],
-    "assets":     ["ifrs-full_Assets"],
-    "equity":     ["ifrs-full_Equity"],
-    "liabilities":["ifrs-full_Liabilities"],
-}
-
-
 def _db_get_corp_map(max_age_h: float) -> dict | None:
     """Render 재시작 등으로 메모리 캐시가 비워졌을 때 DB에서 corp_map 복구
     (매번 수 MB ZIP을 재다운로드하지 않도록)"""
@@ -103,7 +92,7 @@ class DARTService:
     def _get(self, endpoint: str, params: dict) -> dict:
         params["crtfc_key"] = settings.DART_API_KEY
         try:
-            # 연결은 같이 쓴다(core/http.공용_동기) — 국내 재무 한 번에 13건이 같은 곳으로 간다
+            # 연결은 같이 쓴다(core/http.공용_동기) — 부를 때마다 TLS 를 새로 맺지 않게
             r = 공용_동기("dart", timeout=15).get(f"{BASE}/{endpoint}", params=params)
             return r.json()
         except Exception:
@@ -158,115 +147,6 @@ class DARTService:
             return corp_map
         except Exception:
             return {}
-
-    # ── 재무제표 조회 ──────────────────────────────────
-    def get_financials(self, stock_code: str, years: int = 5) -> dict:
-        """연간/분기 재무제표 (매출, 영업이익, 당기순이익)"""
-        if not self._configured:
-            return {"annual": [], "quarterly": []}
-
-        # 6자리로 정규화 (005930.KS → 005930)
-        code6 = stock_code.replace(".KS", "").replace(".KQ", "")
-
-        ck = f"dart:fin:{code6}"
-        if c := cache.get(ck):
-            return c
-
-        corp_code = self.get_corp_code(code6)
-        if not corp_code:
-            return {"annual": [], "quarterly": []}
-
-        current_year = datetime.now().year
-        annual_jobs = [(str(y), "11011") for y in range(current_year, current_year - years, -1)]
-        quarterly_jobs = [
-            (str(y), rt)
-            for y in [current_year, current_year - 1]
-            for rt, label in [("11012", f"{y}H1"), ("11013", f"{y}Q1"), ("11014", f"{y}Q3")]
-        ]
-
-        # 연간/분기 조회를 동시 실행 (순차 13회 → 병렬)
-        # 부를 때마다 풀(8스레드)을 새로 짓지 않고 같이 쓰는 풀에서(core/executor.api_executor)
-        from app.core.executor import api로_한꺼번에
-        결과들 = api로_한꺼번에([(self._fetch_single, corp_code, y, rt) for y, rt in annual_jobs + quarterly_jobs])
-        annual_rows, quarterly_rows = 결과들[:len(annual_jobs)], 결과들[len(annual_jobs):]
-        annual_rows = [r for r in annual_rows if r]
-        quarterly_rows = [r for r in quarterly_rows if r]
-
-        result = {
-            "annual":    sorted(annual_rows,    key=lambda x: x["period"])[-5:],
-            "quarterly": sorted(quarterly_rows, key=lambda x: x["period"])[-8:],
-        }
-        cache.set(ck, result, 3600)
-        return result
-
-    def _fetch_single(self, corp_code: str, year: str, report_type: str) -> dict | None:
-        d = self._get("fnlttSinglAcnt.json", {
-            "corp_code": corp_code,
-            "bsns_year": year,
-            "reprt_code": report_type,
-            "fs_div": "CFS",  # 연결재무제표 우선
-        })
-        if d.get("status") != "000":
-            # 연결 없으면 별도 재무제표
-            d = self._get("fnlttSinglAcnt.json", {
-                "corp_code": corp_code,
-                "bsns_year": year,
-                "reprt_code": report_type,
-                "fs_div": "OFS",
-            })
-        if d.get("status") != "000":
-            return None
-
-        acc_map: dict[str, int] = {}
-        for item in d.get("list", []):
-            acc_id  = item.get("account_id", "")
-            thstrm  = item.get("thstrm_amount", "").replace(",", "").strip()
-            try:
-                acc_map[acc_id] = int(thstrm)
-            except ValueError:
-                pass
-
-        def find_value(keys: list[str]) -> int | None:
-            for k in keys:
-                if k in acc_map:
-                    return acc_map[k]
-            return None
-
-        revenue     = find_value(ACCOUNT_CODES["revenue"])
-        op_income   = find_value(ACCOUNT_CODES["op_income"])
-        net_income  = find_value(ACCOUNT_CODES["net_income"])
-        assets      = find_value(ACCOUNT_CODES["assets"])
-        equity      = find_value(ACCOUNT_CODES["equity"])
-        liabilities = find_value(ACCOUNT_CODES["liabilities"])
-
-        if revenue is None and op_income is None:
-            return None
-
-        label_map = {
-            "11011": f"{year}", "11012": f"{year}H1",
-            "11013": f"{year}Q1", "11014": f"{year}Q3",
-        }
-        row = {
-            "period":       label_map.get(report_type, year),
-            "revenue":      revenue,
-            "op_income":    op_income,
-            "net_income":   net_income,
-            "total_assets": assets,
-            "total_equity": equity,
-        }
-        if revenue:
-            if op_income is not None:
-                row["op_margin"] = round(op_income / revenue * 100, 2)
-            if net_income is not None:
-                row["net_margin"] = round(net_income / revenue * 100, 2)
-        if equity:
-            if liabilities is not None:
-                row["debt_ratio"] = round(liabilities / equity * 100, 2)
-            if net_income is not None:
-                row["roe"] = round(net_income / equity * 100, 2)
-        if assets and net_income is not None:
-            row["roa"] = round(net_income / assets * 100, 2)
-        return row
 
     # ── 공시 목록 ──────────────────────────────────────
     def get_disclosures(self, stock_code: str, page_count: int = 10) -> list:

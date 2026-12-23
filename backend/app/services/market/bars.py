@@ -3,10 +3,12 @@
 주가예측 메뉴를 지우면서(사용자: "주가예측메뉴 완전히 삭제(가치 위치 기능만 종목상세탭에 추가)") 그 예측 셈 파일
 (services/predict/forecast)에 있던 것을 여기로 옮겼다 — 가치 위치와 팩터 백테스트가 빌려 쓰고 있었다.
 """
+from __future__ import annotations
+
 import math
 from typing import Optional
 
-import numpy as np
+from app.core.느린모듈 import np
 
 
 def 종가정리(봉들: Optional[list]) -> tuple[list[str], np.ndarray]:

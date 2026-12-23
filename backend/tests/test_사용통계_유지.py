@@ -196,6 +196,7 @@ class Test언제_저장하는가:
         from fastapi.testclient import TestClient
         import app.main as M
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)
+        trends._표_보장(DB)                # 운영에는 늘 있는 표다(빈 DB 에서는 뒤늦은 손질이 만든다)
         with TestClient(M.app):
             trends.track_usage("screening")
             assert 표에서(DB, "usage") == {}           # 아직 저장 전

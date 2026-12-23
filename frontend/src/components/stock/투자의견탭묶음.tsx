@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
 import AnalystTab from "@/components/stock/AnalystTab";
+import 이종목대가 from "@/components/gurus/이종목대가";
 
 export default function 투자의견탭묶음({ market, symbol, isKR, isMobile, showKRW, setShowKRW, exchangeRate }: {
   market: string;
@@ -52,6 +53,9 @@ export default function 투자의견탭묶음({ market, symbol, isKR, isMobile, 
       의견다시={() => 의견.refetch()}
       전망오류={전망.isError && !전망.data ? 전망.error : undefined}
       전망다시={() => 전망.refetch()}
+      /* 이 종목을 가진 투자 대가(13F) — 미국 종목만(13F 는 미국 상장 주식만 담는다). 사용자: "투자대가보유를 투자의견쪽에
+         옮겨줘" — 예전엔 차트 탭 맨 아래였다. 아무도 없으면 그리지 않는다. ETF 는 이 탭이 없어 보유비중 탭에 둔다 */
+      대가칸={isKR || /^\d/.test(symbol) ? null : <이종목대가 symbol={symbol} />}
     />
   );
 }

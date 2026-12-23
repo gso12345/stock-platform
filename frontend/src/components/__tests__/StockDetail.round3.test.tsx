@@ -307,8 +307,8 @@ describe("헤더 배지는 이름·버튼 줄 아래 한 줄로", () => {
   });
   it("배지가 눌려 찌그러지지 않는다", () => {
     /* 한 줄에 몰아넣으면 flex 가 각 배지를 줄여 버려서 글자가 잘린다.
-       시장·업종·실적·보유 넷 다 안 줄어들게 못 박는다 */
-    expect((코드.match(/flex-shrink-0 whitespace-nowrap/g) ?? []).length).toBeGreaterThanOrEqual(4);
+       시장·업종·보유 셋 다 안 줄어들게 못 박는다(실적 D-day 배지는 공시 쪽으로 옮겼다) */
+    expect((코드.match(/flex-shrink-0 whitespace-nowrap/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
 });
 

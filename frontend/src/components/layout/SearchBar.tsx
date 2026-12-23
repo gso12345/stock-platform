@@ -184,7 +184,9 @@ export default function SearchBar() {
   const dispSym = (s: string) => s.replace(".KS","").replace(".KQ","");
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-xs md:max-w-sm">
+    /* min-w-0 — 검색창이 줄어든다. 없으면 입력칸의 제 폭(글자 20개)만큼 버텨서, 폭 360px 폰은 옆의 '로그인' 이 화면 밖으로
+       38px 잘리고 320px 폰은 아예 안 보였다 */
+    <div ref={containerRef} className="relative w-full min-w-0 max-w-xs md:max-w-sm">
       {/* 검색 입력창 */}
       {/* 새 디자인(A. 맑음) — 테두리 없이 머리 줄(바닥색) 위의 흰 칸. 펼치면 파란 테두리와 그림자 */}
       <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-all ${
@@ -213,7 +215,9 @@ export default function SearchBar() {
 
       {/* 드롭다운 */}
       {open && (
-        <div className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-border bg-bg-card shadow-float z-50 overflow-hidden slide-up"
+        /* 휴대폰은 화면 폭을 다 쓴다(머리 줄의 양옆 여백 0.75rem 씩만 뺀다) — 검색창 폭(224px)에 맞추면 종목 이름이 서너
+           글자에서 잘렸다 */
+        <div className="absolute top-full left-0 w-[calc(100vw-1.5rem)] md:w-full mt-2 rounded-xl border border-border bg-bg-card shadow-float z-50 overflow-hidden slide-up"
              style={{ maxHeight: 420 }}>
 
           {/* 검색 결과 없음 */}

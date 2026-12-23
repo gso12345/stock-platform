@@ -25,8 +25,6 @@ import asyncio
 import logging
 import pathlib
 import re
-import sys
-import types
 
 import httpx
 import pandas as pd
@@ -754,7 +752,10 @@ def _가짜야후(monkeypatch, 상위=None, 섹터=None, 막힘=False):
         def info(self):
             raise RuntimeError("401 Invalid Crumb")
 
-    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=종목))
+    # sys.modules 의 yfinance 를 통째로 바꾸면 안 된다 — 앞 시험이 이미 읽었으면 가짜가 안 끼워지고, 아니면 가짜가 진짜
+    # 자리에 눌러앉아 뒤 시험까지 망가뜨린다(core/느린모듈 은 처음 읽은 모듈을 계속 쓴다)
+    from app.core.느린모듈 import yf
+    monkeypatch.setattr(yf, "Ticker", 종목)
     return 불림
 
 

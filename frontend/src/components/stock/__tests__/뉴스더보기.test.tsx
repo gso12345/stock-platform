@@ -30,7 +30,7 @@ function 그리기() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <NewsTab market="KR" symbol="005930" isKR 돈={{ isKR: true, 원화로: false, 환율: 1400 }} />
+      <NewsTab market="KR" symbol="005930" isKR isETF={false} 돈={{ isKR: true, 원화로: false, 환율: 1400 }} />
     </QueryClientProvider>,
   );
 }

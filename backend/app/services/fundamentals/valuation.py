@@ -22,13 +22,15 @@
 재무 자료는 fundamentals_service.get_financials 의 모양 — {"annual": [...], "quarterly": [...]}, 줄마다 period('2025-12-31'
 · 연간은 '2025' 도) · net_income · total_equity. 이 파일은 숫자만 다룬다(받기·담아 두기는 routes/stocks/valuation).
 """
+from __future__ import annotations
+
 import calendar
 import math
 from collections import Counter
 from datetime import date, timedelta
 from typing import NamedTuple, Optional
 
-import numpy as np
+from app.core.느린모듈 import np
 
 #: 실적이 알려졌다고 볼 때까지(일) — 국내 사업보고서는 회계연도가 끝나고 90일, 분기·반기보고서는 45일 안에 낸다
 #: (미국은 큰 회사 60일·40일)

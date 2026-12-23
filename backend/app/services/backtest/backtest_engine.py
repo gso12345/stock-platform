@@ -1,8 +1,9 @@
-import re
+from __future__ import annotations
 
-import pandas as pd
-import numpy as np
+import re
 from typing import Optional
+
+from app.core.느린모듈 import np, pd
 
 
 #: 기간이 없는 지표 → 표의 열

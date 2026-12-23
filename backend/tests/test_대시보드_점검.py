@@ -314,26 +314,7 @@ class Test공개_길:
 
 # ── 서버 오류 ───────────────────────────────────────────────────
 
-def _네이버표(줄들):
-    머리 = ["N", "종목명", "현재가", "전일비", "등락률", "거래량", "매수호가", "매도호가", "매수총잔량", "매도총잔량",
-            "PER", "ROE"]
-    th = "".join(f"<th>{h}</th>" for h in 머리)
-    본문 = "".join(f'<tr><td>1</td><td><a href="/item/main.naver?code={코드}">{코드}</a></td>'
-                 + "".join(f"<td>{v}</td>" for v in 값) + "</tr>" for 코드, *값 in 줄들)
-    return f'<table class="type_2"><thead><tr>{th}</tr></thead><tbody>{본문}</tbody></table>'
-
-
 class Test서버_오류:
-    def test_국내_순위_변동폭은_전일_종가_기준(self):
-        """예전엔 지금가 × 률 ÷ 100 이라 +29.9% 13,000원이 3,887원이었다(맞는 값 2,992원)"""
-        from app.services.market import ranking_service as rs
-        html = _네이버표([["000001", "13,000", "2,992", "+29.90%", "1", "", "", "", "", "", ""],
-                         ["000002", "10,000", "500", "-4.76%", "1", "", "", "", "", "", ""],
-                         ["000003", "13,000", "", "+29.90%", "1", "", "", "", "", "", ""]])
-        줄 = {r["symbol"].split(".")[0]: r for r in rs._시세표_읽기(html, 0, has_market_cap=False)}
-        assert 줄["000001"]["change"] == 2992 and 줄["000002"]["change"] == -500
-        assert 줄["000003"]["change"] == pytest.approx(2992.3, abs=0.05), "전일비가 없을 때의 식"
-
     def test_선물이_없다는_답도_담아_둔다(self, monkeypatch):
         """빈 목록을 '못 찾음' 으로 읽어 대시보드를 부를 때마다 다시 받았다"""
         from app.services.market import market_extras as M
@@ -353,6 +334,9 @@ class Test서버_오류:
         svc = K.KISService()
         monkeypatch.setattr(K.settings, "KIS_APP_KEY", "k")
         monkeypatch.setattr(K.settings, "KIS_APP_SECRET", "s")
+        # 쉬는 시간을 컴퓨터가 켜져 있던 시간보다 길게 — 처음부터 '방금 거절됐다' 로 읽으면(처음값 0) 여기서 걸린다.
+        # 갓 켜진 서버(콜드스타트)에서 첫 1분 동안 KIS 를 아예 안 쓰던 결함이다
+        monkeypatch.setattr(K, "_토큰_쉼", 1e12)
         보냄 = []
         답들 = [{"access_token": "T1"}]
 

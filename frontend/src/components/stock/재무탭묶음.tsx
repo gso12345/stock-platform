@@ -7,6 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { stocksApi, financialsApi } from "@/api/stocks";
 import { use저장된값 } from "@/hooks/useSaved";
 import { use끝흐림 } from "@/hooks/useEdgeFade";
@@ -15,6 +16,7 @@ import { FIN_CUSTOM_KEY } from "@/constants/finMetrics";
 import { 재무표만들기, 다음해EPS, 해고르기, 전체범위, type 연도범위 } from "@/utils/재무표";
 import { 기본지표채우기 } from "@/utils/기본지표";
 import FinancialTab from "@/components/stock/FinancialTab";
+import { 원화단추 } from "@/components/stock/DetailBits";
 import type { Market } from "@/types";
 
 export type 재무항목 = "basic" | "income" | "valuation" | "profitability" | "health" | "cashflow" | "custom";
@@ -40,6 +42,24 @@ export function 사용자지표읽기(): string[] {
     }
   } catch { /* 시크릿 창·저장 차단 — 기본값 */ }
   return ["revenue", "op_income", "net_income"];
+}
+
+/** 한 줄에 들어가는 고르기 칸 — 보이는 것은 작은 글이고, 그 위에 투명한 진짜 <select> 를 덮는다. 휴대폰의 select 는 글자가
+ *  16px 이어야 해서(더 작으면 아이폰이 누를 때 화면을 확대한다 — index.css) 그대로 그리면 '2024-12' 두 칸과 단추가 한 줄에
+ *  못 들어갔다. 누르는 자리는 위아래로 넓힌다 */
+function 해고르기칸({ 이름, 값, 해들, 글, 고르기 }: {
+  이름: string; 값: string; 해들: string[]; 글: (y: string) => string; 고르기: (y: string) => void;
+}) {
+  return (
+    <span className="relative inline-flex items-center gap-1 pl-2 pr-1.5 py-1 rounded-lg border border-border bg-bg-card font-semibold text-text-primary num whitespace-nowrap focus-within:border-accent-blue">
+      <span aria-hidden="true">{글(값)}</span>
+      <ChevronDown size={13} className="text-text-muted" aria-hidden="true" />
+      <select aria-label={이름} value={값} onChange={(e) => 고르기(e.target.value)}
+        className="absolute -inset-y-2 inset-x-0 w-full opacity-0">
+        {해들.map((y) => <option key={y} value={y}>{글(y)}</option>)}
+      </select>
+    </span>
+  );
 }
 
 export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, showKRW, setShowKRW, exchangeRate }: {
@@ -121,8 +141,8 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
     return { ...finTabData, allYears: 고른해, mhYears: finTabData.mhYears.filter((y) => 남길.has(y)) };
   }, [finTabData, 모든해, 범위]);
   const 범위좁힘 = 보일표.allYears.length !== 모든해.length;
-  const 해이름 = (y: string) => (y.endsWith("E") ? `${y.slice(0, -1)}(예상)` : finPeriod === "quarterly"
-    ? y.replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : y);
+  /* 표 머리·그래프와 같은 글 — 예상 해는 '2027E' */
+  const 해이름 = (y: string) => (finPeriod === "quarterly" ? y.replace(/(\d{4})-?Q(\d)/, "$1 Q$2") : y);
 
   /* 실패를 말한다 — 예전엔 isError 를 안 봐서 실패해도 '연결 중…' 이 끝없이 돌거나 빈 표였다(점검).
      재무제표·지표 이력 둘 다 못 받았으면 탭 자리에서, 하나만이면 위에 띠로(나머지로 그릴 수 있는 것은 그린다) */
@@ -165,28 +185,27 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
               </button>
             </div>
           )}
-          {/* 연도 고르기 — 해가 둘 이하면 고를 것이 없다 */}
-          {모든해.length > 2 && (
-            <div data-testid="연도범위" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
-              <span className="font-semibold text-text-muted">{finPeriod === "quarterly" ? "분기" : "연도"}</span>
-              <select aria-label="처음 해" value={보일표.allYears[0] ?? ""}
-                onChange={(e) => set범위((앞) => ({ ...앞, 시작: e.target.value }))}
-                className="tap-y px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-mono focus:outline-none focus:border-accent-blue">
-                {모든해.map((y) => <option key={y} value={y}>{해이름(y)}</option>)}
-              </select>
-              <span className="text-text-dim">~</span>
-              <select aria-label="끝 해" value={보일표.allYears[보일표.allYears.length - 1] ?? ""}
-                onChange={(e) => set범위((앞) => ({ ...앞, 끝: e.target.value }))}
-                className="tap-y px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-mono focus:outline-none focus:border-accent-blue">
-                {모든해.map((y) => <option key={y} value={y}>{해이름(y)}</option>)}
-              </select>
-              {범위좁힘 && (
-                <button type="button" onClick={() => set범위(전체범위)}
-                  className="tap-y px-2 py-1 rounded-lg border border-border font-semibold text-text-muted hover:text-accent-blue hover:border-accent-blue/40">
-                  전체
-                </button>
+          {/* 연도 고르기와 원화환산 — 한 줄(사용자: "재무제표에서 연도선택과 원화환산 버튼 1줄로 오도록 해줘"). 예전엔
+              '연도' 이름표와 '6/6개 보는 중' 까지 있어 휴대폰에서 두 줄이 되고, 원화 단추는 또 그 아래 혼자 한 줄이었다.
+              해가 둘 이하면 고를 것이 없다. 글씨를 아주 크게 쓰는 사람만 원화 단추가 아랫줄로 간다 */}
+          {(모든해.length > 2 || !isKR) && (
+            <div data-testid="연도범위" className="flex flex-wrap items-center gap-1.5 text-xs">
+              {모든해.length > 2 && (
+                <>
+                  <해고르기칸 이름="처음 해" 값={보일표.allYears[0] ?? ""} 해들={모든해} 글={해이름}
+                    고르기={(y) => set범위((앞) => ({ ...앞, 시작: y }))} />
+                  <span className="text-text-dim" aria-hidden="true">~</span>
+                  <해고르기칸 이름="끝 해" 값={보일표.allYears[보일표.allYears.length - 1] ?? ""} 해들={모든해} 글={해이름}
+                    고르기={(y) => set범위((앞) => ({ ...앞, 끝: y }))} />
+                  {범위좁힘 && (
+                    <button type="button" onClick={() => set범위(전체범위)}
+                      className="tap-y px-2 py-1 rounded-lg border border-border font-semibold text-text-muted whitespace-nowrap hover:text-accent-blue hover:border-accent-blue/40">
+                      전체
+                    </button>
+                  )}
+                </>
               )}
-              <span className="text-2xs text-text-dim">{보일표.allYears.length}/{모든해.length}개 보는 중</span>
+              {!isKR && <원화단추 showKRW={showKRW} setShowKRW={setShowKRW} exchangeRate={exchangeRate} className="ml-auto" />}
             </div>
           )}
           <FinancialTab
@@ -206,7 +225,6 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
             setFinPeriod={setFinPeriod}
             setSelectedMetric={setSelectedMetric}
             setShowCustomSelector={setShowCustomSelector}
-            setShowKRW={setShowKRW}
             showCustomSelector={showCustomSelector}
             showKRW={showKRW}
             symbol={symbol}
