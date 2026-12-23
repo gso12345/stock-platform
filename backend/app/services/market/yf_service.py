@@ -888,10 +888,19 @@ def _줄_잇기(옛: dict, 새: dict) -> dict:
     return 합친
 
 
+#: 스크리닝 한 줄을 내는 셈의 판 — 셈을 고치면 올린다. 옛 판으로 찍어 둔 사진은 6시간을 기다리지 않고 새로 찍는다(그동안은
+#: 그 사진으로 답한다). 2(2026-12-24): 해외 회사의 PBR·PSR·기업가치 배수(TSMC PBR 66배), 배당수익률(ETF 0% · 0.3% 아래)
+스크리닝줄_판 = 2
+#: 통째로 찍어 봤는데 한 줄도 못 받아(야후가 막혔다) 사진이 여전히 옛것이면 이만큼 쉬고 다시 — 안 쉬면 물을 때마다 시장 전체를
+#: 다시 묻는다
+SCREEN_FULL_RETRY = 1800
+_통째_해본때: "dict[str, float]" = {}
+
+
 def _마지막_통째(줄들: list) -> float:
-    """사진을 마지막으로 종목마다 통째로 받은 때 — 줄마다 받은 때(scanned_at) 중 가장 늦은 것.
+    """사진을 마지막으로 종목마다 통째로 받은 때 — 지금 판의 줄이 받은 때(scanned_at) 중 가장 늦은 것.
     가장 이른 것으로 하면 계속 못 받는 종목 하나 때문에 5분마다 시장 전체를 다시 받는다."""
-    return max((float(r.get("scanned_at") or 0) for r in 줄들), default=0.0)
+    return max((float(r.get("scanned_at") or 0) for r in 줄들 if r.get("v") == 스크리닝줄_판), default=0.0)
 
 
 def _시세_덮기(줄: dict, q: dict) -> None:
@@ -1006,6 +1015,7 @@ def 스크리닝_사진_비우기() -> None:
         time.sleep(0.02)
     _스크리닝_사진.clear()
     _스크리닝_실패.clear()
+    _통째_해본때.clear()
     try:
         from app.db.database import SessionLocal
         from app.models.stock import ScreeningSnapshot
@@ -1461,7 +1471,7 @@ class YFinanceService:
             return None
         if row:
             # 종목마다 받은 때 — 시장 전체를 언제 마지막으로 통째로 받았는지 여기서 안다(DB 사진에도 남는다)
-            row["scanned_at"] = time.time()
+            row["scanned_at"], row["v"] = time.time(), 스크리닝줄_판
             cache.set(ck, row, SCREEN_ROW_TTL)
         return row
 
@@ -1509,6 +1519,7 @@ class YFinanceService:
 
         흐름채우기 — 연간 흐름이 없거나 오래된 종목을 조금(흐름_한번) 새로 받아 붙인다.
         뒤에서 새로 찍을 때만 한다 — 사진이 아예 없어 사람이 기다리는 때는 시세만 받는다."""
+        _통째_해본때[market] = time.time()
         # 목록에 같은 종목이 두 번 적힌 곳이 있다(AMZN·NFLX·MRNA…).
         # 그대로 두면 결과에도 두 줄로 나온다.
         symbols = list(dict.fromkeys(스크리닝_종목들(market)))
@@ -1630,7 +1641,8 @@ class YFinanceService:
         if 있음 is not None:
             줄들, 찍은때 = 있음
             지금 = time.time()
-            if 지금 - _마지막_통째(줄들) > SCREEN_FULL_TTL:
+            if (지금 - _마지막_통째(줄들) > SCREEN_FULL_TTL
+                    and 지금 - _통째_해본때.get(market, 0.0) > SCREEN_FULL_RETRY):
                 self._스크리닝_뒤에서_새로(market)
             elif 지금 - 찍은때 > SCREEN_PRICE_TTL:
                 self._스크리닝_뒤에서_새로(market, 시세만=True)

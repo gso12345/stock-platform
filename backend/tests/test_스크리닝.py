@@ -543,7 +543,8 @@ class Test서버를_붙잡지_않게:
         import time
         지금 = time.time()
         줄 = {"symbol": "AAA", "market": "US", "currency": "USD", "fin_currency": "USD", "price": 100.0,
-              "change_rate": 1.0, "market_cap": 1.0e12, "eps": 5.0, "scanned_at": 지금 - 받은때_전}
+              "change_rate": 1.0, "market_cap": 1.0e12, "eps": 5.0, "scanned_at": 지금 - 받은때_전,
+              "v": 모듈.스크리닝줄_판}
         모듈._스크리닝_사진["US"] = ([줄], 지금 - 찍은때_전)
 
     def _기다리기(self, 조건):
@@ -576,6 +577,24 @@ class Test서버를_붙잡지_않게:
         yf_service.스크리닝_전체("US")
         assert self._기다리기(lambda: 모듈._스크리닝_사진["US"][0][0]["price"] == 120.0)
 
+    def test_셈을_고친_뒤에는_방금_찍은_사진도_통째로_새로_찍는다(self, monkeypatch):
+        """TSMC PBR 66배·SCHD 배당 0% 를 고쳐 배포해도 DB 에 남은 사진의 옛 값이 6시간까지 그대로 보인다"""
+        물음: list = []
+        monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA"])
+        monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 물음.append(s))       # 야후가 막혔다
+        monkeypatch.setattr(yf_service, "_묶음시세", lambda 줄들: {})
+        self._사진(받은때_전=60, 찍은때_전=60)
+        모듈._스크리닝_사진["US"][0][0]["v"] = 모듈.스크리닝줄_판 - 1
+        assert yf_service.스크리닝_전체("US")[0]["price"] == 100.0, "그동안은 있던 사진으로 답한다"
+        assert self._기다리기(lambda: 물음 == ["AAA"] and "US" not in 모듈._스크리닝_새로찍는중)
+        for _ in range(3):
+            yf_service.스크리닝_전체("US")
+            assert self._기다리기(lambda: "US" not in 모듈._스크리닝_새로찍는중)
+        assert 물음 == ["AAA"], "못 받았다고 물을 때마다 시장 전체를 다시 묻지 않는다"
+        모듈._통째_해본때["US"] -= 모듈.SCREEN_FULL_RETRY + 1
+        yf_service.스크리닝_전체("US")
+        assert self._기다리기(lambda: 물음 == ["AAA", "AAA"]), "쉰 뒤에는 다시"
+
     def test_한_종목만_오래됐다고_시장_전체를_다시_받지_않는다(self, monkeypatch):
         """계속 못 받는 종목(상장폐지 등)은 지난 줄로 남아 받은 때가 오래된 채다 — 그 하나 때문에
         5분마다 시장 전체를 종목마다 다시 받으면 안 된다"""
@@ -584,7 +603,7 @@ class Test서버를_붙잡지_않게:
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: 물음.append(s))
         monkeypatch.setattr(yf_service, "_묶음시세", lambda 줄들: {})
         지금 = time.time()
-        모듈._스크리닝_사진["US"] = ([{"symbol": "AAA", "price": 1.0, "scanned_at": 지금 - 60},
+        모듈._스크리닝_사진["US"] = ([{"symbol": "AAA", "price": 1.0, "scanned_at": 지금 - 60, "v": 모듈.스크리닝줄_판},
                                     {"symbol": "OLD", "price": 1.0, "scanned_at": 지금 - 8 * 3600}], 지금 - 600)
         yf_service.스크리닝_전체("US")
         assert self._기다리기(lambda: "US" not in 모듈._스크리닝_새로찍는중)

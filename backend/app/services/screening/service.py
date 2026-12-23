@@ -20,11 +20,13 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from numbers import Real
 
 from app.core.cache import cache
 from app.core.cpu import 낮은_우선순위
 from app.services.screening import sources, store
-from app.services.screening.table import 국내_ADR, 만들기, 스크리닝표, 원천표
+from app.services.listings.us_listing import _버릴이름인가
+from app.services.screening.table import 국내_ADR, 만들기, 스크리닝표, 원천표, 재무있음
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +43,14 @@ log = logging.getLogger(__name__)
 시세_한번 = int(os.getenv("SCREEN_PX_PER_RUN", 300))
 시세_간격 = int(os.getenv("SCREEN_PX_EVERY_SEC", 600))
 시세_수명 = 20 * 3600
+#: 연간 재무(야후 — 종목마다 요청 하나)는 SEC 에 없는 종목만 — 국제회계기준으로 적는 해외 회사(SAP·소니 …)와 막 상장한 곳.
+#: 시가총액 큰 2백여 곳은 40분이면 찬다. 한 해에 한 번 바뀌는 값이라 이레마다 다시 본다
+재무_한번 = int(os.getenv("SCREEN_FIN_PER_RUN", 60))
+재무_간격 = int(os.getenv("SCREEN_FIN_EVERY_SEC", 600))
+재무_수명 = 7 * 86400
+#: 돌아가며 받는 원천이 어느 종목만 못 받았을 때 그 종목을 다시 묻기까지 — 없으면 수명만큼. 이레에 한 번 묻는 재무를 한 번
+#: 못 받았다고 이레를 비워 두지 않는다
+_다시묻기 = {"us_fin": 6 * 3600}
 #: 돌아가며 받은 것을 DB 에 남기는 때 — 새로 받은 것이 이만큼 쌓였거나 이만큼 지났으면
 _남길수, _남길때 = 400, 3600
 
@@ -54,16 +64,19 @@ _남길수, _남길때 = 400, 3600
     "us_sec": ("US_SEC", 7 * 86400, 6 * 3600, "US"),
     "us_ko": ("US_KO", 7 * 86400, 12 * 3600, "US"),
     "us_fx": ("US_FX", 12 * 3600, 3600, "US"),
+    "us_fin": ("US_FIN", 0, 재무_간격, "US"),
     "us_px": ("US_PX", 0, 시세_간격, "US"),
     #: ETF 의 1년 시세(52주 고저·수익률·RSI) — 종목별 야후 줄이 있는 주요 ETF 밖의 전 ETF(미국·국내)
     "etf_px": ("ETF_PX", 0, 시세_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
 _원천판들 = {"us_sec": sources.SEC_판}
-_줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판}
+_줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판,
+        "us_fin": sources.야후재무_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
 돌아가며 = {"kr_naver": ("KR", "네이버_한번", "네이버_수명"), "kr_px": ("KR", "시세_한번", "시세_수명"),
-           "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명")}
+           "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명"),
+           "us_fin": ("US", "재무_한번", "재무_수명")}
 #: 1년 시세 원천 — 종목별 야후 줄이 이미 RSI 를 주는 주요 종목은 건너뛴다(그 줄이 52주 고저·수익률도 준다)
 _시세원천 = ("kr_px", "us_px", "etf_px")
 #: KRX 가 로그인을 요구하는데 회원 아이디(KRX_ID)가 없으면 다시 물어도 같다 — 이만큼 쉰다
@@ -71,7 +84,7 @@ KRX_로그인_쉼 = 12 * 3600
 #: 검사에서는 바깥 원천을 받지 않는다(conftest 가 끈다)
 원천_받기 = True
 #: 표의 종목으로 묻는 원천 — 표가 생기기 전에 맡기면 빈손으로 끝나 쉼(3분·6시간)에 걸린다
-_표가_필요 = frozenset({"kr_naver", "kr_px", "kr_dart", "us_px", "etf_px"})
+_표가_필요 = frozenset({"kr_naver", "kr_px", "kr_dart", "us_px", "etf_px", "us_fin"})
 
 _표: dict[str, 스크리닝표] = {}
 _표판: dict[str, tuple] = {}
@@ -256,8 +269,18 @@ def _원천_불러오기() -> None:
 
 
 def _원천_모음() -> dict:
-    return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_px", "us_fx",
-                                       "etf_px")}
+    return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_fin", "us_px",
+                                       "us_fx", "etf_px")}
+
+
+def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
+    """연간 재무를 따로 묻지 않을 미국 종목 — SEC 에 있거나, 종목별 야후 줄·형제 주식으로 표가 이미 찬 곳(제가 받아 채운 것은
+    수명이 지나면 다시 묻는다), 국내 원주로 채우는 ADR, 주식이 아닌 것(우선주·워런트 — 회사의 재무가 그 종목의 값이 아니다)"""
+    sec = _원천.get("us_sec")
+    이름들 = 표.df["name_en"] if "name_en" in 표.df.columns else {}
+    return (set(국내_ADR) | set(재무있음(sec) if sec is not None else ())
+            | {s for s in 재무있음(표.df) if s not in 있던}
+            | {s for s, 이름 in 이름들.items() if isinstance(이름, str) and _버릴이름인가(이름)})
 
 
 def _돌아가며_받기(칸: str) -> dict | None:
@@ -270,15 +293,17 @@ def _돌아가며_받기(칸: str) -> dict | None:
         return None
     있던 = dict(_원천.get(f"{칸}_rows") or {})
     지금 = time.time()
-    야후있음 = set()
-    if 칸 in _시세원천 and "rsi" in 표.df.columns:
-        야후있음 = {s for s, v in zip(표.df.index, 표.df["rsi"]) if s not in 있던 and v == v}
+    안물음: set = set()
+    if 칸 == "us_fin":
+        안물음 = _재무_안물을곳(표, 있던)
+    elif 칸 in _시세원천 and "rsi" in 표.df.columns:
+        안물음 = {s for s, v in zip(표.df.index, 표.df["rsi"]) if s not in 있던 and v == v}
     # 국내 1년 시세는 야후 종목(005930.KS·247540.KQ)으로 묻는다 — 거래소를 모르는 종목·코넥스는 야후에 없다
     거래소 = (표.df["exchange"].to_dict() if "exchange" in 표.df.columns else {}) if 칸 == "kr_px" else None
     판 = _줄판들.get(칸)
     # 받은 지 오래된 것 — 또는 옛 받는 법으로 받은 줄(판이 다르다: 네이버 연간 실적이 없는 줄)
     고를 = [c for c in 표.df.index
-            if c not in 야후있음 and (거래소 is None or 거래소.get(c) in sources.야후꼬리)
+            if c not in 안물음 and (거래소 is None or 거래소.get(c) in sources.야후꼬리)
             and (지금 - float((있던.get(c) or {}).get("at") or 0) > 수명
                  or (판 is not None and (있던.get(c) or {}).get("v") != 판))][:한번]
     if not 고를:
@@ -291,7 +316,8 @@ def _돌아가며_받기(칸: str) -> dict | None:
                **sources.미국_시세흐름([c for c in 고를 if 시장칸.get(c) != "KR"])}
     else:
         받음 = (sources.국내_네이버(고를) if 칸 == "kr_naver" else
-               sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else sources.미국_시세흐름(고를))
+               sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else
+               sources.야후_연간재무(고를) if 칸 == "us_fin" else sources.미국_시세흐름(고를))
     if not 받음:
         return None
     # 물었는데 안 온 종목도 받은 때를 남긴다(있던 값은 둔다) — 안 남기면 그 종목은 늘 '오래된 것' 이라 차례마다
@@ -299,7 +325,8 @@ def _돌아가며_받기(칸: str) -> dict | None:
     for c in 고를:
         if c not in 받음:
             # 판도 남긴다 — 안 남기면 옛 판 줄로 남아 차례마다 맨 앞에 다시 뽑힌다(멈춤)
-            있던[c] = {**(있던.get(c) or {}), "at": 지금, **({"v": 판} if 판 is not None else {})}
+            있던[c] = {**(있던.get(c) or {}), "at": 지금 - 수명 + _다시묻기.get(칸, 수명),
+                    **({"v": 판} if 판 is not None else {})}
         elif 판 is not None:
             받음[c] = {**받음[c], "v": 판}
     있던.update(받음)
@@ -547,29 +574,31 @@ def 표(시장: str) -> 스크리닝표:
 
 
 #: 시장 → 연간 재무 원천(전 종목 일괄) — 종목 상세 재무제표도 같은 숫자를 쓴다
-_재무원천 = {"US": (("us_sec", "SEC"),), "KR": (("kr_dart", "DART"), ("kr_naver", "네이버"))}
+_재무원천 = {"US": (("us_sec", "SEC"), ("us_fin", "야후")), "KR": (("kr_dart", "DART"), ("kr_naver", "네이버"))}
 
 
 def 재무_원천줄(시장: str, 종목: str) -> dict | None:
-    """그 종목의 연간 재무 원천 한 줄(미국 SEC · 국내 DART → 네이버 연간 실적) → {칸: 숫자, '_출처': 원천 이름}. 해마다의
-    값은 'rev@2025' 꼴이고, '_끝해' 는 그해(순이익·현금흐름 따위 해 없는 칸이 그해 것이다 — 그 종목에 그해 매출이
-    없어도. 네이버는 종목마다 제 마지막 해). 종목 상세 재무제표가 종목별 원천(야후·FMP·DART 단일)을 못 받았을 때
+    """그 종목의 연간 재무 원천 한 줄(미국 SEC → 야후 연간 재무 · 국내 DART → 네이버 연간 실적) → {칸: 숫자, '_출처': 원천
+    이름}. 해마다의 값은 'rev@2025' 꼴이고, '_끝해' 는 그해(순이익·현금흐름 따위 해 없는 칸이 그해 것이다 — 그 종목에 그해
+    매출이 없어도. 네이버·야후는 종목마다 제 마지막 해). 종목 상세 재무제표가 종목별 원천(야후·FMP·DART 단일)을 못 받았을 때
     스크리닝과 같은 숫자로 채운다. 없으면 None"""
     원들 = _재무원천.get(시장)
     if not 원들:
         return None
     _원천_불러오기()                         # 서버가 막 떠 스크리닝을 아무도 안 열었어도 DB 에 남긴 원천으로
-    코드 = 종목.split(".")[0] if 시장 == "KR" else 종목
+    코드, 남은 = 종목.split(".")[0] if 시장 == "KR" else 종목, None
     for 칸, 출처 in 원들:
         df = _원천.get(칸)
         if df is None or 코드 not in df.index:
             continue
         원줄 = df.loc[코드]
-        줄 = {k: float(v) for k, v in 원줄.items() if isinstance(v, (int, float)) and math.isfinite(v)}
+        #: Real — 빈칸이 하나도 없는 정수 칸은 numpy 정수로 와서 int 가 아니다(예전엔 그 칸이 통째로 빠졌다)
+        줄 = {k: float(v) for k, v in 원줄.items() if isinstance(v, Real) and math.isfinite(v)}
         if isinstance(원줄.get("fin_fx"), str) and 원줄["fin_fx"]:
             줄["fin_fx"] = 원줄["fin_fx"]          # 달러로 바꾸기 전의 장부 돈(TSMC 'TWD')
-        if 칸 == "kr_naver":
-            # 네이버 줄은 지표(PER·52주)만 있고 연간 실적은 아직 없을 수 있다 — 그러면 재무가 아니다
+        if 칸 in ("kr_naver", "us_fin"):
+            # 네이버 줄은 지표(PER·52주)만 있고 연간 실적은 아직 없을 수 있다 — 그러면 재무가 아니다. 야후는 재무제표가 없는
+            # 종목(펀드)
             if "fin_year" not in 줄:
                 continue
             줄["_끝해"] = int(줄.pop("fin_year"))
@@ -578,8 +607,11 @@ def 재무_원천줄(시장: str, 종목: str) -> dict | None:
             if 해들:
                 줄["_끝해"] = max(해들)
         줄["_출처"] = 출처
+        if 칸 == "us_sec" and not 줄.keys() & {"revenue", "earnings"}:
+            남은 = 줄                          # 자산·배당 따위만 있다 — 야후 것이 있으면 그것을(table._재무_잇기 와 같다)
+            continue
         return 줄
-    return None
+    return 남은
 
 
 def 달러환율(돈: str) -> float | None:

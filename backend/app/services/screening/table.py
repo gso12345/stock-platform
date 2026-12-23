@@ -122,6 +122,7 @@ def _목록(v) -> list | None:
 #: 원천 줄의 흐름 목록(해들·값들) → 해마다 숫자 칸('rev@2024') — (해들 칸, 값들 칸, 숫자 칸 머리)
 _흐름목록 = {
     "us_sec": (("fin_years", "rev_hist", "rev"), ("fin_years", "eps_hist", "eps"), ("fin_years", "ni_hist", "ni")),
+    "us_fin": (("fin_years", "rev_hist", "rev"), ("fin_years", "ni_hist", "ni")),
     "kr_dart": (("rev_years", "rev_hist", "rev"),),
     "kr_krx": (("eps_years", "eps_hist", "eps"),),
     # 네이버 연간 실적 — DART 키가 없고 KRX 가 로그인을 요구하는 동안 국내 흐름은 여기서 온다
@@ -314,6 +315,24 @@ _회사이름 = 형제주식.회사이름
 _형제티커인가 = 형제주식.형제티커인가
 
 
+def 재무있음(df: pd.DataFrame) -> pd.Index:
+    """매출이나 순이익이 있는 종목"""
+    return df.index[df.reindex(columns=["revenue", "earnings"]).notna().any(axis=1)]
+
+
+def _재무_잇기(sec: pd.DataFrame | None, 야후: pd.DataFrame | None) -> pd.DataFrame | None:
+    """미국 표의 연간 재무 — SEC 줄에, SEC 에 매출도 순이익도 없는 종목(국제회계기준으로 적는 해외 회사 …)의 야후 줄
+    (sources.야후_연간재무 — 같은 꼴이고 이미 달러다)을 잇는다. 물어봤는데 재무제표가 없던 종목(펀드)은 받은 때만 있으니 뺀다"""
+    if 야후 is None or not len(있는 := 재무있음(야후)):
+        return sec
+    if sec is not None:
+        있는 = 있는.difference(재무있음(sec))
+        if not len(있는):
+            return sec
+    야후 = 야후.loc[있는].drop(columns=["at", "v"], errors="ignore")
+    return 야후 if sec is None else pd.concat([sec.drop(index=있는, errors="ignore"), 야후])
+
+
 def _형제_SEC(sec: pd.DataFrame, 기: pd.DataFrame, 풍: pd.DataFrame, idx: pd.Index) -> pd.DataFrame:
     """SEC 에 없는 주식 종류(버크셔 A·알파벳 C …)는 같은 회사의 다른 종류 줄을 쓴다 — 사용자: "스크리닝에 지표가
     안나오는 종목이 있어(알파벳C, … 버크셔해서웨이A …)". 회사 값(매출·순이익·자본)은 종류가 달라도 같고, 주당 값은
@@ -435,9 +454,10 @@ def _시총_달러로(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: 
     원으로 1·2위에 섰다. PER·PBR·PSR 을 내기 전에 고친다(그 값들이 시가총액으로 나뉜다). → (시가총액, {고친 종목:
     까닭 — 바꾼 돈('TWD'), '닻'(주식 수 × 시세를 썼다), '모름'(비웠다)})
 
-    보는 줄    장부 돈이 달러가 아닌 곳 + 미국 회사가 아닌데(나스닥 분류) 상한을 넘는 곳(장부 돈을 모르는 장외 ADR —
-               야후 상세가 막힌 도쿄일렉트론 따위. 바꿀 길이 없으면 비운다). 미국 회사는 보지 않는다 — 엔비디아가
-               커져도 비우지 않게
+    보는 줄    장부 돈이 달러가 아닌 곳 + 미국 회사가 아닌데(나스닥 분류) 상한을 넘거나 닻과 크게 다른 곳. 앞의 것은 장부
+               돈을 모르는 장외 ADR(야후 상세가 막힌 도쿄일렉트론 따위 — 바꿀 길이 없으면 비운다), 뒤의 것은 장부는
+               달러로 적는데 시가총액만 제 나라 돈으로 오는 회사다(운영에서 인포시스가 4.5조 '달러'(루피)로 애플 다음
+               2위, 발레가 2,450억 '달러'(헤알)였다). 미국 회사는 보지 않는다 — 엔비디아가 커져도 비우지 않게
     장부 돈    SEC(20-F 의 원래 돈) → 국내 ADR(원) → 야후 줄(financialCurrency — 야후가 알려 준 때만)
     닻         나스닥 목록의 주식 수 × 시세 → 국내 ADR 은 원주 주식 수 ÷ ADR 비율 × 시세
     매출·순이익  SEC(달러로 바꾼 값) → 야후 줄(시세 돈으로 바꾼 값)
@@ -452,7 +472,11 @@ def _시총_달러로(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: 
     # 크기로 가리는 것은 나라를 알 때만 — 나스닥 분류를 못 받아 나라가 다 비면 엔비디아·알파벳도 '미국 회사가 아닌
     # 곳' 이 되어 비워진다
     큼 = (시총 > 상한값).to_numpy(dtype=bool) if 상한값 and 미국.any() else np.zeros(len(idx), dtype=bool)
-    볼것 = 외국돈 | (큼 & ~미국)
+    주식수, 원주 = 원천.get("us_shares") or {}, 원천.get("kr_adr") or {}
+    닻들 = 가격 * pd.Series(주식수, dtype=float).reindex(idx)
+    견줌 = 시총 / 닻들.where(닻들 > 0)
+    어긋남 = ((견줌 > foreign_cap.닻_배) | (견줌 < 1 / foreign_cap.닻_배)).to_numpy(dtype=bool)
+    볼것 = 외국돈 | (큼 & ~미국) | (어긋남 & 나라.notna().to_numpy(dtype=bool) & ~미국)
     if not 볼것.any():
         return 시총, {}
     환율표 = 원천.get("us_fx")
@@ -460,16 +484,12 @@ def _시총_달러로(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: 
             if 환율표 is not None and "usd" in 환율표.columns else {})
     매출 = _먼저(idx, _수(sec, "revenue", idx), _수(풍, "revenue", idx))
     순이익 = _먼저(idx, _수(sec, "earnings", idx), _수(풍, "earnings", idx))
-    주식수, 원주 = 원천.get("us_shares") or {}, 원천.get("kr_adr") or {}
     고친, 까닭 = 시총.copy(), {}
     for s in idx[볼것]:
         받은, p, 돈 = 시총.at[s], 가격.at[s], 장부돈.at[s]
-        닻 = None
-        if p == p and p > 0:
-            if 주식수.get(s):
-                닻 = 주식수[s] * p
-            elif s in 국내_ADR and (줄 := 원주.get(s)) and 줄.get("price") and 줄.get("market_cap"):
-                닻 = 줄["market_cap"] / 줄["price"] / 국내_ADR[s][1] * p
+        닻 = 닻들.at[s] if 닻들.at[s] > 0 else None
+        if 닻 is None and p > 0 and s in 국내_ADR and (줄 := 원주.get(s)) and 줄.get("price") and 줄.get("market_cap"):
+            닻 = 줄["market_cap"] / 줄["price"] / 국내_ADR[s][1] * p
         값 = foreign_cap.고르기(받은, 달러.get(돈), 닻, 매출.at[s], 순이익.at[s], 상한값)
         새값 = np.nan if 값 is None else 값
         if not (새값 == 받은 or (새값 != 새값 and 받은 != 받은)):
@@ -543,9 +563,11 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
             둠("operating_margin", _나눔(_수(sec, "op_income", idx), 매출, 100))
             둠("profit_margin", _나눔(순이익, 매출, 100))
             둠("debt_ratio", _나눔(_수(sec, "liabilities", idx), 자본, 100))
+            # 주당 배당을 모르면(야후 연간 재무 줄) 보통주에 나눠 준 돈 전부 × 시세 ÷ 시가총액 — EPS 처럼 시세 1주의 몫이 된다
+            if (배당총액 := _수(sec, "dividends", idx)) is not None:
+                dps = _먼저(idx, dps, (배당총액 * 가격 / 시총.where(시총 > 0)).round(4))
             둠("dividend_rate", dps)
-            if dps is not None:
-                둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False))
+            둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False))
             현금, 설비 = _수(sec, "ocf", idx), _수(sec, "capex", idx)
             if 현금 is not None and 설비 is not None:
                 둠("fcf", 현금 - 설비)
@@ -693,15 +715,15 @@ def _종류_묶기(df: pd.DataFrame, 상장이름: pd.Series | None) -> dict[str
 
 def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict | None = None) -> 스크리닝표:
     """기초 줄(전 종목) ∪ 종목별 야후 줄 → 한 시장의 표. 원천은 service 가 들고 있는 것
-    ({"kr_krx": DataFrame, "kr_naver": …, "kr_dart": …, "us_sec": …})"""
+    ({"kr_krx": DataFrame, "kr_naver": …, "kr_dart": …, "us_sec": …, "us_fin": …})"""
     원천 = 원천 or {}
     기, 풍 = _틀(기초), _틀(풍부)
     idx = 기.index.union(풍.index, sort=False)
     if not len(idx):
         return 스크리닝표(pd.DataFrame(columns=["symbol"]), 0)
     칸들: dict[str, pd.Series] = {}
-    if 시장 == "US" and 원천.get("us_sec") is not None:
-        원천 = {**원천, "us_sec": _형제_SEC(원천["us_sec"], 기, 풍, idx)}
+    if 시장 == "US" and (재무 := _재무_잇기(원천.get("us_sec"), 원천.get("us_fin"))) is not None:
+        원천 = {**원천, "us_sec": _형제_SEC(재무, 기, 풍, idx)}
 
     for 칸 in ("price", "change_rate", "volume", "market_cap"):
         칸들[칸] = _먼저(idx, _수(풍, 칸, idx), _수(기, 칸, idx))
