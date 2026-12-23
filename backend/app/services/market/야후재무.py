@@ -113,22 +113,21 @@ def _값들(줄들: list):
 def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]":
     """시계열 목록 → {항목: {날: (수, 돈)}}. 야후가 뺀 총매출('…TotalRevenue')은 되살려 넣는다(yf_service.되살린_총매출).
 
-    되살리는 것은 연간에 어긋난 해가 있는 회사만이다 — 그런 회사는 분기·최근 1년도 되살린 것으로 바꾸고(총비용이 없는
-    기간은 빈칸 — 판매액을 매출로 보이지 않게), 나머지 회사는 야후의 'OperatingRevenue' 를 그대로 둔다."""
+    연간·분기·최근 1년을 따로 본다 — 어긋난 기간이 하나라도 있으면 그 줄을 통째로 되살린 것으로 바꾸고(총비용이 없는 기간은
+    빈칸 — 뜻이 다른 매출을 한 줄에 섞지 않게), 없으면 야후의 'OperatingRevenue' 를 그대로 둔다. 연간은 맞는데 분기만 틀린
+    회사가 있다 — 스냅은 분기에 광고 매출만 적고, 4분기는 연간 총매출에서 그 셋을 뺀 값이라 거꾸로 크다."""
     값: dict = {}
     for 항목, 날, 수, 돈 in _값들(줄들):
         값.setdefault(항목, {})[날] = (수, 돈)
     if any(항목.endswith("TotalRevenue") for 항목 in 값):
         return 값                                    # 야후가 다시 주기 시작했으면 그것을
 
-    def 되살림(앞: str) -> "tuple[dict, bool]":
-        return yf_service.되살린_총매출(*({날: v for 날, (v, _) in (값.get(앞 + 이름) or {}).items()}
-                                   for 이름 in ("OperatingRevenue", "OperatingIncome", "TotalExpenses")))
-    if 되살림("annual")[1]:
-        for 앞 in ("annual", "quarterly", "trailing"):
-            if (영업수익 := 값.get(f"{앞}OperatingRevenue")) is not None:
-                값[f"{앞}TotalRevenue"] = {날: (v, 영업수익[날][1]) for 날, v in 되살림(앞)[0].items()}
-                del 값[f"{앞}OperatingRevenue"]
+    for 앞 in ("annual", "quarterly", "trailing"):
+        셋 = [값.get(앞 + 이름) or {} for 이름 in ("OperatingRevenue", "OperatingIncome", "TotalExpenses")]
+        되살린, 어긋남 = yf_service.되살린_총매출(*({날: v for 날, (v, _) in 줄.items()} for 줄 in 셋))
+        if 어긋남:
+            값[f"{앞}TotalRevenue"] = {날: (v, 셋[0][날][1]) for 날, v in 되살린.items()}
+            del 값[f"{앞}OperatingRevenue"]
     return 값
 
 

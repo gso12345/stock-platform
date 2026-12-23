@@ -23,7 +23,7 @@ import time
 
 from app.core.느린모듈 import np, pd
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.market import foreign_cap, 형제주식
+from app.services.market import foreign_cap, 주식수, 형제주식
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.market.yf_service import 스크리닝_숫자키, _SECTOR_KO, _도메인
 from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 산업_이름
@@ -307,6 +307,30 @@ def _원천_흐름_설명(칸들: dict, idx: pd.Index, 원천줄: pd.Series, sec
         칸들["eps_basis"] = 있던.where(~(원천줄 & pd.Series(어림eps, index=idx)), "implied")
 
 
+#: 1년 배당이 시세의 이만큼을 넘으면 안 쓴다 — 주식을 합치기 전의 값이거나 다른 돈이거나 특별 배당이다(GMEX 760%)
+배당_한도 = 0.5
+#: SEC 에 순이익을 천·백만 달러 단위로 적어 낸 것(또는 그 거꾸로)
+_단위들 = (1e3, 1e6, 1e-3, 1e-6)
+
+
+def _순이익_단위(순이익: pd.Series, eps: pd.Series, 매출: pd.Series | None, 가격: pd.Series, 시총: pd.Series,
+             외국: pd.Series | None) -> pd.Series:
+    """SEC 에 순이익을 틀린 단위로 적어 낸 회사가 있다 — 퍼미안 리소스는 1,098,936(천 달러)이라 PER 이 15,623배로, 메드라인은
+    1조 1,570억 달러로 나왔다. 장부 EPS 는 제값이라 시가총액으로 낸 1주 몫과의 배가 천·백만 근처(세 배 안)면 그 단위로
+    고친다. 손실이 시세의 다섯 배를 넘는 EPS 는 상장 전의 적은 주식 수로 낸 것이라 근거로 안 쓴다(퀀티넘 −640달러).
+    못 고쳤는데 매출의 세 배 · 시가총액의 두 배를 다 넘는 순이익은 비운다"""
+    배 = eps * 시총 / (가격 * 순이익.where(순이익 != 0))
+    if 외국 is not None:
+        배 = 배.where(~(외국 > 0))               # 해외 회사의 EPS 는 원주 1주의 것이다
+    배 = 배.where(eps.abs() <= 5 * 가격)
+    고친 = 순이익
+    for 단위 in _단위들:
+        고친 = 고친.where(~((배 > 단위 / 3) & (배 < 단위 * 3)), 순이익 * 단위)
+    if 매출 is None:
+        return 고친
+    return 고친.where(~((고친.abs() > 3 * 매출.where(매출 > 0)) & (고친.abs() > 2 * 시총)))
+
+
 #: 시세 ÷ 장부 EPS 가 시가총액 ÷ 순이익과 이만큼(배) 넘게 어긋나면 그 EPS 는 시세 1주의 것이 아니다
 EPS_어긋남 = 3.0
 
@@ -447,6 +471,54 @@ def _시세주_EPS(sec: pd.DataFrame, idx: pd.Index, 가격: pd.Series, 시총: 
     return 쓸것, 배율
 
 
+#: 시가총액을 고친 까닭(스크리닝표.시총바꿈) — 나스닥의 주식 수가 틀려 네이버 것으로 / 나스닥이 안 적어 네이버 것으로
+주식수_고침, 주식수_채움 = "주식 수", "채움"
+
+
+def _나라(기: pd.DataFrame, 풍: pd.DataFrame, idx: pd.Index) -> pd.Series:
+    return _먼저(idx, _글자(기, "country", idx), _글자(풍, "country", idx), 숫자=False)
+
+
+def _주식수_맞추기(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: pd.DataFrame, 기: pd.DataFrame,
+              원천: dict) -> tuple[pd.Series, dict[str, str], dict[str, float]]:
+    """미국 표 — 기초 줄의 시가총액(나스닥 목록의 주식 수 × 시세)을 네이버 목록의 주식 수와 맞대어 고친다(까닭과 규칙은
+    market/주식수). 종목별 야후 줄이 시가총액을 준 종목은 그대로 둔다. → (시가총액, {고친 종목: 까닭}, {고친 종목: 주식 수})"""
+    네이버 = _수(원천.get("us_nv"), "shares", idx)
+    if 네이버 is None:
+        return 시총, {}, {}
+    볼것 = 가격 > 0
+    if (야후시총 := _수(풍, "market_cap", idx)) is not None:
+        볼것 &= 야후시총.isna()
+    나스닥 = (시총 / 가격).where(볼것 & (시총 > 0))
+    미국 = (_나라(기, 풍, idx) == "United States").to_numpy(dtype=bool)
+    # 장부의 주식 수 — SEC 의 순이익 ÷ EPS. 해외 회사는 원주 1주의 EPS 라 못 견준다
+    sec = 원천.get("us_sec")
+    순이익, eps, 외국 = (_수(sec, 칸, idx) for 칸 in ("earnings", "eps", "foreign"))
+    장부 = pd.Series(np.nan, index=idx) if 순이익 is None or eps is None else 순이익 / eps.where(eps != 0)
+    if 외국 is not None:
+        장부 = 장부.where(~(외국 > 0))
+    이름들 = _먼저(idx, _글자(기, "_상장이름", idx), _글자(기, "name_en", idx), 숫자=False).to_dict()
+    고른 = pd.Series(주식수.고르기(
+        나스닥.to_numpy(dtype=float), 네이버.where(볼것).to_numpy(dtype=float), 미국=미국,
+        형제=idx.isin(list(주식수.여러종류(이름들))), 장부=장부.where(장부 > 0).to_numpy(dtype=float),
+        더센곳=idx.isin(list(주식수.나스닥이_더_센_곳))), index=idx)
+    새것 = (고른 * 가격).round()
+    바뀜 = 고른.notna() & (고른 != 나스닥)
+    if (상한값 := foreign_cap.상한(시총[미국].tolist())) is not None:
+        바뀜 &= 새것 <= 상한값                 # 이런 회사는 없다 — 네이버가 다른 돈으로 준 것이다
+    고친 = idx[바뀜]
+    까닭 = {s: 주식수_채움 if n != n else 주식수_고침 for s, n in zip(고친, 나스닥[바뀜].tolist())}
+    return 시총.where(~바뀜, 새것), 까닭, dict(zip(고친, 고른[바뀜].tolist()))
+
+
+def _네이버배당(idx: pd.Index, 풍: pd.DataFrame, 기: pd.DataFrame, 원천: dict) -> pd.Series | None:
+    """네이버 목록의 1년 주당 배당(달러) — SEC 것보다 먼저 쓴다. SEC 의 주당 배당은 지난 회계연도 값이라 그만둔 회사에도
+    남고(월풀 24.7%), 안 적은 회사가 절반이다. 배당을 주는 1,987종목을 야후와 견주면 10% 안으로 맞는 곳이 570 → 1,761곳,
+    빈 곳이 915 → 28곳이다. 네이버의 0 은 미국 회사면 배당이 없는 것이고, 해외 회사면 모르는 것이다(아스트라제네카)"""
+    배당 = _수(원천.get("us_nv"), "dps", idx)
+    return None if 배당 is None else 배당.where((배당 > 0) | (_나라(기, 풍, idx) == "United States"))
+
+
 def _시총_달러로(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: pd.DataFrame, 기: pd.DataFrame,
               원천: dict) -> tuple[pd.Series, dict[str, str]]:
     """미국 표 — 해외 회사의 시가총액이 그 나라 돈으로 온 것을 달러로(foreign_cap.고르기). 사용자: "대시보드 순위표에
@@ -466,7 +538,7 @@ def _시총_달러로(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: 
     장부돈 = _먼저(idx, _글자(sec, "fin_fx", idx), pd.Series({s: "KRW" for s in 국내_ADR}, dtype=object),
                  _글자(풍, "fin_currency", idx), 숫자=False)
     외국돈 = 장부돈.map(lambda v: isinstance(v, str) and v != "USD").to_numpy(dtype=bool)
-    나라 = _먼저(idx, _글자(기, "country", idx), _글자(풍, "country", idx), 숫자=False)
+    나라 = _나라(기, 풍, idx)
     미국 = (나라 == "United States").to_numpy(dtype=bool)
     상한값 = foreign_cap.상한(시총[미국 if 미국.any() else ~외국돈].tolist())
     # 크기로 가리는 것은 나라를 알 때만 — 나스닥 분류를 못 받아 나라가 다 비면 엔비디아·알파벳도 '미국 회사가 아닌
@@ -552,7 +624,11 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
                 새, 지난해 = _수(sec, f"{칸}_now", idx), _수(sec, 칸, idx)
                 return 지난해 if 새 is None else _먼저(idx, 새, 지난해)
             매출, 순이익, 자본 = 지금("revenue"), 지금("earnings"), 지금("equity")
-            eps, dps = _수(sec, "eps", idx), _수(sec, "dps", idx)
+            eps = _수(sec, "eps", idx)
+            dps = _먼저(idx, *(v if v is None else v.where(v <= 가격 * 배당_한도)
+                             for v in (원천.get("us_dps"), _수(sec, "dps", idx))))
+            if 순이익 is not None and eps is not None:
+                순이익 = _순이익_단위(순이익, eps, 매출, 가격, 시총, _수(sec, "foreign", idx))
             시세eps, 배율 = _시세주_EPS(sec, idx, 가격, 시총, 순이익, eps)
             둠("revenue", 매출)
             둠("earnings", 순이익)
@@ -734,7 +810,11 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
     가격, 시총 = 칸들["price"], 칸들["market_cap"]
     시총바꿈: dict[str, str] = {}
     if 시장 == "US":
-        시총, 시총바꿈 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
+        시총, 시총바꿈, 고른수 = _주식수_맞추기(idx, 가격, 시총, 풍, 기, 원천)
+        원천 = {**원천, "us_shares": {**(원천.get("us_shares") or {}), **고른수},
+              "us_dps": _네이버배당(idx, 풍, 기, 원천)}
+        시총, 달러로 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
+        시총바꿈 |= 달러로
         칸들["market_cap"] = 시총
     # 상장한 해(나스닥) — 화면이 새로 상장한 종목에 '첫 연간 공시 전' 을 알린다(재무 칸이 비는 까닭)
     if (상장해 := _수(기, "ipo_year", idx)) is not None and 상장해.notna().any():

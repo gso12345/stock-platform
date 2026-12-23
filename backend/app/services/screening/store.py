@@ -6,7 +6,7 @@
   KR_NAVER  국내 예상 PER·EPS·52주 고저(네이버, 종목마다 돌아가며)
   KR_DART   국내 매출·영업이익·순이익·자산·부채·자본(DART — 키가 있을 때)
   US_SEC    미국 매출·순이익·영업이익·EPS·주당배당·현금흐름·자본·부채(SEC)
-  US_KO     미국 종목 한글 이름(네이버)
+  US_KO     미국 종목 한글 이름 · 주식 수 · 1년 주당 배당(네이버)
 """
 from __future__ import annotations
 
