@@ -345,7 +345,7 @@ class Test야후가_EPS_를_안_줄_때:
         줄들 = {s: {"symbol": s, "price": 1.0, "market_cap": cap} for s, cap in (("OLD", 3e9), ("NEW", 2e9), ("EMP", 1e9))}
         지난사진 = [{**줄들["OLD"], "fin_at": 지금 - 60, "fin_years": [2023], "rev_hist": [1], "eps_hist": [None]},
                     {**줄들["NEW"], "fin_at": 지금 - 60, "fin_years": [2023], "rev_hist": [1], "eps_hist": [1.0],
-                     "eps_basis": None}]
+                     "eps_basis": None, "fin_v": 모듈.흐름_판}]
         monkeypatch.setitem(모듈._스크리닝_사진, "US", (지난사진, 지금 - 60))
         monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: list(줄들))
         monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: dict(줄들[s]))

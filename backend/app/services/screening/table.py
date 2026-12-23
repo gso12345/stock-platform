@@ -547,8 +547,12 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
     elif 시장 in ("US", "ETF"):
         sec = 원천.get("us_sec") if 시장 == "US" else None
         if sec is not None:
-            매출, 순이익 = _수(sec, "revenue", idx), _수(sec, "earnings", idx)
-            자본, eps, dps = _수(sec, "equity", idx), _수(sec, "eps", idx), _수(sec, "dps", idx)
+            def 지금(칸: str) -> pd.Series | None:
+                """최근 1년·최근 분기 값(야후 재무로 채운 줄에만 있다 — sources.연간재무_줄), 없으면 마지막 회계연도"""
+                새, 지난해 = _수(sec, f"{칸}_now", idx), _수(sec, 칸, idx)
+                return 지난해 if 새 is None else _먼저(idx, 새, 지난해)
+            매출, 순이익, 자본 = 지금("revenue"), 지금("earnings"), 지금("equity")
+            eps, dps = _수(sec, "eps", idx), _수(sec, "dps", idx)
             시세eps, 배율 = _시세주_EPS(sec, idx, 가격, 시총, 순이익, eps)
             둠("revenue", 매출)
             둠("earnings", 순이익)
@@ -559,16 +563,16 @@ def 원천에서_낸값(시장: str, idx: pd.Index, 가격: pd.Series, 시총: p
             둠("pbr", _나눔(시총, 자본))
             둠("ps_ratio", _나눔(시총, 매출))
             둠("roe", _나눔(순이익, 자본, 100))
-            둠("roa", _나눔(순이익, _수(sec, "assets", idx), 100))
-            둠("operating_margin", _나눔(_수(sec, "op_income", idx), 매출, 100))
+            둠("roa", _나눔(순이익, 지금("assets"), 100))
+            둠("operating_margin", _나눔(지금("op_income"), 매출, 100))
             둠("profit_margin", _나눔(순이익, 매출, 100))
-            둠("debt_ratio", _나눔(_수(sec, "liabilities", idx), 자본, 100))
+            둠("debt_ratio", _나눔(지금("liabilities"), 자본, 100))
             # 주당 배당을 모르면(야후 연간 재무 줄) 보통주에 나눠 준 돈 전부 × 시세 ÷ 시가총액 — EPS 처럼 시세 1주의 몫이 된다
-            if (배당총액 := _수(sec, "dividends", idx)) is not None:
+            if (배당총액 := 지금("dividends")) is not None:
                 dps = _먼저(idx, dps, (배당총액 * 가격 / 시총.where(시총 > 0)).round(4))
             둠("dividend_rate", dps)
             둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False))
-            현금, 설비 = _수(sec, "ocf", idx), _수(sec, "capex", idx)
+            현금, 설비 = 지금("ocf"), 지금("capex")
             if 현금 is not None and 설비 is not None:
                 둠("fcf", 현금 - 설비)
         # 1년 시세(야후 spark) — 주요 종목 밖의 52주 고저·수익률·RSI. ETF 는 미국·국내 ETF 를 함께 돈다(etf_px)

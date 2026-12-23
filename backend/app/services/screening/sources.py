@@ -479,56 +479,81 @@ def 미국_SEC() -> dict | None:
     return {"at": time.time(), "year": 해, "rows": 줄들, "v": SEC_판}
 
 
-#: 표의 칸 → 야후 연간 재무의 항목들(앞의 것이 먼저)
-_야후재무칸 = {
+#: 표의 칸 → 야후 재무의 항목들(앞의 것이 먼저). 벌고 쓴 돈(흐름)과 쌓인 돈(잔액)
+_야후흐름칸 = {
     "revenue": ("TotalRevenue", "OperatingRevenue"),
     "earnings": ("NetIncomeCommonStockholders", "NetIncome"),
     "op_income": ("OperatingIncome", "TotalOperatingIncomeAsReported"),
     "ocf": ("OperatingCashFlow",), "capex": ("CapitalExpenditure",),
     "dividends": ("CommonStockDividendPaid", "CashDividendsPaid"),
+}
+_야후잔액칸 = {
     "equity": ("CommonStockEquity", "StockholdersEquity"),
     "liabilities": ("TotalLiabilitiesNetMinorityInterest",), "assets": ("TotalAssets",),
 }
-_야후재무항목 = tuple(항목 for 이름들 in _야후재무칸.values() for 항목 in 이름들)
+
+
+def _야후항목들(앞: str, 칸들: dict) -> list[str]:
+    return [앞 + 이름 for 이름들 in 칸들.values() for 이름 in 이름들]
+
+
+#: 요청 하나로 받는 항목 — 연간 모두, 최근 1년(trailing)의 흐름, 분기의 잔액. 총비용은 총매출을 되살릴 때 쓴다(야후재무._모으기)
+_야후재무항목 = (*_야후항목들("annual", {**_야후흐름칸, **_야후잔액칸}), "annualTotalExpenses",
+            *_야후항목들("trailing", _야후흐름칸), "trailingTotalExpenses", *_야후항목들("quarterly", _야후잔액칸))
 #: 마지막 회계연도가 이보다 오래됐으면(날) 재무제표를 더 안 내는 회사다 — 몇 해 묵은 이익으로 PER 을 내지 않는다
 _재무_묵음 = 800
 
 
 def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
-    """야후 연간 값({항목: {회계연도 끝: (값, 돈)}}) → SEC 줄과 같은 꼴(달러로, 지금 환율). 매출도 순이익도 없으면(펀드·우선주)
-    빈 것. 환율을 못 받으면 예외 — 틀린 돈으로 적느니 다음에 다시 묻는다.
+    """야후 재무 값(골라받기 — {항목: {기간 끝: (값, 돈)}}) → SEC 줄과 같은 꼴(달러로, 지금 환율). 매출도 순이익도 없으면(펀드·
+    우선주) 빈 것. 환율을 못 받으면 예외 — 틀린 돈으로 적느니 다음에 다시 묻는다.
+
+    마지막 회계연도 뒤의 최근 1년 실적·최근 분기 재무상태가 있으면 '…_now' 칸에 따로 넣는다. 표는 그것으로 PER·PBR 을 낸다 —
+    종목 상세(야후)와 같은 기준이고, 지난해 이익이 거의 없던 회사가 PER 2,100배(BP — 최근 1년으로는 12.7배)로 서지 않는다.
+    성장률·흐름은 회계연도끼리 견준다.
     EPS 는 안 넣는다 — 원주 1주의 값이라 ADR 1주와 다르다. 표가 순이익 × 시세 ÷ 시가총액으로 낸다(table._시세주_EPS)"""
     from app.services.market import 야후재무
-    칸들: dict[str, dict[str, float]] = {}
-    장부돈: dict[str, str | None] = {}                 # 회계연도 끝 → 돈(장부 돈을 바꾼 회사가 있다)
-    for 칸, 이름들 in _야후재무칸.items():
-        for 항목 in reversed(이름들):                  # 앞의 것이 덮는다
-            for 날, (수, 돈) in (값들.get(항목) or {}).items():
-                칸들.setdefault(칸, {})[날], 장부돈[날] = 수, 돈
-    해들 = sorted({*칸들.get("revenue", {}), *칸들.get("earnings", {})})[-4:]
+    배들: dict[str | None, float] = {}                 # 돈 → 달러(장부 돈을 바꾼 회사는 해마다 다르다)
+
+    def 칸별(앞: str, 칸들: dict) -> dict[str, dict]:
+        """{칸: {기간 끝: (값, 돈)}} — 앞의 항목이 덮는다"""
+        return {칸: {날: 짝 for 이름 in reversed(이름들) for 날, 짝 in (값들.get(앞 + 이름) or {}).items()}
+                for 칸, 이름들 in 칸들.items()}
+
+    def 달러(표: dict, 칸: str, 날: str) -> float | None:
+        if (짝 := 표.get(칸, {}).get(날)) is None:
+            return None
+        v, 돈 = 짝
+        if 돈 not in 배들:
+            if (배 := 야후재무.환율(돈, "USD")) is None:
+                raise OSError(f"환율을 못 받았다: {돈}")
+            배들[돈] = 배
+        v = round(v * 배들[돈])
+        return abs(v) if 칸 in ("capex", "dividends") else v       # 나간 돈이라 음수로 온다 — SEC 는 양수로 적는다
+
+    해표 = 칸별("annual", {**_야후흐름칸, **_야후잔액칸})
+    해들 = sorted({*해표["revenue"], *해표["earnings"]})[-4:]
     if not 해들 or date.fromisoformat(해들[-1]) < (오늘 or date.today()) - timedelta(days=_재무_묵음):
         return {}
-    배들 = {돈: 야후재무.환율(돈, "USD") for 돈 in {장부돈[날] for 날 in 해들}}
-    if None in 배들.values():
-        raise OSError(f"환율을 못 받았다: {[돈 for 돈, 배 in 배들.items() if 배 is None]}")
-
-    def 값(칸: str, 날: str) -> float | None:
-        v = 칸들.get(칸, {}).get(날)
-        return None if v is None else round(v * 배들[장부돈[날]])
-
     끝 = 해들[-1]
     #: 52·53주로 세는 회사는 한 해가 1월 초에 끝나기도 한다(2026-01-03 → 2025년)
     햇수들 = [(date.fromisoformat(날) - timedelta(days=7)).year for 날 in 해들]
-    줄: dict = {칸: v for 칸 in 칸들 if (v := 값(칸, 끝)) is not None}
-    for 칸 in ("capex", "dividends"):
-        if 칸 in 줄:
-            줄[칸] = abs(줄[칸])                       # 나간 돈이라 음수로 온다 — SEC 는 양수로 적는다
+    줄: dict = {칸: v for 칸 in 해표 if (v := 달러(해표, 칸, 끝)) is not None}
     if 햇수들[-2:-1] == [햇수들[-1] - 1]:              # 바로 앞 해가 비면 두 해 성장이 '전년 대비' 가 된다
-        줄.update({f"{칸}_prev": v for 칸 in ("earnings", "op_income") if (v := 값(칸, 해들[-2])) is not None})
+        줄.update({f"{칸}_prev": v for 칸 in ("earnings", "op_income") if (v := 달러(해표, 칸, 해들[-2])) is not None})
     줄.update(fin_year=햇수들[-1], fin_years=햇수들, foreign=1.0,
-             rev_hist=[값("revenue", 날) for 날 in 해들], ni_hist=[값("earnings", 날) for 날 in 해들])
-    if 장부돈[끝] not in (None, "USD"):
-        줄["fin_fx"] = 장부돈[끝]
+             rev_hist=[달러(해표, "revenue", 날) for 날 in 해들], ni_hist=[달러(해표, "earnings", 날) for 날 in 해들])
+    if (돈 := next(칸들[끝][1] for 칸들 in (해표["revenue"], 해표["earnings"]) if 끝 in 칸들)) not in (None, "USD"):
+        줄["fin_fx"] = 돈
+
+    # 마지막 회계연도 뒤의 값 — 한 때의 것끼리만(매출만 최근 1년이고 순이익은 지난해면 이익률이 어긋난다)
+    for 표, 있어야 in ((칸별("trailing", _야후흐름칸), [칸 for 칸 in ("revenue", "earnings") if 칸 in 줄]),
+                    (칸별("quarterly", _야후잔액칸), ["equity"])):
+        때들 = set.intersection(*({날 for 날 in 표[칸] if 날 > 끝} for 칸 in 있어야))
+        새 = {칸: v for 칸 in 표 if (v := 달러(표, 칸, max(때들))) is not None} if 때들 else {}
+        if ("ocf" in 새) != ("capex" in 새):            # 잉여현금흐름은 둘의 차다
+            새.pop("ocf", None), 새.pop("capex", None)
+        줄.update({f"{칸}_now": v for 칸, v in 새.items()})
     return 줄
 
 
@@ -544,7 +569,7 @@ def 야후_연간재무(심볼들: list[str], 동시: int = 3) -> dict[str, dict
 
     def 하나(s: str):
         try:
-            return 연간재무_줄(야후재무.연간값(s, _야후재무항목))
+            return 연간재무_줄(야후재무.골라받기(s, _야후재무항목))
         except Exception as e:
             return e
 

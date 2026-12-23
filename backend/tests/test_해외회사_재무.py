@@ -22,9 +22,9 @@ def _환율(monkeypatch):
     monkeypatch.setattr(야후재무, "환율", lambda 돈, 바꿀, 날=None: 1.0 if 돈 in (None, 바꿀) else 환율표.get(돈))
 
 
-def _값(돈="EUR", **항목들):
-    """{항목: {회계연도 끝: 값}} → 야후재무.연간값 의 꼴"""
-    return {k: {날: (v, 돈) for 날, v in 줄.items()} for k, 줄 in 항목들.items()}
+def _값(돈="EUR", 앞="annual", **항목들):
+    """{항목: {기간 끝: 값}} → 야후재무.골라받기 의 꼴"""
+    return {앞 + k: {날: (v, 돈) for 날, v in 줄.items()} for k, 줄 in 항목들.items()}
 
 
 SAP = _값(
@@ -60,7 +60,7 @@ class Test_연간재무_줄:
         assert "earnings_prev" not in 줄 and 줄["fin_years"] == [2025]
 
     def test_장부_돈을_바꾼_회사는_해마다_그해의_돈으로(self):
-        값들 = {"TotalRevenue": {"2024-12-31": (100.0, "EUR"), "2025-12-31": (100.0, "USD")}}
+        값들 = {"annualTotalRevenue": {"2024-12-31": (100.0, "EUR"), "2025-12-31": (100.0, "USD")}}
         줄 = sources.연간재무_줄(값들, self.오늘)
         assert 줄["rev_hist"] == [120, 100] and "fin_fx" not in 줄
 
@@ -84,24 +84,78 @@ class Test_연간재무_줄:
         assert 토요타["fin_years"] == [2025, 2026], "재무제표 탭과 같은 해로 부른다"
 
 
+class Test_최근값:
+    """마지막 회계연도 뒤의 최근 1년 실적·최근 분기 재무상태 — 종목 상세(야후)와 같은 기준으로 PER·PBR 을 낸다. 운영 자료로 재 보니
+    (2026-12-24, 해외 279곳) 회계연도 값으로는 PER 이 야후 상세와 ±25% 안에 드는 곳이 94곳, 최근 값으로는 195곳이다"""
+    오늘 = date(2026, 12, 24)
+    흐름 = _값(앞="trailing", TotalRevenue={"2025-06-30": 1.0, "2026-09-30": 39e9},
+             NetIncomeCommonStockholders={"2025-06-30": 1.0, "2026-09-30": 9e9}, OperatingIncome={"2026-09-30": 12e9},
+             OperatingCashFlow={"2026-09-30": 11e9}, CapitalExpenditure={"2026-09-30": -2e9},
+             CashDividendsPaid={"2026-09-30": -3.5e9})
+    잔액 = _값(앞="quarterly", CommonStockEquity={"2025-09-30": 1.0, "2026-06-30": 48e9, "2026-09-30": 50e9},
+             TotalLiabilitiesNetMinorityInterest={"2026-09-30": 25e9}, TotalAssets={"2026-06-30": 70e9, "2026-09-30": 75e9})
+
+    def test_회계연도_뒤의_값을_따로_넣는다(self):
+        줄 = sources.연간재무_줄({**SAP, **self.흐름, **self.잔액}, self.오늘)
+        assert (줄["revenue_now"], 줄["earnings_now"], 줄["op_income_now"]) == (46.8e9, 10.8e9, 14.4e9)
+        assert (줄["ocf_now"], 줄["capex_now"], 줄["dividends_now"]) == (13.2e9, 2.4e9, 4.2e9)
+        assert (줄["equity_now"], 줄["liabilities_now"], 줄["assets_now"]) == (60e9, 30e9, 90e9)
+        assert 줄["revenue"] == 44.4e9 and 줄["rev_hist"][-1] == 44.4e9 and 줄["earnings_prev"] == 3.6e9, "회계연도 칸은 그대로"
+
+    def test_회계연도보다_새롭지_않으면_안_넣는다(self):
+        흐름 = _값(앞="trailing", TotalRevenue={"2025-12-31": 37e9}, NetIncomeCommonStockholders={"2025-12-31": 7e9})
+        잔액 = _값(앞="quarterly", CommonStockEquity={"2025-12-31": 45e9})
+        assert not [k for k in sources.연간재무_줄({**SAP, **흐름, **잔액}, self.오늘) if k.endswith("_now")]
+
+    def test_매출만_새것이면_섞지_않는다(self):
+        """매출만 최근 1년이고 순이익은 지난해면 이익률이 어긋난다. 잉여현금흐름의 두 칸도 같이만"""
+        흐름 = _값(앞="trailing", TotalRevenue={"2026-09-30": 39e9}, NetIncomeCommonStockholders={"2026-06-30": 9e9})
+        assert "revenue_now" not in sources.연간재무_줄({**SAP, **흐름}, self.오늘)
+        흐름 = {k: v for k, v in self.흐름.items() if "CapitalExpenditure" not in k}
+        줄 = sources.연간재무_줄({**SAP, **흐름}, self.오늘)
+        assert "revenue_now" in 줄 and "ocf_now" not in 줄 and "capex_now" not in 줄
+
+    def test_순이익이_원래_없는_회사는_매출만으로(self):
+        줄 = sources.연간재무_줄({**_값(TotalRevenue={"2025-12-31": 10.0}), **_값(앞="trailing", TotalRevenue={"2026-09-30": 20.0})},
+                            self.오늘)
+        assert (줄["revenue"], 줄["revenue_now"]) == (12, 24) and "earnings_now" not in 줄
+
+    def test_최근_값의_돈이_다르면_그_돈으로(self):
+        흐름 = {k: {날: (v, "USD") for 날, (v, _) in 칸.items()} for k, 칸 in self.흐름.items()}
+        줄 = sources.연간재무_줄({**SAP, **흐름}, self.오늘)
+        assert (줄["revenue"], 줄["revenue_now"]) == (44.4e9, 39e9) and 줄["fin_fx"] == "EUR"
+
+    def test_표는_최근_값으로_배수를_내고_성장률은_회계연도끼리(self):
+        줄 = {**sources.연간재무_줄({**SAP, **self.흐름, **self.잔액}, self.오늘), "at": 1.0, "v": 1}
+        r = 만들기("US", [{"symbol": "SAP", "price": 200.0, "market_cap": 240e9, "country": "Germany"}], [],
+                {"us_fin": 원천표("us_fin", {"SAP": 줄})}).한줄("SAP")
+        assert (r["per"], r["pbr"], r["ps_ratio"], r["eps"]) == (22.22, 4.0, 5.13, 9.0)
+        assert (r["revenue"], r["earnings"]) == (46.8e9, 10.8e9) and r["fcf"] == 10.8e9
+        assert (r["roe"], r["roa"], r["debt_ratio"]) == (18.0, 12.0, 50.0)
+        assert (r["operating_margin"], r["profit_margin"], r["dividend_yield"]) == (30.77, 23.08, 1.75)
+        assert r["_ni_yoy"] == pytest.approx(133.33, abs=0.01), "최근 1년 ÷ 지지난해가 되면 안 된다"
+        assert r["rev_hist"][-1] == 44.4e9 and r["fin_years"][-1] == 2025
+
+
 class Test_야후_연간재무:
     def _야후(self, monkeypatch, 답들):
         물음: list = []
 
-        def 연간값(s, 항목들):
+        def 골라받기(s, 항목들):
             물음.append(s)
-            assert "TotalRevenue" in 항목들 and not any("quarterly" in k or "EPS" in k for k in 항목들)
+            assert {"annualOperatingRevenue", "annualOperatingIncome", "annualTotalExpenses", "trailingTotalExpenses",
+                    "trailingNetIncome", "quarterlyTotalAssets"} <= set(항목들) and len(set(항목들)) == len(항목들)
             답 = 답들.get(s, OSError("야후 HTTP 429"))
             if isinstance(답, Exception):
                 raise 답
             return 답
-        monkeypatch.setattr(야후재무, "연간값", 연간값)
+        monkeypatch.setattr(야후재무, "골라받기", 골라받기)
         return 물음
 
     def test_못_받은_곳만_빼고_재무제표가_없는_곳은_받은_때만(self, monkeypatch):
         올해 = f"{date.today().year - 1}-12-31"
         self._야후(monkeypatch, {"SAP": _값(TotalRevenue={올해: 10.0}), "GAB": {}})
-        받음 = sources.야후_연간재무(["SAP", "GAB", "BAD"])
+        받음 = sources.야후_연간재무(["SAP", "GAB", "BAD"])      # GAB — 펀드(재무제표가 없다)
         assert set(받음) == {"SAP", "GAB"} and 받음["SAP"]["revenue"] == 12
         assert set(받음["GAB"]) == {"at"} and abs(받음["GAB"]["at"] - time.time()) < 5
 
@@ -110,7 +164,7 @@ class Test_야후_연간재무:
         assert sources.야후_연간재무([f"S{i}" for i in range(60)]) == {} and len(물음) == 10
         assert sources.야후_연간재무([]) == {}
 
-    def test_요청_하나로_고른_연간_항목만(self, monkeypatch):
+    def test_요청_하나로_고른_항목만(self, monkeypatch):
         물음: list = []
 
         def 시계열(기호, **값들):
@@ -119,8 +173,8 @@ class Test_야후_연간재무:
                 None, {"asOfDate": "2025-12-31", "currencyCode": "DKK", "reportedValue": {"raw": 7.0}}]},
                 {"meta": {}, "annualNetIncome": [{"asOfDate": "2025-12-31", "reportedValue": {"raw": 2.0}}]}]
         monkeypatch.setattr(야후재무, "_시계열", 시계열)
-        assert 야후재무.연간값("NVO", ("TotalRevenue", "NetIncome")) == {
-            "TotalRevenue": {"2025-12-31": (7.0, "DKK")}, "NetIncome": {"2025-12-31": (2.0, None)}}
+        assert 야후재무.골라받기("NVO", ("annualTotalRevenue", "annualNetIncome")) == {
+            "annualTotalRevenue": {"2025-12-31": (7.0, "DKK")}, "annualNetIncome": {"2025-12-31": (2.0, None)}}
         assert len(물음) == 1 and 물음[0][1]["type"] == "annualTotalRevenue,annualNetIncome"
 
 

@@ -841,7 +841,7 @@ class Test표_흐름:
         assert "fin_years" not in r["CCC"] and "fin_currency" not in r["CCC"]
 
     def test_장부_돈이_다른_야후_흐름보다_달러로_바꾼_SEC_흐름이_먼저(self):
-        """TSMC 처럼 야후 흐름이 대만 달러이고 SEC(IFRS — 달러로 바꾸고 ADR 1주로 맞춘 것)에도 있으면 SEC 의 것.
+        """야후 흐름이 제 나라 돈인데 원천(달러로 바꾸고 ADR 1주로 맞춘 것)에도 있으면 원천의 것.
         야후 흐름은 원주 1주의 EPS 라 ADR 시세와 단위가 다르다"""
         기초 = [{"symbol": "TSM", "price": 300.0, "market_cap": 1.5e12}]
         sec = 원천표("us_sec", {"TSM": {"revenue": 120e9, "earnings": 50e9, "eps": 2.0, "foreign": 1.0, "fin_fx": "TWD",

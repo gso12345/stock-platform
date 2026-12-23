@@ -26,7 +26,8 @@ _기둥 = "https://query2.finance.yahoo.com"
 _손익 = ("Total Revenue", "Operating Revenue", "Cost Of Revenue", "Reconciled Cost Of Revenue", "Gross Profit",
         "Operating Income", "Total Operating Income As Reported", "Net Income", "Net Income Common Stockholders",
         "Net Income From Continuing Operation Net Minority Interest", "EBIT", "EBITDA", "Normalized EBITDA",
-        "Diluted EPS", "Basic EPS", "Interest Expense", "Interest Expense Non Operating")
+        "Diluted EPS", "Basic EPS", "Interest Expense", "Interest Expense Non Operating",
+        "Total Expenses")                            # 총매출을 되살릴 때 쓴다(_모으기)
 _재무상태 = ("Stockholders Equity", "Common Stock Equity", "Total Debt", "Total Assets", "Cash And Cash Equivalents",
           "Cash Cash Equivalents And Short Term Investments", "Current Assets", "Current Liabilities", "Inventory")
 _현금흐름 = ("Operating Cash Flow", "Investing Cash Flow", "Financing Cash Flow", "Capital Expenditure",
@@ -109,16 +110,38 @@ def _값들(줄들: list):
                     yield 항목, 날, 수, 돈 if isinstance(돈, str) and 돈 else None
 
 
+def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]":
+    """시계열 목록 → {항목: {날: (수, 돈)}}. 야후가 뺀 총매출('…TotalRevenue')은 되살려 넣는다(yf_service.되살린_총매출).
+
+    되살리는 것은 연간에 어긋난 해가 있는 회사만이다 — 그런 회사는 분기·최근 1년도 되살린 것으로 바꾸고(총비용이 없는
+    기간은 빈칸 — 판매액을 매출로 보이지 않게), 나머지 회사는 야후의 'OperatingRevenue' 를 그대로 둔다."""
+    값: dict = {}
+    for 항목, 날, 수, 돈 in _값들(줄들):
+        값.setdefault(항목, {})[날] = (수, 돈)
+    if any(항목.endswith("TotalRevenue") for 항목 in 값):
+        return 값                                    # 야후가 다시 주기 시작했으면 그것을
+
+    def 되살림(앞: str) -> "tuple[dict, bool]":
+        return yf_service.되살린_총매출(*({날: v for 날, (v, _) in (값.get(앞 + 이름) or {}).items()}
+                                   for 이름 in ("OperatingRevenue", "OperatingIncome", "TotalExpenses")))
+    if 되살림("annual")[1]:
+        for 앞 in ("annual", "quarterly", "trailing"):
+            if (영업수익 := 값.get(f"{앞}OperatingRevenue")) is not None:
+                값[f"{앞}TotalRevenue"] = {날: (v, 영업수익[날][1]) for 날, v in 되살림(앞)[0].items()}
+                del 값[f"{앞}OperatingRevenue"]
+    return 값
+
+
 def _읽기(줄들: list) -> "dict[str, 재무표]":
     """시계열 목록 → 표 여섯"""
-    값: dict[str, dict[str, float]] = {}
+    값 = _모으기(줄들)
     돈: dict[str, dict[str, str]] = {"annual": {}, "quarterly": {}}
-    for 항목, 날, 수, 그돈 in _값들(줄들):
-        값.setdefault(항목, {})[날] = 수
-        if 그돈 and not 항목.endswith("EPS"):         # 기간의 돈은 금액 줄로 안다 — 주당 값은 다른 돈으로 올 수도 있다
-            돈["annual" if 항목.startswith("annual") else "quarterly"][날] = 그돈
-    return {표: 재무표({이름: 값.get(앞 + 이름.replace(" ", ""), {}) for 이름 in 이름들}, 돈[앞])
-            for 표, (앞, 이름들) in 표들.items()}
+    for 항목, 칸들 in 값.items():
+        if not 항목.endswith("EPS"):                  # 기간의 돈은 금액 줄로 안다 — 주당 값은 다른 돈으로 올 수도 있다
+            돈["annual" if 항목.startswith("annual") else "quarterly"].update(
+                {날: 그돈 for 날, (_, 그돈) in 칸들.items() if 그돈})
+    return {표: 재무표({이름: {날: v for 날, (v, _) in 값.get(앞 + 이름.replace(" ", ""), {}).items()} for 이름 in 이름들},
+                  돈[앞]) for 표, (앞, 이름들) in 표들.items()}
 
 
 def 여섯표(야후기호: str) -> "dict[str, 재무표]":
@@ -138,13 +161,11 @@ def 여섯표(야후기호: str) -> "dict[str, 재무표]":
     return 한번만_스레드(ck, 받아담기)
 
 
-def 연간값(야후기호: str, 항목들: "tuple[str, ...]") -> "dict[str, dict[str, tuple[float, str | None]]]":
-    """고른 연간 항목('TotalRevenue' …)만 요청 하나로 → {항목: {회계연도 끝: (값, 돈)}}. 재무제표가 없는 종목(펀드·우선주)은 빈
-    것, 못 받으면 예외."""
-    out: dict = {}
-    for 항목, 날, 수, 돈 in _값들(_시계열(야후기호, type=",".join(f"annual{k}" for k in 항목들), period1=_언제부터)):
-        out.setdefault(항목.removeprefix("annual"), {})[날] = (수, 돈)
-    return out
+def 골라받기(야후기호: str, 항목들: "tuple[str, ...]") -> "dict[str, dict[str, tuple[float, str | None]]]":
+    """고른 항목('annualNetIncome'·'trailingNetIncome'(최근 1년)·'quarterlyTotalAssets' …)만 요청 하나로 → {항목: {기간 끝:
+    (값, 돈)}}. 총매출을 되살리려면 영업수익·영업이익·총비용을 같이 고른다(_모으기). 재무제표가 없는 종목(펀드·우선주)은 빈 것,
+    못 받으면 예외."""
+    return _모으기(_시계열(야후기호, type=",".join(항목들), period1=_언제부터))
 
 
 def 주식수(야후기호: str) -> "float | None":
