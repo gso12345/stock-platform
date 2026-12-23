@@ -1,0 +1,45 @@
+name: 점검(임시) — 운영 탭 속도 기준값·네이버 금리 목록(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/base-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: 금리
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          H = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "Referer": "https://m.stock.naver.com/"}
+          def 받(u):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=10) as r: return r.status, json.loads(r.read())
+              except urllib.error.HTTPError as e: return e.code, None
+              except Exception as e: return type(e).__name__, None
+          for u in ("https://api.stock.naver.com/marketindex/domesticInterest", "https://api.stock.naver.com/marketindex/majors/part2"):
+              st, d = 받(u); print("==", st, u)
+              줄들 = d if isinstance(d, list) else [x for v in (d or {}).values() if isinstance(v, list) for x in v]
+              for x in 줄들:
+                  print("  ", x.get("categoryType"), "|", x.get("reutersCode"), "|", x.get("name"), "|", x.get("closePrice"), "|", x.get("fluctuations"), "|", (x.get("fluctuationsType") or {}).get("name"), "|", x.get("fluctuationsRatio"), "|", x.get("localTradedAt"), "|", x.get("marketStatus"))
+          st, d = 받("https://api.stock.naver.com/marketindex/domesticInterest")
+          if isinstance(d, list) and d: print(json.dumps(d[0], ensure_ascii=False)[:1500])
+          for c in ("KRCALLBOKK", "KRCD91BOKK", "KRBASEBOKK"):
+              for u in (f"https://api.stock.naver.com/marketindex/domesticInterest/{c}", f"https://api.stock.naver.com/marketindex/domesticInterest/{c}/prices?page=1&pageSize=10"):
+                  st, d = 받(u); print(st, u, json.dumps(d, ensure_ascii=False)[:260])
+          PY
+      - name: 운영
+        run: |
+          B=https://stock-platform-ksmu.onrender.com
+          curl -s -o /dev/null -w "깨어 있나 %{http_code} %{time_total}s\n" --max-time 120 $B/health
+          curl -s --max-time 30 "$B/api/v1/dashboard/rates?market=KR" | cut -c1-900; echo
+          탭() { curl -s -o /dev/null -w "$2 $3 %{http_code} %{time_total}s\n" --max-time 60 "$B/api/v1/stocks/$1/$2"; }
+          for 종목 in KR/214450 KR/196170 US/CROX US/DUOL; do
+            echo "== $종목 — 첫 화면(동시에)"
+            for 길 in detail "ohlcv?period=3mo&interval=1d"; do 탭 $종목 "$길" & done; wait
+            echo "-- 탭(동시에)"
+            for 길 in financials fundamentals metrics-history forecasts analyst valuation-position quant-score "news?sort=latest" earnings; do 탭 $종목 "$길" & done; wait
+          done
