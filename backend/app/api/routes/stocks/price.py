@@ -11,11 +11,11 @@ from typing import Literal
 
 from fastapi import Path, Query, Request, Response
 
-from app.core import 겹침
+from app.core import fetchcache, 겹침
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.demo_data import get_demo_ohlcv
-from app.services.fundamentals.fundamentals_service import 지표열쇠
+from app.services.fundamentals.fundamentals_service import 재무열쇠, 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service
@@ -629,7 +629,8 @@ async def get_fundamentals(request: Request, market: Literal["KR","US","ETF"], s
     전용 제한이 없었다(앱 전체 기본만). 캐시가 빈 종목 한 번에 네이버 + 야후로 나간다. 상장 목록에 없는 종목은
     바깥에 안 묻고 {} (fundamentals_service._바깥에_물어도_되나), 바깥 조회는 주소마다 예산 안에서."""
     from app.services.fundamentals.fundamentals_service import get_fundamentals as _svc
-    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals"))
+    답 = await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals"))
+    return fetchcache.받는중_표시(지표열쇠(symbol, market), 답)
 
 
 @router.get("/{market}/{symbol}/financials")
@@ -640,4 +641,5 @@ async def get_financials(request: Request, market: Literal["KR","US","ETF"], sym
     해외 미스 한 번에 FMP 4번(무료 하루 250회)이다(점검).
     상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/외부예산), 못 받은 것도 10분 기억한다."""
     from app.services.fundamentals.fundamentals_service import get_financials as _svc
-    return await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))
+    답 = await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))
+    return fetchcache.받는중_표시(재무열쇠(symbol, market), 답)

@@ -15,6 +15,8 @@ export interface StockPrice {
 }
 
 export interface StockFundamentals {
+  /** 서버가 아직 뒤에서 받는 중 — 있는 것만 먼저 온 답이다(utils/refetch 받는중이면재촉) */
+  pending?: boolean;
   per?: number | null;
   forward_per?: number | null;
   pbr?: number | null;
@@ -65,6 +67,8 @@ export interface 투자의견응답 {
   price_targets?: { current?: number | null; mean?: number | null; high?: number | null; low?: number | null; median?: number | null } | null;
   consensus?: { strong_buy?: number; buy?: number; hold?: number; sell?: number; strong_sell?: number } | null;
   consensus_history?: { period: string; strong_buy?: number; buy?: number; hold?: number; sell?: number; strong_sell?: number }[];
+  /** 서버가 아직 뒤에서 받는 중 */
+  pending?: boolean;
   reports?: {
     date?: string; firm?: string; from_grade?: string; to_grade?: string;
     action?: string; price_action?: string; target?: number | null; prior_target?: number | null;
@@ -264,6 +268,18 @@ export interface 실적응답 {
   upcoming: string[];
   eps_estimate?: number | null;
   revenue_estimate?: number | null;
+  /** 서버가 아직 뒤에서 받는 중 */
+  pending?: boolean;
+}
+
+/** 재무제표(/financials) — 해(분기)마다 한 줄. 줄의 칸은 화면이 이름으로 꺼낸다(utils/재무표) */
+export interface 재무제표응답 {
+  annual: any[];
+  quarterly: any[];
+  /** 종목별 원천이 비어 공시 일괄 자료로 채운 표면 그 이름(SEC·DART·네이버) */
+  source?: string;
+  /** 서버가 아직 뒤에서 받는 중 — 있는 것만 먼저 온 답이다(utils/refetch 받는중이면재촉) */
+  pending?: boolean;
 }
 
 /** 애널리스트 전망 한 줄.

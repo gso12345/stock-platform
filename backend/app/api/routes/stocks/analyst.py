@@ -29,8 +29,12 @@ router = router_새로()
 #: 실적·투자의견이 비어 온 종목을 다시 안 묻는 시간(초). 컨센서스가 없는 종목(소형주·ETF)은 거의 늘 비어 있고,
 #: 하루에 몇 번 바뀌는 값도 아니다 — 1분마다 다시 묻던 것을 한 시간으로
 빈손_보관초 = 3600
+#: 야후가 답을 안 줘서(시한·막힘) 못 받은 종목 — '없는 종목' 과 다르다. 1분 뒤면 다시 묻는다
+실패_보관초 = 60
 #: 실적을 기다려 주는 상한(초). 넘으면 500 대신 지금 있는 것(없으면 빈 실적)을 주고 받는 일은 뒤에서 이어 간다
 실적_기다림 = 15
+#: 투자의견을 남이 받고 있을 때 기다려 주는 상한(초) — 받는 쪽의 시한과 같다
+의견_기다림 = 20
 #: 실적 DB — 하루 안이면 신선, 30일까지는 지난 값으로 쓴다
 실적_신선시간 = 24
 실적_지난시간 = 720
@@ -48,9 +52,29 @@ def _실적이_비었나(r) -> bool:
     return not (isinstance(r, dict) and any(r.get(k) for k in ("history", "upcoming", "eps_estimate", "revenue_estimate")))
 
 
+async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dict:
+    """미국 종목의 예상치는 달러로 장부를 쓴다고 아는 회사만 보인다. 야후는 예상치를 그 회사 **장부 돈**으로 준다 —
+    TSMC 다음 분기 매출이 1.7조(대만 달러)로 와서, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. EPS 는 회사마다 달라
+    (노보노디스크는 덴마크 크로네) 같이 뺀다. 어느 돈인지 모르는 종목도 뺀다 — 틀린 값보다 빈칸이 낫다"""
+    if market == "KR" or (답.get("eps_estimate") is None and 답.get("revenue_estimate") is None):
+        return 답
+    from app.services.fundamentals.fundamentals_service import _스크리닝
+    from app.services.screening import service as 스크리닝
+    줄 = await _스크리닝(스크리닝.한종목, market, symbol) or {}
+    if 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx"):      # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
+        return 답
+    return {**답, "eps_estimate": None, "revenue_estimate": None}
+
+
 @router.get("/{market}/{symbol}/earnings")
 @limiter.limit("60/minute")
 async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
+    """실적발표 일정·예상치·과거 실적. 담아 두는 것은 받은 그대로이고, 예상치를 보일지는 답할 때 가른다(스크리닝 표가
+    아직 없는 막 뜬 서버에서 처음 물었다고 하루 동안 빠지지 않게)"""
+    return await _시세돈인_예상치만(await _실적(request, market, symbol), symbol, market)
+
+
+async def _실적(request: Request, market: str, symbol: str) -> dict:
     """실적발표 일정 및 과거 실적 (yfinance)
 
     메모리 → DB(하루 신선·30일 지난 값) → 야후(한 사람만, 15초까지만 기다린다).
@@ -81,40 +105,36 @@ async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbo
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():
+        t = yf.Ticker(yf_sym)
+        result = {"history": [], "upcoming": []}
+
+        # 과거 실적 — 지금 yfinance 는 늘 None 을 준다(재무제표 탭에 같은 숫자가 있다)
         try:
-            t = yf.Ticker(yf_sym)
-            result = {"history": [], "upcoming": []}
-
-            # 과거 실적
-            try:
-                earn = t.earnings
-                if earn is not None and not earn.empty:
-                    for idx, row in earn.iterrows():
-                        result["history"].append({
-                            "period": str(idx),
-                            "revenue": int(row.get("Revenue", 0) or 0),
-                            "earnings": int(row.get("Earnings", 0) or 0),
-                        })
-            except Exception:
-                pass
-
-            # 향후 실적 발표 일정
-            try:
-                cal = t.calendar
-                if cal is not None and isinstance(cal, dict):
-                    ed = cal.get("Earnings Date")
-                    if ed:
-                        dates = ed if isinstance(ed, list) else [ed]
-                        for dt in dates:
-                            result["upcoming"].append(str(dt)[:10] if dt else "")
-                    result["eps_estimate"] = cal.get("EPS Estimate")
-                    result["revenue_estimate"] = cal.get("Revenue Estimate")
-            except Exception:
-                pass
-
-            return result
+            earn = t.earnings
+            if earn is not None and not earn.empty:
+                for idx, row in earn.iterrows():
+                    result["history"].append({
+                        "period": str(idx),
+                        "revenue": int(row.get("Revenue", 0) or 0),
+                        "earnings": int(row.get("Earnings", 0) or 0),
+                    })
         except Exception:
-            return {"history": [], "upcoming": []}
+            pass
+
+        # 향후 실적 발표 일정
+        try:
+            cal = t.calendar
+        except Exception:
+            if not result["history"]:
+                raise                # 야후가 답을 안 줬다 — '일정이 없는 종목' 이 아니다. 한 시간이 아니라 1분만 기억한다
+            cal = None
+        if isinstance(cal, dict):
+            ed = cal.get("Earnings Date")
+            result["upcoming"] = [str(dt)[:10] for dt in (ed if isinstance(ed, list) else [ed]) if dt]
+            # 예전엔 'EPS Estimate'·'Revenue Estimate' 로 찾았는데 yfinance 1.x 에는 없는 이름이라 늘 비었다
+            result["eps_estimate"] = _safe_float(cal.get("Earnings Average"))
+            result["revenue_estimate"] = _safe_float(cal.get("Revenue Average"))
+        return result
 
     async def _받기():
         r = await asyncio.get_running_loop().run_in_executor(None, _fetch)
@@ -124,8 +144,10 @@ async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbo
         cache.set(ck, r, 3600)
         await DB에서(_db_set, EarningsCache, symbol, market, r)
 
-    return await fetchcache.캐시_우선_비동기(
-        ck, _받기, 빈값, miss_ttl=빈손_보관초, 지난값=지난, 담기=_담기, 대기=실적_기다림)
+    답 = await fetchcache.캐시_우선_비동기(
+        ck, _받기, 빈값, miss_ttl=빈손_보관초, 지난값=지난, 담기=_담기, 대기=실적_기다림,
+        겹치면_기다림=0 if 지난 else 실적_기다림)       # 지난 값도 없는데 남이 받는 중 — 빈 실적 대신 그것을 기다린다
+    return fetchcache.받는중_표시(ck, 답)
 
 
 # yfinance recommendationKey → 한글 라벨 (전용 컨센서스 모듈이 비어있을 때 보조 소스로 사용)
@@ -317,6 +339,8 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
                 "strong_sell": fh_rec.get("strong_sell", 0),
             }
 
+        if not result and apt is None and rs is None and ud is None:
+            return None              # 야후가 하나도 답을 안 줬다(시한·막힘) — '의견이 없는 종목'({})과 다르다
         return result
 
     # KR 종목: Naver 컨센서스 목표주가 + 애널리스트 의견 직접 조회
@@ -405,7 +429,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
             async def _bg_analyst():
                 try:
                     loop2 = asyncio.get_running_loop()
-                    r2 = await asyncio.wait_for(loop2.run_in_executor(None, _fetch), timeout=20)
+                    r2 = await asyncio.wait_for(loop2.run_in_executor(None, _fetch), timeout=20) or {}
                     if market == "KR":
                         naver_r = await _fetch_kr_analyst()
                         r2 = {**r2, **naver_r}
@@ -422,7 +446,9 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
         return stale_analyst
 
     if fetchcache.받는중인가(ck):
-        return {}                              # 남이 받는 중 — 줄 서지 않는다(곧 담긴다)
+        # 남이 받는 중 — 보여 줄 지난 값도 없으니 그것이 담기기를 기다린다. 예전엔 곧바로 빈 의견을 줬고, 화면은 그것을
+        # 15분 동안 '투자의견 없음' 으로 보였다
+        return fetchcache.받는중_표시(ck, await fetchcache.끝나기를_기다려(ck, 의견_기다림) or {})
     예산_쓰기(request, "analyst")              # 지난 값이 없다 — 다 썼으면 429
     fetchcache._받는중[ck] = __import__("time").time()
 
@@ -430,10 +456,11 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     try:
         # 야후와 네이버(국내)를 함께 묻는다 — 예전엔 야후가 다 온 뒤에야 네이버에 물어 그만큼 더 기다렸다
         result, naver_analyst = await asyncio.gather(
-            asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, _fetch), timeout=20),
+            asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, _fetch), timeout=의견_기다림),
             _fetch_kr_analyst() if market == "KR" else _빈손(),
             return_exceptions=True)
-        result = {} if isinstance(result, BaseException) else result
+        못받음 = result is None or isinstance(result, BaseException)
+        result = {} if 못받음 else result
         # 네이버 값을 앞세우고 야후로 메운다
         if not isinstance(naver_analyst, BaseException):
             result = {**result, **naver_analyst}
@@ -447,7 +474,8 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
         cache.set(ck, result, 86400)
         await DB에서(_db_set, AnalystCache, symbol, market, result)
     else:
-        fetchcache.빈손_표시(ck, 빈손_보관초)   # 빈 결과는 한 시간 — 담긴 좋은 값은 안 건드린다
+        # 빈 결과는 한 시간 — 담긴 좋은 값은 안 건드린다. 야후가 답을 안 준 것이면 1분만(예전엔 그것도 한 시간 '없음')
+        fetchcache.빈손_표시(ck, 실패_보관초 if 못받음 else 빈손_보관초)
     return result or {}
 
 

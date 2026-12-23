@@ -1,6 +1,6 @@
 /** 종목 — 시세·차트·상세·재무·뉴스·실적. 다른 분야(퀀트·내 자산·관심종목 …)도 맨 아래에서 다시 내보낸다. */
 import api from "./client";
-import type { Market, StockPrice, StockDetail, OHLCV, StockFundamentals, 뉴스항목, 실적응답, 전망응답, 지표흐름, NXT시세, 투자의견응답 } from "@/types";
+import type { Market, StockPrice, StockDetail, OHLCV, StockFundamentals, 뉴스항목, 실적응답, 재무제표응답, 전망응답, 지표흐름, NXT시세, 투자의견응답 } from "@/types";
 import type { QuantEnabledMetrics, QuantScoreResult, QuantWeights } from "./quant";
 import type { 배당월칸 } from "./portfolio";
 
@@ -148,7 +148,7 @@ export const stocksApi = {
 
 export const financialsApi = {
   get: (market: string, symbol: string) =>
-    api.get(`/stocks/${market}/${encodeURIComponent(symbol)}/financials`).then((r) => r.data),
+    api.get<재무제표응답>(`/stocks/${market}/${encodeURIComponent(symbol)}/financials`).then((r) => r.data),
 };
 
 /* 나머지 분야는 같은 폴더의 파일들에 있다. 화면과 시험은 모두 이 파일('@/api/stocks')에서

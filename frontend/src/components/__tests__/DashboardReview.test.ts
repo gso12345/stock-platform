@@ -130,7 +130,10 @@ describe("실패를 화면에 알린다", () => {
   it("실패하는 동안 5초마다 두드리지 않는다", () => {
     /* 서버가 자고 있거나 죽어 있을 때가 정확히 그 상황인데,
        0.15 CPU 서버를 그때 가장 세게 때리는 셈이었다 */
-    expect((화면.match(/query\.state\.status === "error"\) return 60_000/g) ?? []).length).toBe(2);
+    const i = 화면.indexOf("const 대시보드주기 = ");
+    expect(화면.slice(i, 화면.indexOf(";", i))).toMatch(/status !== "error" && 대시보드재촉중\(q\.state\) \? 5_000 : 60_000/);
+    // 국내·해외 둘 다 그 규칙으로
+    expect((화면.match(/refetchInterval: 대시보드주기,/g) ?? []).length).toBe(2);
   });
 });
 

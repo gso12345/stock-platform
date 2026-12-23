@@ -95,6 +95,19 @@ describe("공시·실적 칸", () => {
     expect(screen.queryByText("실적발표")).toBeNull();
   });
 
+  it("서버가 아직 받는 중이면 '없음' 대신 불러오는 중 — 알아서 다시 물어 채운다", async () => {
+    vi.mocked(stocksApi.getEarnings)
+      .mockResolvedValueOnce({ history: [], upcoming: [], pending: true } as never)
+      .mockResolvedValue({ history: [], upcoming: [날(36)] } as never);
+    그리기();
+    await userEvent.click(screen.getByRole("tab", { name: /공시·실적/ }));
+    expect(await screen.findByRole("status", { name: "실적발표 불러오는 중" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(stocksApi.getEarnings).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("실적발표 일정이 아직 없어요")).toBeNull();
+    expect(await screen.findByText("D-36", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(stocksApi.getEarnings).toHaveBeenCalledTimes(2);
+  });
+
   it("못 받았으면 다시 시도", async () => {
     vi.mocked(stocksApi.getEarnings).mockRejectedValue(new Error("x"));
     그리기();

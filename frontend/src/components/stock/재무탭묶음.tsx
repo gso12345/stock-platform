@@ -6,7 +6,7 @@
  * 필요할 때 받는다(StockDetail 의 lazy).
  */
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { stocksApi, financialsApi } from "@/api/stocks";
 import { use저장된값 } from "@/hooks/useSaved";
@@ -15,6 +15,7 @@ import { 못불러옴 } from "@/components/ui";
 import { FIN_CUSTOM_KEY } from "@/constants/finMetrics";
 import { 재무표만들기, 다음해EPS, 해고르기, 전체범위, type 연도범위 } from "@/utils/재무표";
 import { 기본지표채우기 } from "@/utils/기본지표";
+import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
 import FinancialTab from "@/components/stock/FinancialTab";
 import { 원화단추 } from "@/components/stock/DetailBits";
 import type { Market } from "@/types";
@@ -87,15 +88,19 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
   const [selectedMetric, setSelectedMetric] = useState("revenue");
   const [재무탭줄, 재무탭줄흐림] = use끝흐림<HTMLDivElement>();
 
+  const qc = useQueryClient();
   const 재무질의 = useQuery({
     queryKey: ["stock-financials", market, symbol],
     queryFn: () => financialsApi.get(market, symbol),
-    enabled: !!symbol, retry: 1, staleTime: 900_000,
+    enabled: !!symbol, retry: 1, staleTime: 900_000, refetchInterval: 받는중이면재촉,
   });
+  /* 처음 여는 종목이라 서버가 빈 표를 먼저 줬다 — 곧 다시 묻는다. 그동안은 '자료 없음' 이 아니라 받는 중이다 */
+  const 재무오는중 = 재무질의.dataUpdatedAt > 0 && !재무질의.data?.annual?.length && !재무질의.data?.quarterly?.length
+    && 더올까(qc.getQueryState(["stock-financials", market, symbol]));
   const 지표질의 = useQuery({
     queryKey: ["stock-fundamentals", market, symbol],
     queryFn: () => stocksApi.getFundamentals(market, symbol),
-    enabled: !!symbol, retry: 1, staleTime: 900_000,
+    enabled: !!symbol, retry: 1, staleTime: 900_000, refetchInterval: 받는중이면재촉,
   });
   const 이력질의 = useQuery({
     queryKey: ["metrics-history", market, symbol],
@@ -218,7 +223,7 @@ export default function 재무탭묶음({ market, symbol, isKR, isMobile, d, sho
             financials={재무질의.data}
             isKR={isKR}
             isMobile={isMobile}
-            loadingFin={재무질의.isLoading}
+            loadingFin={재무질의.isLoading || 재무오는중}
             loadingMetrics={이력질의.isFetching && !이력질의.data}
             market={market}
             selectedMetric={selectedMetric}

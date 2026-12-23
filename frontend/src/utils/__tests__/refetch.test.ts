@@ -14,7 +14,7 @@
  * 배경 작업은 대개 몇 초면 끝나는데 화면은 1분·5분을 기다렸다.
  */
 import { describe, it, expect } from "vitest";
-import { 빌때재촉, 기본재촉, 기본재촉_횟수, 실패주기 } from "@/utils/refetch";
+import { 빌때재촉, 기본재촉, 기본재촉_횟수, 실패주기, 받는중이면재촉, 더올까, 덜온답_주기, 덜온답_횟수 } from "@/utils/refetch";
 
 /** react-query 의 Query 에서 이 함수가 보는 부분만 흉내 낸다 */
 const 조회 = <T,>(data: T | undefined, dataUpdateCount = 1) =>
@@ -107,6 +107,39 @@ describe("실패하는 동안에는 재촉하지 않는다", () => {
   });
 });
 
+/* 처음 여는 종목 — 서버가 야후를 다 못 기다리고 있는 것만 먼저 주면 답에 pending 을 단다. 화면이 그것을 다 온 것으로
+   알아, 막 뜬 서버의 빈 재무제표가 15분 동안 '자료가 아직 없어요' 로 남았다(운영 점검) */
+describe("서버가 아직 받는 중이라고 하면 곧 다시 묻는다", () => {
+  it("pending 이면 몇 초 뒤, 다 왔으면 그만", () => {
+    expect(받는중이면재촉(조회({ annual: [], pending: true }))).toBe(덜온답_주기);
+    expect(받는중이면재촉(조회({ annual: [1] }))).toBe(false);
+  });
+
+  it("비었어도 pending 이 없으면 안 묻는다 — 재무제표가 원래 없는 종목이다", () => {
+    expect(받는중이면재촉(조회({ annual: [], quarterly: [] }))).toBe(false);
+    expect(받는중이면재촉(조회(undefined))).toBe(false);
+  });
+
+  it("끝이 있다 — 그 횟수로 서버가 한 종목을 받는 시한(30초)을 넉넉히 덮는다", () => {
+    expect(받는중이면재촉(조회({ pending: true }, 덜온답_횟수))).toBe(덜온답_주기);
+    expect(받는중이면재촉(조회({ pending: true }, 덜온답_횟수 + 1))).toBe(false);
+    // 서버는 물을 때마다 4초까지 기다렸다 답한다
+    expect(덜온답_횟수 * (덜온답_주기 + 4_000)).toBeGreaterThan(30_000);
+  });
+
+  it("실패하면 멈춘다 — 화면마다 '다시 시도' 가 있다", () => {
+    expect(받는중이면재촉(실패({ pending: true }))).toBe(false);
+  });
+
+  it("더올까 — 다시 묻는 동안만 뼈대를 둔다", () => {
+    const 상태 = (data: unknown, dataUpdateCount: number) => ({ status: "success", data, dataUpdateCount });
+    expect(더올까(상태({ pending: true }, 1))).toBe(true);
+    expect(더올까(상태({ pending: true }, 덜온답_횟수 + 1))).toBe(false);   // 다 물어봤다 — 뼈대를 걷는다
+    expect(더올까(상태({}, 1))).toBe(false);
+    expect(더올까(undefined)).toBe(false);
+  });
+});
+
 describe("실제로 붙어 있는가", () => {
   /* 규칙만 맞고 화면에 안 붙어 있으면 아무 소용이 없다.
      누군가 '어차피 5분이면 되겠지' 하고 지워도 화면만 봐서는 티가
@@ -126,6 +159,18 @@ describe("실제로 붙어 있는가", () => {
     const i = 대시.indexOf('queryKey: ["rankings"');
     expect(i).toBeGreaterThan(-1);
     expect(대시.slice(i, i + 700)).toContain("빌때재촉");
+  });
+
+  it("환율·금리도 비어 오면 5분을 기다리지 않는다", () => {
+    expect((소스("pages/Dashboard.tsx").match(/refetchInterval: 빌때재촉<지표카드\[\]>\(300_000\)/g) ?? [])).toHaveLength(2);
+  });
+
+  it("재무제표·투자지표·실적·투자의견은 서버가 받는 중이라고 하면 다시 묻는다", () => {
+    const 붙은수 = (길: string) => (소스(길).match(/refetchInterval: 받는중이면재촉/g) ?? []).length;
+    expect(붙은수("components/stock/재무탭묶음.tsx")).toBe(2);       // 재무제표 · 투자지표
+    expect(붙은수("components/stock/실적발표.tsx")).toBe(1);
+    expect(붙은수("components/stock/투자의견탭묶음.tsx")).toBe(1);
+    expect(붙은수("pages/StockDetail.tsx")).toBe(2);                  // 기본정보의 PER·EPS · 머리의 투자의견
   });
 
   it("뉴스 탭 화면에도 붙어 있다", () => {

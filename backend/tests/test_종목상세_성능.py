@@ -360,7 +360,8 @@ class Test실적:
         try:
             r = client.get("/api/v1/stocks/US/ZER1/earnings")
             assert r.status_code == 200, "야후가 늦으면 500 이 났다"
-            assert r.json() == {"history": [], "upcoming": []}, "정한 시간 넘게 야후를 기다렸다"
+            # 아직 뒤에서 받는 중이라고 적어 준다 — 화면이 잠시 뒤 다시 묻는다
+            assert r.json() == {"history": [], "upcoming": [], "pending": True}, "정한 시간 넘게 야후를 기다렸다"
         finally:
             time.sleep(1)                                  # 뒤에서 받던 것이 끝나 담길 수 있다 — 그다음에 지운다
             self._실적줄_지우기("ZER1")

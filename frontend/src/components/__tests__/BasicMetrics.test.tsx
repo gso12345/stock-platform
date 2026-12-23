@@ -62,6 +62,13 @@ describe("기본정보 지표가 언제 채워지는가", () => {
     expect(판정).toMatch(/유효\(/);
   });
 
+  it("서버가 아직 받는 중이면 제일 비싼 요청(지표 추이)을 열지 않는다", () => {
+    /* 종목을 처음 열면 서버가 투자지표를 있는 것만 먼저 준다(pending). 그것을 '여기에도 없다' 로 읽고 곧바로 야후
+       재무제표까지 부르면, 2초 뒤면 올 값을 두고 제일 무거운 길을 여는 셈이다 */
+    const i = StockDetail원문.indexOf("const 지표보완도_비었나");
+    expect(StockDetail원문.slice(i, StockDetail원문.indexOf("\n", i))).toMatch(/!!fundamentalsData && !보완오는중 && 더찾을까\(/);
+  });
+
   it("detail 이 아직 안 왔을 때는 안 부른다", () => {
     /* detail 이 undefined 인 첫 순간에 '비었다'고 판단하면, 값을 줄 종목에도
        요청이 한 번 나가 버린다 */

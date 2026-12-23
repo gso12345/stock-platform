@@ -4,13 +4,14 @@
  * 80건 아래에 묻힌 카드. 배지 때문에 종목을 열 때마다 제일 느린 요청(야후, 처음이면 1~3초)을 하나 더 기다렸다.
  * 이제 한 자리에 있고, 이 칸을 열 때만 묻는다. ETF 는 실적이 없다 — 부르는 쪽이 아예 그리지 않는다.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays } from "lucide-react";
 import { stocksApi } from "@/api/stocks";
 import { 못불러옴 } from "@/components/ui";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { 원화인가, 환산값, 가격글, type 돈표기 } from "@/utils/종목표기";
 import { fmtKRW, fmtUSD } from "@/utils/formatters";
+import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
 
 /** 그 날까지 며칠 남았나 — 오늘이면 0, 지났으면 음수, 날짜 꼴이 아니면 null.
  *  "2026-01-28" 을 그대로 new Date 에 넣으면 세계표준시 자정이라 사는 곳에 따라 하루가 밀린다 — 연·월·일로 잘라 센다 */
@@ -32,13 +33,17 @@ export default function 실적발표({ market, symbol, 돈, 없을때 = null }: 
   /** 일정도 지난 실적도 없을 때 대신 그릴 것(국내는 아래 공시 목록이 있어 아무것도 안 그린다) */
   없을때?: React.ReactNode;
 }) {
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const qc = useQueryClient();
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["earnings", market, symbol],
     queryFn: () => stocksApi.getEarnings(market, symbol),
     enabled: !!symbol,
     staleTime: 3_600_000,
     retry: 1,
+    refetchInterval: 받는중이면재촉,
   });
+  /* 서버가 아직 받는 중이라며 빈 실적을 먼저 줬다 — 다시 묻는 동안은 '없음' 이 아니라 받는 중이다 */
+  const 오는중 = dataUpdatedAt > 0 && 더올까(qc.getQueryState(["earnings", market, symbol]));
   const fmt = (v: number | null | undefined) =>
     v == null ? "—" : 원화인가(돈) ? fmtKRW(환산값(v, 돈)) : fmtUSD(v);
 
@@ -51,7 +56,7 @@ export default function 실적발표({ market, symbol, 돈, 없을때 = null }: 
   const 지난날 = 앞으로.length ? undefined : 날들[날들.length - 1];
   const 지난실적 = data?.history ?? [];
 
-  if (isLoading) return (
+  if (isLoading || (오는중 && !날들.length && !지난실적.length)) return (
     <div role="status" aria-label="실적발표 불러오는 중"
          className="rounded-xl border border-border bg-bg-card p-4 flex flex-col gap-3 animate-pulse">
       <div className="h-4 w-20 rounded bg-bg-elevated" />

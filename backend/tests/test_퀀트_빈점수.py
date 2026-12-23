@@ -143,9 +143,14 @@ class Test펀더멘털을_기다린다:
         assert m.get(지표) is not None, f"{원천이름} 받기가 0.5초 늦었다고 {지표} 를 비웠다: {m}"
         assert m.get("per") == 12.0 and m.get("mom_6_1") is not None
 
-    def test_화면은_그대로_짧게_기다린다(self, 원천, monkeypatch):
-        """퀀트만 오래 기다린다 — 종목 상세의 펀더멘털 탭은 예전처럼 곧 돌아오고 받기는 뒤에서 이어 간다."""
+    def test_화면은_보여_줄_것이_있으면_짧게_기다린다(self, 원천, monkeypatch):
+        """퀀트만 늘 오래 기다린다 — 종목 상세는 스크리닝 표에 그 종목 값이 있으면 예전처럼 곧 그것으로 답하고 받기는
+        뒤에서 이어 간다. 표에도 없으면 화면도 마저 기다린다(예전엔 빈 답을 줬다 — test_첫답_비지않게)."""
         from app.services.fundamentals import fundamentals_service as FS
+
+        async def 표줄(fn, *a):
+            return {"per": 9.0}
+        monkeypatch.setattr(FS, "_스크리닝", 표줄)
         monkeypatch.setattr(F, "WAIT_SEC", 0.2)
         원천["펀더_늦음"] = 0.6
         _치우기("QZB")
@@ -158,7 +163,7 @@ class Test펀더멘털을_기다린다:
             return r, 걸림
 
         r, 걸림 = _돌리기(재기())
-        assert r == {} and 걸림 < 0.5, f"화면이 {걸림:.2f}초를 기다렸다"
+        assert r == {"per": 9.0} and 걸림 < 0.5, f"화면이 {걸림:.2f}초를 기다렸다"
         assert cache.get(FS.지표열쇠("QZB", "US")) == _펀더, "뒤에서 받던 것을 안 담았다"
 
     @pytest.mark.parametrize("원천이름, 받기, 지표", [
