@@ -1,0 +1,38 @@
+name: "점검(임시) — 배포 뒤 확인 4"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/fin-1224f.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, re, time, urllib.request, urllib.error
+          R, V = "https://stock-platform-ksmu.onrender.com", "https://stock-platform-one.vercel.app"; B = R + "/api/v1"
+          def 받기(u, 몸=None, 시한=60):
+              t = time.time()
+              try:
+                  머리 = {"User-Agent": "deploy-check", **({"Content-Type": "application/json"} if 몸 else {})}
+                  with urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(몸).encode() if 몸 else None, headers=머리), timeout=시한) as r: d = r.read()
+              except urllib.error.HTTPError as e: return {"_": e.code}, time.time() - t
+              except Exception as e: return {"_": type(e).__name__}, time.time() - t
+              try: return json.loads(d), time.time() - t
+              except Exception: return d.decode("utf-8", "replace"), time.time() - t
+          def 적기(*x): print("@@", time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600)), *x, flush=True)
+          시작 = time.time(); 됨 = False
+          while time.time() - 시작 < 200 and not 됨:
+              h, _ = 받기(V + "/?" + str(int(time.time()))); 첫 = re.findall(r'assets/[^"\'\s<>]+\.js', h if isinstance(h, str) else "")
+              주, _ = 받기(V + "/" + 첫[0]) if 첫 else ("", 0)
+              for u in dict.fromkeys(re.findall(r'assets/Admin-[^"\'`\s<>,()]{1,40}\.js', 주 if isinstance(주, str) else "")):
+                  js, _ = 받기(V + "/" + u); 됨 = "점검만으로 30명쯤" in js; 날 = set(re.findall(r"20\d\d-\d\d-\d\d", js))
+                  적기("관리자 묶음", u, "방문자 항목", 됨, "날짜", len(날), min(날), max(날))
+              if not 됨: time.sleep(15)
+          def 스크(시장, q=""): return 받기(B + "/screening/run", {"market": 시장, "q": q, "limit": 50, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"})
+          for 시장 in ("US", "ETF"):
+              d, 초 = 스크(시장); 적기("전체", 시장, d.get("total") if isinstance(d, dict) else d, round(초, 2))
+          for s in ("SCHD", "JEPI", "MTB", "KB", "FIX"):
+              d, _ = 스크("ETF" if s in ("SCHD", "JEPI") else "US", s); 적기(s, [r.get("market_cap") for r in d.get("results", []) if r.get("symbol") == s])
+          적기("health", json.dumps(받기(R + "/health")[0], ensure_ascii=False)[:200])
+          PY
