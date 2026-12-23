@@ -59,9 +59,13 @@ describe("화면이 지수 목록을 들고 있지 않다", () => {
     /* 0 은 '0포인트' 가 아니라 '모른다' 는 뜻이다. 서버가 아직 0 을
        실어 보내는 경로가 남아 있어 화면에서도 한 번 더 막는다. */
     const 거르개 = [...화면.matchAll(/const 쓸모있는지수 = [\s\S]*?;\n/g)];
-    expect(거르개.length).toBe(2);
-    for (const m of 거르개) {
-      expect(m[0]).toContain("r.value > 0");
+    // 국내·해외 탭이 한 거르개를 같이 쓴다(예전엔 탭마다 한 벌씩 두 벌이었다)
+    expect(거르개.length).toBe(1);
+    expect(거르개[0][0]).toContain("r.value > 0");
+    for (const 이름 of ["국내지수", "해외지수"]) {
+      const i = 화면.indexOf(`const ${이름} = useMemo(`);
+      expect(i, 이름).toBeGreaterThan(-1);
+      expect(화면.slice(i, 화면.indexOf("return 목록;", i)), 이름).toContain("!쓸모있는지수(쓸것)");
     }
   });
 });

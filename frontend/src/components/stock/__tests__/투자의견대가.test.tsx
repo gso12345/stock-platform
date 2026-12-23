@@ -39,6 +39,20 @@ beforeEach(() => {
   });
 });
 
+describe("서버가 아직 받는 중이면", () => {
+  it("'자료가 없어요' 대신 불러오는 중 — 알아서 다시 물어 채운다", async () => {
+    가짜.의견.mockReset()
+      .mockResolvedValueOnce({ pending: true })
+      .mockResolvedValue({ price_targets: { current: 200, mean: 245, high: 300, low: 180 } });
+    그리기();
+    await vi.waitFor(() => expect(가짜.의견).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("status", { name: /불러오는 중/ })).toBeInTheDocument();
+    expect(screen.queryByText("투자의견 자료가 아직 없어요")).toBeNull();
+    expect(await screen.findByText("$245.00", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(가짜.의견).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("투자 대가 보유 — 투자의견 탭 안", () => {
   it("해외 종목이면 투자의견에 같이 선다 — 추정치 칸에는 없다", async () => {
     그리기();

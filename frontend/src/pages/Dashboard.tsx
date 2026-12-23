@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, useEffect, memo } from "react";
-import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData, type Query } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { dashboardApi } from "@/api/stocks";
 import { 빌때재촉 } from "@/utils/refetch";
-import type { 뉴스항목, 순위행 } from "@/types";
+import type { 뉴스항목, 순위행, 대시보드응답, 지표카드 } from "@/types";
 import { Card, ChangeBadge, Tabs, ChipTabs, Badge, 고른칩, SectionTitle, RowSkeleton, 못불러옴} from "@/components/ui";
 import LiveBadge from "@/components/ui/LiveBadge";
 import { marketSession, SESSION_LABEL } from "@/hooks/useLivePrices";
@@ -488,8 +488,28 @@ const RankingPanel = memo(function RankingPanel({
   );
 });
 
-/** 지수가 빈 채로 왔을 때 몇 번까지 5초마다 다시 물을지 — 그 뒤로는 1분 */
-const 지수재촉_횟수 = 5;
+/** 덜 온 대시보드를 몇 번까지 5초마다 다시 물을지 — 그 뒤로는 1분 */
+const 대시보드재촉_횟수 = 5;
+
+/* 0 은 '0포인트' 가 아니라 '모른다' 는 뜻이다. 서버가 아직 0 을 실어 보내는 경로가 남아 있어(옛 캐시 등) 여기서 한 번
+   더 거른다. 금융 화면에서 모르는 값을 숫자로 채우면 사람은 그걸 믿는다. */
+const 쓸모있는지수 = (r: any) => r && r.index && typeof r.value === "number" && r.value > 0;
+
+/** 덜 온 대시보드를 5초 뒤 다시 물을 참인가. 서버가 막 깨면 지수·금리를 기다리지 않고 있는 것만 먼저 준다(뒤에서 채운다).
+ *  예전엔 지수 목록이 통째로 빌 때만 봐서, 금리가 빠지거나 지수가 0 으로 온 화면은 1분을 그대로 있었다 */
+const 대시보드재촉중 = ({ data, dataUpdateCount }: { data?: 대시보드응답; dataUpdateCount: number }) =>
+  (!data?.indices?.some(쓸모있는지수) || !data?.rates?.length) && dataUpdateCount <= 대시보드재촉_횟수;
+
+/** 국내·해외 대시보드를 다시 묻는 간격.
+ *
+ *  못 받은 것이 있을 때만 잠깐 자주 시도한다. 예전에는 rankings 로 판정했는데, 그건 화면에 표시되지도 않는 값이라
+ *  비어 있으면 영원히 5초마다 폴링했다.
+ *
+ *  실패했으면 평소 주기로 물러난다. 예전엔 조회가 실패하면 data 가 undefined 라 '비었다' 로 보여, 서버가 자고 있거나
+ *  죽어 있는 동안(0.15 CPU) 5초마다 가장 세게 두드렸다. 자다 깨는 데 20~45초가 걸리므로 5초로 재촉해 봐야 얻는 것이
+ *  없다. 받긴 했는데 덜 왔으면 몇 번만 재촉한다(예전엔 끝없이 5초마다, 점검) */
+const 대시보드주기 = (q: Query<대시보드응답>) =>
+  q.state.status !== "error" && 대시보드재촉중(q.state) ? 5_000 : 60_000;
 
 /** 그 탭 전부 새로 — 지수·환율·금리·순위·뉴스. 예전엔 11×11px 아이콘(누르기 힘든 크기)이 지수·금리만 다시 받았고,
  *  받는 중인지도 안 보였다(점검) */
@@ -527,21 +547,7 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
     queryKey: ["dashboard-kr", "시가총액"],
     queryFn: () => dashboardApi.getKR(),
     staleTime: 60_000,
-    /* 지수를 못 받았을 때만 잠깐 자주 시도한다.
-       예전에는 rankings 로 판정했는데, 그건 화면에 표시되지도 않는 값이라
-       비어 있으면 영원히 5초마다 폴링했다.
-
-       그 뒤에도 구멍이 남아 있었다 — 조회가 실패하면 data 가 undefined 라
-       `?? 0` 이 0 이 되고, 결국 실패하는 동안 5초마다 계속 두드린다.
-       서버가 자고 있거나 죽어 있을 때가 정확히 그 상황인데, 0.15 CPU
-       서버를 그때 가장 세게 때리는 셈이다.
-
-       실패했으면 평소 주기로 물러난다. 자다 깨는 데 20~45초가 걸리므로
-       5초로 재촉해 봐야 얻는 것이 없다. 지수가 빈 채로 오면 몇 번만 재촉한다(예전엔 끝없이 5초마다, 점검) */
-    refetchInterval: (query) => {
-      if (query.state.status === "error") return 60_000;
-      return (query.state.data?.indices?.length ?? 0) === 0 && query.state.dataUpdateCount <= 지수재촉_횟수 ? 5_000 : 60_000;
-    },
+    refetchInterval: 대시보드주기,
     refetchIntervalInBackground: false,
   });
 
@@ -550,7 +556,7 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
     queryKey: ["dashboard-us-rates"],
     queryFn: () => dashboardApi.getUSRates(),
     staleTime: 300_000,
-    refetchInterval: 300_000,
+    refetchInterval: 빌때재촉<지표카드[]>(300_000),
   });
   const liveUsdkrw = liveIndices?.forex?.usdkrw ?? null;
   const usdkrwRate = useMemo(() => {
@@ -596,12 +602,6 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
      그러면 화면에도 애초에 안 생긴다. 지수를 더 넣거나 뺄 때 화면을
      같이 고칠 일도 없어진다. */
   /* 지수 이름도 서버가 준 것을 쓴다 — 여기 따로 적어 둔 이름표는 카드에 넘기는 차례 탓에 한 번도 안 쓰였다(점검) */
-  const 쓸모있는지수 = (r: any) =>
-    /* 0 은 '0포인트' 가 아니라 '모른다' 는 뜻이다. 서버가 아직
-       0 을 실어 보내는 경로가 남아 있어(옛 캐시 등) 여기서 한 번 더 거른다.
-       금융 화면에서 모르는 값을 숫자로 채우면 사람은 그걸 믿는다. */
-    r && r.index && typeof r.value === "number" && r.value > 0;
-
   const 국내지수 = useMemo(() => {
     const 실시간 = new Map<string, any>();
     for (const r of liveIndices?.kr ?? []) if (쓸모있는지수(r)) 실시간.set(r.index, r);
@@ -680,9 +680,13 @@ const KRTab = memo(function KRTab({ liveIndices, navigate }: { liveIndices: any;
                   _demo={usdkrwRate ? undefined : data?.exchange?._demo}
                 />
               )}
-              {(data?.rates ?? []).map((r: any, i: number) => (
-                <ExtraCard key={`${r.name}-${i}`} {...r} />
-              ))}
+              {/* 막 깬 서버는 금리를 뒤에서 받는다 — 곧 다시 물어 채우는 동안 그 자리(원/달러·선물 뺀 여덟 장)를 비워 둔다.
+                  안 그러면 값이 올 때 아래 순위·뉴스가 밀려 내려간다 */}
+              {!data.rates?.length && 대시보드재촉중(qc.getQueryState(["dashboard-kr", "시가총액"])!)
+                ? Array.from({ length: 8 }, (_, i) => <ExtraCardSkeleton key={i} />)
+                : (data.rates ?? []).map((r: any, i: number) => (
+                    <ExtraCard key={`${r.name}-${i}`} {...r} />
+                  ))}
               {/* 선물 — 백엔드가 응답에 담아 보내는데 화면에서 안 쓰고
                   버리고 있었다. 대시보드를 열 때마다 KIS 선물 API 를
                   부르고 결과를 버린 셈이다.
@@ -733,10 +737,7 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
     queryKey: ["dashboard-us", "시가총액"],
     queryFn: () => dashboardApi.getUS(),
     staleTime: 60_000,
-    refetchInterval: (query) => {
-      if (query.state.status === "error") return 60_000;
-      return (query.state.data?.indices?.length ?? 0) === 0 && query.state.dataUpdateCount <= 지수재촉_횟수 ? 5_000 : 60_000;
-    },
+    refetchInterval: 대시보드주기,
     refetchIntervalInBackground: false,
   });
 
@@ -744,7 +745,7 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
     queryKey: ["dashboard-us-rates"],
     queryFn: () => dashboardApi.getUSRates(),
     staleTime: 300_000,
-    refetchInterval: 300_000,
+    refetchInterval: 빌때재촉<지표카드[]>(300_000),
   });
 
   const [newsSort, setNewsSort] = useState<"latest" | "popular">("latest");
@@ -767,9 +768,6 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
   }, [qc]);
 
   /* 국내 탭과 같은 규칙 — 목록을 화면에 적어 두지 않고 서버가 준 것만 그린다 */
-  const 쓸모있는지수 = (r: any) =>
-    r && r.index && typeof r.value === "number" && r.value > 0;
-
   const 해외지수 = useMemo(() => {
     const 실시간 = new Map<string, any>();
     for (const r of liveIndices?.us ?? []) if (쓸모있는지수(r)) 실시간.set(r.index, r);
@@ -843,7 +841,12 @@ const USTab = memo(function USTab({ liveIndices, navigate }: { liveIndices: any;
             /* 국내 탭과 같은 까닭 — 평소 오는 여덟 장(환율 셋·미국 금리 넷·VIX)만큼 */
             Array.from({ length: 8 }, (_, i) => <ExtraCardSkeleton key={i} />)
           ) : (
-            rates.map((r: any, i: number) => <ExtraCard key={`${r.name}-${i}`} {...r} />)
+            <>
+              {rates.map((r: any, i: number) => <ExtraCard key={`${r.name}-${i}`} {...r} />)}
+              {/* 국내 탭과 같은 까닭 — 원/달러만 온 동안 나머지 일곱 장 자리 */}
+              {data && !ratesData?.length && !data.rates?.length && 대시보드재촉중(qc.getQueryState(["dashboard-us", "시가총액"])!)
+                && Array.from({ length: 7 }, (_, i) => <ExtraCardSkeleton key={`뼈대-${i}`} />)}
+            </>
           )}
         </div>
       </section>

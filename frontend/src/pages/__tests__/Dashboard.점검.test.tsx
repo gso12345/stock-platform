@@ -8,6 +8,7 @@
  *  · 사진 있는 기사가 하나도 없으면 서버가 글만 있는 기사를 보내는데, 화면이 그것까지 버렸다.
  *  · 실시간이 끊겨도 마지막 실시간 값이 새로 받은 값을 계속 덮었다.
  *  · 지수를 못 받는 동안 5초마다 두드렸다.
+ *  · 막 깬 서버가 금리를 빼고(또는 지수를 0 으로) 주면 1분 동안 그대로였다.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, within, fireEvent, waitFor } from "@testing-library/react";
@@ -522,6 +523,70 @@ describe("지수를 다시 묻는 간격", () => {
     expect(셈()).toBe(1);
     await 지나기(2_000);
     expect(셈()).toBe(2);
+  });
+});
+
+describe("막 깬 서버가 덜 준 대시보드", () => {
+  const 지나기 = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  const 뼈대 = () => document.querySelectorAll(".min-w-\\[135px\\] .animate-pulse, .min-w-\\[135px\\].animate-pulse").length;
+
+  it("금리가 빠졌으면 5초 뒤 다시 묻고, 그동안 그 자리를 비워 둔다", async () => {
+    vi.useFakeTimers();
+    vi.mocked(dashboardApi.getKR)
+      .mockImplementationOnce(() => Promise.resolve({ ...국내기본(), rates: [] }) as any);
+    띄우기();
+    await 지나기(10);
+    expect(screen.getByText("원/달러")).toBeInTheDocument();
+    expect(screen.queryByText("국고채 3년")).toBeNull();
+    expect(뼈대()).toBeGreaterThan(0);
+    await 지나기(5_000);
+    expect(screen.getByText("국고채 3년")).toBeInTheDocument();
+    expect(뼈대()).toBe(0);
+    // 다 왔으면 평소 주기로
+    const 부른수 = vi.mocked(dashboardApi.getKR).mock.calls.length;
+    expect(부른수).toBe(2);
+    await 지나기(50_000);
+    expect(vi.mocked(dashboardApi.getKR).mock.calls.length).toBe(부른수);
+  });
+
+  it("끝내 안 오면 뼈대를 걷고 1분으로 물러난다", async () => {
+    vi.useFakeTimers();
+    vi.mocked(dashboardApi.getKR).mockImplementation(() => Promise.resolve({ ...국내기본(), rates: [] }) as any);
+    띄우기();
+    await 지나기(10);
+    expect(뼈대()).toBeGreaterThan(0);
+    await 지나기(26_000);
+    expect(vi.mocked(dashboardApi.getKR).mock.calls.length).toBe(6);
+    expect(뼈대()).toBe(0);
+    await 지나기(50_000);
+    expect(vi.mocked(dashboardApi.getKR).mock.calls.length).toBe(6);
+  });
+
+  it("지수가 0 으로만 왔으면 없는 것과 같다 — 5초 뒤 다시", async () => {
+    vi.useFakeTimers();
+    vi.mocked(dashboardApi.getKR)
+      .mockImplementationOnce(() => Promise.resolve({ ...국내기본(), indices: [지수("KOSPI", "코스피", 0, 0, 0)] }) as any);
+    띄우기();
+    await 지나기(10);
+    expect(screen.getByText("지수를 아직 못 받았어요")).toBeInTheDocument();
+    await 지나기(5_000);
+    expect(screen.getByText("2,648.00")).toBeInTheDocument();
+  });
+
+  it("해외 탭 — 원/달러만 온 동안 나머지 자리를 비워 두고, 금리가 오면 채운다", async () => {
+    vi.useFakeTimers();
+    vi.mocked(dashboardApi.getUS).mockImplementation(() =>
+      Promise.resolve({ ...해외기본(), exchange: { value: 1385.5, change: 1, change_rate: 0.1 } }) as any);
+    vi.mocked(dashboardApi.getUSRates)
+      .mockImplementationOnce(() => Promise.resolve([]) as any)
+      .mockImplementation(() => Promise.resolve([줄("원/달러", 1385.5, "원"), 줄("미국 10년물", 4.21, "%")]) as any);
+    띄우기("/?m=us");
+    await 지나기(10);
+    expect(screen.queryByText("미국 10년물")).toBeNull();
+    expect(뼈대()).toBeGreaterThan(0);
+    await 지나기(4_100);                                          // 예전엔 5분 뒤에야 다시 물었다
+    expect(screen.getByText("미국 10년물")).toBeInTheDocument();
+    expect(뼈대()).toBe(0);
   });
 });
 

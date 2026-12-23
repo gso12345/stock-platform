@@ -112,6 +112,28 @@ def 캐시_우선(ck: str, 받기, 빈값, miss_ttl: "int | None" = None):
 WAIT_SEC = float(os.getenv("FETCH_WAIT_SEC", 4))
 
 
+async def 끝나기를_기다려(ck: str, 상한: float):
+    """남이 받고 있는 것이 담기기를 `상한` 초까지 기다린다. 담기면 그 값을 곧바로, 끝내 못 담으면 None."""
+    끝 = time.monotonic() + 상한
+    while time.monotonic() < 끝:
+        await asyncio.sleep(0.1)
+        # 끝났나를 먼저 본다 — 받는 쪽은 담고 나서 표시를 지운다(다른 스레드일 수도 있다)
+        끝남 = not 받는중인가(ck)
+        if (c := cache.get(ck)) is not None:
+            return c
+        if 끝남:
+            break
+    return None
+
+
+def 받는중_표시(ck: str, 답: dict) -> dict:
+    """아직 뒤에서 받고 있으면 답에 `pending` 을 달아 준다 — 화면이 잠시 뒤 다시 묻는다(utils/refetch 받는중이면재촉).
+
+    없으면 화면은 덜 온 답을 다 온 것으로 안다. 운영에서 막 뜬 서버의 재무제표가 7초 만에 빈 표로 왔고, 화면은 그
+    빈 표를 15분 동안 '자료가 아직 없어요' 로 보였다. 담긴 값은 안 건드린다(새 사전에 단다)."""
+    return {**답, "pending": True} if 받는중인가(ck) else 답
+
+
 async def 캐시_우선_비동기(ck: str, 받기, 빈값, miss_ttl: "int | None" = None,
                            지난값=None, 담기=None, 대기: "float | None" = None,
                            겹치면_기다림: float = 0):
@@ -151,16 +173,8 @@ async def 캐시_우선_비동기(ck: str, 받기, 빈값, miss_ttl: "int | None
     if 받는중인가(ck):
         # 이미 누가 받고 있다. 줄 서서 같은 것을 두 번 받지 않는다 —
         # 종목 상세는 탭 예닐곱 개가 한꺼번에 열리는 화면이다.
-        끝 = time.monotonic() + 겹치면_기다림
-        while time.monotonic() < 끝:
-            await asyncio.sleep(0.1)
-            # 끝났나를 먼저 본다 — 받는 쪽은 담고 나서 표시를 지운다(다른 스레드일 수도 있다)
-            끝남 = not 받는중인가(ck)
-            if (c := cache.get(ck)) is not None:
-                return c
-            if 끝남:
-                break
-        return 있는대로
+        담긴것 = await 끝나기를_기다려(ck, 겹치면_기다림)
+        return 담긴것 if 담긴것 is not None else 있는대로
 
     _받는중[ck] = time.time()
 
@@ -184,7 +198,10 @@ async def 캐시_우선_비동기(ck: str, 받기, 빈값, miss_ttl: "int | None
                         log.debug("담기 실패 %s: %s", ck, type(e).__name__)
                 return 결과
         except Exception as e:
+            # 못 받은 것(시한·막힘)은 '정말 없는 것' 과 다르다 — miss_ttl 이 길어도 잠깐만 기억한다
             log.debug("조회 실패 %s: %s", ck, type(e).__name__)
+            빈손_표시(ck, min(miss_ttl or MISS_TTL, MISS_TTL))
+            return None
         finally:
             _받는중.pop(ck, None)
         빈손_표시(ck, miss_ttl)

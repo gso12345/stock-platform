@@ -61,3 +61,27 @@ export function 빌때재촉<T>(
     return (q.state.dataUpdateCount ?? 0) + (q.state.errorUpdateCount ?? 0) <= 재촉횟수 ? 재촉주기 : 평소주기;
   };
 }
+
+/** 덜 온 답을 다시 묻는 간격 — 서버도 물을 때마다 4초까지 기다려 주므로 짧게 */
+export const 덜온답_주기 = 2_000;
+/** 몇 번까지 — 서버가 한 종목을 받는 시한(30초)을 넉넉히 덮는다 */
+export const 덜온답_횟수 = 6;
+
+type 물은상태 = { status?: string; data?: unknown; dataUpdateCount?: number };
+
+/**
+ * 서버가 답에 pending("아직 뒤에서 받는 중")을 달았을 때만 몇 번 다시 묻는다 — refetchInterval 에 그대로 넣는다.
+ *
+ * 처음 여는 종목은 서버가 야후에 물어 답한다. 늦으면 있는 것만 먼저 주고 뒤에서 마저 받는데, 화면은 그것을 다 온 것으로
+ * 알았다 — 막 뜬 서버의 재무제표가 빈 표로 와서 15분 동안 '자료가 아직 없어요' 였다. 빌때재촉과 달리 '비었나' 를
+ * 짐작하지 않는다(재무제표가 원래 없는 종목은 다시 안 묻는다). 실패하면 멈춘다 — 화면마다 '다시 시도' 가 있다.
+ */
+export function 받는중이면재촉(q: { state: 물은상태 }): number | false {
+  const { status, data, dataUpdateCount = 0 } = q.state;
+  if (status === "error" || !(data as { pending?: boolean } | undefined)?.pending) return false;
+  return dataUpdateCount <= 덜온답_횟수 ? 덜온답_주기 : false;
+}
+
+/** 덜 온 답이라 아직 다시 묻는 중인가(qc.getQueryState 로 본다) — 그동안은 '자료 없음' 대신 뼈대를 둔다. 다 물어봤으면
+ *  false 라 뼈대가 끝없이 돌지 않는다 */
+export const 더올까 = (상태: 물은상태 | undefined): boolean => !!상태 && 받는중이면재촉({ state: 상태 }) !== false;

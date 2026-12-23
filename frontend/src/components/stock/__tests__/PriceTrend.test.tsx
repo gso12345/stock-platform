@@ -459,7 +459,8 @@ describe("기본정보도 불러오는 중인 걸 알린다", () => {
     const s = 소스();
     expect(s).toContain("isFetching: 보완받는중");
     expect(s).toContain("isFetching: 지표받는중");
-    expect(s).toContain("const 지표오는중 = (보완받는중 || 지표받는중)");
+    // 서버가 '아직 받는 중'(pending)이라며 덜 온 답을 준 동안도 오는 중이다
+    expect(s).toContain("const 지표오는중 = (보완받는중 || 보완오는중 || 지표받는중)");
   });
   it("값이 이미 있으면 오는 중이라고 안 한다", () => {
     const s = 소스();

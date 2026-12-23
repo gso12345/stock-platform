@@ -29,6 +29,7 @@ import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 읽을수있는오류 } from "@/utils/errors";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { 유효, 기본지표채우기, 더찾을까 } from "@/utils/기본지표";
+import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
 import { 가격글, 배수글, 전일대비색, 원화인가, 환산값 } from "@/utils/종목표기";
 import { 종목꼴 } from "@/utils/종목주소";
 import { use문서제목 } from "@/hooks/use문서제목";
@@ -197,15 +198,17 @@ export default function StockDetail() {
      앞 칸이 못 준 종목에서만 다음 칸을 부른다(0.15 CPU 서버). ETF 는 PER·EPS 가 원래 없고, 적자 기업은 PER 이 원래
      없다 — 그 둘은 더 찾지 않는다(utils/기본지표 더찾을까). 0 도 '없음' 이다(유효) */
   const 기본지표가_비었나 = !!detail && 더찾을까({ eps: 유효(detail.eps), per: 유효(detail.per) }, isETF);
-  const { data: fundamentalsData, isFetching: 보완받는중 } = useQuery({
+  const { data: fundamentalsData, isFetching: 보완받는중, dataUpdatedAt: 보완받은때 } = useQuery({
     queryKey: ["stock-fundamentals", m, sym],
     queryFn: () => stocksApi.getFundamentals(m, sym),
     enabled: 올바른종목 && 기본지표가_비었나,
-    retry: 1, staleTime: 900_000,
+    retry: 1, staleTime: 900_000, refetchInterval: 받는중이면재촉,
   });
+  /* 서버가 아직 받는 중이라고 했다 — 곧 다시 물어 마저 받는다. 그 전에는 다음 칸(제일 비싼 요청)을 열지 않는다 */
+  const 보완오는중 = 보완받은때 > 0 && 더올까(qc.getQueryState(["stock-fundamentals", m, sym]));
   /* 세 번째이자 마지막 출처 — 야후 재무제표를 여러 개 부르는 제일 비싼 요청(서버에 분당 제한)이라, 앞의 두 칸이
      모두 값을 못 준 것을 확인한 뒤에만 연다 */
-  const 지표보완도_비었나 = 기본지표가_비었나 && !!fundamentalsData && 더찾을까({
+  const 지표보완도_비었나 = 기본지표가_비었나 && !!fundamentalsData && !보완오는중 && 더찾을까({
     eps: 유효(detail?.eps) ?? 유효(fundamentalsData.eps),
     per: 유효(detail?.per) ?? 유효(fundamentalsData.per),
   }, isETF);
@@ -222,7 +225,7 @@ export default function StockDetail() {
     queryKey: ["analyst", m, sym],
     queryFn: () => stocksApi.getAnalyst(m, sym),
     enabled: 올바른종목 && !isKR && !!detail && !isETF,
-    retry: 1, staleTime: 900_000,
+    retry: 1, staleTime: 900_000, refetchInterval: 받는중이면재촉,
   });
 
   const { data: exchangeRateData } = useQuery({
@@ -384,7 +387,7 @@ export default function StockDetail() {
 
   /** PER·EPS 는 아직 오는 중인가 — 앞 칸이 비면 다음 칸을 부르는 구조라 늦게 채워지는 것이 정상이다. 그동안 '—'
    *  만 있으면 '이 종목은 PER 이 없다' 와 구분이 안 된다 */
-  const 지표오는중 = (보완받는중 || 지표받는중) && (기본PER == null || 기본EPS == null);
+  const 지표오는중 = (보완받는중 || 보완오는중 || 지표받는중) && (기본PER == null || 기본EPS == null);
 
   const 배색 = useSettingsStore((s) => s.colorScheme);
   const { gain: upColor, loss: downColor } = usePnlColors(배색);

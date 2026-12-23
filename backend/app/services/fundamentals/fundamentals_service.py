@@ -433,6 +433,28 @@ def _바깥에_물어도_되나(symbol: str, market: str) -> bool:
         return True
 
 
+#: 처음 여는 종목이라 보여 줄 것이 아무것도 없을 때, 화면이 받아 오기를 기다리는 상한(초). 퀀트 점수·가치 위치와 같다.
+#: 예전엔 4초(fetchcache.WAIT_SEC)에 빈 표를 줬는데 화면은 그것을 15분 동안 그대로 믿었다. 운영에서 재 보니 처음 여는
+#: 종목의 재무제표가 3.5~3.8초(안정된 서버), 막 뜬 서버에서는 7초였다 — 4초는 늘 아슬아슬했다
+화면_기다림 = 15
+
+
+def _겹치면(기다림: "float | None", 지난) -> float:
+    """남이 이미 받는 중일 때 기다려 줄 초. 부른 쪽이 정했으면 그대로. 화면이면 지난 값이 있을 때는 곧바로 그것을,
+    없으면 혼자 받을 때와 같은 4초 — 예전엔 0초라, 종목을 열면 상세가 뒤에서 지표를 받기 시작하고 곧이어 화면이
+    같은 것을 물으면 늘 빈손이었다"""
+    if 기다림 is not None:
+        return 기다림
+    return 0 if 지난 is not None else fetchcache.WAIT_SEC
+
+
+async def _마저_기다리기(ck: str, 기다림: "float | None") -> "dict | None":
+    """화면 상한(4초)이 지났고 대신 보여 줄 것도 없다 — 아직 받는 중이면 화면_기다림 까지 마저 기다린다"""
+    if 기다림 is not None or not fetchcache.받는중인가(ck):
+        return None
+    return await fetchcache.끝나기를_기다려(ck, 화면_기다림 - fetchcache.WAIT_SEC)
+
+
 async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
     """투자지표 — 종목별 원천(_투자지표)이 비운 칸은 스크리닝 표의 같은 종목 값으로(표로_채운_지표).
 
@@ -440,7 +462,10 @@ async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" =
     거짓을 주면 지난 값이 있으면 그것을, 없으면 외부예산.예산다씀 을 낸다."""
     from app.services.screening import service as 스크리닝
     지표 = await _투자지표(symbol, market, 기다림, 바깥허락)
-    return 표로_채운_지표(지표, await _스크리닝(스크리닝.한종목, market, symbol))
+    표줄 = await _스크리닝(스크리닝.한종목, market, symbol)
+    if not 지표 and not 표줄:
+        지표 = await _마저_기다리기(지표열쇠(symbol, market), 기다림) or 지표
+    return 표로_채운_지표(지표, 표줄)
 
 
 async def get_financials(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
@@ -458,7 +483,9 @@ async def get_financials(symbol: str, market: str, 기다림: "float | None" = N
             for 해 in 일괄["annual"]:
                 if 해.get("eps") is not None:
                     해["eps"] = round(해["eps"] * 배율, 2)
-    return 일괄 if 일괄["annual"] else r
+    if 일괄["annual"]:
+        return 일괄
+    return await _마저_기다리기(재무열쇠(symbol, market), 기다림) or r
 
 
 def 시세주_배율(줄: dict | None, 표줄: dict | None) -> float | None:
@@ -500,7 +527,7 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
     """in-memory → DB(한 번 읽어 나이로: 신선 / 지난 것+bg갱신) → 외부 API fetch
 
     `기다림` — 아무 데도 없을 때 받아 오기를(남이 받는 중이면 그것을) 기다려 주는 상한(초).
-    기본은 화면 상한(fetchcache.WAIT_SEC)만 기다리고 남이 받는 중이면 곧바로 빈손이다."""
+    안 주면 화면이 부른 것 — 화면 상한(fetchcache.WAIT_SEC)만 기다린다(남이 받는 중이어도 같다, _겹치면)."""
     ck = 지표열쇠(symbol, market)
 
     if fresh := cache.get(ck):
@@ -535,9 +562,10 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
         cache.set(ck, r, 86400)
         await _DB(_db_set, FundamentalsCache, symbol, market, r)
 
+    지난 = cache.get_stale(ck)
     return await 캐시_우선_비동기(
         ck, lambda: _fetch_fund(symbol, market), {}, miss_ttl=지표_빈손초,
-        지난값=cache.get_stale(ck), 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
+        지난값=지난, 담기=_담기, 대기=기다림, 겹치면_기다림=_겹치면(기다림, 지난))
 
 
 async def _재무제표(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
@@ -575,9 +603,10 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
         cache.set(ck, r, 3600)
         await _DB(_db_set, FinancialsCache, symbol, market, r)
 
+    지난 = cache.get_stale(ck) or 옛판
     return await 캐시_우선_비동기(
         ck, _받기, 빈표, miss_ttl=재무_빈손초,
-        지난값=cache.get_stale(ck) or 옛판, 담기=_담기, 대기=기다림, 겹치면_기다림=기다림 or 0)
+        지난값=지난, 담기=_담기, 대기=기다림, 겹치면_기다림=_겹치면(기다림, 지난))
 
 
 async def _bg_fund(symbol: str, market: str):

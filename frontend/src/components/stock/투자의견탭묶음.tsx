@@ -5,10 +5,11 @@
  * (점검). 실패와 다시 묻기를 그리기 쪽에 넘긴다. 이 묶음은 필요할 때 받는다(StockDetail 의 lazy).
  */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
 import AnalystTab from "@/components/stock/AnalystTab";
 import 이종목대가 from "@/components/gurus/이종목대가";
+import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
 
 export default function 투자의견탭묶음({ market, symbol, isKR, isMobile, showKRW, setShowKRW, exchangeRate }: {
   market: string;
@@ -23,11 +24,14 @@ export default function 투자의견탭묶음({ market, symbol, isKR, isMobile, 
   const [consensusPeriod, setConsensusPeriod] = useState<"annual" | "quarterly">("annual");
 
   /* 열쇠는 머리(미국 종목 투자의견 요약)·재무 탭과 같다 — 한쪽에서 받은 것을 같이 쓴다 */
+  const qc = useQueryClient();
   const 의견 = useQuery({
     queryKey: ["analyst", market, symbol],
     queryFn: () => stocksApi.getAnalyst(market, symbol),
-    enabled: !!symbol, retry: 1, staleTime: 900_000,
+    enabled: !!symbol, retry: 1, staleTime: 900_000, refetchInterval: 받는중이면재촉,
   });
+  /* 서버가 아직 받는 중이라고 했다 — 다시 묻는 동안은 '의견 없음' 이 아니라 받는 중이다 */
+  const 의견오는중 = 의견.dataUpdatedAt > 0 && 더올까(qc.getQueryState(["analyst", market, symbol]));
   const 전망 = useQuery({
     queryKey: ["forecasts", market, symbol],
     queryFn: () => stocksApi.getForecasts(market, symbol),
@@ -44,7 +48,7 @@ export default function 투자의견탭묶음({ market, symbol, isKR, isMobile, 
       loadingForecasts={전망.isLoading}
       isKR={isKR}
       isMobile={isMobile}
-      loadingAnalyst={의견.isLoading}
+      loadingAnalyst={의견.isLoading || 의견오는중}
       setAnalystSubTab={setAnalystSubTab}
       setConsensusPeriod={setConsensusPeriod}
       setShowKRW={setShowKRW}
