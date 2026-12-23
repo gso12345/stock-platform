@@ -77,6 +77,9 @@ _표: dict[str, 스크리닝표] = {}
 _표판: dict[str, tuple] = {}
 _짓기잠금: dict[str, threading.Lock] = {}
 _새로만드는중: set[str] = set()
+#: 미국 전 종목 목록(나스닥)이 오기 전에 지은 표가 있으면 "US". 서버가 막 뜨면 목록은 1~2분 뒤에 오고 그 전의 기초 줄은
+#: 지난 순위 몇백 곳뿐이다 — 그걸로 지은 표를 수명(5분)대로 들고 있으면 그동안 나머지 6천여 종목이 표에 없다(_이제_찼나)
+_목록전_표: set[str] = set()
 _상태잠금 = threading.Lock()
 
 #: 원천 → 메모리에 든 값(표는 DataFrame, 한글 이름은 dict)
@@ -99,6 +102,7 @@ def 비우기() -> None:
     with _상태잠금:
         _표.clear()
         _표판.clear()
+        _목록전_표.clear()
         _원천.clear()
         _원천때.clear()
         _시도때.clear()
@@ -433,14 +437,27 @@ def _원주_줄들() -> dict:
     return {adr: 줄 for adr, (코드, _비율) in 국내_ADR.items() if (줄 := 국내.한줄(코드))}
 
 
+def _전종목_왔나() -> bool:
+    from app.services.market.ranking_service import 전종목_채움
+    return 전종목_채움()
+
+
+def _이제_찼나(시장: str) -> bool:
+    """전 종목 목록이 오기 전에 지은 표인데 그사이 목록이 왔나 — 다시 지으면 전 종목이 선다"""
+    return 시장 in _목록전_표 and _전종목_왔나()
+
+
 def _짓기(시장: str, 풍부: list, 판: tuple) -> 스크리닝표:
     원천 = _원천_모음()
+    # 기초 줄을 읽기 **전에** 본다 — 짓는 사이에 목록이 오면 한 번 더 짓는다
+    목록전 = 시장 == "US" and not _전종목_왔나()
     if 시장 == "US":
         from app.services.market.ranking_service import 나스닥_주식수
         원천["kr_adr"] = _원주_줄들()
         원천["us_shares"] = 나스닥_주식수()          # 해외 회사 시가총액의 닻(table._시총_달러로)
     새것 = 만들기(시장, 기초줄(시장), 풍부, 원천)
     _표[시장], _표판[시장] = 새것, 판
+    (_목록전_표.add if 목록전 else _목록전_표.discard)(시장)
     if 시장 == "US":
         _시총바꿈_남기기(새것)
     return 새것
@@ -591,9 +608,10 @@ def 지금_표인가(시장: str, 표: 스크리닝표) -> bool:
 
 
 def _묵었나(시장: str, 표: 스크리닝표) -> bool:
-    """한종목 이 보는 표가 낡았나 — 원천이 새로 왔거나(원천판) 오래됐다(표_수명)"""
+    """한종목 이 보는 표가 낡았나 — 원천이 새로 왔거나(원천판), 전 종목 목록이 이제 왔거나, 오래됐다(표_수명)"""
     판 = _표판.get(시장)
-    return (판 is not None and 판[2] != _원천판[0]) or time.time() - 표.만든때 > 표_수명
+    return ((판 is not None and 판[2] != _원천판[0]) or _이제_찼나(시장)
+            or time.time() - 표.만든때 > 표_수명)
 
 
 def 한종목(시장: str, 종목: str) -> dict | None:
@@ -617,7 +635,7 @@ def _표_꺼내기(시장: str) -> 스크리닝표:
     있음 = _표.get(시장)
     if 있음 is not None and (있음.기초수 or _표판.get(시장) == 판):
         수명 = 표_수명 if 있음.기초수 else min(표_수명, 기초없는표_수명)
-        if _표판.get(시장) != 판 or time.time() - 있음.만든때 > 수명:
+        if _표판.get(시장) != 판 or _이제_찼나(시장) or time.time() - 있음.만든때 > 수명:
             _뒤에서_새로(시장)
         return 있음
     with _잠금(시장):

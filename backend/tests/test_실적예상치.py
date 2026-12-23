@@ -2,8 +2,10 @@
 
  1  예상치의 이름 — yfinance 1.x 의 calendar 는 'Earnings Average'·'Revenue Average' 다. 예전 이름('EPS Estimate')으로
     찾아 운영에서 EPS·매출 예상이 늘 비었다(GitHub Actions 에서 야후에 물어 확인).
- 2  예상치의 돈 — 야후는 그 회사 장부 돈으로 준다. TSMC 의 다음 분기 매출은 1.7조 **대만 달러**인데 화면은 '$' 를 붙인다.
-    달러로 장부를 쓴다고 아는 회사만 보인다.
+ 2  예상치의 돈 — 야후는 회사마다, 칸마다 다른 돈으로 준다. TSMC 의 다음 분기 EPS 는 5.16 **달러**인데 매출은 1.7조 **대만
+    달러**다. 시세와 같은 돈인 것만 보인다. 어느 돈인지는 야후가 예상치와 함께 적어 준 것(실적 추정의 currency)을 보고,
+    그것을 못 받은 때만 스크리닝 표의 장부 돈으로 가린다 — 늘 표만 보던 때는 서버가 막 뜬 뒤 몇 분 동안 표에 없는 종목의
+    예상치가 통째로 빠졌다(운영에서 확인: 뜬 지 5분 뒤에도 CAVA·CELH·DUOL).
  3  야후가 답을 안 준 것(시한·막힘)은 '없는 종목' 이 아니다 — 한 시간이 아니라 1분만 기억한다.
 """
 import asyncio
@@ -24,6 +26,14 @@ from app.services.screening import service as 스크리닝
 _일정 = {"Earnings Date": [datetime.date(2027, 1, 14)], "Earnings Average": 5.1641, "Revenue Average": 1711868195920}
 
 
+def _추정(eps=5.1641, eps돈="USD", 매출=1711868195920, 매출돈="TWD"):
+    """야후 '실적 추정' 두 표 — 이번 분기(0q)와 다음 분기(+1q). 돈을 안 적어 주면 그 칸이 아예 없다(yfinance 가 그런다)"""
+    def 표(값, 돈):
+        d = pd.DataFrame({"avg": [값, 99.0], "numberOfAnalysts": [9, 9]}, index=pd.Index(["0q", "+1q"], name="period"))
+        return d if 돈 is None else d.assign(currency=돈)
+    return 표(eps, eps돈), 표(매출, 매출돈)
+
+
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -38,7 +48,8 @@ def _남은초(ck: str) -> float:
 @pytest.fixture
 def 야후(monkeypatch):
     """야후가 준다고 치는 것. 예외를 넣으면 그 자리에서 터진다"""
-    답 = {"일정": _일정, "의견": pd.DataFrame(), "목표": {}, "리포트": pd.DataFrame(), "줄": None, "부른수": 0}
+    답 = {"일정": _일정, "의견": pd.DataFrame(), "목표": {}, "리포트": pd.DataFrame(), "줄": None, "부른수": 0,
+         "추정": RuntimeError("막힘"), "추정부른수": 0, "표본수": 0}
 
     def 주기(칸):
         def 꺼내기(self):
@@ -48,13 +59,26 @@ def 야후(monkeypatch):
             return 답[칸]
         return property(꺼내기)
 
+    def 추정주기(몇째):
+        def 꺼내기(self):
+            답["추정부른수"] += 1
+            if isinstance(답["추정"], Exception):
+                raise 답["추정"]
+            return 답["추정"][몇째]
+        return property(꺼내기)
+
+    def 표에서(시장, 종목):
+        답["표본수"] += 1
+        return 답["줄"]
+
     종목 = type("종목", (), {
         "__init__": lambda self, *a, **k: None, "earnings": None, "calendar": 주기("일정"),
+        "earnings_estimate": 추정주기(0), "revenue_estimate": 추정주기(1),
         "analyst_price_targets": 주기("목표"), "recommendations_summary": 주기("의견"), "upgrades_downgrades": 주기("리포트")})
     monkeypatch.setattr("yfinance.Ticker", 종목)
     monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (None, None))
     monkeypatch.setattr(FS, "_db_set", lambda *a, **k: None)
-    monkeypatch.setattr(스크리닝, "한종목", lambda 시장, 종목: 답["줄"])
+    monkeypatch.setattr(스크리닝, "한종목", 표에서)
     from app.services.market.finnhub_service import finnhub_service
     from app.services.market.yf_service import yf_service
     monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **k: {})
@@ -71,7 +95,101 @@ def 야후(monkeypatch):
     비우기()
 
 
+class Test예상치의_돈:
+    """야후가 예상치와 함께 적어 준 돈으로 가린다"""
+
+    def _받기(self, client, 시장="US", 종목="ZES"):
+        return client.get(f"/api/v1/stocks/{시장}/{종목}/earnings").json()
+
+    def test_서버가_막_떠_스크리닝_표가_없어도_보인다(self, client, 야후):
+        야후["추정"] = _추정(2.91, "USD", 156576228620, "USD")
+        답 = self._받기(client)
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (2.91, 156576228620), "표를 기다리느라 예상치를 뺐다"
+        assert 야후["표본수"] == 0, "야후가 돈을 적어 줬는데 표까지 봤다"
+        assert set(답) == {"history", "upcoming", "eps_estimate", "revenue_estimate"}, "담는 쪽의 표시가 답에 샜다"
+
+    def test_칸마다_따로_가린다(self, client, 야후):
+        """TSMC — EPS 는 달러라 보이고, 매출은 대만 달러라 뺀다"""
+        야후["추정"] = _추정()
+        야후["줄"] = {"fin_currency": "USD", "fin_fx": "TWD"}
+        답 = self._받기(client)
+        assert 답["eps_estimate"] == 5.1641 and 답["revenue_estimate"] is None
+        assert 답["upcoming"] == ["2027-01-14"]
+
+    @pytest.mark.parametrize("돈", ["EUR", "CHF", "CNY", "KRW"])
+    def test_다른_돈이면_표가_달러라고_해도_뺀다(self, client, 야후, 돈):
+        야후["추정"] = _추정(0.29, 돈, 900772740, 돈)
+        야후["줄"] = {"fin_currency": "USD"}
+        답 = self._받기(client)
+        assert 답["eps_estimate"] is None and 답["revenue_estimate"] is None
+        assert 답["upcoming"] == ["2027-01-14"], "예상치를 빼면서 발표일까지 버렸다"
+
+    def test_국내는_원화만(self, client, 야후):
+        야후["추정"] = _추정(16346.678, "KRW", 221790976300000, "KRW")
+        답 = self._받기(client, "KR", "005930")
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (16346.678, 221790976300000)
+
+    def test_국내에_상장한_해외_회사(self, client, 야후):
+        야후["추정"] = _추정(0.5, "CNY", 900772740, "CNY")
+        답 = self._받기(client, "KR", "005930")
+        assert 답["eps_estimate"] is None and 답["revenue_estimate"] is None, "위안에 '₩' 를 붙이게 된다"
+
+    def test_값은_추정_쪽이_먼저이고_빈_칸은_일정으로(self, client, 야후):
+        """소니 — 일정의 EPS 는 비었는데 추정에는 있다. 두 값이 다르면 재무제표 탭의 예상 분기와 같은 추정 쪽을 쓴다"""
+        야후["일정"] = {**_일정, "Earnings Average": None, "Revenue Average": 282485980}
+        야후["추정"] = _추정(0.39418, "USD", None, "USD")
+        답 = self._받기(client)
+        assert 답["eps_estimate"] == 0.39418, "추정에만 있는 EPS 를 버렸다"
+        assert 답["revenue_estimate"] == 282485980, "추정이 비었다고 일정에 있던 매출까지 버렸다"
+
+    def test_이번_분기가_없는_추정은_모르는_것(self, client, 야후):
+        야후["추정"] = (pd.DataFrame(), pd.DataFrame())
+        assert self._받기(client)["eps_estimate"] is None, "어느 돈인지 모르는데 '$' 를 붙였다"
+
+    def test_돈을_안_적어_줬으면_표로(self, client, 야후):
+        야후["추정"] = _추정(2.9, None, 1.0e9, None)
+        야후["줄"] = {"fin_currency": "USD"}
+        답 = self._받기(client)
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (2.9, 1.0e9)
+
+    def test_일정도_예상치도_없는_종목에는_추정을_안_묻는다(self, client, 야후):
+        야후["일정"] = {}
+        assert self._받기(client)["upcoming"] == []
+        assert 야후["추정부른수"] == 0, "실적이 없는 종목에 한 번 더 물었다"
+
+    def test_돈까지_담고_못_물었으면_다음에_다시_받는다(self, client, 야후, monkeypatch):
+        담김 = []
+        monkeypatch.setattr(FS, "_db_set", lambda 표, 종목, 시장, 값: 담김.append(값))
+        야후["추정"] = _추정()
+        self._받기(client)
+        assert 담김[-1]["_판"] == A.실적판
+        assert (담김[-1]["eps_currency"], 담김[-1]["revenue_currency"]) == ("USD", "TWD")
+        assert 담김[-1]["revenue_estimate"] == 1711868195920, "담는 것은 받은 그대로여야 한다"
+        cache.delete(A.실적열쇠("ZES", "US"))
+        야후["추정"] = RuntimeError("Too Many Requests")
+        self._받기(client)
+        assert 담김[-1]["_판"] < A.실적판, "어느 돈인지 못 물은 기록을 다 받은 것으로 담았다"
+
+    def test_담긴_기록에_돈이_있으면_야후도_표도_안_본다(self, client, 야후, monkeypatch):
+        """서버가 다시 뜬 뒤 — DB 에 남은 기록만으로 곧바로"""
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (
+            {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": 5.1641, "revenue_estimate": 1711868195920,
+             "eps_currency": "USD", "revenue_currency": "TWD", "_판": A.실적판}, 2.0))
+        답 = self._받기(client)
+        assert 답 == {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": 5.1641, "revenue_estimate": None}
+        assert (야후["부른수"], 야후["추정부른수"], 야후["표본수"]) == (0, 0, 0)
+
+    def test_돈을_모르던_옛_기록은_하루_안이라도_다시_받는다(self, client, 야후, monkeypatch):
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (
+            {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": 0.02, "revenue_estimate": 3e8, "_판": 2}, 2.0))
+        야후["추정"] = _추정(0.018, "USD", 337871330, "USD")
+        답 = self._받기(client)
+        assert (답["eps_estimate"], 답["revenue_estimate"]) == (0.018, 337871330)
+
+
 class Test예상치:
+    """어느 돈인지 야후에게서 못 받았을 때(야후 fixture 의 기본값 — 실적 추정이 막혔다)"""
+
     def test_국내는_그대로(self, client, 야후):
         야후["일정"] = {**_일정, "Earnings Average": 16346.678, "Revenue Average": 221790976300000}
         답 = client.get("/api/v1/stocks/KR/005930/earnings").json()

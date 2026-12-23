@@ -38,8 +38,11 @@ router = router_새로()
 #: 실적 DB — 하루 안이면 신선, 30일까지는 지난 값으로 쓴다
 실적_신선시간 = 24
 실적_지난시간 = 720
-#: 담는 판 — 2 는 예상치(EPS·매출)를 제 이름으로 꺼낸 것. 옛 기록은 예상치가 늘 비어 있어 하루 안이라도 다시 받는다
-실적판 = 2
+#: 담는 판 — 2 는 예상치(EPS·매출)를 제 이름으로 꺼낸 것, 3 은 그것이 **어느 돈인지**도 같이 담은 것. 옛 기록은 하루
+#: 안이라도 다시 받는다
+실적판 = 3
+#: 예상치 칸 → 그 돈을 적어 두는 칸. 담는 쪽의 표시라 답에는 싣지 않는다
+_예상치돈 = {"eps_estimate": "eps_currency", "revenue_estimate": "revenue_currency"}
 
 
 def 실적열쇠(symbol: str, market: str) -> str:
@@ -54,26 +57,52 @@ def _실적이_비었나(r) -> bool:
     return not (isinstance(r, dict) and any(r.get(k) for k in ("history", "upcoming", "eps_estimate", "revenue_estimate")))
 
 
-async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dict:
-    """미국 종목의 예상치는 달러로 장부를 쓴다고 아는 회사만 보인다. 야후는 예상치를 그 회사 **장부 돈**으로 준다 —
-    TSMC 다음 분기 매출이 1.7조(대만 달러)로 와서, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. EPS 는 회사마다 달라
-    (노보노디스크는 덴마크 크로네) 같이 뺀다. 어느 돈인지 모르는 종목도 뺀다 — 틀린 값보다 빈칸이 낫다"""
-    답 = {k: v for k, v in 답.items() if k != "_판"}          # 담는 판은 서버 안쪽 표시다
-    if market == "KR" or (답.get("eps_estimate") is None and 답.get("revenue_estimate") is None):
-        return 답
+def _이번분기_추정(t) -> dict:
+    """아직 발표 안 한 분기(야후 '0q')의 EPS·매출 추정 평균과 그것이 **어느 돈인지** → {칸: (값, 돈)}. 두 표는 한 요청으로
+    온다. 못 물었으면(막힘·시한) 예외가 그대로 나간다 — 추정이 없는 종목(빈 표)과 가른다"""
+    out = {}
+    for 칸, 표 in (("eps_estimate", t.earnings_estimate), ("revenue_estimate", t.revenue_estimate)):
+        줄 = 표.loc["0q"] if 표 is not None and "0q" in 표.index else {}
+        돈 = 줄.get("currency")
+        out[칸] = (_safe_float(줄.get("avg")), 돈 if isinstance(돈, str) and 돈 else None)
+    return out
+
+
+async def _달러로_장부를_쓰나(symbol: str, market: str) -> bool:
+    """스크리닝 표가 아는 그 회사의 장부 돈이 달러인가. 모르면 아니라고 본다"""
     from app.services.fundamentals.fundamentals_service import _스크리닝
     from app.services.screening import service as 스크리닝
     줄 = await _스크리닝(스크리닝.한종목, market, symbol) or {}
-    if 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx"):      # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
-        return 답
-    return {**답, "eps_estimate": None, "revenue_estimate": None}
+    return 줄.get("fin_currency") == "USD" and not 줄.get("fin_fx")   # fin_fx — 다른 돈을 달러로 바꿔 둔 줄
+
+
+async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dict:
+    """예상치는 시세와 같은 돈(국내 원 · 미국 달러)인 것만 보인다. 야후는 회사마다, 칸마다 다른 돈으로 준다 — TSMC 의 다음
+    분기 EPS 는 5.16 **달러**인데 매출은 1.7조 **대만 달러**라, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. 틀린 값보다
+    빈칸이 낫다.
+
+    어느 돈인지는 야후가 예상치와 함께 적어 준 것(_이번분기_추정)을 본다. 그것을 못 받은 기록만 스크리닝 표의 장부 돈으로
+    가린다. 예전엔 늘 그 표만 봤는데, 서버가 막 뜬 뒤에는 표가 없거나 일부 종목만 있다 — 그동안(운영에서 5분 넘게) 애플·
+    CAVA 의 예상치가 빠진 답이 나갔고, 화면은 그 답을 한 시간 들고 있었다"""
+    속 = {k: v for k, v in 답.items() if k != "_판" and k not in _예상치돈.values()}
+    시세돈 = "KRW" if market == "KR" else "USD"
+    모름 = []
+    for 칸, 돈칸 in _예상치돈.items():
+        if 속.get(칸) is None:
+            continue
+        if (돈 := 답.get(돈칸)) is None:
+            모름.append(칸)
+        elif 돈 != 시세돈:
+            속[칸] = None
+    if 모름 and market != "KR" and not await _달러로_장부를_쓰나(symbol, market):
+        속.update(dict.fromkeys(모름))
+    return 속
 
 
 @router.get("/{market}/{symbol}/earnings")
 @limiter.limit("60/minute")
 async def get_earnings(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """실적발표 일정·예상치·과거 실적. 담아 두는 것은 받은 그대로이고, 예상치를 보일지는 답할 때 가른다(스크리닝 표가
-    아직 없는 막 뜬 서버에서 처음 물었다고 하루 동안 빠지지 않게)"""
+    """실적발표 일정·예상치·과거 실적. 담아 두는 것은 받은 그대로(어느 돈인지까지)이고, 예상치를 보일지는 답할 때 가른다"""
     return await _시세돈인_예상치만(await _실적(request, market, symbol), symbol, market)
 
 
@@ -137,11 +166,22 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
             # 예전엔 'EPS Estimate'·'Revenue Estimate' 로 찾았는데 yfinance 1.x 에는 없는 이름이라 늘 비었다
             result["eps_estimate"] = _safe_float(cal.get("Earnings Average"))
             result["revenue_estimate"] = _safe_float(cal.get("Revenue Average"))
+        result["_판"] = 실적판
+        if not _실적이_비었나(result):
+            # 일정에는 예상치가 어느 돈인지가 없다 — 실적 추정에서 돈과 같이 받는다. 값도 그쪽을 먼저 쓴다(재무제표 탭의
+            # 예상 분기와 같은 값. 일정 쪽은 비거나(소니 EPS) 조금 어긋나는 종목이 있다)
+            try:
+                for 칸, (값, 돈) in _이번분기_추정(t).items():
+                    if 값 is not None:
+                        result[칸] = 값
+                    result[_예상치돈[칸]] = 돈
+            except Exception:
+                result["_판"] = 실적판 - 1          # 어느 돈인지 못 물었다 — 옛 기록처럼 담아 다음에 다시 받는다
         return result
 
     async def _받기():
         r = await asyncio.get_running_loop().run_in_executor(None, _fetch)
-        return None if _실적이_비었나(r) else {**r, "_판": 실적판}   # 빈 것은 빈손 표시로만(한 시간) — 좋은 값을 안 덮는다
+        return None if _실적이_비었나(r) else r   # 빈 것은 빈손 표시로만(한 시간) — 좋은 값을 안 덮는다
 
     async def _담기(r):
         cache.set(ck, r, 3600)
