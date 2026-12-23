@@ -1,0 +1,43 @@
+name: "점검(임시) — 목록·목표주가 확인"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/fin-1224h.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 묻기
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          R = "https://stock-platform-ksmu.onrender.com"; B = R + "/api/v1"
+          def 받기(u, 몸=None, 시한=60):
+              t = time.time()
+              try:
+                  머리 = {"User-Agent": "deploy-check", **({"Content-Type": "application/json"} if 몸 else {})}
+                  with urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(몸).encode() if 몸 else None, headers=머리), timeout=시한) as r: d = r.read()
+              except urllib.error.HTTPError as e: return {"_": e.code}, time.time() - t
+              except Exception as e: return {"_": type(e).__name__}, time.time() - t
+              try: return json.loads(d), time.time() - t
+              except Exception: return d.decode("utf-8", "replace"), time.time() - t
+          def 적기(*x): print("@@", time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600)), *x, flush=True)
+          def 투자의견(차례):
+              for s in ("PYPL", "GM", "CAT", "HON", "TSM"):
+                  d, 초 = 받기(f"{B}/stocks/US/{s}/analyst")
+                  적기("의견", 차례, s, round(초, 2), json.dumps(d, ensure_ascii=False)[:260])
+          def 스크(시장, q="", 몇=50): return 받기(B + "/screening/run", {"market": 시장, "q": q, "limit": 몇, "offset": 0, "sort_by": "market_cap", "sort_dir": "desc"})
+          적기("health", json.dumps(받기(R + "/health")[0], ensure_ascii=False)[:200])
+          투자의견(1); 첫 = time.time()
+          칸 = ("market_cap", "per", "pbr", "eps", "ps_ratio", "revenue", "roe", "dividend_yield", "debt_ratio")
+          for 시장 in ("US", "ETF", "KR"):
+              d, 초 = 스크(시장, 몇=100); 줄 = d.get("results", []) if isinstance(d, dict) else []
+              적기("전체", 시장, d.get("total") if isinstance(d, dict) else d, round(초, 2), "위 100곳 빈칸", {k: sum(r.get(k) is None for r in 줄) for k in 칸})
+          for 시장, 들 in (("ETF", ("SCHD", "JEPI", "SGOV", "QLD")), ("US", ("MTB", "KB", "FIX", "SITM", "KMB", "SWKS", "IBKR", "CPNG", "RIG", "PJT", "GM", "TSM"))):
+              for s in 들:
+                  d, _ = 스크(시장, s); 적기("값", s, next(({k: r.get(k) for k in 칸 if r.get(k) is not None} for r in d.get("results", []) if r.get("symbol") == s), "목록에 없음") if isinstance(d, dict) else d)
+          for s in ("IBKR", "SITM"):
+              d, 초 = 받기(f"{B}/stocks/US/{s}/detail"); 적기("상세", s, round(초, 2), {k: d.get(k) for k in ("price", "market_cap", "per", "pbr", "eps", "psr")} if isinstance(d, dict) else d)
+          time.sleep(max(0, 62 - (time.time() - 첫)))
+          투자의견(2)
+          적기("health", json.dumps(받기(R + "/health")[0], ensure_ascii=False)[:200])
+          PY
