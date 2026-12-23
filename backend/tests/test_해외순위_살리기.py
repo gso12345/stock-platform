@@ -891,6 +891,63 @@ class Test전종목_표를_남긴다:
         assert 남은["NAN"]["change_rate"] is None, "NaN 은 Postgres JSON 칸에 못 들어간다"
         assert 남은["W3"]["kind"] == "ETF" and "kind" not in 남은["W4"]
 
+    def test_누가_상세를_연_종목도_남긴다(self, 전종목새로, monkeypatch):
+        """상세(핀허브)의 시세에 체결 시각이 없어, 사람이 연 종목만 '언제 것인지 모르는 줄' 이 됐다 — 서버가 다시 뜨면
+        스크리닝에서 사라졌다(운영: 05:24 에 있던 SCHD 가 05:34 배포 뒤 없었다)"""
+        from app.core.config import settings
+        from app.services.market.finnhub_service import finnhub_service as fh
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "시험")
+        monkeypatch.setattr(fh, "_get", lambda 길, 인자=None: {"c": 34.48, "pc": 34.38, "o": 34.2, "h": 35.0, "l": 34.0,
+                                                             "dp": 0.29, "t": T1 + 60} if 길 == "/quote" else {})
+        monkeypatch.setattr(rs, "us_universe", lambda: ["SCHD"])
+        rs.해외_전종목_깔기()
+        cache.set(rs.US_ROWS_CK, _전종목(), 900)
+        cache.delete("fh:quote:SCHD")
+        cache.set("price:SCHD", fh.get_stock_detail("SCHD"), 15)
+        try:
+            rows = rs._표에_쌓기(rs._us_rows_from_cache())
+            assert rs._전종목_남기기(rows) is True
+        finally:
+            for k in ("price:SCHD", "fh:quote:SCHD", "fh:profile:SCHD", "fh:metrics:SCHD"):
+                cache.delete(k)
+        남은 = {r["symbol"]: r for r in rs._전종목_풀기(_남은_전종목(전종목새로))}
+        assert 남은["SCHD"]["price"] == 34.48 and 남은["SCHD"]["regular_time"] == T1 + 60
+
+    def test_시각을_안_주는_시세가_덮어도_알던_시각을_남긴다(self, 전종목새로, monkeypatch):
+        """yfinance 단건 시세에는 시각이 없다. 가격은 새것으로, 시각은 알던 것으로 — 순위와 남기기에서 안 빠지게"""
+        rs.해외_전종목_깔기()
+        cache.set(rs.US_ROWS_CK, _전종목(), 900)
+        monkeypatch.setattr(rs, "us_universe", lambda: ["W5"])
+        cache.set("price:W5", {"symbol": "W5", "name": "W5", "price": 77.0, "volume": 9}, 15)
+        try:
+            rows = rs._표에_쌓기(rs._us_rows_from_cache())
+        finally:
+            cache.delete("price:W5")
+        줄 = next(r for r in rows if r["symbol"] == "W5")
+        assert (줄["price"], 줄["regular_time"]) == (77.0, T1)
+        assert "W5" in {r["symbol"] for r in rs._마지막_장만(rows)}, "등락 순위에서 빠졌다"
+        assert rs._전종목_남기기(rows) is True
+        assert "W5" in {r["symbol"] for r in rs._전종목_풀기(_남은_전종목(전종목새로))}
+
+    def test_가격만_물어도_알던_이름과_거래량을_남긴다(self, 전종목새로, monkeypatch):
+        """관심종목·내 자산에 담는 창은 가격만 묻는다(/price). 핀허브 답에는 이름·거래량·시가총액이 없다"""
+        from app.api.routes.stocks import _공용
+        from app.core.config import settings
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "시험")
+        monkeypatch.setattr(_공용.finnhub_service, "get_quote",
+                            lambda s: {"symbol": s, "price": 78.0, "change_rate": 1.0, "currency": "USD", "regular_time": T1 + 60})
+        monkeypatch.setattr(rs, "us_universe", lambda: ["W5"])
+        cache.set("price:W5", {"symbol": "W5", "name": "W5 Inc.", "price": 77.0, "volume": 900, "market_cap": 5e9,
+                               "regular_time": T1}, 0.01)
+        time.sleep(0.03)
+        try:
+            답 = asyncio.run(_공용.get_us_price("W5"))
+            줄 = rs._us_rows_from_cache()[0]
+        finally:
+            cache.delete("price:W5")
+        assert (답["price"], 답["name"], 답["volume"], 답["market_cap"]) == (78.0, "W5 Inc.", 900, 5e9)
+        assert (줄["price"], 줄["volume"], 줄["name"], 줄["regular_time"]) == (78.0, 900, "W5 Inc.", T1 + 60)
+
     def test_언제_남기나(self, 전종목새로, monkeypatch):
         assert rs._전종목_남기기(_전종목()) is False, "남겨 둔 것을 깔기도 전에 덮었다"
         rs.해외_전종목_깔기()

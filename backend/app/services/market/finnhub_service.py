@@ -103,6 +103,10 @@ class FinnhubService:
             "change_rate": round(float(d.get("dp", 0)), 2),
             "currency":    "USD",
         }
+        #: 마지막 체결 시각(유닉스 초). 이 답이 price:{심볼} 을 덮으므로 같이 싣는다 — 빠지면 누가 상세를 연 종목만 해외
+        #  목록에서 '언제 것인지 모르는 줄' 이 되어, 등락 순위에서 빠지고 서버가 다시 뜰 때 스크리닝에서도 사라졌다
+        if d.get("t"):
+            result["regular_time"] = int(d["t"])
         cache.set(ck, result, 15)  # 15초 캐시 (실시간)
         return result
 
