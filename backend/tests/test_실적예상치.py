@@ -292,6 +292,19 @@ class Test야후가_막히면_핀허브로:
         야후.update(일정=RuntimeError("막힘"), 핀허브=self.일정, 줄={"fin_currency": "USD"})
         assert client.get("/api/v1/stocks/US/ZES/earnings").json()["upcoming"] == [나온]
 
+    def test_날짜뿐인_옛_기록이면_핀허브의_예상치(self, client, 야후, monkeypatch):
+        """운영의 CAVA — 예상치를 못 꺼내던 때 담은 기록의 발표일이 두 달 남아, 그동안 예상치가 안 나왔다"""
+        옛 = {"history": [], "upcoming": ["2098-01-01"], "eps_estimate": None, "revenue_estimate": None}
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (dict(옛), 100.0))
+        야후.update(일정=RuntimeError("막힘"), 핀허브=self.일정, 줄={"fin_currency": "USD"})
+        답 = client.get("/api/v1/stocks/US/ZES/earnings").json()
+        assert (답["upcoming"], 답["eps_estimate"]) == (["2099-02-03"], 1.29)
+
+    def test_핀허브에도_없으면_날짜뿐인_옛_기록이라도(self, client, 야후, monkeypatch):
+        monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: ({"history": [], "upcoming": ["2098-01-01"]}, 100.0))
+        야후.update(일정=RuntimeError("막힘"), 핀허브={}, 줄={"fin_currency": "USD"})
+        assert client.get("/api/v1/stocks/US/ZES/earnings").json()["upcoming"] == ["2098-01-01"]
+
     def test_국내와_야후가_답한_종목은_안_묻는다(self, client, 야후):
         야후.update(핀허브=self.일정)
         assert client.get("/api/v1/stocks/US/ZES/earnings").json()["upcoming"] == ["2027-01-14"]

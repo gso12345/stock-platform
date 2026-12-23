@@ -155,10 +155,13 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
         try:
             cal = t.calendar
         except Exception:
-            # 야후가 답을 안 줬다(막힘·시한). 발표일이 아직 안 지난 기록이 있으면 그것이 낫다(예상치가 어느 돈인지도 안다).
-            # 없으면 해외 종목은 핀허브의 일정으로 — 판을 낮춰 담아 다음에 다시 야후에 묻는다
-            안지남 = any(str(d) >= date.today().isoformat() for d in (지난 or {}).get("upcoming") or ())
-            대신 = finnhub_service.get_next_earnings(symbol) if market != "KR" and not 안지남 else None
+            # 야후가 답을 안 줬다(막힘·시한). 발표일이 아직 안 지났고 예상치도 든 기록이 있으면 그것이 낫다(예상치가 어느
+            # 돈인지도 안다). 없으면 해외 종목은 핀허브의 일정으로 — 판을 낮춰 담아 다음에 다시 야후에 묻는다. 예상치를 늘
+            # 못 꺼내던 때(2026-12-23 까지)에 담은 날짜뿐인 기록을 믿으면, 그 전에 열어 본 종목일수록 예상치가 안 나온다
+            옛 = 지난 or {}
+            쓸만 = (any(str(d) >= date.today().isoformat() for d in 옛.get("upcoming") or ())
+                  and any(옛.get(칸) is not None for 칸 in _예상치돈))
+            대신 = finnhub_service.get_next_earnings(symbol) if market != "KR" and not 쓸만 else None
             if 대신:
                 return {**result, **대신, "_판": 실적판 - 1}
             if not result["history"]:

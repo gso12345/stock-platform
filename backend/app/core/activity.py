@@ -29,9 +29,16 @@ Render 재시작(배포) 시 인메모리 데이터가 초기화되므로,
 
 개인을 알아보려는 게 아니라 '몇 명이 왔나' 만 알면 되므로 이 정도면
 충분하다. 쿠키를 심지 않아서 동의 배너도 필요 없다.
+
+── 사람이 아닌 것은 뺀다 ──────────────────────────────────
+
+깨워 두는 일꾼(curl), 배포 뒤 점검, 검색 로봇도 주소가 매번 달라 저마다
+'새 방문자' 가 됐다. 2026-12-23 에는 점검만으로 서른 명쯤 늘어 보였다.
+브라우저 이름표(User-Agent)를 보고 사람이 쓰는 것만 센다.
 """
 import hashlib
 import os
+import re
 import time
 from datetime import datetime, timezone, timedelta
 from threading import Lock
@@ -55,6 +62,18 @@ _daily_요청: dict[str, int] = {}
 
 #: 로그인/비로그인을 갈라 보기 위한 그날치 집계
 _daily_로그인: dict[str, set[str]] = {}
+
+
+#: 사람이 쓰는 브라우저는 모두 엔진 이름을 적는다(삼성 인터넷·카카오톡 안의 창·아이폰 홈 화면 앱까지).
+#: curl·파이썬·업타임 감시는 적지 않는다.
+_엔진 = re.compile(r"AppleWebKit|Gecko/|Trident", re.I)
+#: 엔진 이름까지 적는 로봇. 검색 로봇은 'compatible;' 이나 '+http…' 로 제 정체를 밝힌다.
+#: 배포 뒤 점검은 휴대폰 이름표를 흉내 낼 때도 뒤에 deploy-check 를 붙인다. (CUBOT 은 휴대폰 상표다)
+_로봇 = re.compile(r"(?<!cu)bot\b|crawl|spider|compatible;|\+https?://|headless|lighthouse|vercel|deploy-check", re.I)
+
+
+def 사람의_브라우저인가(ua: str) -> bool:
+    return bool(_엔진.search(ua or "")) and not _로봇.search(ua)
 
 
 def _today() -> str:
@@ -123,17 +142,20 @@ def 방문자_열쇠(user_id: "int | None", ip: str, ua: str, 날짜: str) -> st
 
 
 def mark_visit(user_id: "int | None", ip: str = "", ua: str = "") -> None:
-    """방문 하나를 센다. 로그인 여부와 상관없이 부른다."""
+    """방문 하나를 센다. 로그인 여부와 상관없이 부른다.
+
+    로봇은 요청 수(서버가 일한 양)에만 넣고 방문자로는 안 센다. 로그인했으면 이름표와 상관없이 사람이다."""
     now_mono = time.monotonic()
     today = _today()
     열쇠 = 방문자_열쇠(user_id, ip, ua, today)
+    사람 = bool(user_id) or 사람의_브라우저인가(ua)
     처음보는날 = today not in _daily
     with _lock:
         _daily_요청[today] = _daily_요청.get(today, 0) + 1
         오늘것 = _daily.setdefault(today, set())
         # 담을 자리가 꽉 찼는데 처음 보는 방문자면, 세지 못하고 넘어간다.
         # 숫자가 조금 모자라게 나오는 편이 프로세스가 죽는 것보다 낫다.
-        if 열쇠 in 오늘것 or len(오늘것) < MAX_FINGERPRINTS:
+        if 사람 and (열쇠 in 오늘것 or len(오늘것) < MAX_FINGERPRINTS):
             오늘것.add(열쇠)
             _last_seen[열쇠] = now_mono
             if user_id:
