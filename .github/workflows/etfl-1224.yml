@@ -1,0 +1,44 @@
+name: 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/etfl-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 점검
+        run: |
+          cat > p.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          def 물음(u):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13)", "Accept": "application/json", "Referer": "https://m.stock.naver.com/"}), timeout=12) as f:
+                      b = f.read(); return u, f.status, b.decode("utf-8", "replace"), round(time.time() - t, 2)
+              except urllib.error.HTTPError as e: return u, e.code, e.read()[:160].decode("utf-8", "replace"), round(time.time() - t, 2)
+              except Exception as e: return u, type(e).__name__, "", round(time.time() - t, 2)
+          A = "https://api.stock.naver.com"; B = "https://stock.naver.com/api"; M = "https://m.stock.naver.com/front-api"
+          들 = [
+            A + "/stock/exchange/NYSE/etf?page=1&pageSize=5", A + "/stock/exchange/AMEX/marketValue?page=1&pageSize=5", A + "/stock/exchange/NASDAQ/etf?page=1&pageSize=5",
+            A + "/stock/nation/USA/etf?page=1&pageSize=5", A + "/stock/nation/USA/marketValue?page=1&pageSize=5", A + "/etf/nation/USA/marketValue?page=1&pageSize=5",
+            A + "/etf/exchange/NYSE?page=1&pageSize=5", A + "/etf/exchange/AMEX/marketValue?page=1&pageSize=5", A + "/etf/USA/marketValue?page=1&pageSize=5", A + "/etf/marketValue?page=1&pageSize=5", A + "/etf?page=1&pageSize=5",
+            A + "/worldstock/etf?page=1&pageSize=5", A + "/etf/worldstock/USA?page=1&pageSize=5", A + "/stock/etf/USA/marketValue?page=1&pageSize=5",
+            B + "/foreign/market/stock/global?nation=usa&tradeType=ALL&orderType=marketValue&startIdx=0&pageSize=5", B + "/foreign/market/etf/global?nation=usa&tradeType=ALL&orderType=marketValue&startIdx=0&pageSize=5",
+            B + "/foreign/market/etf?nation=usa&orderType=marketValue&startIdx=0&pageSize=5", B + "/foreign/market/USA/etf?orderType=marketValue&startIdx=0&pageSize=5", B + "/foreign/etf/list?nation=USA&startIdx=0&pageSize=5",
+            B + "/stockSecurity/etfs/v2/foreign?page=1&pageSize=5", B + "/stockSecurity/etfs/v2/foreign/list?page=1&pageSize=5", B + "/stockSecurity/etfs/v2/foreign/SCHD.K/composition", B + "/stockSecurity/etfs/v2/foreign/SCHD.K",
+            B + "/stockSecurity/etfs/v2/foreign/ranking?page=1&pageSize=5", B + "/securityFe/api/etf/foreign?page=1",
+            M + "/worldstock/etf/list?nationType=USA&page=1&pageSize=5", M + "/stock/worldstock/etf/list?nationType=USA&sortType=MARKET_VALUE&page=1&pageSize=5", M + "/worldstock/marketValue/etf?nation=USA&page=1&pageSize=5",
+            A + "/stock/SCHD.K/integration", A + "/etf/SCHD.K/integration",
+          ]
+          with ThreadPoolExecutor(6) as p: 답들 = list(p.map(물음, 들))
+          for u, s, b, t in 답들: print("@@", s, len(b), t, u.replace("https://", "")[:120], "|", b[:420].replace("\n", " ") if s == 200 else b[:90], flush=True)
+          for u, s, b, t in 답들:
+              if s == 200 and "AMEX/marketValue" in u and "/stock/exchange" in u:
+                  j = json.loads(b); print("@@ AMEX 수", {k: v for k, v in j.items() if not isinstance(v, (list, dict))}, [(x.get("symbolCode"), x.get("stockEndType"), x.get("reutersCode")) for x in j.get("stocks", [])], flush=True)
+          PY
+          python3 p.py
