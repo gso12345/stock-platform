@@ -1,0 +1,34 @@
+name: 점검(임시) — 예상치의 돈 단위
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/cur-1223f.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q yfinance==1.7.0
+      - name: 야후(읽기만)
+        shell: python
+        run: |
+          import time, yfinance as yf
+          def 재기(f):
+              t = time.time()
+              try: v = f()
+              except Exception as e: v = f"{type(e).__name__}: {str(e)[:80]}"
+              return v, time.time() - t
+          for s in ("AAPL", "CAVA", "CELH", "DUOL", "TSM", "ASML", "SPOT", "ONON", "BIRK", "RY", "NVO", "SONY", "BABA", "SE", "CPNG", "SHOP", "SAP", "ARM", "KOS", "RKLB", "005930.KS", "247540.KQ"):
+              t = yf.Ticker(s)
+              달력, t1 = 재기(lambda: t.calendar); 달력 = 달력 if isinstance(달력, dict) else {"오류": 달력}
+              ee, t2 = 재기(lambda: t.earnings_estimate); re_, t3 = 재기(lambda: t.revenue_estimate)
+              정, t4 = 재기(lambda: t.info)
+              def 줄(d):
+                  if isinstance(d, str): return d
+                  if d is None or d.empty: return None
+                  r = d.iloc[0]; return (d.index[0], r.get("avg"), r.get("currency"))
+              print(s, "| 달력", 달력.get("Earnings Average"), 달력.get("Revenue Average"), 달력.get("오류", ""), f"{t1:.2f}s | EPS", 줄(ee), f"{t2:.2f}s | 매출", 줄(re_), f"{t3:.2f}s | 장부", (정.get("financialCurrency"), 정.get("currency")) if isinstance(정, dict) else 정, f"{t4:.2f}s", flush=True)
