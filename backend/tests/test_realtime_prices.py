@@ -218,7 +218,7 @@ class Test백그라운드_부하:
         assert 멈춤, "아무도 안 쓰는 동안에도 갱신이 계속 돈다"
 
     def test_아무도_안_써도_덜_찬_표는_마저_채운다(self, monkeypatch):
-        """예전에는 이것까지 같이 쉬었다 — 새벽에 배포로 다시 뜬 서버는 아침까지 한 종목도 더 못 채웠다. 진짜 루프를
+        """예전에는 이것까지 같이 쉬었다 — 배포로 다시 뜬 서버는 아무도 안 오는 동안 한 종목도 더 못 채웠다. 진짜 루프를
         돌려 본다: 쉬는 동안 한 바퀴마다 채우기만 부르고 다른 갱신은 하나도 안 한다"""
         class 그만(Exception):
             pass
@@ -248,7 +248,7 @@ class Test백그라운드_부하:
         from app.services.screening import service as 스크리닝
         찼나, 훑음, 원천 = [False], [], []
         monkeypatch.setattr(rs, "전종목_채움", lambda: 찼나[0])
-        monkeypatch.setattr(스크리닝, "빈자리_채우기", lambda: 원천.append(1))
+        monkeypatch.setattr(스크리닝, "원천_돌리기", 원천.append)
         monkeypatch.setattr(scheduler, "_채우기일", None)
 
         async def 돌려보기():
@@ -261,7 +261,7 @@ class Test백그라운드_부하:
             for c in range(61, 121):                                      # 쉬는 10분
                 await asyncio.wait_for(scheduler._쉬는동안_채우기(c), 5)
                 await asyncio.sleep(0)
-            assert 훑음 == [1] and len(원천) == 10, "10분에 한 번 훑고, 스크리닝 원천은 1분마다 본다"
+            assert 훑음 == [1] and 원천 == [True] * 10, "10분에 한 번 훑고, 스크리닝 원천은 1분마다 못 받은 것만 본다"
             await scheduler._쉬는동안_채우기(150)
             await asyncio.sleep(0)
             assert 훑음 == [1], "앞의 훑기가 아직 도는데 또 띄웠다"

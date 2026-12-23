@@ -1673,7 +1673,7 @@ class YFinanceService:
 
     def 스크리닝_전체(self, market: str, 새로: bool = True) -> list:
         """시장 전체의 스크리닝 줄. **조건과 상관없이** 같다 — 조건은 그 뒤에 거른다.
-        새로=False — 지난 사진만 돌려주고 새로 찍지 않는다(아무도 안 쓰는 동안 표만 다시 짓는 screening.빈자리_채우기).
+        새로=False — 지난 사진만 돌려주고 새로 찍지 않는다(아무도 안 쓰는 동안 표만 다시 짓는 screening.원천_돌리기).
 
         예전에는 누를 때마다 300종목 넘게 줄을 다시 모았다. 종목마다 30분
         캐시가 있었지만, 30분이 지나거나 서버가 깨어나면(메모리가 빈다)
@@ -1723,6 +1723,10 @@ class YFinanceService:
         if 짓기 is None or _스크리닝_사진.get(market) is not None:
             return None
         return {"done": 짓기["받은"], "total": 짓기["전체"]}
+
+    def 스크리닝_찍는중(self, market: str) -> bool:
+        """뒤에서 사진을 새로 찍는 중인가(시세만이든 통째로든) — 다 찍으면 표의 가격이 바뀐다"""
+        return market in _스크리닝_새로찍는중
 
     def 스크리닝_찍은때(self, market: str) -> Optional[float]:
         """지금 사진의 시세가 언제 것인가(유닉스 초) — 화면이 'N분 전 시세' 로 적는다"""

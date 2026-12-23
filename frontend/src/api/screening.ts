@@ -90,6 +90,8 @@ export interface 스크리닝응답 {
   building?: { done: number; total: number } | null;
   /** 시장 자료가 없는데 야후에서 한 줄도 못 받았다 — '맞는 종목 없음' 이 아니다 */
   failed?: boolean;
+  /** 서버가 뒤에서 표를 새로 짓거나 시세를 새로 받는 중 — 이 답은 곧 낡는다(한참 만에 연 사람이 받는 첫 답) */
+  renewing?: boolean;
   /** 시세가 언제 것인가(유닉스 초) — 서버가 5분마다 묶음 시세로 새로 받는다 */
   as_of?: number | null;
 }

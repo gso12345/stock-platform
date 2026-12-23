@@ -360,8 +360,8 @@ class TestETF탭:
     def test_ETF_표는_미리_짓지_않고_있을_때만_원천을_돌린다(self, monkeypatch):
         지음, 챙김 = [], []
         monkeypatch.setattr(S, "원천_받기", True)
-        monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장: 지음.append(시장))
-        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장: 챙김.append(시장))
+        monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장, 빈것만: 지음.append(시장))
+        monkeypatch.setattr(S, "_원천_챙기기", lambda 시장, 빈것만: 챙김.append(시장))
         for 시장 in ("KR", "US", "ETF"):
             S._표.pop(시장, None)
         S.원천_돌리기()

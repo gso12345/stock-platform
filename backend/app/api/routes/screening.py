@@ -153,11 +153,14 @@ async def run_screening(request: Request, req: ScreeningRequest):
         "failed": not len(표) and 짓는중 is None and yf_service.스크리닝_못받음(req.market),
         #: 시세가 언제 것인가(유닉스 초) — 가격은 5분마다 묶음 시세로 새로 받는다
         "as_of": yf_service.스크리닝_찍은때(req.market),
+        #: 뒤에서 표를 새로 짓거나 시세를 새로 받는 중 — 이 답은 곧 낡는다. 한참 만에 연 사람이 받는 첫 답이 그렇다.
+        #: 화면이 몇 초 뒤 다시 묻는다(예전엔 무엇을 누를 때까지 몇 시간 전의 표가 그대로였다)
+        "renewing": (not 스크리닝.지금_표인가(req.market, 표)) or yf_service.스크리닝_찍는중(req.market),
     }
     # 받는 중이거나 못 받은 답은 남겨 두지 않는다 — 남기면 다 받은 뒤에도 그 답이 나간다. 원천이 새로 와
     # 뒤에서 표를 새로 만드는 동안 옛 표로 낸 답도 — 남기면 새 표가 1분 더 늦게(원천이 오고 2분 뒤에야) 보였다.
     # 남겨도 1분만 — 가격을 5분마다 새로 받는데 답을 5분 남기면 10분 전 시세가 나간다
-    if 짓는중 is None and not payload["failed"] and 스크리닝.지금_표인가(req.market, 표):
+    if 짓는중 is None and not payload["failed"] and not payload["renewing"]:
         cache.set(ck, payload, 60)
     return payload
 

@@ -170,8 +170,13 @@ export default function Screening() {
     placeholderData: (앞, 앞질의) =>
       (앞질의?.queryKey[1] as 스크리닝요청 | undefined)?.market === 시장 ? 앞 : undefined,
     /* 서버가 그 시장을 처음 받는 중이면(배포 직후·처음 여는 시장 — 1~3분) 받은 것부터 오고,
-       다 받을 때까지 곧잘 다시 묻는다 */
-    refetchInterval: (q) => (q.state.data?.building ? 3000 : false),
+       다 받을 때까지 곧잘 다시 묻는다. 한참 만에 열면 옛 표가 먼저 오고 서버가 뒤에서 새로 짓는다 —
+       예전엔 무엇을 누를 때까지 그 옛 숫자가 그대로였다. 서버가 끝내 못 지으면 열두 번(2분)에서 그친다 */
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      if (d?.building) return 3000;
+      return d?.renewing && q.state.dataUpdateCount < 12 ? 10_000 : false;
+    },
   });
 
   const 줄들 = 결과.data?.results ?? [];
