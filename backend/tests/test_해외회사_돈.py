@@ -464,9 +464,22 @@ class Test배당수익률:
         ({"trailingAnnualDividendRate": 3.6}, 100.0, 3.6),
         ({"trailingAnnualDividendRate": 0.0}, 100.0, 0.0),                   # 배당을 안 준다 — '모름' 이 아니다
         ({"yield": 0.0118, "dividendYield": 1.18}, 600.0, 1.18),             # ETF 는 비율로 온다
+        ({"yield": 0.0298, "trailingAnnualDividendRate": 0.0}, 34.475, 2.98),        # SCHD — 연 배당금 칸은 0 이다
+        ({"yield": 0.010299999, "trailingAnnualDividendRate": 5.662}, 730.3, 1.03),  # SPY — 그 칸으로는 0.78%
+        ({"yield": 0.0047, "trailingAnnualDividendRate": 1.77}, 672.48, 0.47),       # QQQ — 예전엔 47% 라 버렸다
+        ({"yield": 1.52, "trailingAnnualDividendRate": 0.0}, 9.0, 152.0),            # 1 이 넘는 비율도 비율이다(옵션 배당 ETF)
         ({}, 100.0, None), ({"dividendRate": 1.0}, None, None)])
     def test_연_배당금을_시세로_나눈다(self, info, 시세, 나온):
         assert YS._배당수익률(info, 시세) == 나온
+
+    def test_ETF_는_시세가_바뀌어도_맞는다(self):
+        """가격만 새로 받을 때 연 배당금으로 다시 나눈다 — 그 칸이 0 이면 받아 둔 2.98% 가 5분 만에 0% 가 됐다"""
+        날들 = pd.date_range("2026-01-02", periods=40, freq="B")
+        시세 = pd.DataFrame({"Close": [34.475] * 40, "Volume": [1000] * 40}, index=날들)
+        줄 = YS.스크리닝줄("SCHD", "ETF", {"longName": "SCHD", "yield": 0.0298, "trailingAnnualDividendRate": 0.0}, 시세)
+        assert (줄["dividend_yield"], 줄["dividend_rate"]) == (2.98, pytest.approx(1.0274, abs=0.001))
+        YS._시세_덮기(줄, {"price": 34.475 * 2})
+        assert 줄["dividend_yield"] == 1.49
 
 
 # ── 핀허브 ─────────────────────────────────────────────────────
