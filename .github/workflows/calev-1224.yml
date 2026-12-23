@@ -1,0 +1,53 @@
+name: 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/calev-1224.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 점검
+        run: |
+          pip install -q curl_cffi 2>&1 | tail -1
+          cat > p.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          from curl_cffi import requests as R
+          def 물음(u):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as f:
+                      b = f.read(); return f.status, b, round(time.time() - t, 2)
+              except urllib.error.HTTPError as e: return e.code, e.read()[:200], round(time.time() - t, 2)
+              except Exception as e: return type(e).__name__, b"", round(time.time() - t, 2)
+          하루 = 86400000; a = int(time.time() * 1000) // 하루 * 하루
+          밑 = "https://query1.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?modules=earnings&lang=en-US&region=US&startDate=%d&endDate=%d&countPerDay=%d"
+          def 풀기(b):
+              try: return json.loads(b)["finance"]["result"]["earnings"]
+              except Exception: return []
+          for 더 in ("&tickersFilter=CAVA,AAPL,TSM,CELH,DUOL,GE", "&tickers=CAVA,AAPL,TSM", "&symbols=CAVA,AAPL,TSM", "&tickerFilter=CAVA"):
+              s, b, t = 물음(밑 % (a, a + 120 * 하루, 25) + 더); d = 풀기(b)
+              줄 = [r for x in d for r in x["records"]]
+              print("@@ 거르기", 더, s, len(b), t, "날", len(d), "줄", len(줄), [(r["ticker"], x["timestampString"], r.get("quarter"), r.get("epsEstimate"), r.get("dateIsEstimate")) for x in d for r in x["records"] if r["ticker"] in ("CAVA", "AAPL", "TSM", "CELH", "DUOL", "GE")][:10], flush=True)
+          for 수 in (100, 250, 1000):
+              s, b, t = 물음(밑 % (a, a + 120 * 하루, 수)); d = 풀기(b); 줄 = [r for x in d for r in x["records"]]
+              print("@@ 통째", 수, s, len(b), t, "날", len(d), "줄", len(줄), "다", sum(x.get("totalCount") or 0 for x in d), "마지막", d[-1]["timestampString"] if d else None, "가장 많은 날", max((x.get("totalCount") or 0 for x in d), default=0), flush=True)
+          # 열쇠·쿠키 없이 브라우저 흉내만으로 되는 곳인가
+          s = R.Session(impersonate="chrome")
+          for u in ("https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=5d&interval=1d", "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/AAPL?symbol=AAPL&type=annualNetIncome&period1=1483142400&period2=1799999999", "https://query1.finance.yahoo.com/v1/finance/search?q=AAPL&newsCount=3", "https://query2.finance.yahoo.com/v8/finance/chart/NOPE123?range=5d&interval=1d", "https://query1.finance.yahoo.com/v7/finance/options/AAPL", "https://finance.yahoo.com/xhr/ncp?queryRef=latestNews&serviceKey=ncp_fin"):
+              r = s.get(u, timeout=12); print("@@ 쿠키없이", u.split("?")[0][-40:], r.status_code, len(r.content), "쿠키", len(list(s.cookies.jar)), flush=True)
+          r = s.get("https://fc.yahoo.com", timeout=12, allow_redirects=True); print("@@ 쿠키", r.status_code, [(c.name, c.domain, c.expires and round((c.expires - time.time()) / 86400)) for c in s.cookies.jar], flush=True)
+          k = s.get("https://query2.finance.yahoo.com/v1/test/getcrumb", timeout=12).text; k1 = s.get("https://query1.finance.yahoo.com/v1/test/getcrumb", timeout=12).text
+          print("@@ 두 집의 열쇠가 같나", k == k1, len(k), flush=True)
+          # 쿠키와 열쇠를 다른 세션에 옮겨 심어도 되나(서버가 다시 떴을 때)
+          s2 = R.Session(impersonate="chrome")
+          for c in s.cookies.jar: s2.cookies.set(c.name, c.value, domain=c.domain, path=c.path)
+          r = s2.get("https://query2.finance.yahoo.com/v10/finance/quoteSummary/CAVA", params={"modules": "calendarEvents", "crumb": k}, timeout=12)
+          print("@@ 옮겨 심은 열쇠", r.status_code, r.text[:160], flush=True)
+          r = s2.get("https://query2.finance.yahoo.com/v10/finance/quoteSummary/CAVA", params={"modules": "calendarEvents", "crumb": "Too Many Requests"}, timeout=12); print("@@ 틀린 열쇠", r.status_code, r.text[:120], flush=True)
+          r = s2.get("https://query2.finance.yahoo.com/v10/finance/quoteSummary/SPY", params={"modules": "calendarEvents", "crumb": k}, timeout=12); print("@@ 없는 모듈", r.status_code, r.text[:160], flush=True)
+          PY
+          python3 p.py
