@@ -68,12 +68,23 @@ class Test재무표:
         assert not [k for k in 값 if k.endswith("OperatingRevenue")]
 
     def test_맞는_회사는_그대로(self):
-        """한 분기만 어긋나는 회사가 있다(4분기를 연간에서 빼서 낸 값) — 연간이 맞으면 야후의 영업수익이 매출이다"""
-        맞음 = {"annualOperatingRevenue": {"2025-12-31": 100.0}, "annualOperatingIncome": {"2025-12-31": 20.0},
-              "annualTotalExpenses": {"2025-12-31": 80.0}, "quarterlyOperatingRevenue": {"2025-12-31": 30.0},
-              "quarterlyOperatingIncome": {"2025-12-31": 3.0}, "quarterlyTotalExpenses": {"2025-12-31": 20.0}}
+        맞음 = {"annualOperatingRevenue": {"2024-12-31": 90.0, "2025-12-31": 100.0}, "annualOperatingIncome": {"2025-12-31": 20.0},
+              "annualTotalExpenses": {"2025-12-31": 80.0}, "quarterlyOperatingRevenue": {"2025-12-31": 30.0}}
         값 = _모음(맞음)
-        assert not [k for k in 값 if k.endswith("TotalRevenue")] and 값["quarterlyOperatingRevenue"]["2025-12-31"][0] == 30.0
+        assert not [k for k in 값 if k.endswith("TotalRevenue")]
+        assert 값["annualOperatingRevenue"] == {"2024-12-31": (90.0, "USD"), "2025-12-31": (100.0, "USD")}, \
+            "총비용을 모르는 해도 지우지 않는다"
+
+    def test_분기만_어긋난_회사는_분기만(self):
+        """스냅(실제 숫자) — 연간은 총매출인데 분기는 광고 매출이고, 4분기는 연간에서 셋을 뺀 값이라 거꾸로 크다"""
+        스냅 = {"annualOperatingRevenue": {"2025-12-31": 5.931}, "annualOperatingIncome": {"2025-12-31": -0.5},
+              "annualTotalExpenses": {"2025-12-31": 6.431},
+              "quarterlyOperatingRevenue": {"2025-09-30": 1.317, "2025-12-31": 2.230},
+              "quarterlyOperatingIncome": {"2025-09-30": -0.128, "2025-12-31": 0.05},
+              "quarterlyTotalExpenses": {"2025-09-30": 1.635, "2025-12-31": 1.666}}
+        값 = _모음(스냅)
+        assert {날: round(v, 3) for 날, (v, _) in 값["quarterlyTotalRevenue"].items()} == {"2025-09-30": 1.507, "2025-12-31": 1.716}
+        assert "annualTotalRevenue" not in 값 and 값["annualOperatingRevenue"]["2025-12-31"][0] == 5.931
 
     def test_야후가_총매출을_다시_주면_그것을(self):
         값 = _모음({**쿠팡, "annualTotalRevenue": {"2025-12-31": 346.0}})
