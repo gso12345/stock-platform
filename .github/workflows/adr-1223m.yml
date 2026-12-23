@@ -1,0 +1,62 @@
+name: 점검(임시) — 해외 회사 지표
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/adr-1223m.yml"]
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q yfinance==1.7.0
+      - name: 야후 — 국내 종목의 돈 이름표와 환율
+        shell: python
+        run: |
+          import time, collections
+          import yfinance as yf
+          D = yf.data.YfData(); B = "https://query2.finance.yahoo.com"; now = (int(time.time()) // 86400 + 1) * 86400
+          for s in ["005930.KS", "000660.KS", "247540.KQ", "035420.KS", "105560.KS", "950160.KQ", "950170.KQ", "950140.KQ", "900270.KQ", "900250.KQ", "950210.KS", "950190.KQ"]:
+              try:
+                  j = D.get(url=f"{B}/ws/fundamentals-timeseries/v1/finance/timeseries/{s}", params={"symbol": s, "type": "annualOperatingRevenue,annualTotalRevenue,annualNetIncome,quarterlyOperatingRevenue,annualStockholdersEquity", "period1": 1483142400, "period2": now}).json()["timeseries"]["result"]
+                  돈, 끝 = collections.Counter(), {}
+                  for x in j:
+                      for k, v in x.items():
+                          if k in ("meta", "timestamp") or not isinstance(v, list): continue
+                          for p in v:
+                              if p: 돈[p.get("currencyCode")] += 1; 끝[k] = (p["asOfDate"], p["reportedValue"]["raw"])
+                  t = yf.Ticker(s); r = t.revenue_estimate; e = t.earnings_estimate
+                  print(s, dict(돈), 끝.get("annualOperatingRevenue") or 끝.get("annualTotalRevenue"), "| 추정 돈", (e["currency"].iloc[0] if "currency" in e else None), (r["currency"].iloc[0] if "currency" in r else None), flush=True)
+              except Exception as ex: print(s, "실패", type(ex).__name__, str(ex)[:100])
+          for c in ("USDKRW=X", "JPYKRW=X", "CNYKRW=X", "TWDUSD=X", "ILSUSD=X", "CLPUSD=X", "KZTUSD=X", "ARSUSD=X", "MXNUSD=X"):
+              try:
+                  r = D.get(url=f"{B}/v8/finance/chart/{c}", params={"period1": now - 6 * 366 * 86400, "period2": now, "interval": "1mo", "events": "div,splits,capitalGains", "includePrePost": "false"}).json()["chart"]["result"][0]
+                  i = r["indicators"]; a = ((i.get("adjclose") or [{}])[0] or {}).get("adjclose"); q = i["quote"][0]["close"]
+                  print(c, r["meta"].get("currency"), "달수", len(q), "adj", a[-1] if a else None, "close", q[-3:], [time.strftime("%Y-%m-%d %H:%M", time.gmtime(x)) for x in r["timestamp"][-3:]])
+              except Exception as ex: print(c, "실패", type(ex).__name__, str(ex)[:100])
+      - name: 운영 — 지금 보이는 값(읽기만)
+        shell: python
+        run: |
+          import json, time, urllib.request, urllib.error
+          API = "https://stock-platform-ksmu.onrender.com/api/v1"
+          def 받기(길, 몸=None, 시한=60):
+              t = time.time()
+              q = urllib.request.Request(API + 길, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile", "Content-Type": "application/json"}, data=json.dumps(몸).encode() if 몸 else None)
+              try:
+                  with urllib.request.urlopen(q, timeout=시한) as r: return r.status, json.loads(r.read()), time.time() - t
+              except urllib.error.HTTPError as e: return e.code, {}, time.time() - t
+              except Exception as e: return -1, {}, time.time() - t
+          칸 = ("price", "market_cap", "per", "pbr", "psr", "bps", "eps", "ev_ebitda", "ev_revenue", "enterprise_value", "forward_per", "roe")
+          for c in ("TSM", "ASML", "HSBC", "SAP", "TM", "SONY", "BABA", "KB"):
+              s, d, t = 받기(f"/stocks/US/{c}/detail"); print(c, "상세", s, f"{t:.2f}s", {k: d.get(k) for k in 칸}, flush=True)
+              s, f, t = 받기(f"/stocks/US/{c}/fundamentals"); print(c, "지표", s, f"{t:.2f}s", {k: f.get(k) for k in 칸}, flush=True)
+              s, v, t = 받기("/screening/run", {"market": "US", "q": c, "limit": 5})
+              for r in (v.get("results") or []):
+                  if r.get("symbol") == c: print(c, "스크리닝", {k: r.get(k) for k in ("country", "market_cap", "per", "pbr", "ps_ratio", "eps", "ev_ebitda", "revenue", "fin_currency", "fin_fx", "fin_years", "rev_hist")}, flush=True)
+              time.sleep(1.2)
+          for c in ("TSM", "ASML"):
+              s, m, t = 받기(f"/stocks/US/{c}/metrics-history"); print(c, "추이", s, f"{t:.2f}s", [{k: r.get(k) for k in ("period", "revenue", "eps", "bps", "period_close", "per", "pbr", "psr")} for r in (m.get("annual") or [])], flush=True)
+          s, v, t = 받기("/screening/run", {"market": "US", "limit": 1}); print("미국 표", v.get("total"))
