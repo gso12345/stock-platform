@@ -38,6 +38,10 @@ function 성장률(이번: number | null, 앞: number | null): number | null {
   return 소수(((이번 - 앞) / Math.abs(앞)) * 100, 2);
 }
 
+/** 숫자가 하나라도 있는 줄인가. 야후는 가장 오래된 해를 값 없이 줄 때가 있다(애플 2022) — 그대로 두면 표 맨 앞에 온통
+ *  '—' 인 열이 선다 */
+const 값있나 = (r: 행) => Object.entries(r).some(([칸, v]) => 칸 !== "period" && 수인가(v));
+
 export function 재무표만들기(
   이력: Record<string, 행[] | undefined> | null | undefined,
   재무: Record<string, 행[] | undefined> | null | undefined,
@@ -58,7 +62,7 @@ export function 재무표만들기(
   /* 표가 지표 이력(야후)만 보던 때, 국내 종목은 야후가 비어 위 막대는 DART 값으로 그려지는데 아래 표는 통째로
      비었다. 재무제표 응답을 두 번째 출처로 쓴다(이미 받아 둔 것). 분기는 DART 의 분기 개념(1분기·반기·3분기)이
      달라 야후와 섞으면 열이 어긋나므로, 야후 쪽이 아예 비었을 때만 쓴다 */
-  const finRaw: 행[] = 재무?.[기간] ?? [];
+  const finRaw: 행[] = 재무?.[기간]?.filter(값있나) ?? [];
   const fin: 행[] = (기간 === "annual" || mh.length === 0) ? finRaw : [];
   const finByPeriod = new Map<string, 행>(fin.map((r) => [periodLabel(String(r.period)), r]));
 

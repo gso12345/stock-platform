@@ -101,7 +101,7 @@ frontend/src
 |---|---|---|
 | `KIS_APP_KEY` · `KIS_APP_SECRET` · `KIS_ACCOUNT_NO` · `KIS_IS_REAL` | 한국투자증권 — 국내 실시간 시세 | 네이버·야후로 받는다 |
 | `FINNHUB_API_KEY` | 미국 실시간 시세 | 야후로 받는다 |
-| `DART_API_KEY` | 국내 공시·재무제표 | 야후 재무제표로 받는다 |
+| `DART_API_KEY` | 국내 공시·재무제표 | 공시는 네이버, 재무제표는 야후로 받는다 |
 | `FMP_API_KEY` | 해외 재무제표 | 야후 재무제표로 받는다 |
 | `ANTHROPIC_API_KEY` | 뉴스 AI 요약 | 요약만 빠진다 |
 

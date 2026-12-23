@@ -274,8 +274,18 @@ class Test상장_확인:
                             + [{"s": "0193W0.KQ", "c": "0193W0"}])
         monkeypatch.setattr(T, "_us_db", [{"s": f"Z{i}"} for i in range(2100)] + [{"s": "BRK-B"}, {"s": "AAPL"}])
         T._기호모음.clear()
+        from app.core.cache import cache
+        cache.set("screen:kr_etf", {"069500": {}}, 60)       # 국내 ETF 목록도 받아 둔 서버
         yield T
         T._기호모음.clear()
+        cache.delete("screen:kr_etf")
+
+    def test_국내_ETF_목록을_아직_못_받았으면_모른다(self, 목록):
+        """막 뜬 서버는 ETF 목록이 비어 있다 — '없는 종목' 이라고 하면 그때 연 국내 ETF 가 실시간 시세를 못 받는다"""
+        from app.core.cache import cache
+        assert 목록.상장됐나("069500", "KR") is None and 목록.상장됐나("999999", "KR") is False
+        cache.delete("screen:kr_etf")
+        assert 목록.상장됐나("069500", "KR") is None and 목록.상장됐나("000001", "KR") is True
 
     def test_있다_없다_모른다(self, 목록):
         T = 목록

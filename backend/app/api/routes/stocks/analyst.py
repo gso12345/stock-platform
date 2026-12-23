@@ -58,6 +58,7 @@ async def _시세돈인_예상치만(답: dict, symbol: str, market: str) -> dic
     """미국 종목의 예상치는 달러로 장부를 쓴다고 아는 회사만 보인다. 야후는 예상치를 그 회사 **장부 돈**으로 준다 —
     TSMC 다음 분기 매출이 1.7조(대만 달러)로 와서, 그대로 '$' 를 붙이면 서른 배 틀린 값이다. EPS 는 회사마다 달라
     (노보노디스크는 덴마크 크로네) 같이 뺀다. 어느 돈인지 모르는 종목도 뺀다 — 틀린 값보다 빈칸이 낫다"""
+    답 = {k: v for k, v in 답.items() if k != "_판"}          # 담는 판은 서버 안쪽 표시다
     if market == "KR" or (답.get("eps_estimate") is None and 답.get("revenue_estimate") is None):
         return 답
     from app.services.fundamentals.fundamentals_service import _스크리닝

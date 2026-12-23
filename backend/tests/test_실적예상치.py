@@ -115,7 +115,8 @@ class Test예상치:
     def test_지금_판의_기록은_하루_동안_그대로(self, client, 야후, monkeypatch):
         monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (
             {"history": [], "upcoming": ["2027-01-14"], "eps_estimate": 7.0, "revenue_estimate": None, "_판": A.실적판}, 2.0))
-        assert client.get("/api/v1/stocks/KR/005930/earnings").json()["eps_estimate"] == 7.0
+        답 = client.get("/api/v1/stocks/KR/005930/earnings").json()
+        assert 답["eps_estimate"] == 7.0 and "_판" not in 답, "담는 판은 서버 안쪽 표시다"
         assert 야후["부른수"] == 0, "담긴 지 두 시간 된 기록이 있는데 야후에 물었다"
 
     def test_숫자가_아니면_빈칸(self, client, 야후):

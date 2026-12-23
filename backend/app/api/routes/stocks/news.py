@@ -7,35 +7,63 @@ import asyncio
 import re
 from typing import Literal
 
-from fastapi import Path, Query, Request, Response
+from fastapi import HTTPException, Path, Query, Request, Response
 
+from app.core import fetchcache
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.fundamentals.dart_service import dart_service
 from app.services.demo_data import DEMO_PRICES
 
-from ._공용 import _run, _SYMBOL_PATTERN, limiter, router_새로, 예산_쓰기
+from ._공용 import _run, _SYMBOL_PATTERN, limiter, router_새로, 바깥_허락, 예산_쓰기
 
 router = router_새로()
+
+#: 공시를 못 받았을 때 이만큼은 다시 안 묻는다(초). 화면이 저절로 두 번 더 묻는 것(0.4·1.2초 뒤)은 막고, 사람이
+#: '다시 시도' 를 누르면 다시 받는다 — 네이버 한 번이라 길게 막을 까닭이 없다
+공시_못받음_초 = 10
+
 
 @router.get("/{market}/{symbol}/disclosures")
 # 제한이 아예 없었다 — 기호만 바꿔 가며 부르면 DART 를 마음껏 두드릴 수 있었다(점검). 종목 화면 한 번에 한 번
 # 부르므로, 1분에 20종목을 넘겨 보는 사람도 안 막히게 60/분
 @limiter.limit("60/minute")
 async def get_disclosures(request: Request, market: Literal["KR","US","ETF"], symbol: str = Path(..., pattern=_SYMBOL_PATTERN)):
-    """국내 공시 목록 (OpenDART)
-    최초 호출 시 전체 기업코드 매핑 파일(corpCode.xml, 수 MB)을 내려받아야 해서
-    일반 API보다 오래 걸릴 수 있다 — 공용 _run(15초)이 아닌 넉넉한 타임아웃 사용.
-    """
-    if market != "KR" or not settings.DART_API_KEY:
+    """국내 공시 목록 — DART(서버에 인증키가 있으면), 아니면 네이버. 못 받으면 503, 정말 없으면 [].
+
+    DART 는 처음 한 번 전체 기업코드 매핑 파일(corpCode.xml, 수 MB)을 내려받아야 해서 일반 API 보다 오래 걸릴 수
+    있다 — 공용 _run(15초)이 아닌 넉넉한 시한을 쓴다. 상장 목록에 없는 종목은 바깥에 안 묻는다."""
+    if market != "KR":
         return []
-    loop = asyncio.get_running_loop()
-    try:
-        return await asyncio.wait_for(
-            loop.run_in_executor(None, dart_service.get_disclosures, symbol), timeout=45
-        )
-    except Exception:
+    from app.core.겹침 import 한번만
+    from app.core.외부예산 import 예산다씀
+    from app.services.listings.ticker_service import 상장됐나
+    코드 = symbol.upper()
+    ck = dart_service.공시열쇠(코드)
+    if (c := cache.get(ck)) is not None:
+        return c
+    if 상장됐나(코드, market) is False:
         return []
+    허락 = 바깥_허락(request, "disclosures")
+
+    async def _받기():
+        return await asyncio.get_running_loop().run_in_executor(
+            None, lambda: dart_service.get_disclosures(코드, 허락=허락))
+
+    답 = None
+    if not fetchcache.빈손인가(ck):
+        try:
+            # 같은 종목을 여럿이 함께 열어도 한 번만 받는다
+            답 = await asyncio.wait_for(한번만(("disclosures", ck), _받기), timeout=45)
+        except 예산다씀:
+            raise
+        except Exception:
+            답 = None
+        if 답 is None:
+            fetchcache.빈손_표시(ck, 공시_못받음_초)
+    if 답 is None:
+        raise HTTPException(503, "공시를 잠시 못 받았어요. 잠시 뒤 다시 시도해 주세요.")
+    return 답
 
 
 # 법인 접미사 (종목명 끝부분) — 해외 종합피드 매칭용 검색어 추출 시 제거
