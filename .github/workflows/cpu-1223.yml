@@ -1,0 +1,120 @@
+name: 점검(임시) — 종목 탭이 쓰는 CPU·바깥 요청
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/cpu-1223.yml"]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/initial-load-performance-2RJGW
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r backend/requirements.txt py-spy 2>&1 | tail -1
+      - name: 재기
+        working-directory: backend
+        run: |
+          cat > /tmp/m.py <<'PY'
+          import os, sys, time, threading, collections, re
+          sys.path.insert(0, os.getcwd())
+          os.environ.setdefault("DATABASE_URL", "sqlite:////tmp/m.db"); os.environ["SECRET_KEY"] = "x" * 40
+          기록 = []; 자물쇠 = threading.Lock()
+          def 남기기(u, t, 코드):
+              with 자물쇠: 기록.append((re.sub(r"crumb=[^&]+", "crumb=…", str(u))[:150], round(time.time() - t, 2), 코드))
+          import httpx, requests
+          for 틀, 이름 in ((httpx.Client, "send"), (requests.Session, "send")):
+              원 = getattr(틀, 이름)
+              def 감싼(self, req, *a, _원=원, **k):
+                  t = time.time()
+                  try: r = _원(self, req, *a, **k); 남기기(req.url, t, r.status_code); return r
+                  except Exception as e: 남기기(req.url, t, type(e).__name__); raise
+              setattr(틀, 이름, 감싼)
+          원a = httpx.AsyncClient.send
+          async def 감싼a(self, req, *a, **k):
+              t = time.time()
+              try: r = await 원a(self, req, *a, **k); 남기기(req.url, t, r.status_code); return r
+              except Exception as e: 남기기(req.url, t, type(e).__name__); raise
+          httpx.AsyncClient.send = 감싼a
+          try:
+              from curl_cffi import requests as cr
+              원c = cr.Session.request
+              def 감싼c(self, method, url, *a, **k):
+                  t = time.time()
+                  try: r = 원c(self, method, url, *a, **k); 남기기(url, t, r.status_code); return r
+                  except Exception as e: 남기기(url, t, type(e).__name__); raise
+              cr.Session.request = 감싼c
+          except Exception as e: print("curl_cffi", e)
+          import app.main
+          from app.db.database import engine
+          app.main._표_준비() if hasattr(app.main, "_표_준비") else None
+          from app.core.느린모듈 import yf, pd, np
+          import yfinance, pandas, numpy, feedparser
+          from fastapi.testclient import TestClient
+          c = TestClient(app.main.app, raise_server_exceptions=False)
+          from app.services.listings import ticker_service as ts
+          try: ts.get_kr_db()
+          except Exception as e: print("목록", type(e).__name__)
+          모두 = collections.Counter()
+          def 한번(길):
+              n = len(기록); t, p = time.time(), time.process_time()
+              r = c.get("/api/v1" + 길)
+              걸, cpu = time.time() - t, time.process_time() - p
+              밖 = 기록[n:]
+              모두[길.split("/")[-1].split("?")[0]] += cpu
+              print(f"{길[:58]:58s} {r.status_code} {걸:6.2f}s CPU {cpu:5.2f}s ({len(r.content) // 1024}KB) 바깥 {len(밖)}번 · 느린 것: " + " | ".join(f"{u.split('//')[-1][:86]} {s}s {k}" for u, s, k in sorted(밖, key=lambda x: -x[1])[:4]), flush=True)
+          for m, s in (("KR", "095340"), ("KR", "263750"), ("KR", "005930"), ("US", "DECK"), ("US", "ANET")):
+              q = f"/stocks/{m}/{s}"
+              print(f"\n== {m}/{s}", flush=True)
+              for 끝 in ["/detail", "/ohlcv?period=3mo&interval=1d", "/financials", "/fundamentals", "/metrics-history", "/forecasts", "/analyst", "/valuation-position", "/news?sort=latest", "/quant-score", "/earnings"] + (["/disclosures"] if m == "KR" else []):
+                  한번(q + 끝)
+          print("\n탭마다 CPU 합(다섯 종목)", {k: round(v, 2) for k, v in 모두.most_common()})
+          if "KRX" in sys.argv:
+              from app.core import pykrx_light
+              from datetime import datetime, timedelta
+              k = pykrx_light.stock()
+              for 코드 in ("095340", "005930"):
+                  for d in range(3):
+                      날 = (datetime.today() - timedelta(days=d)).strftime("%Y%m%d"); t = time.time()
+                      try: df = k.get_market_fundamental(날, 날, 코드); 답 = None if df is None else (len(df), list(df.columns)[:3])
+                      except Exception as e: 답 = f"{type(e).__name__}: {str(e)[:90]}"
+                      print("KRX", 코드, 날, f"{time.time() - t:.2f}s", 답, flush=True)
+              import json
+              머리 = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", "Referer": "https://m.stock.naver.com/"}
+              for u in ("https://m.stock.naver.com/front-api/marketIndex/prices?category=domesticInterest&reutersCode=IRR_CD91&page=1&pageSize=3",
+                        "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=domesticInterest&reutersCode=IRR_CD91",
+                        "https://m.stock.naver.com/front-api/marketIndex/majors", "https://api.stock.naver.com/marketindex/majors/part1", "https://api.stock.naver.com/marketindex/majors/part2",
+                        "https://api.stock.naver.com/marketindex/domesticInterest", "https://api.stock.naver.com/marketindex/domesticInterest/IRR_CD91", "https://m.stock.naver.com/front-api/marketIndex/domesticInterest",
+                        "https://api.stock.naver.com/marketindex/interest", "https://api.stock.naver.com/marketindex/bond", "https://stock.naver.com/api/securityService/marketindex/majors/part2",
+                        "https://finance.naver.com/marketindex/interestDetail.naver?marketindexCd=IRR_CD91", "https://finance.naver.com/marketindex/interestList.naver"):
+                  try:
+                      r = httpx.get(u, headers=머리, timeout=8, follow_redirects=False); print("금리", r.status_code, u.split("//")[1][:90], r.text[:420].replace("\n", " "), flush=True)
+                  except Exception as e: print("금리", type(e).__name__, u, flush=True)
+          PY
+          sudo env "PATH=$PATH" "PYTHONPATH=$PWD" py-spy record -r 150 -f raw -o /tmp/spy.txt -- $(which python) /tmp/m.py KRX 2>/tmp/err.txt | cut -c1-900 || tail -20 /tmp/err.txt
+          sudo chmod a+r /tmp/spy.txt || true
+          python - <<'PY'
+          import collections, re
+          앱, 잎, 속 = collections.Counter(), collections.Counter(), collections.Counter(); 합 = 0
+          for 줄 in open("/tmp/spy.txt", encoding="utf-8", errors="replace"):
+              스택, _, 수 = 줄.rstrip().rpartition(" ")
+              if not 수.isdigit(): continue
+              수 = int(수); 틀 = [re.sub(r":\d+\)", ")", f) for f in 스택.split(";")]
+              if re.search(r"\((select|threading|socket|ssl|selectors)\.py\)$", 틀[-1]) and re.search(r"wait|select|poll|recv|read|acquire", 틀[-1]): continue
+              합 += 수
+              우리 = [f for f in 틀 if "app/" in f and "site-packages" not in f]
+              if 우리: 앱[우리[-1]] += 수
+              for f in set(우리): 속[f] += 수
+              잎[틀[-1]] += 수
+          print("표본(기다림 뺀 것)", 합)
+          for 제목, k in (("앱 함수 — 가장 안쪽", 앱), ("앱 함수 — 품은 것까지", 속), ("잎", 잎)):
+              print("--", 제목)
+              for f, n in k.most_common(28): print(f"   {n / max(합, 1) * 100:5.1f}% {f[:140]}")
+          PY
+      - if: always()
+        run: tail -15 /tmp/err.txt | cut -c1-300 || true
