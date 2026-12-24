@@ -13,6 +13,7 @@ from slowapi import Limiter
 from app.core.제한열쇠 import 제한열쇠
 
 from app.core.deps import require_user
+from app.core.입력 import 수량
 from app.db.database import get_db
 from app.models.stock import PriceAlert
 from app.services.listings.ticker_service import get_display_name
@@ -50,7 +51,7 @@ class 고치기요청(BaseModel):
     하고 끝나기도 쉽다. '8만원 되면 알려줘' 는 한 번에 딱 맞게 잡히는
     값이 아니라 몇 번 만져 보게 되는 값이다."""
     direction: str   = Field(..., pattern=r"^(above|below)$")
-    target:    float = Field(..., gt=0)
+    target:    수량
 
 
 class 알림요청(BaseModel):
@@ -58,7 +59,7 @@ class 알림요청(BaseModel):
     market:    str   = Field(..., pattern=r"^(KR|US|ETF)$")
     name:      str   = Field(default="", max_length=100)
     direction: str   = Field(..., pattern=r"^(above|below)$")
-    target:    float = Field(..., gt=0)
+    target:    수량
 
 
 def _내알림(db: Session, uid: int):

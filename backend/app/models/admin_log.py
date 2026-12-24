@@ -4,7 +4,7 @@
 
     log.info(f"관리자가 게시글 삭제: post_id={post_id}")
 
-ADMIN_USERNAME 은 쉼표로 여러 명을 받는다("admin,gso12345"). 관리자가 둘
+ADMIN_USERNAME 은 쉼표로 여러 명을 받는다. 관리자가 둘
 이상이면 이 줄로는 누가 지웠는지 알 수 없다. 게다가 Render 무료 플랜은
 재시작이 잦아 로그가 곧 흘러가 버린다.
 

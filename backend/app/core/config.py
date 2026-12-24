@@ -1,6 +1,6 @@
 import hashlib
 import logging
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
@@ -42,8 +42,9 @@ class Settings(BaseSettings):
         수 있다(관리자 포함). 게다가 DB 비밀번호를 바꾸면 그 순간 모든 사람의
         토큰이 조용히 무효가 된다.
 
-        그래서 프로덕션에서는 파생하지 않고 아예 못 뜨게 막는다. 조용히
-        약한 키로 도는 것보다 배포가 실패하는 편이 낫다.
+        그래서 프로덕션은 뜰 때 DB(system_settings.jwt_secret)의 무작위 키로 바꿔
+        끼운다(main.lifespan). 파생한 키는 DB 를 못 읽었을 때만 남고, 그때는 오류로
+        알린다(_SECRET_KEY_안내).
         """
         if self.secret_key_from_env():
             return self.SECRET_KEY
@@ -59,6 +60,14 @@ class Settings(BaseSettings):
     def secret_key_from_env(self) -> bool:
         """환경변수(또는 .env)로 SECRET_KEY 를 넣었나 — 기본값 그대로면 거짓"""
         return bool(self.SECRET_KEY) and self.SECRET_KEY != _PLACEHOLDER
+
+    def 관리자_아이디들(self) -> set[str]:
+        """ADMIN_USERNAME 에 적힌 아이디들"""
+        return {a.strip() for a in self.ADMIN_USERNAME.split(",") if a.strip()}
+
+    def 관리자_아이디인가(self, 아이디: str) -> bool:
+        """새 계정에 줄 수 없는 아이디인가 — 대소문자만 다른 것도 막는다(관리자 흉내)"""
+        return 아이디.lower() in {a.lower() for a in self.관리자_아이디들()}
 
     FRONTEND_URL: str = "http://localhost:5173,https://stock-platform-one.vercel.app"
     APP_ENV: str = "development"   # "production"으로 설정하면 CORS strict 모드
@@ -94,11 +103,10 @@ class Settings(BaseSettings):
     # ── 한국은행 ECOS (기준금리/국고채) ─────────────────────
     BOK_API_KEY: str = "sample"   # 무료 가입 후 발급 키 입력, 기본값은 sample
 
-    # ── Anthropic (뉴스 AI 요약) ─────────────────────────
-    ANTHROPIC_API_KEY: str = ""
-
     # ── 관리자 ────────────────────────────────────────────
-    ADMIN_USERNAME: str = ""   # 쉼표 구분 복수 가능: "admin,gso12345"
+    # 관리자로 쓸 아이디(쉼표로 여러 명). **가입을 먼저 하고** 그 아이디를 여기에 적은 뒤 다시 로그인한다 — 여기 적힌
+    # 아이디로는 새로 가입할 수 없다
+    ADMIN_USERNAME: str = ""
 
     # ── 소셜 로그인 (OAuth) ───────────────────────────────
     OAUTH_REDIRECT_BASE: str = "http://localhost:8000"  # 백엔드 콜백 base URL (프로덕션은 실제 백엔드 도메인)
@@ -109,8 +117,8 @@ class Settings(BaseSettings):
     KAKAO_CLIENT_ID:      str = ""
     KAKAO_CLIENT_SECRET:  str = ""
 
-    class Config:
-        env_file = ".env"
+    # .env 에 여기 없는 이름이 있어도 멈추지 않는다 — 코드 곳곳이 os.getenv 로 바로 읽는 조절값도 같은 파일에 적는다
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()

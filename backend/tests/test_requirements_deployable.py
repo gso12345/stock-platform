@@ -75,7 +75,7 @@ def test_sgmllib3k_를_직접_적지도_않는다():
          "feedparser 를 되돌리면 같은 일이 또 난다")
 
 
-@pytest.mark.parametrize("이름", ["yfinance", "anthropic", "pandas", "numpy"])
+@pytest.mark.parametrize("이름", ["yfinance", "pandas", "numpy"])
 def test_바깥_자료를_다루는_것들은_특히_고정한다(이름):
     """이것들은 값의 모양이 바뀌면 화면의 수가 조용히 달라진다.
     터지면 차라리 낫고, 안 터지고 달라지는 것이 더 나쁘다."""

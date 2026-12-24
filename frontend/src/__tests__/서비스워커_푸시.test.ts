@@ -87,6 +87,13 @@ describe("알림을 누르면", () => {
     await sw.보내기("notificationclick", { notification: { close: vi.fn(), data: null } });
     expect(sw.새창).toHaveBeenLastCalledWith("https://app.example/notifications");
   });
+
+  it("다른 사이트 주소면 그리로 가지 않고 알림 화면을 연다", async () => {
+    for (const url of ["https://evil.example/login", "//evil.example/x", "javascript:alert(1)", "http://"]) {
+      await sw.보내기("notificationclick", { notification: { close: vi.fn(), data: { url } } });
+      expect(sw.새창, url).toHaveBeenLastCalledWith("https://app.example/notifications");
+    }
+  });
 });
 
 describe("1:1 메시지 푸시", () => {

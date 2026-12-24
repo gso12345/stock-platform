@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { API미리연결 } from "./src/utils/apiPreconnect";
+import { robots글, sitemap글, 사이트주소, 주소넣기 } from "./src/utils/사이트주소";
 
 function api미리연결플러그인(mode: string): Plugin {
   return {
@@ -15,8 +16,21 @@ function api미리연결플러그인(mode: string): Plugin {
   };
 }
 
+/** 이 사이트의 주소를 index.html 에 넣고, 그 주소로 robots.txt·sitemap.xml 을 만든다 */
+function 사이트주소플러그인(mode: string): Plugin {
+  const 주소 = 사이트주소({ ...process.env, ...loadEnv(mode, process.cwd(), "VITE_") });
+  return {
+    name: "site-url",
+    transformIndexHtml: (html) => 주소넣기(html, 주소),
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: robots글(주소) });
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap글(주소) });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), api미리연결플러그인(mode)],
+  plugins: [react(), api미리연결플러그인(mode), 사이트주소플러그인(mode)],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

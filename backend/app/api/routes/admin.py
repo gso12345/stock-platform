@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session, defer, selectinload
 from sqlalchemy import text
 from pydantic import BaseModel, Field
+from app.core.config import settings
 from app.core.deps import require_user
 from app.db.database import get_db, engine
 from app.models.user import User
@@ -244,7 +245,7 @@ def get_db_stats(_: User = Depends(require_admin)):
             "tables": [{"name": r[0], "bytes": r[1], "pretty": r[2]} for r in table_rows],
         }
     except Exception as e:
-        raise HTTPException(500, f"DB 통계 조회 실패: {str(e)[:200]}")
+        raise HTTPException(500, f"DB 통계 조회 실패: {type(e).__name__}")
 
 
 @router.get("/system")
@@ -264,7 +265,6 @@ def get_system(_: User = Depends(require_admin)):
         db_ok = False
 
     from app.core import security
-    from app.core.config import settings
     return {
         "db_ok":         db_ok,
         "db_latency_ms": db_latency_ms,
@@ -559,7 +559,6 @@ def _가린이메일(이메일: str) -> str:
 
 
 def _sec연락처_상태() -> dict:
-    from app.core.config import settings
     from app.services.fundamentals import sec_frames
     from app.services.market import gurus
     환경 = (getattr(settings, "SEC_USER_AGENT", "") or "").strip()
@@ -622,8 +621,8 @@ def delete_sec_contact(request: Request, db: Session = Depends(get_db), current:
 
 @router.get("/users")
 def get_users(
-    status: str = Query(default="all", pattern="^(all|active|inactive)$"),
-    page:   int = Query(1, ge=1),
+    status: str = Query(default="all", pattern="^(all|active|inactive|admin)$"),
+    page:   int = Query(1, ge=1, le=100_000),
     limit:  int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
@@ -633,6 +632,9 @@ def get_users(
         q = q.filter(User.is_active == True)
     elif status == "inactive":
         q = q.filter(User.is_active == False)
+    elif status == "admin":
+        # 관리자만 — 모르는 관리자가 있는지 한눈에 본다
+        q = q.filter(User.is_admin == True)  # noqa: E712
     total = q.count()
     users = q.offset((page - 1) * limit).limit(limit).all()
     return {
@@ -689,6 +691,33 @@ def toggle_community_ban(request: Request, user_id: int, db: Session = Depends(g
     관리기록(db, current, "user.community_ban", "user", user.id,
              f"{user.username} → {'차단' if user.is_community_banned else '해제'}")
     return {"id": user.id, "is_community_banned": user.is_community_banned}
+
+
+@router.delete("/users/{user_id}/admin")
+@limiter.limit("10/minute")
+def revoke_admin(request: Request, user_id: int, db: Session = Depends(get_db), current: User = Depends(require_admin)):
+    """관리자 권한 내리기.
+
+    권한은 환경변수 ADMIN_USERNAME 에 적힌 아이디가 로그인할 때 켜지고, 거기서 이름을 빼도 DB 에 남는다 — 그 남은
+    것을 여기서 내린다. 서버 주인(환경변수를 고칠 수 있는 사람)이 정한 관리자끼리 서로 밀어내지 못하게:
+      · 지금 ADMIN_USERNAME 에 적힌 관리자만 내릴 수 있다
+      · ADMIN_USERNAME 에 적힌 사람은 못 내린다 — 거기서 먼저 뺀다(안 빼면 다시 로그인할 때 도로 켜진다)"""
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다")
+    if not user.is_admin:
+        raise HTTPException(status_code=400, detail="관리자가 아닙니다")
+    if user.id == current.id:
+        raise HTTPException(status_code=400, detail="자신의 권한은 내릴 수 없습니다")
+    정한관리자 = settings.관리자_아이디들()
+    if current.username not in 정한관리자:
+        raise HTTPException(status_code=403, detail="서버 설정(ADMIN_USERNAME)에 적힌 관리자만 할 수 있습니다")
+    if user.username in 정한관리자:
+        raise HTTPException(status_code=400, detail="서버 설정(ADMIN_USERNAME)에서 이 아이디를 먼저 빼 주세요")
+    user.is_admin = False
+    db.commit()
+    관리기록(db, current, "user.admin_off", "user", user.id, f"{user.username} → 관리자 권한 내림")
+    return {"id": user.id, "is_admin": False}
 
 
 @router.delete("/users/{user_id}")
@@ -927,7 +956,7 @@ def admin_post_likes(
 
 @router.get("/community/posts")
 def admin_list_posts(
-    page:   int           = Query(1, ge=1),
+    page:   int           = Query(1, ge=1, le=100_000),
     limit:  int           = Query(20, ge=1, le=50),
     market: Optional[str] = Query(None),
     db:     Session       = Depends(get_db),
@@ -1032,7 +1061,7 @@ def admin_unblind_post(
 
 @router.get("/community/comments")
 def admin_list_comments(
-    page:    int           = Query(1, ge=1),
+    page:    int           = Query(1, ge=1, le=100_000),
     limit:   int           = Query(20, ge=1, le=50),
     post_id: Optional[int] = Query(None),
     db:      Session       = Depends(get_db),
@@ -1339,7 +1368,7 @@ def delete_popup(popup_id: int, db: Session = Depends(get_db),
 @router.get("/reports")
 def list_reports(
     status: str = Query(default="pending", pattern="^(pending|resolved|dismissed|all)$"),
-    page:  int  = Query(1, ge=1),
+    page:  int  = Query(1, ge=1, le=100_000),
     limit: int  = Query(20, ge=1, le=50),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),

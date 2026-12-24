@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
@@ -195,8 +195,8 @@ class StrategySaveRequest(BaseModel):
     market: str = Field(..., pattern="^(KR|US|ETF)$")
     entry_conditions: 조건묶음
     exit_conditions: 조건묶음
-    stop_loss: Optional[float] = None
-    take_profit: Optional[float] = None
+    stop_loss: Optional[float] = Field(None, ge=0, le=1000, allow_inf_nan=False)
+    take_profit: Optional[float] = Field(None, ge=0, le=1000, allow_inf_nan=False)
     #: 이 전략을 **무엇으로 돌려 봤나** — 종목(또는 유니버스)·기간·자본·투자비중·거래비용.
     #
     #  사용자: "결과나오면 저장을 어떻게해". 예전 저장은 진입·청산 조건만 담아서, 불러오면 종목·기간·자본이 빠진
@@ -523,7 +523,7 @@ async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, 
     #  캐시가 한 번도 안 듣는다
     _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
     #: v2 — 미국 종목은 원화(환율 반영)로 잰다. 예전 판(달러로 잰 것)으로 담아 둔 결과를 주지 않게 열쇠를 바꾼다
-    ck = f"universe_bt:v2:{hashlib.sha1(_재료.encode()).hexdigest()}"
+    ck = f"universe_bt:v2:{hashlib.sha1(_재료.encode(), usedforsecurity=False).hexdigest()}"
     if cached := cache.get(ck):
         return cached
 
@@ -741,7 +741,7 @@ async def run_factor_backtest(request: Request, req: FactorBacktestRequest):
     from app.services.market.yf_service import SP500_SYMBOLS
 
     _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
-    ck = f"factor_bt:{hashlib.sha1(_재료.encode()).hexdigest()}"
+    ck = f"factor_bt:{hashlib.sha1(_재료.encode(), usedforsecurity=False).hexdigest()}"
     if cached := cache.get(ck):
         return cached
     start_dt = datetime.strptime(req.start_date, "%Y-%m-%d")
@@ -803,7 +803,7 @@ async def run_factor_backtest(request: Request, req: FactorBacktestRequest):
 
 @router.get("/results")
 def get_backtest_results(
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user),
 ):

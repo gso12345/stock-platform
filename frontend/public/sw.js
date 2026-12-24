@@ -122,8 +122,14 @@ self.addEventListener("push", (event) => {
 // 알림을 누르면 — 열려 있는 앱 창이 있으면 그 창을 그 화면으로, 없으면 새로 연다
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const 갈곳 = new URL((event.notification.data && event.notification.data.url) || "/notifications",
-                      self.location.origin).href;
+  // 우리 사이트 안의 화면만 연다 — 알림에 담긴 주소가 다른 사이트를 가리키면 알림 목록으로
+  let 갈곳 = `${self.location.origin}/notifications`;
+  try {
+    const 주소 = new URL((event.notification.data && event.notification.data.url) || "/notifications", self.location.origin);
+    if (주소.origin === self.location.origin) 갈곳 = 주소.href;
+  } catch (e) {
+    // 주소 모양이 아니면 알림 목록으로
+  }
   event.waitUntil((async () => {
     const 창들 = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const 창 of 창들) {

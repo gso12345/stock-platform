@@ -11,6 +11,8 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import UserItemsPanel, { 항목이름, type 항목종류 } from "@/components/admin/UserItemsPanel";
 
 import { adminApi, MARKET_COLOR_MAP } from "@/components/admin/adminApi";
+import { useAuthStore } from "@/store/authStore";
+import { 요청실패말 } from "@/utils/errors";
 import Pagination from "@/components/ui/Pagination";
 
 /* ─────────────────────────── 유저 관리 탭 ─────────────────────────── */
@@ -20,7 +22,7 @@ export function UsersTab({ qc }: { qc: QueryClient }) {
      한 번 묻는다 */
   const [확인, set확인] = useState<
     { 종류: "active" | "ban"; id: number; 이름: string; 켬: boolean } | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "admin">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [detailUserId, setDetailUserId] = useState<number | null>(null);
@@ -59,6 +61,8 @@ export function UsersTab({ qc }: { qc: QueryClient }) {
           tabs={[
             { id: "all", label: "전체" }, { id: "active", label: "활성" },
             { id: "inactive", label: "비활성" },
+            /* 모르는 관리자가 있는지 한눈에 본다 — 권한은 상세에서 내린다 */
+            { id: "admin", label: "관리자" },
           ]}
           active={statusFilter}
           onChange={(id) => { setStatusFilter(id as any); setPage(1); }}
@@ -195,7 +199,8 @@ export function UsersTab({ qc }: { qc: QueryClient }) {
 }
 
 export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClose: () => void; qc: QueryClient }) {
-  const [확인, set확인] = useState<"active" | "ban" | null>(null);
+  const [확인, set확인] = useState<"active" | "ban" | "admin" | null>(null);
+  const 내번호 = useAuthStore((s) => s.userId);
   /* 어느 숫자를 펼쳤나. 한 번에 하나만 연다 — 모달 안이라 자리가 좁다 */
   const [펼친것, set펼친것] = useState<항목종류 | null>(null);
   const { data: detail, isLoading, isError: 못받음, error: 실패사유, refetch } = useQuery({
@@ -210,6 +215,10 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
   });
   const communityBanMut = useMutation({
     mutationFn: () => adminApi.toggleCommunityBan(userId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-users"] }); qc.invalidateQueries({ queryKey: ["admin-user-detail", userId] }); },
+  });
+  const 권한내리기 = useMutation({
+    mutationFn: () => adminApi.revokeAdmin(userId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-users"] }); qc.invalidateQueries({ queryKey: ["admin-user-detail", userId] }); },
   });
 
@@ -308,6 +317,21 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
               </div>
             )}
 
+            {/* 관리자 권한 내리기 — 못 내리는 까닭(서버 설정에 적힌 관리자 등)은 서버가 알려 준다 */}
+            {detail.is_admin && detail.id !== 내번호 && (
+              <div className="flex flex-col gap-2 pt-2 border-t border-border">
+                <button onClick={() => { 권한내리기.reset(); set확인("admin"); }} disabled={권한내리기.isPending}
+                  className="py-2 rounded-xl text-xs font-semibold transition-all bg-accent-red/10 text-accent-red hover:bg-accent-red/20 disabled:opacity-50">
+                  관리자 권한 내리기
+                </button>
+                {권한내리기.isError && (
+                  <p role="alert" className="text-xs text-accent-red break-keep">
+                    {요청실패말(권한내리기.error, "권한을 내리지 못했어요. 잠시 후 다시 시도해 주세요")}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* 액션 버튼 */}
             {!detail.is_admin && (
               <div className="flex gap-2 pt-2 border-t border-border">
@@ -335,7 +359,20 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
         )}
       </div>
 
-      {확인 && detail && (
+      {확인 === "admin" && detail && (
+        <ConfirmDialog
+          title="관리자 권한을 내릴까요?"
+          message="관리자 화면에 더는 들어올 수 없게 됩니다. 계정과 기록은 그대로입니다."
+          대상={detail.username}
+          위험
+          확인글="내리기"
+          진행중={권한내리기.isPending}
+          onConfirm={() => { 권한내리기.mutate(); set확인(null); }}
+          onClose={() => set확인(null)}
+        />
+      )}
+
+      {확인 && 확인 !== "admin" && detail && (
         <ConfirmDialog
           title={확인 === "active"
             ? (detail.is_active ? "계정을 정지할까요?" : "계정을 다시 열까요?")

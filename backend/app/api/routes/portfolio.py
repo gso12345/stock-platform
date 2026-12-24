@@ -12,6 +12,7 @@ from app.db.database import get_db
 from app.models.stock import Portfolio, PortfolioItem, PortfolioTrade
 from app.services.portfolio import trades as 매매
 from app.models.user import User
+from app.core import 입력 as 한도
 from app.core.deps import require_user
 from app.services.listings.ticker_service import get_display_name
 from app.services.market.cached_prices import 받아둔시세 as _받아둔시세  # noqa: F401 — 예전 이름
@@ -30,7 +31,7 @@ class PortfolioRequest(BaseModel):
 
 
 class ReorderRequest(BaseModel):
-    order: list[int]
+    order: list[int] = Field(..., max_length=한도.포트폴리오_최대)
 
 
 class PortfolioItemRequest(BaseModel):
@@ -38,11 +39,11 @@ class PortfolioItemRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20, pattern=r"^[A-Za-z0-9.\-가-힣]+$")
     market: str = Field(..., pattern="^(KR|US|ETF)$")
     name: Optional[str] = Field("", max_length=100)
-    shares: float = Field(..., gt=0)
-    avg_price: float = Field(..., ge=0)
+    shares: 한도.수량
+    avg_price: 한도.금액
     currency: str = Field("KRW", pattern="^(KRW|USD)$")
-    input_exchange_rate: Optional[float] = Field(None, ge=0)
-    purchase_date: Optional[str] = Field(None, max_length=10)
+    input_exchange_rate: Optional[한도.환율] = None
+    purchase_date: 한도.날짜 = None
     note: Optional[str] = Field(None, max_length=200)
     asset_class: Optional[str] = Field(None, pattern="^(국내주식|해외주식|채권|금|현금|커버드콜)$")
 
@@ -51,11 +52,11 @@ class 담을보유(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20, pattern=r"^[A-Za-z0-9.\-가-힣]+$")
     market: str = Field(..., pattern="^(KR|US|ETF)$")
     name: Optional[str] = Field("", max_length=100)
-    shares: float = Field(..., gt=0)
-    avg_price: float = Field(..., ge=0)
+    shares: 한도.수량
+    avg_price: 한도.금액
     #: 안 주면 시장으로 — 국내 원, 미국·ETF 달러
     currency: Optional[str] = Field(None, pattern="^(KRW|USD)$")
-    input_exchange_rate: Optional[float] = Field(None, ge=0)
+    input_exchange_rate: Optional[한도.환율] = None
     asset_class: Optional[str] = Field(None, pattern="^(국내주식|해외주식|채권|금|현금|커버드콜)$")
 
 
@@ -103,6 +104,11 @@ def _repair_orphan_items(db: Session, user_id: int) -> None:
     db.commit()
 
 
+def _보유자리(db: Session, user_id: int, 더할수: int = 1) -> None:
+    수 = db.query(func.count(PortfolioItem.id)).filter(PortfolioItem.user_id == user_id).scalar() or 0
+    한도.자리있나(수, 한도.보유종목_최대, "보유 종목은", 더할수)
+
+
 def _valid_portfolio_id(db: Session, portfolio_id: int, user_id: int) -> bool:
     return db.query(Portfolio).filter(
         Portfolio.id == portfolio_id, Portfolio.user_id == user_id,
@@ -124,6 +130,14 @@ def _to_dict(item: PortfolioItem) -> dict:
         "note":              item.note,
         "assetClass":        item.asset_class,
     }
+
+
+#: 공개 포트폴리오에서 남에게 안 보내는 칸 — 나만 보려고 적은 것이다
+_나만보는칸 = ("note", "purchaseDate")
+
+
+def _공개줄(item: PortfolioItem) -> dict:
+    return {k: v for k, v in _to_dict(item).items() if k not in _나만보는칸}
 
 
 def _portfolio_to_dict(pf: Portfolio, count: int) -> dict:
@@ -163,6 +177,7 @@ def create_portfolio(
     current_user: User = Depends(require_user),
 ):
     max_pos = db.query(Portfolio).filter(Portfolio.user_id == current_user.id).count()
+    한도.자리있나(max_pos, 한도.포트폴리오_최대, "포트폴리오는")
     pf = Portfolio(name=req.name, user_id=current_user.id, position=max_pos)
     db.add(pf)
     db.commit()
@@ -460,6 +475,7 @@ def create_item(
         pf_id = req.portfolio_id
     else:
         pf_id = _ensure_portfolio(db, current_user.id).id
+    _보유자리(db, current_user.id)
 
     try:
         item = PortfolioItem(
@@ -482,7 +498,7 @@ def create_item(
         return _to_dict(item)
     except Exception as e:
         db.rollback()
-        log.error(f"포트폴리오 추가 실패 user={current_user.id} symbol={req.symbol}: {e}")
+        log.error("포트폴리오 추가 실패 user=%s: %s", current_user.id, type(e).__name__)
         raise HTTPException(status_code=500, detail="저장 중 오류가 발생했습니다")
 
 
@@ -499,8 +515,10 @@ def create_items_bulk(
     if req.portfolio_id is not None and req.new_portfolio_name:
         raise HTTPException(status_code=400, detail="담을 포트폴리오를 하나만 골라 주세요")
     try:
+        _보유자리(db, current_user.id, len(req.items))
         if req.new_portfolio_name:
             차례 = db.query(Portfolio).filter(Portfolio.user_id == current_user.id).count()
+            한도.자리있나(차례, 한도.포트폴리오_최대, "포트폴리오는")
             pf = Portfolio(name=req.new_portfolio_name.strip() or "새 포트폴리오", user_id=current_user.id, position=차례)
             db.add(pf)
             db.flush()
@@ -577,11 +595,11 @@ def update_item(
 class 매매요청(BaseModel):
     """보유 하나를 더 사거나 판다. 가격·수수료는 그 종목의 돈(원·달러), 환율은 원/달러"""
     side: str = Field(..., pattern="^(buy|sell)$")
-    shares: float = Field(..., gt=0)
-    price: float = Field(..., ge=0)
+    shares: 한도.수량
+    price: 한도.금액
     fx: Optional[float] = Field(None, gt=0, lt=100_000)
-    fee: float = Field(0, ge=0)
-    trade_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    fee: 한도.금액 = 0
+    trade_date: 한도.날짜 = None
     note: Optional[str] = Field(None, max_length=200)
 
 
@@ -615,6 +633,8 @@ def trade_item(
         raise HTTPException(status_code=404, detail="항목을 찾을 수 없습니다")
     if item.currency == "USD" and not req.fx:
         raise HTTPException(status_code=422, detail="달러 종목은 환율을 넣어 주세요")
+    기록수 = db.query(func.count(PortfolioTrade.id)).filter(PortfolioTrade.user_id == current_user.id).scalar() or 0
+    한도.자리있나(기록수, 한도.매매기록_최대, "사고판 기록은")
     날 = req.trade_date or datetime.now().strftime("%Y-%m-%d")
     fx = req.fx if item.currency == "USD" else None
     try:
@@ -726,7 +746,7 @@ def get_public_portfolios(
     result = [{
         "id": pf.id,
         "name": pf.name,
-        "items": [_to_dict(i) for i in 담긴것.get(pf.id, [])],
+        "items": [_공개줄(i) for i in 담긴것.get(pf.id, [])],
     } for pf in portfolios]
 
     if not with_prices:

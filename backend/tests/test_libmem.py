@@ -12,8 +12,11 @@
 import ast
 import builtins
 import inspect
+import json
+import subprocess
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -183,9 +186,12 @@ class Test실제_측정값:
 
     def test_용도를_함께_보여준다(self):
         # 크기만 있으면 '줄여도 되는 것'과 '없으면 안 뜨는 것'을 구분할 수 없다
-        import app.main  # noqa: F401
-        items = {i["name"]: i for i in libmem.report(limit=50)["items"]}
-        붙은것 = [n for n in items if items[n]["purpose"]]
+        # 새 프로세스에서 — 여기서는 앞선 시험이 라이브러리를 먼저 불러 놓아 잴 것이 남지 않았을 수 있다
+        코드 = ("import json, app.main; from app.core import libmem; "
+              "print(json.dumps([i['name'] for i in libmem.report(limit=50)['items'] if i['purpose']]))")
+        r = subprocess.run([sys.executable, "-c", 코드], cwd=Path(__file__).resolve().parents[1],
+                           capture_output=True, text=True, timeout=60)
+        붙은것 = json.loads(r.stdout.splitlines()[-1])
         assert len(붙은것) >= 5, f"용도가 적힌 항목이 {len(붙은것)}개뿐이다"
         assert libmem.PURPOSE["pandas"]
 

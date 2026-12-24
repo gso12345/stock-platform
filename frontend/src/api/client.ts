@@ -1,4 +1,4 @@
-import axios from "axios";
+import { 요청, 요청오류, type 요청설정, type 응답 } from "./http";
 import { 사람칸_모두지우기 } from "./queryPersist";
 
 const BASE = import.meta.env.VITE_API_URL
@@ -26,7 +26,7 @@ const 보통상한 = 30_000;
  *
  *  무료 서버는 한동안 요청이 없으면 잠들고, 깨우는 데만 20~50초가
  *  든다(그래서 진행바도 첫 요청에 25초를 얹는다). 거기에 계산이 더해져
- *  30초를 넘기면 axios 가 요청을 끊는데, 화면에는 '서버에 연결하지
+ *  30초를 넘기면 요청이 끊기는데, 화면에는 '서버에 연결하지
  *  못했습니다' 로 뜬다 — **서버는 멀쩡히 계산 중인데** 고장으로 읽힌다.
  *
  *  유니버스 백테스트도 같은 자리다. 엔진 쪽에 '계산만으로 23초가 걸려
@@ -36,11 +36,6 @@ const 보통상한 = 30_000;
  *  실제로 걸릴 수 있는 최악(깨우기 50초 + 자산 20개 계산 15초)의
  *  두 배쯤 둔다. 이보다 더 걸리면 그때는 정말 뭔가 잘못된 것이다. */
 export const 무거운상한 = 180_000;
-
-const api = axios.create({
-  baseURL: BASE,
-  timeout: 보통상한,
-});
 
 /**
  * 로그인 토큰 없이도 같은 답이 오는 공개 조회 — 종목 상세의 시세·차트·재무·뉴스와 대시보드.
@@ -57,42 +52,73 @@ export function 토큰붙일까(method: string | undefined, url: string | undefi
   return !(방식 === "get" && 공개조회길.test(url ?? ""));
 }
 
-api.interceptors.request.use((config) => {
-  if (!토큰붙일까(config.method, config.url)) return config;
+/** 지금 로그인 토큰 — 없거나 못 읽으면 null */
+function 지금토큰(): string | null {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { state?: { token?: string } };
-      const token = parsed?.state?.token;
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
+    return (raw && (JSON.parse(raw) as { state?: { token?: string } })?.state?.token) || null;
   } catch {
-    // localStorage 파싱 실패 시 무시
+    return null;
   }
-  return config;
-});
+}
 
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      try {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-      } catch {}
-      /* 로그인이 끊겼다 — 디스크에 남겨 둔 그 사람의 목록도 같이 지운다 */
-      사람칸_모두지우기();
-      /* 로그인/회원가입 페이지가 아닐 때만 리다이렉트.
-         왜 갑자기 로그인 화면인지 알려주지 않으면, 사용자는 '데이터가
-         사라졌다'거나 '앱이 고장났다'고 읽는다. 실제로 그런 문의가 있었다. */
-      const path = window.location.pathname;
-      if (!path.includes("/login") && !path.includes("/register")) {
-        window.location.href = "/login?reason=expired";
-      }
-    }
-    return Promise.reject(error);
+/**
+ * 토큰을 새 것으로 바꾸는 일(비밀번호 변경·다른 기기 로그아웃)을 감싼다.
+ *
+ * 서버가 옛 토큰을 막은 순간부터 새 토큰을 받기까지, 옛 토큰으로 이미 나가 있던 요청(알림 수 확인 등)은 401 을 받는다.
+ * 그것을 '로그인이 끊겼다' 로 읽으면 방금 비밀번호를 바꾼 사람이 로그인 화면으로 쫓겨난다.
+ */
+let 토큰교체중 = 0;
+export async function 토큰교체<T>(일: () => Promise<T>): Promise<T> {
+  토큰교체중 += 1;
+  try {
+    return await 일();
+  } finally {
+    토큰교체중 -= 1;
   }
-);
+}
+
+/** 옛 토큰으로 보낸 요청이 받은 401 인가 — 지금은 다른(새) 토큰을 쓰고 있으면 로그인이 끊긴 것이 아니다 */
+function 옛토큰의401(보낸토큰: string | null): boolean {
+  if (토큰교체중 > 0) return true;
+  const 지금 = 지금토큰();
+  return !!보낸토큰 && !!지금 && 보낸토큰 !== 지금;
+}
+
+function 로그인끊김(): void {
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {}
+  /* 로그인이 끊겼다 — 디스크에 남겨 둔 그 사람의 목록도 같이 지운다 */
+  사람칸_모두지우기();
+  /* 로그인/회원가입 페이지가 아닐 때만 리다이렉트.
+     왜 갑자기 로그인 화면인지 알려주지 않으면, 사용자는 '데이터가
+     사라졌다'거나 '앱이 고장났다'고 읽는다. 실제로 그런 문의가 있었다. */
+  const path = window.location.pathname;
+  if (!path.includes("/login") && !path.includes("/register")) {
+    window.location.href = "/login?reason=expired";
+  }
+}
+
+async function 묻기<T>(방식: string, 길: string, 설정?: 요청설정): Promise<응답<T>> {
+  const 토큰 = 토큰붙일까(방식, 길) ? 지금토큰() : null;
+  try {
+    return await 요청<T>(방식, BASE + 길, {
+      timeout: 보통상한, ...설정, headers: 토큰 ? { Authorization: `Bearer ${토큰}` } : undefined,
+    });
+  } catch (e) {
+    if (e instanceof 요청오류 && e.response?.status === 401 && !옛토큰의401(토큰)) 로그인끊김();
+    throw e;
+  }
+}
+
+/** 우리 서버에 묻는 길. 로그인 토큰과 시간 상한을 붙이고, 로그인이 끊겼으면(401) 로그인 화면으로 보낸다 */
+const api = {
+  get: <T = any>(길: string, 설정?: 요청설정) => 묻기<T>("GET", 길, 설정),
+  post: <T = any>(길: string, data?: unknown, 설정?: 요청설정) => 묻기<T>("POST", 길, { ...설정, data }),
+  put: <T = any>(길: string, data?: unknown, 설정?: 요청설정) => 묻기<T>("PUT", 길, { ...설정, data }),
+  patch: <T = any>(길: string, data?: unknown, 설정?: 요청설정) => 묻기<T>("PATCH", 길, { ...설정, data }),
+  delete: <T = any>(길: string, 설정?: 요청설정) => 묻기<T>("DELETE", 길, 설정),
+};
 
 export default api;

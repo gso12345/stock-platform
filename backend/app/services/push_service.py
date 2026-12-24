@@ -22,6 +22,7 @@ import httpx
 from app.core import webpush
 from app.core.config import 앱주소
 from app.core.http import SSL
+from app.core.입력 import 알림기기_최대
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +114,14 @@ def 구독하기(db, user_id: int, 끝점: str, p256dh: str, auth: str, ipo: boo
     줄.brokers = ",".join(증권사) or None
     줄.fail_count = 0
     db.commit()
+    # 한 사람이 끝없이 늘리지 못하게 — 넘으면 가장 오래전에 켠 기기부터 뺀다
+    남길 = [i for (i,) in db.query(PushSubscription.id).filter(PushSubscription.user_id == user_id)
+           .order_by(PushSubscription.id.desc()).limit(알림기기_최대)]
+    if len(남길) == 알림기기_최대:
+        (db.query(PushSubscription)
+         .filter(PushSubscription.user_id == user_id, PushSubscription.id.notin_([*남길, 줄.id]))
+         .delete(synchronize_session=False))
+        db.commit()
     return 줄
 
 

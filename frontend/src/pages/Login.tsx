@@ -7,7 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import Logo from "@/components/layout/Logo";
 import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import { 탈퇴완료표시 } from "@/components/account/AccountWithdraw";
-import type { AxiosError } from "axios";
+import { 요청실패말 } from "@/utils/errors";
 import { use문서제목 } from "@/hooks/use문서제목";
 
 interface LoginResponse {
@@ -71,10 +71,8 @@ export default function Login() {
       login(data.access_token, data.user_id, data.username, data.is_admin ?? false);
       navigate("/");
     } catch (err) {
-      const axiosErr = err as AxiosError<{ detail?: string }>;
-      setError(
-        axiosErr.response?.data?.detail ?? "로그인에 실패했습니다. 다시 시도해 주세요."
-      );
+      // 서버가 까닭을 말했으면 그 말을, 자다 깨느라 늦거나 닿지 못했으면 그렇다고 — 비밀번호가 틀린 줄 알지 않게
+      setError(요청실패말(err, "로그인에 실패했습니다. 다시 시도해 주세요."));
     } finally {
       setLoading(false);
     }

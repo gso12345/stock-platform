@@ -1,9 +1,11 @@
 /**
- * 앱 그림 만들기 — 아이폰 시작 화면(public/splash)과 안드로이드 아이콘 바로가기 그림(public/shortcuts).
+ * 앱 그림 만들기 — 아이폰 시작 화면(public/splash), 안드로이드 아이콘 바로가기 그림(public/shortcuts), 주소를 공유할 때
+ * 뜨는 미리보기 그림(public/og-image.png).
  *
  * 그림은 저장소에 넣어 두었다. 로고나 앱 속 시작 화면의 모양을 바꾸면 이걸로 다시 만든다:
  *
- *     cd frontend && node scripts/make-app-images.mjs
+ *     cd frontend && node scripts/make-app-images.mjs            # 모두
+ *     cd frontend && node scripts/make-app-images.mjs 공유        # 고른 것만(시작화면 · 바로가기 · 공유)
  *
  * Playwright(크로미움)가 있어야 한다. 글꼴(Pretendard)은 FONT_DIR 에 풀어 두거나(npm pack pretendard 를 푼 곳),
  * 없으면 npm 에서 받는다. index.html 의 시작 화면 <link> 묶음(표시 사이)도 여기서 다시 쓴다 — 기기 목록은 이
@@ -72,12 +74,24 @@ function 글꼴규칙(곳) {
   return 담기(400, "Regular") + 담기(700, "Bold");
 }
 
-/** 앱 속 시작 화면의 끝 모습 — 값은 그 화면의 Tailwind 클래스를 뿌리 글자 14px(휴대폰)로 푼 것.
- *  색은 새 디자인 다크(index.css 의 :root)의 --bg-base·--text-primary·--text-muted 와 같다 */
-function 시작화면(글꼴) {
+/** 앱 로고(public/favicon.svg 와 같은 모양) */
+function 로고(크기) {
   const 막대 = [[7, 40, 14, "rgba(255,255,255,0.30)"], [19, 32, 22, "rgba(255,255,255,0.55)"],
     [31, 24, 30, "rgba(255,255,255,0.80)"], [43, 16, 38, "url(#a)"]]
     .map(([x, y, h, f]) => `<rect x="${x}" y="${y}" width="8" height="${h}" rx="2.5" fill="${f}"/>`).join("");
+  return `<svg class="로고" width="${크기}" height="${크기}" viewBox="0 0 64 64">
+      <defs>
+        <linearGradient id="b" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient>
+        <linearGradient id="a" x1="0" y1="54" x2="0" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="14" fill="url(#b)"/>${막대}
+      <circle cx="47" cy="11" r="3.5" fill="#22d3ee"/>
+    </svg>`;
+}
+
+/** 앱 속 시작 화면의 끝 모습 — 값은 그 화면의 Tailwind 클래스를 뿌리 글자 14px(휴대폰)로 푼 것.
+ *  색은 새 디자인 다크(index.css 의 :root)의 --bg-base·--text-primary·--text-muted 와 같다 */
+function 시작화면(글꼴) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${글꼴}
     html { font-family: "Pretendard"; font-size: 14px; -webkit-font-smoothing: antialiased; }
     body { margin: 0; background: #101114; }
@@ -92,19 +106,26 @@ function 시작화면(글꼴) {
     .점 { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: #3b82f6; opacity: 0.25; transform: scale(0.8); }
   </style></head><body><div class="판">
     <div class="빛"></div>
-    <svg class="로고" width="84" height="84" viewBox="0 0 64 64">
-      <defs>
-        <linearGradient id="b" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient>
-        <linearGradient id="a" x1="0" y1="54" x2="0" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="14" fill="url(#b)"/>${막대}
-      <circle cx="47" cy="11" r="3.5" fill="#22d3ee"/>
-    </svg>
+    ${로고(84)}
     <div class="글">
       <p class="이름">StockPlatform</p>
       <p class="설명">한국 · 미국 주식 분석 플랫폼</p>
       <div class="점들"><span class="점"></span><span class="점"></span><span class="점"></span></div>
     </div>
+  </div></body></html>`;
+}
+
+/** 공유 미리보기 1200×630 — 카카오톡·페이스북 등이 index.html 의 og:image 로 읽는다 */
+function 공유그림(글꼴) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${글꼴}
+    body { margin: 0; background: #101114; font-family: "Pretendard"; -webkit-font-smoothing: antialiased; }
+    .판 { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 56px; }
+    .로고 { filter: drop-shadow(0 0 48px rgba(59,130,246,0.35)); }
+    .이름 { margin: 0; font-size: 76px; line-height: 1.2; font-weight: 700; letter-spacing: -0.025em; color: #eceef1; }
+    .설명 { margin: 12px 0 0; font-size: 34px; line-height: 1.4; color: #a3a9b4; }
+  </style></head><body><div class="판">
+    ${로고(200)}
+    <div><p class="이름">StockPlatform</p><p class="설명">한국 · 미국 주식 분석 플랫폼</p></div>
   </div></body></html>`;
 }
 
@@ -136,7 +157,22 @@ function index고치기() {
   writeFileSync(길, html.slice(0, 앞) + 묶음 + html.slice(뒤 + 끝.length));
 }
 
+/** 글꼴이 든 그림 하나를 그려 저장한다 */
+async function 그리기(브라우저, html, [w, h, r], 길) {
+  const 쪽 = await 브라우저.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: r });
+  await 쪽.setContent(html);
+  const 글꼴됨 = await 쪽.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].every((f) => f.status === "loaded");
+  });
+  if (!글꼴됨) throw new Error("Pretendard 를 못 불러왔어요 — 다른 글꼴로 그려지지 않게 멈춰요");
+  await 쪽.screenshot({ path: 길 });
+  await 쪽.close();
+}
+
 async function main() {
+  const 고른것 = process.argv.slice(2);
+  const 할까 = (이름) => 고른것.length === 0 || 고른것.includes(이름);
   let playwright;
   try {
     playwright = createRequire(import.meta.url)("playwright");
@@ -147,33 +183,33 @@ async function main() {
   const 글꼴 = 글꼴규칙(글꼴준비());
   const 브라우저 = await playwright.chromium.launch();
   try {
-    mkdirSync(join(공개, "splash"), { recursive: true });
-    for (const 기기 of 아이폰) {
-      const [w, h, r] = 기기;
-      const 쪽 = await 브라우저.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: r });
-      await 쪽.setContent(시작화면(글꼴));
-      const 글꼴됨 = await 쪽.evaluate(async () => {
-        await document.fonts.ready;
-        return [...document.fonts].every((f) => f.status === "loaded");
-      });
-      if (!글꼴됨) throw new Error("Pretendard 를 못 불러왔어요 — 다른 글꼴로 그려지지 않게 멈춰요");
-      await 쪽.screenshot({ path: join(공개, "splash", 그림이름(기기)) });
-      await 쪽.close();
-    }
-    mkdirSync(join(공개, "shortcuts"), { recursive: true });
-    for (const [이름, 아이콘] of 바로가기) {
-      for (const 꽉 of [false, true]) {
-        const 쪽 = await 브라우저.newPage({ viewport: { width: 192, height: 192 }, deviceScaleFactor: 1 });
-        await 쪽.setContent(바로가기그림(아이콘, 꽉));
-        await 쪽.screenshot({ path: join(공개, "shortcuts", `${이름}${꽉 ? "-maskable" : ""}.png`), omitBackground: !꽉 });
-        await 쪽.close();
+    if (할까("시작화면")) {
+      mkdirSync(join(공개, "splash"), { recursive: true });
+      for (const 기기 of 아이폰) {
+        await 그리기(브라우저, 시작화면(글꼴), 기기, join(공개, "splash", 그림이름(기기)));
       }
+      index고치기();
+      console.log(`시작 화면 ${아이폰.length}장을 만들었어요`);
+    }
+    if (할까("공유")) {
+      await 그리기(브라우저, 공유그림(글꼴), [1200, 630, 1], join(공개, "og-image.png"));
+      console.log("공유 미리보기 그림을 만들었어요");
+    }
+    if (할까("바로가기")) {
+      mkdirSync(join(공개, "shortcuts"), { recursive: true });
+      for (const [이름, 아이콘] of 바로가기) {
+        for (const 꽉 of [false, true]) {
+          const 쪽 = await 브라우저.newPage({ viewport: { width: 192, height: 192 }, deviceScaleFactor: 1 });
+          await 쪽.setContent(바로가기그림(아이콘, 꽉));
+          await 쪽.screenshot({ path: join(공개, "shortcuts", `${이름}${꽉 ? "-maskable" : ""}.png`), omitBackground: !꽉 });
+          await 쪽.close();
+        }
+      }
+      console.log(`바로가기 ${바로가기.length * 2}장을 만들었어요`);
     }
   } finally {
     await 브라우저.close();
   }
-  index고치기();
-  console.log(`시작 화면 ${아이폰.length}장, 바로가기 ${바로가기.length * 2}장을 만들었어요`);
 }
 
 if (existsSync(공개)) await main();

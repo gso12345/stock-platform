@@ -388,11 +388,18 @@ describe("사람 칸 — 로그인한 그 사람의 목록만", () => {
 
   it("로그인·로그아웃·인증 만료 때 지운다", async () => {
     const qc원문 = (await import("../queryClient.ts?raw")).default as string;
-    const 클라원문 = (await import("../client.ts?raw")).default as string;
     const 함수 = qc원문.slice(qc원문.indexOf("export function 사용자바뀜"));
     expect(함수.slice(0, 400)).toMatch(/사람칸_모두지우기\(\);/);
-    const 만료 = 클라원문.slice(클라원문.indexOf("status === 401"));
-    expect(만료.slice(0, 400)).toMatch(/사람칸_모두지우기\(\);/);
+    // 인증 만료 — 서버가 401 을 주면 그 사람 칸이 정말 없어진다
+    localStorage.setItem("stkplt_auth", JSON.stringify({ state: { userId: 7, token: "t" } }));
+    localStorage.setItem("qcache_v1:u7", "{}");
+    window.history.pushState({}, "", "/login");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    const api = (await import("../client")).default;
+    await expect(api.get("/portfolio")).rejects.toMatchObject({ response: { status: 401 } });
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem("qcache_v1:u7")).toBeNull();
+    expect(localStorage.getItem("stkplt_auth")).toBeNull();
   });
 });
 

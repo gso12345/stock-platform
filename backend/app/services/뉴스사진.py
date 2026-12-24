@@ -73,7 +73,7 @@ _사진이름들 = ("og:image:secure_url", "og:image", "og:image:url", "twitter:
 
 
 def _열쇠(링크: str) -> str:
-    return hashlib.sha1(링크.encode("utf-8", "replace")).hexdigest()[:20]
+    return hashlib.sha1(링크.encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:20]
 
 
 # ── 등록 — 우리가 내준 주소만 받는다 ────────────────────────────────

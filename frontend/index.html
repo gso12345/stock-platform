@@ -38,6 +38,7 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
+    <!-- 아래 SITE_URL 자리는 빌드할 때 이 사이트의 주소로 바뀐다(src/utils/사이트주소.ts) -->
     <!-- ── 기본 SEO ──────────────────────────────────────── -->
     <title>StockPlatform — 한국·미국 주식 종목발굴 & 백테스트</title>
     <meta name="description"
@@ -46,14 +47,14 @@
           content="주식 스크리닝, 백테스트, 종목발굴, 한국주식, 미국주식, ETF, KOSPI, KOSDAQ, 기술적분석, 퀀트투자, stock screener, backtest" />
     <meta name="author" content="StockPlatform" />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://stockplatform.vercel.app" />
+    <link rel="canonical" href="__SITE_URL__" />
 
     <!-- ── Open Graph (카카오·페이스북 공유 미리보기) ──── -->
     <meta property="og:type"        content="website" />
-    <meta property="og:url"         content="https://stockplatform.vercel.app" />
+    <meta property="og:url"         content="__SITE_URL__" />
     <meta property="og:title"       content="StockPlatform — 종목발굴 & 백테스트" />
     <meta property="og:description" content="한국·미국 주식 스크리닝, 백테스트, 실시간 지수 분석 플랫폼" />
-    <meta property="og:image"       content="https://stockplatform.vercel.app/og-image.png" />
+    <meta property="og:image"       content="__SITE_URL__/og-image.png" />
     <meta property="og:locale"      content="ko_KR" />
     <meta property="og:site_name"   content="StockPlatform" />
 
@@ -61,7 +62,7 @@
     <meta name="twitter:card"        content="summary_large_image" />
     <meta name="twitter:title"       content="StockPlatform — 종목발굴 & 백테스트" />
     <meta name="twitter:description" content="한국·미국 주식 스크리닝, 백테스트, 실시간 지수 분석" />
-    <meta name="twitter:image"       content="https://stockplatform.vercel.app/og-image.png" />
+    <meta name="twitter:image"       content="__SITE_URL__/og-image.png" />
 
     <!-- ── 네이버 사이트 인증 (나중에 발급받은 코드로 교체) ── -->
     <!-- <meta name="naver-site-verification" content="여기에_네이버_인증코드" /> -->
@@ -160,7 +161,7 @@
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "StockPlatform",
-      "url": "https://stockplatform.vercel.app",
+      "url": "__SITE_URL__",
       "description": "한국·미국 주식 종목발굴 및 백테스트 플랫폼",
       "applicationCategory": "FinanceApplication",
       "operatingSystem": "Web",

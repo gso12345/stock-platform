@@ -12,6 +12,7 @@ from app.models.user import User
 import logging
 import os
 import re
+from app.core import 입력 as 한도
 from app.core.backoff import 쉼표
 from app.core.deps import get_current_user, require_user
 from app.services.listings.ticker_service import get_display_name
@@ -183,6 +184,7 @@ def create_folder(
     max_pos = db.query(WatchlistFolder).filter(
         (WatchlistFolder.user_id == current_user.id) | (WatchlistFolder.user_id == None)
     ).count()
+    한도.자리있나(max_pos, 한도.관심폴더_최대, "폴더는")
     folder = WatchlistFolder(name=req.name, position=max_pos, user_id=current_user.id)
     db.add(folder)
     db.commit()
@@ -646,6 +648,7 @@ def add_item(
     if existing:
         raise HTTPException(status_code=400, detail="이미 추가된 종목입니다")
     count = db.query(WatchlistItem).filter(WatchlistItem.watchlist_id == wl.id).count()
+    한도.자리있나(count, 한도.관심종목_최대, "관심종목은")
     item = WatchlistItem(
         watchlist_id=wl.id,
         symbol=req.symbol,
@@ -677,6 +680,7 @@ def add_items_bulk(
     있는것 = {s for (s,) in db.query(WatchlistItem.symbol).filter(
         WatchlistItem.watchlist_id == wl.id, WatchlistItem.folder_id == folder_id)}
     차례 = db.query(WatchlistItem).filter(WatchlistItem.watchlist_id == wl.id).count()
+    한도.자리있나(차례, 한도.관심종목_최대, "관심종목은", len(req.items))
     담음: list[WatchlistItem] = []
     건너뜀: list[str] = []
     for it in req.items:
