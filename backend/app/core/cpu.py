@@ -71,9 +71,12 @@ def 낮은_우선순위() -> None:
     0.15 CPU 를 모두가 나눠 쓴다. 뒤에서 시장 전체를 받는 스레드가 화면 요청과 똑같이 CPU 를
     나눠 가지면, 그동안 종목상세 같은 요청이 30초를 넘겨 끊겼다(관리자 화면 실측).
     리눅스는 스레드마다 nice 를 따로 둔다(올리는 것은 권한 없이 된다). 스레드 풀의 initializer 로 쓴다 —
-    한 번 올린 nice 는 권한 없이 못 내리므로, 뒤에서 도는 일만 하는 스레드에만 쓴다."""
+    한 번 올린 nice 는 권한 없이 못 내리므로, 뒤에서 도는 일만 하는 스레드에만 쓴다.
+    본 스레드에서 부르면 아무것도 안 한다 — 요청을 받는 이벤트 루프라, 낮추면 모든 화면이 느려진 채로 남는다."""
     try:
         import threading
+        if threading.current_thread() is threading.main_thread():
+            return
         os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
     except (AttributeError, OSError):
         pass
