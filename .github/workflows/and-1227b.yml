@@ -1,0 +1,32 @@
+name: 앱 짓기 점검
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/and-1227b.yml"]
+permissions: { contents: read }
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: 짓기
+        working-directory: android
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH
+          보내기() { gzip -9 -c "$2" | base64 -w 20000 > /tmp/b.txt; n=$(wc -l < /tmp/b.txt); i=0; while IFS= read -r l; do echo "@@DAT$1 $i $n $l"; i=$((i+1)); done < /tmp/b.txt; }
+          gradle --no-daemon --console=plain --continue :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug > /tmp/out.txt 2>&1; echo "@@ 끝값 $?"
+          grep -nE "^e: |^w: |error:|FAILED|BUILD |What went wrong|warning:|tests completed|> .*(not|cannot|failed)" /tmp/out.txt | cut -c1-600 | head -80 | sed 's/^/@@ /'
+          grep -n -A12 "What went wrong" /tmp/out.txt | cut -c1-500 | head -90 | sed 's/^/@@W /'
+          for f in $(find app/build/outputs -name "*.apk"); do echo "@@ $f $(stat -c %s $f)"; done
+          python3 - <<'PY'
+          import glob, xml.dom.minidom as m
+          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              s = m.parse(f).documentElement; print("@@ 시험", s.getAttribute("name"), s.getAttribute("tests"), "실패", s.getAttribute("failures"), s.getAttribute("errors"))
+          PY
+          test -f app/build/reports/lint-results-debug.txt && grep -vE "^\s*$" app/build/reports/lint-results-debug.txt | cut -c1-300 | head -150 | sed 's/^/@@L /'
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle --no-daemon -q wrapper --gradle-version 9.9.4 --distribution-type bin && sha256sum gradle/wrapper/gradle-wrapper.jar | sed 's/^/@@ 싸개 /'
+          echo "@@ 싸개공식 $(curl -sL https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256)"
+          echo "@@ 묶음공식 $(curl -sL https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256)"
+          cat gradle/wrapper/gradle-wrapper.properties | sed 's/^/@@P /'
+          tar cf /tmp/w.tar gradlew gradlew.bat gradle && 보내기 w /tmp/w.tar
