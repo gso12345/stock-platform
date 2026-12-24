@@ -1,13 +1,10 @@
 /** 관심종목 고치기 — 종목 담기·지우기·메모·차례, 폴더 만들기·이름·지우기, 그리고 그 창을 여닫는 것. */
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { watchlistApi, watchlistFolderApi } from "@/api/stocks";
-import { 목록에서빼기, 목록에서고치기 } from "@/hooks/useOptimistic";
+import { 목록에서빼기, 목록에서고치기, use낙관 } from "@/hooks/useOptimistic";
 import { extractErrorMessage } from "@/utils/errors";
-import type { WatchlistItem } from "@/types";
-import { useQueryClient } from "@tanstack/react-query";
-import { use낙관 } from "@/hooks/useOptimistic";
-import type { 관심폴더 } from "@/types";
+import type { WatchlistItem, 관심폴더 } from "@/types";
 
 export function use관심고치기(folders: 관심폴더[]) {
   const qc = useQueryClient();

@@ -8,14 +8,13 @@ import 차트틀 from "@/components/chart/ChartFrame";
 import { 툴팁, 원조각, 원조각접기, 원색 } from "@/utils/chartTheme";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { resolveAssetClass } from "@/utils/assetClass";
-import type { ChartMode, EnrichedItem } from "@/types/portfolio";
+import type { ChartMode, EnrichedItem, PortfolioMeta } from "@/types/portfolio";
 import 자산지도, { type 지도칸 } from "./AssetTreemap";
 import 다른기준비중 from "./OtherWeights";
 import { 구획고름, 구획안고름 } from "@/utils/designClasses";
 import { useNavigate } from "react-router-dom";
 import { use돈 } from "@/hooks/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
-import type { PortfolioMeta } from "@/types/portfolio";
 
 export function 비중탭({ isLoggedIn, isAllView, portfolios, enriched, previewEnrichedLive, allDisplayEnriched }: {
   isLoggedIn: boolean;

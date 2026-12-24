@@ -22,6 +22,10 @@ export const 조각들: Record<string, string[]> = {
     "hooks/portfolio",
   ],
   "pages/PostDetail.tsx": ["components/community/post"],
+  "pages/StockDetail.tsx": [
+    "components/stock/StockHeader.tsx", "components/stock/StockStats.tsx", "components/stock/CompanyInfo.tsx",
+    "hooks/stock",
+  ],
   "pages/Watchlist.tsx": [
     "components/watchlist/WatchlistHeader.tsx", "components/watchlist/WatchlistTabs.tsx",
     "components/watchlist/RecentStocks.tsx", "components/watchlist/PortfolioStocks.tsx",

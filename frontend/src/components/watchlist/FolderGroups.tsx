@@ -7,14 +7,13 @@ import { ItemRow, 관심표머리 } from "./ItemRow";
 import { FolderNameEdit } from "./WatchlistModals";
 import { useDragReorder } from "@/hooks/useDragReorder";
 import { Plus, Pencil, Trash2, Star, ChevronDown, ChevronRight } from "lucide-react";
-import type { Market, WatchlistItem } from "@/types";
+import type { Market, WatchlistItem, 관심폴더, 시세행 } from "@/types";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { use폴더끌기 } from "@/hooks/watchlist/useFolderDrag";
 import type { 탭차례 } from "@/hooks/watchlist/useTabOrder";
 import type { 관심고치기 } from "@/hooks/watchlist/useWatchlistEdits";
 import type { 지표묶음 } from "@/hooks/watchlist/useWatchlistMetrics";
-import type { 관심폴더, 시세행 } from "@/types";
 
 export function 폴더묶음들({ items, folders, 차례, 고치기, marketTab, folderTab, collapsed, toggleCollapse, livePrices, 지표들 }: {
   items: WatchlistItem[];

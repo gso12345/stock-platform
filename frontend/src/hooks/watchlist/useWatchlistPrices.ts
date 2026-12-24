@@ -1,14 +1,12 @@
 /** 관심종목 화면의 시세 — 관심종목과 보유종목을 한 묶음으로 묻는다(REST 로 채우고 WebSocket 으로 갱신). */
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { watchlistApi } from "@/api/stocks";
 import { useLivePrices, 시세갱신주기 } from "@/hooks/useLivePrices";
 import { normalizeSymbol, PRICEABLE_SYMBOL } from "@/utils/prices";
-import type { 시세행 } from "@/types";
+import type { 시세행, WatchlistItem } from "@/types";
 import { 관심씨앗시세열쇠 } from "@/hooks/useWatchlistItems";
 import { 시세열쇠 } from "@/constants/portfolioQuery";
-import { useQueryClient } from "@tanstack/react-query";
-import type { WatchlistItem } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 
 export function use관심시세(allItems: WatchlistItem[], pfAllItems: PortfolioItem[], 목록받는중: boolean) {
