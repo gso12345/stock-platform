@@ -674,11 +674,22 @@ async def _오류_남기고_500(request: Request, exc: Exception):
         return JSONResponse(
             status_code=503,
             content={"detail": "데이터베이스 연결이 잠깐 끊겼어요. 잠시 후 다시 시도해 주세요."},
+            headers=_읽어도_되는_출처(request),
         )
     return JSONResponse(
         status_code=500,
         content={"detail": "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."},
+        headers=_읽어도_되는_출처(request),
     )
+
+
+def _읽어도_되는_출처(request: Request) -> dict[str, str]:
+    """터졌을 때의 답에 붙이는 CORS 머리. 이 답은 CORSMiddleware 보다 바깥(ServerErrorMiddleware)에서 만들어져 머리가
+    저절로 안 붙는다 — 없으면 브라우저가 답을 숨겨, 화면은 위 안내 대신 '인터넷이 끊겼다' 로 안다."""
+    출처 = request.headers.get("origin", "")
+    if 출처 not in _allowed_origins:
+        return {}
+    return {"Access-Control-Allow-Origin": 출처, "Access-Control-Allow-Credentials": "true", "Vary": "Origin"}
 
 
 def _DB연결문제(exc: BaseException) -> bool:

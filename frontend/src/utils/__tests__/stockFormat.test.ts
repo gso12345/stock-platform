@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  원화인가, 환산값, 가격글, 배수글, 돈이름, 전일대비색,
+  원화인가, 환산값, 가격글, 배수글, 지표글, 돈이름, 전일대비색,
   등급한글, 등급쪽, 의견변화, 합의이름, 합의쪽, 합의점수,
 } from "@/utils/stockFormat";
 
@@ -43,6 +43,17 @@ describe("가격글 — 어디서나 같은 모양", () => {
     expect(가격글(null, 국내)).toBeNull();
     expect(가격글(undefined, 미국)).toBeNull();
     expect(가격글(NaN, 미국)).toBeNull();
+  });
+});
+
+describe("지표글 — 퀀트 세부 지표", () => {
+  it("서버가 준 긴 소수를 그대로 적지 않는다", () => {
+    expect(지표글(2.211828, "배")).toBe("2.21배");
+    expect(지표글(3.0842168, "배")).toBe("3.08배");
+    expect(지표글(18.97, "배")).toBe("18.97배");
+    expect(지표글(92.543, "%")).toBe("92.54%");
+    expect(지표글(41.3, "%")).toBe("41.3%");
+    expect(지표글(1100, "%")).toBe("1100%");
   });
 });
 

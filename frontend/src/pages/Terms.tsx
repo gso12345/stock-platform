@@ -40,7 +40,7 @@ const SECTIONS = [
   },
   {
     title: "제10조 (회원 탈퇴)",
-    content: `① 회원은 언제든지 마이페이지의 '회원 탈퇴' 에서 직접 탈퇴할 수 있습니다.\n② 탈퇴하면 계정이 닫혀 로그인할 수 없으며, 같은 아이디나 소셜 계정으로 다시 가입할 수 없습니다.\n③ 탈퇴해도 게시물, 포트폴리오, 관심종목 등 회원의 기록은 삭제되지 않고 보관됩니다. 공개로 설정한 포트폴리오는 비공개로 바뀝니다.\n④ 보관 중인 기록의 삭제는 개인정보처리방침에 적힌 이메일로 요청할 수 있습니다.`,
+    content: `① 회원은 언제든지 마이페이지의 '회원 탈퇴' 에서 직접 탈퇴할 수 있습니다.\n② 탈퇴하면 계정이 닫혀 로그인할 수 없으며, 같은 아이디나 소셜 계정으로 다시 가입할 수 없습니다.\n③ 탈퇴해도 게시물, 포트폴리오, 관심종목 등 회원의 기록은 삭제되지 않고 보관됩니다. 공개로 설정한 포트폴리오는 비공개로 바뀝니다.\n④ 보관 중인 기록의 삭제는 운영자에게 요청할 수 있습니다.`,
   },
   {
     title: "제11조 (준거법 및 관할)",
@@ -58,7 +58,7 @@ export default function Terms() {
 
         <div className="bg-bg-card border border-border rounded-2xl p-6 md:p-8">
           <h1 className="text-xl font-bold text-text-primary mb-1">이용약관</h1>
-          <p className="text-xs text-text-muted mb-8">최종 수정일: 2026년 9월 28일</p>
+          <p className="text-xs text-text-muted mb-8">최종 수정일: 2026년 12월 25일</p>
 
           <div className="flex flex-col gap-6">
             {SECTIONS.map((s) => (

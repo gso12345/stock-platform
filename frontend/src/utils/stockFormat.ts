@@ -40,6 +40,12 @@ export function 배수글(v: number | null | undefined): string | null {
   return v == null || !Number.isFinite(v) ? null : `${v.toFixed(2)}배`;
 }
 
+/** 퀀트 세부 지표 — 배수는 위와 같이, 나머지(% 등)는 소수 둘째 자리까지. 서버가 준 수를 그대로 적으면
+ *  '선행PER 2.211828배' 처럼 자리가 길게 늘어졌다 */
+export function 지표글(v: number, 단위: string): string {
+  return 단위 === "배" ? 배수글(v) ?? "—" : `${Number(v.toFixed(2))}${단위}`;
+}
+
 /** 나라 돈의 우리말 이름 — 'TWD' → '대만 달러'. 이름은 브라우저가 안다(모르는 돈·옛 브라우저면 코드 그대로) */
 export function 돈이름(코드: string): string {
   if (코드 === "TWD") return "대만 달러";              // 브라우저는 '신 타이완 달러' 라고 한다

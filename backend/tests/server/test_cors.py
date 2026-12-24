@@ -21,6 +21,7 @@ import pathlib
 import re
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 
 def _라우터가_쓰는_메서드() -> set:
@@ -105,3 +106,41 @@ def test_흔히_쓰는_메서드가_다_열려_있다(메서드):
         },
     )
     assert r.status_code < 400, f"{메서드} preflight 실패: {r.status_code}"
+
+
+def _터졌을_때(monkeypatch, 출처: str, 오류: Exception):
+    """대시보드 금리 자리를 일부러 터뜨려 본다 — 답은 CORSMiddleware 바깥에서 만들어진다."""
+    from starlette.testclient import TestClient
+
+    import app.main as m
+    from app.api.routes import dashboard
+
+    def 터짐(*_a, **_k):
+        raise 오류
+
+    monkeypatch.setattr(m, "_allowed_origins", ["https://app.example"])
+    monkeypatch.setattr(dashboard.cache, "get", 터짐)
+    #: 터진 것을 남기는 자리(app/core/errors)는 이 시험과 상관없다
+    monkeypatch.setattr("app.core.errors.남기기", lambda *a, **k: None)
+    손님 = TestClient(m.app, raise_server_exceptions=False)
+    return 손님.get("/api/v1/dashboard/us/rates", headers={"Origin": 출처})
+
+
+@pytest.mark.parametrize("오류, 상태", [
+    (RuntimeError("터짐"), 500),
+    (OperationalError("SELECT 1", {}, Exception("연결 끊김")), 503),
+])
+def test_서버가_터져도_화면이_답을_읽을_수_있다(monkeypatch, 오류, 상태):
+    """머리가 없으면 브라우저가 답을 숨긴다 — 화면은 '인터넷이 끊겼다' 로 알고 서버의 안내를 못 보여 준다."""
+    r = _터졌을_때(monkeypatch, "https://app.example", 오류)
+    assert r.status_code == 상태
+    assert r.headers["access-control-allow-origin"] == "https://app.example"
+    assert r.headers["access-control-allow-credentials"] == "true"
+    assert r.headers["vary"] == "Origin"
+    assert "잠시 후" in r.json()["detail"]
+
+
+def test_모르는_출처에는_터졌을_때도_안_열어_준다(monkeypatch):
+    r = _터졌을_때(monkeypatch, "https://example.com", RuntimeError("터짐"))
+    assert r.status_code == 500
+    assert "access-control-allow-origin" not in r.headers
