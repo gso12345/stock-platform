@@ -1,0 +1,33 @@
+name: 금융위 설명 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/txt-1228b.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          set +e
+          mkdir -p /tmp/d && cd /tmp/d
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+          g() { curl -sSL -m 40 -A "$UA" -o "$1" -w "$1 %{http_code} %{size_download} %{url_effective}\n" "$2" 2>&1 | sed 's/^/@@ /'; }
+          g a.html "https://fsc.go.kr/po010105/75847"
+          g b.html "https://www.fsc.go.kr/no010101/82887"
+          g c.html "https://www.law.go.kr/LSW/lsInfoP.do?lsNm=%EC%9E%90%EB%B3%B8%EC%8B%9C%EC%9E%A5%EA%B3%BC%EA%B8%88%EC%9C%B5%ED%88%AC%EC%9E%90%EC%97%85%EC%97%90%EA%B4%80%ED%95%9C%EB%B2%95%EB%A5%A0"
+          python3 - <<'PY'
+          import re, html, os
+          핵 = re.compile(r"광고|수익|대가|무료|신고|양방향|단방향|불특정|유튜브|방송|개별|등록|신고대상|법인|개인")
+          for f in ("a.html", "b.html"):
+              if not os.path.exists(f): continue
+              t = open(f, "rb").read().decode("utf-8", "replace")
+              t = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", t)
+              t = html.unescape(re.sub(r"<[^>]+>", "\n", t)); 줄 = [re.sub(r"\s+", " ", x).strip() for x in t.split("\n")]
+              print(f"@@ == {f} {len(t)}", re.findall(r"<title>(.*?)</title>", open(f, encoding="utf-8", errors="replace").read(), re.S)[:1]); 본 = set(); n = 0
+              for x in 줄:
+                  if len(x) > 12 and 핵.search(x) and x not in 본:
+                      본.add(x); n += 1; print("@@H", f[0], x[:600])
+                      if n > 45: break
+          PY
