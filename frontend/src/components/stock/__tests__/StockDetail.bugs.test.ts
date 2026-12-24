@@ -7,14 +7,12 @@
  *  으로 처리돼 있었다.)
  */
 import { describe, it, expect } from "vitest";
-import fs from "fs";
-import path from "path";
+import { 화면원문 } from "@/test/screenSource";
 import { 서버원문 } from "@/test/serverSource";
 import { 차트높이계산 } from "@/hooks/useChartHeight";
 import { 읽을수있는오류 } from "@/utils/errors";
 
-const 뿌리 = path.resolve(__dirname, "../../../..");
-const 읽기 = (p: string) => fs.readFileSync(path.join(뿌리, p), "utf-8");
+const 읽기 = (p: string) => 화면원문(p.replace(/^src\//, ""));
 
 describe("서버 오류 본문이 문자열이 아닐 때", () => {
   /* 여기가 화면을 죽일 수 있는 자리였다. FastAPI 의 422 는 detail 을

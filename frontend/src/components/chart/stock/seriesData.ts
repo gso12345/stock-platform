@@ -64,6 +64,15 @@ export function preprocessData(data: OHLCV[]) {
     return { ...d, date: raw.slice(0, 10), time };
   });
 }
+/** 봉의 차트 시각 */
+export const ct = (d: any) => (d.time !== undefined ? d.time : d.date) as any;
+/** 지표 값 → 선 자료 */
+export const 선값 = (값들: readonly { time: unknown; value: number }[]) =>
+  값들.map(d => ({ time: d.time as any, value: d.value }));
+/** 지표가 있는 날마다 같은 높이 — 과매수·과매도·0 같은 기준선 */
+export const 기준값 = (값들: readonly { time: unknown }[], 높이: number) =>
+  값들.map(d => ({ time: d.time as any, value: 높이 }));
+
 /** 차트에 넣는 봉들 — 날짜를 차트의 시각(일봉 'YYYY-MM-DD', 분봉 유닉스 초)으로 바꾼 것 */
 export type 봉자료 = ReturnType<typeof preprocessData>;
 

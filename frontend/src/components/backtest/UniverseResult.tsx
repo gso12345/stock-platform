@@ -18,8 +18,7 @@ import { 표머리, 표머리줄, 표머리칸, 표줄, 표칸, 표글자 } from
 import type { 유니버스결과, 유니버스줄 } from "@/api/stocks";
 import { 유니버스요약하기, 종목경계 } from "./resultAnalysis";
 import { 분포막대 } from "./AnalysisParts";
-import { 환율안내 } from "./SingleResult";
-import { 숫자, 머리단추 } from "./SingleResult";
+import { 환율안내, 숫자, 머리단추 } from "./SingleResult";
 
 /** 다시 세울 기준 — 낙폭만 작은 것이 앞이다. 못 잰 값(null)은 어느 쪽이든 맨 뒤 */
 export const 세울기준 = [

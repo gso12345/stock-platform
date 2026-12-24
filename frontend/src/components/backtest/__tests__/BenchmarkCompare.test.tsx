@@ -9,9 +9,9 @@
  * 그래프 자체(recharts SVG)는 jsdom 에서 그려지지 않는다 — 부품(견줌툴팁·그래프범례)은 직접 그려 보고, 선의 모양은
  * 소스에서 본다(예전 '가로축·툴팁을 공통 값으로' 검사와 같은 방식).
  */
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { 견줌툴팁, 그래프범례 } from "../ResultParts";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { 견줌툴팁, 그래프범례, 짧은날 } from "../ResultParts";
 import { 견줌색, 툴팁상자 } from "@/utils/chartTheme";
 
 const 읽기 = 화면원문;
@@ -150,10 +150,7 @@ describe("선의 모양과 색 — 소스에서", () => {
 
 /* ═══════════════ 그 밖의 디자인 — 낙폭 목록 · 폭락 표 · 아래 안내 · 접힌 요약 ═══════════════ */
 
-import { vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { within } from "@testing-library/react";
-import { 짧은날 } from "../ResultParts";
 import { 배분요약 } from "../AllocationTab";
 import { 첫설정 } from "@/components/backtest/allocation/settings";
 import { 화면원문 } from "@/test/screenSource";

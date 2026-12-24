@@ -1,13 +1,11 @@
 /** 포트폴리오 목록 — 받기, 고르기(이 기기에 기억), 전체 보기에서 빼기, 만들기·이름 바꾸기·지우기. */
 import { useState, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 하루수명 } from "@/constants/portfolioQuery";
-import { 목록에서빼기, 목록에서고치기 } from "@/hooks/useOptimistic";
+import { 목록에서빼기, 목록에서고치기, use낙관 } from "@/hooks/useOptimistic";
 import { use저장된값, use저장된Set } from "@/hooks/useSaved";
 import { portfolioApi } from "@/api/stocks";
 import type { SelectedPortfolio, PortfolioMeta } from "@/types/portfolio";
-import { useQueryClient } from "@tanstack/react-query";
-import { use낙관 } from "@/hooks/useOptimistic";
 
 export function use포트폴리오들(isLoggedIn: boolean) {
   const queryClient = useQueryClient();
