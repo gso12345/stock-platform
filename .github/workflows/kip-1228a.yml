@@ -1,0 +1,43 @@
+name: 이름 후보 상표 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/kip-1228a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          mkdir -p /tmp/w && cd /tmp/w && npm init -y > /dev/null && npm i --silent playwright-core@1.54.1 > /dev/null 2>&1
+          cat > a.js <<'JS'
+          const { chromium } = require("playwright-core");
+          const 글 = (t) => t.replace(/\s+/g, " ").trim();
+          (async () => {
+            const b = await chromium.launch({ channel: "chrome", args: ["--no-sandbox"] });
+            const c = await b.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 1000 } });
+            const p = await c.newPage(); p.on("dialog", (d) => { console.log("@@ 창", 글(d.message()).slice(0, 200)); d.dismiss().catch(() => {}); });
+            for (const 주소 of ["https://www.kipris.or.kr/khome/main.do", "http://m.kipris.or.kr/"]) {
+              try {
+                const r = await p.goto(주소, { waitUntil: "domcontentloaded", timeout: 40000 }); await p.waitForTimeout(3000);
+                console.log("@@ 연 곳", r && r.status(), p.url());
+                const 칸들 = await p.$$eval("input,button,a[role=tab],select", (e) => e.filter((x) => x.offsetParent).slice(0, 60).map((x) => [x.tagName, x.type || "", x.id, x.name || "", x.placeholder || x.title || (x.textContent || "").trim().slice(0, 20)].join("/")));
+                console.log("@@ 칸", 칸들.join(" ¦ ").slice(0, 2500));
+              } catch (e) { console.log("@@ 못 엶", 주소, String(e).slice(0, 160)); }
+            }
+            const 이름들 = ["종목서랍", "주식돋보기", "종목수첩", "투자책상", "한눈주식", "스톡플랫폼", "STOCKPLATFORM"];
+            for (const 이름 of 이름들) {
+              try {
+                await p.goto("https://www.kipris.or.kr/khome/main.do", { waitUntil: "domcontentloaded", timeout: 40000 }); await p.waitForTimeout(1500);
+                const 칸 = p.locator("input[type=text]:visible, input[type=search]:visible").first();
+                await 칸.fill(이름); await 칸.press("Enter"); await p.waitForTimeout(9000);
+                const t = 글(await p.evaluate(() => document.body.innerText));
+                const i = t.indexOf("상표"); console.log("@@ 찾음", 이름, "|", p.url().slice(0, 120), "|", t.length, "|", t.slice(0, 1400));
+              } catch (e) { console.log("@@ 못 찾음", 이름, String(e).slice(0, 200)); }
+            }
+            await b.close();
+          })();
+          JS
+          timeout 300 node a.js
