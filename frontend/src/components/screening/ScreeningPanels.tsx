@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Button, INPUT_CLASS, cn, 지움단추 } from "@/components/ui";
 import type { ScreeningPreset } from "@/types";
 import {
-  칸들, 처음칸, 글조건, 글값, 기본묶음, 같은조건, 시장조건묶음, ETF칸, 칸이름,
+  칸들, 처음칸, 글조건, 글값, 기본묶음, 같은조건, 시장조건묶음, 쓰는칸인가, 칸이름,
 } from "./screeningDefs";
 
 export type 조건모음 = Record<string, any>;
@@ -26,8 +26,9 @@ function 수로(글: string): number | undefined {
 // ── 조건 ──────────────────────────────────────────────────
 
 /** 최소·최대를 적고 '적용' 을 눌러야 걸린다 — 적는 도중의 '1' 이나 '-' 로 표가 매번 다시 불리지 않게 */
-export function 조건판({ 시장, 조건, 고를값, 적용 }: {
+export function 조건판({ 시장, ETF나라, 조건, 고를값, 적용 }: {
   시장: string;
+  ETF나라?: string;
   조건: 조건모음;
   고를값?: 고를값들;
   적용: (다음: 조건모음) => void;
@@ -44,7 +45,7 @@ export function 조건판({ 시장, 조건, 고를값, 적용 }: {
   );
   const [틀림, set틀림] = useState<string | null>(null);
   const 억 = 시장 === "KR" ? "억원" : "억달러";
-  const 묶음들 = 시장조건묶음(시장);
+  const 묶음들 = 시장조건묶음(시장, ETF나라);
 
   const 적기 = (k: string, 끝: "min" | "max", 값: string) =>
     set초안((앞) => ({ ...앞, [k]: { min: 앞[k]?.min ?? "", max: 앞[k]?.max ?? "", [끝]: 값 } }));
@@ -137,12 +138,13 @@ export function 조건판({ 시장, 조건, 고를값, 적용 }: {
 
 // ── 칸 고르기 ─────────────────────────────────────────────
 
-export function 칸판({ 시장, 보이는, 바꾸기 }: {
+export function 칸판({ 시장, ETF나라, 보이는, 바꾸기 }: {
   시장: string;
+  ETF나라?: string;
   보이는: string[];
   바꾸기: (다음: string[]) => void;
 }) {
-  const 고를칸 = 시장 === "ETF" ? 칸들.filter((c) => ETF칸.has(c.key)) : 칸들;
+  const 고를칸 = 칸들.filter((c) => 쓰는칸인가(c.key, 시장, ETF나라));
   const 켜짐 = new Set(보이는);
   const 켠수 = 고를칸.filter((c) => 켜짐.has(c.key)).length;
   const 토글 = (k: string) => {
@@ -175,8 +177,9 @@ export function 칸판({ 시장, 보이는, 바꾸기 }: {
 
 // ── 조건 묶음 ─────────────────────────────────────────────
 
-export function 묶음판({ 시장, 지금, 고르기, 로그인함, 저장들, 보기열기, 보기지우기 }: {
+export function 묶음판({ 시장, ETF나라, 지금, 고르기, 로그인함, 저장들, 보기열기, 보기지우기 }: {
   시장: string;
+  ETF나라?: string;
   지금: { 조건: 조건모음; 정렬: string; 순서: string };
   고르기: (묶음: 기본묶음하나) => void;
   로그인함: boolean;
@@ -184,10 +187,9 @@ export function 묶음판({ 시장, 지금, 고르기, 로그인함, 저장들, 
   보기열기: (p: ScreeningPreset) => void;
   보기지우기: (p: ScreeningPreset) => void;
 }) {
-  // ETF 에 ROE·성장률 같은 조건을 걸면 0곳이다 — ETF 에도 값이 있는 묶음만
-  const 묶음들 = 시장 === "ETF"
-    ? 기본묶음.filter((p) => Object.keys(p.조건).every((k) => ETF칸.has(k)) && ETF칸.has(p.정렬[0]))
-    : 기본묶음;
+  // ETF 에 ROE·성장률 같은 조건을 걸면 0곳이다 — 그 시장에 값이 있는 묶음만
+  const 묶음들 = 기본묶음.filter((p) =>
+    [...Object.keys(p.조건), p.정렬[0]].every((k) => 쓰는칸인가(k, 시장, ETF나라)));
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-2">

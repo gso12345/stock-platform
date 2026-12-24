@@ -111,8 +111,7 @@ class 줄요청(BaseModel):
     items: list[종목하나] = Field(..., max_length=200)
 
 
-#: 관심종목 PC 표가 붙이는 칸 — 넓은 화면에서 이름과 가격 사이 빈자리를 채운다
-#: EPS·순이익은 PER 이 빈 까닭을 가르려고 — 적자면 화면이 '—'(모름) 대신 '적자' 로 적는다(스크리닝 표와 같게)
+#: 관심종목 PC 표가 붙이는 칸 — 넓은 화면에서 이름과 가격 사이 빈자리를 채운다. 빈 칸의 까닭(why)도 이 칸들 것만 보낸다
 관심칸 = ("market_cap", "per", "forward_per", "pbr", "dividend_yield", "pct_from_52w_high", "return_1m",
          "return_1y", "sector", "industry", "currency", "eps", "earnings")
 
@@ -120,7 +119,8 @@ class 줄요청(BaseModel):
 @router.post("/rows")
 @limiter.limit("60/minute")
 async def screening_rows(request: Request, req: 줄요청):
-    """종목 몇 개의 스크리닝 표 줄(시가총액·PER·배당·52주 위치·수익률) — 관심종목 PC 표가 쓴다.
+    """종목 몇 개의 스크리닝 표 줄(시가총액·PER·배당·52주 위치·수익률) — 관심종목 PC 표가 쓴다. 스크리닝 결과와 같은 꼴이라
+    적자 회사의 PER 자리는 비고 why 에 까닭('적자')이 온다.
     표가 아직 없으면 그 종목은 빠지고 building 이 참이다 — 표는 뒤에서 짓고, 화면이 몇 초 뒤 다시 묻는다
     (예전엔 서버가 막 뜬 뒤 연 사람의 표가 5분 동안 '—' 였다)"""
     out: dict[str, dict] = {}
@@ -131,9 +131,12 @@ async def screening_rows(request: Request, req: 줄요청):
         # 찾기 전에 본다 — 찾은 뒤에 보면 그 사이 표가 다 지어져 '없는 종목' 과 '아직 못 찾은 종목' 이 섞인다.
         # 기초 줄(전 종목 목록) 없이 지은 반쪽 표도 짓는 중으로 친다 — 곧 전 종목 표로 바뀐다
         있었나 = 스크리닝.표가_있나(it.market) and not 스크리닝.표가_반쪽(it.market)
-        줄 = 스크리닝.한종목(it.market, it.symbol)
+        줄 = 스크리닝.보일종목(it.market, it.symbol)
         if 줄:
-            out[f"{it.market}:{it.symbol}"] = {k: 줄[k] for k in 관심칸 if k in 줄}
+            나갈줄 = {k: 줄[k] for k in 관심칸 if k in 줄}
+            if 까닭 := {k: v for k, v in 줄.get("why", {}).items() if k in 관심칸}:
+                나갈줄["why"] = 까닭
+            out[f"{it.market}:{it.symbol}"] = 나갈줄
         elif not 있었나:
             짓는중 = True
     return {"rows": out, "building": 짓는중}

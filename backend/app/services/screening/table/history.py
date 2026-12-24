@@ -117,32 +117,49 @@ def _더찬것(앞: tuple, 뒤: tuple) -> tuple:
 _매출_맞음 = 0.03
 
 
-def _국내흐름_잇기(매출: dict, eps: dict, 야후: pd.DataFrame | None, idx: pd.Index) -> tuple[dict, dict]:
-    """네이버 연간 실적은 지난 세 해뿐이라 3년 성장률(네 해)이 안 나온다 — 야후 재무의 네 해로 채운다 → (매출, EPS).
-
-      매출  겹치는 해가 다 맞으면(_매출_맞음) 빈 해만 야후 것으로. 안 맞으면 정의가 다른 것이라 섞지 않는다 — 야후가 더 여러 해면
-            야후 것만, 아니면 네이버 것만. 반년마다 결산하는 회사(half)는 네이버가 반년치를 한 해라고 주니 야후 것만
-      EPS   야후는 EPS 를 안 준다. 겹치는 해의 순이익 ÷ EPS 가 그때의 주식 수다 — 빈 해의 순이익을 그것으로 나눈다. EPS 가 한 해도
-            없는 종목은 원천_흐름 이 지금 주식 수로 어림한다"""
-    n = len(idx)
-    야매출, 야순익 = _해마다(야후, "rev", idx), _해마다(야후, "ni", idx)
-    if not 야매출 and not 야순익:
-        return 매출, eps
-    빈 = np.full(n, np.nan)
+def _반년결산(야후: pd.DataFrame | None, idx: pd.Index) -> np.ndarray:
+    """반년마다 결산하는 회사인가(리츠) — 네이버는 반년치를 한 해라고 준다"""
     반년 = _수(야후, "half", idx)
-    반년 = np.zeros(n, dtype=bool) if 반년 is None else 반년.notna().to_numpy()
+    return np.zeros(len(idx), dtype=bool) if 반년 is None else 반년.notna().to_numpy()
+
+
+def _매출_맞대기(매출: dict, 야매출: dict, 반년: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """네이버(DART)와 야후의 해마다 매출을 견준다 → (빈 해만 야후 것으로 이을 줄, 야후 것만 쓸 줄). 겹치는 해가 다 맞으면(_매출_맞음)
+    잇는다. 안 맞으면 정의가 다른 것이라 섞지 않는다 — 야후가 더 여러 해면 야후 것만, 아니면 네이버 것만"""
+    n = len(반년)
 
     def 수(값들: dict) -> np.ndarray:
         return sum(((~np.isnan(a)).astype(int) for a in 값들.values()), np.zeros(n, dtype=int))
     겹침, 맞음 = np.zeros(n, dtype=bool), np.ones(n, dtype=bool)
-    with np.errstate(invalid="ignore", divide="ignore"):
+    with np.errstate(invalid="ignore"):
         for y in 매출.keys() & 야매출.keys():
             둘 = ~np.isnan(매출[y]) & ~np.isnan(야매출[y])
             겹침 |= 둘
             맞음 &= ~둘 | (np.abs(야매출[y] - 매출[y]) <= _매출_맞음 * np.abs(매출[y]))
-        있던수, 야후수 = 수(매출), 수(야매출)
-        이음 = ((있던수 == 0) | (겹침 & 맞음)) & ~반년
-        바꿈 = (~이음 & (야후수 > 있던수)) | (반년 & (야후수 > 0))
+    있던수, 야후수 = 수(매출), 수(야매출)
+    이음 = ((있던수 == 0) | (겹침 & 맞음)) & ~반년
+    return 이음, (~이음 & (야후수 > 있던수)) | (반년 & (야후수 > 0))
+
+
+def 야후매출만(원천: dict, idx: pd.Index) -> np.ndarray:
+    """국내에서 매출 흐름을 야후 것만 쓰는 종목인가 — 표의 매출·이익률·PSR 도 같은 곳의 것이라야 막대와 맞는다(LS증권: 네이버 2조
+    2,953억은 판 돈 전부, 야후 1,969억은 번 돈이다)"""
+    야후 = 원천.get("kr_fin")
+    return _매출_맞대기(_해마다_합침(원천, _흐름원천["KR"][0], "rev", idx), _해마다(야후, "rev", idx), _반년결산(야후, idx))[1]
+
+
+def _국내흐름_잇기(매출: dict, eps: dict, 야후: pd.DataFrame | None, idx: pd.Index) -> tuple[dict, dict]:
+    """네이버 연간 실적은 지난 세 해뿐이라 3년 성장률(네 해)이 안 나온다 — 야후 재무의 네 해로 채운다 → (매출, EPS).
+
+      매출  겹치는 해가 맞는 회사는 빈 해만, 정의가 다르거나 반년마다 결산하는 회사는 통째로(_매출_맞대기)
+      EPS   야후는 EPS 를 안 준다. 겹치는 해의 순이익 ÷ EPS 가 그때의 주식 수다 — 빈 해의 순이익을 그것으로 나눈다. EPS 가 한 해도
+            없는 종목은 원천_흐름 이 지금 주식 수로 어림한다"""
+    야매출, 야순익 = _해마다(야후, "rev", idx), _해마다(야후, "ni", idx)
+    if not 야매출 and not 야순익:
+        return 매출, eps
+    빈, 반년 = np.full(len(idx), np.nan), _반년결산(야후, idx)
+    이음, 바꿈 = _매출_맞대기(매출, 야매출, 반년)
+    with np.errstate(invalid="ignore", divide="ignore"):
         새매출 = {y: np.where(바꿈 | (이음 & np.isnan(매출.get(y, 빈))), 야매출.get(y, 빈), 매출.get(y, 빈))
                 for y in 매출.keys() | 야매출.keys()}
 

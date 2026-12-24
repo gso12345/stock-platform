@@ -123,7 +123,7 @@ def test_조건_묶음과_ETF_칸도_서버가_아는_키다():
     정렬키 = set(re.findall(r'정렬: \["(\w+)"', 블록))
     assert len(조건키) >= 5 and not 조건키 - 스크리닝_숫자키
     assert len(정렬키) >= 5 and not 정렬키 - 스크리닝_숫자키
-    etf = set(re.findall(r'"(\w+)"', _블록("export const ETF칸", "]);")))
+    etf = set(re.findall(r'"(\w+)"', _블록("const ETF칸", "]);")))
     assert len(etf) >= 8 and not etf - 스크리닝_숫자키
 
 

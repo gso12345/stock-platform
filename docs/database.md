@@ -64,7 +64,7 @@
 |---|---|
 | `kr_tickers` · `us_tickers` | 상장 종목 목록 |
 | `ranking_snapshots` | 마지막 순위 |
-| `screening_snapshots` | 스크리닝 표의 재료(전 종목 재무·시세·이름) |
+| `screening_snapshots` | 스크리닝 표의 재료(전 종목의 재무·시세·베타·예상 EPS·이름, ETF의 총보수) |
 | `fundamentals_cache` · `financials_cache` · `metrics_history_cache` | 투자지표, 재무제표, 지표의 흐름 |
 | `analyst_cache` · `forecasts_cache` · `earnings_cache` | 투자의견, 컨센서스, 실적 발표일 |
 | `disclosures_cache` · `dart_corp_map_cache` | 국내 공시, DART 회사 번호 |

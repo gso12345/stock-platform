@@ -131,8 +131,8 @@ SELF_PING_SEC=0
 | `SCREEN_SCAN_WORKERS` | 4 | 동시에 묻는 수 |
 | `SCREEN_MEMORY_STOP` | 0.9 | 이 메모리 비율을 넘으면 받기를 멈춥니다 |
 | `SCREEN_NAVER_PER_RUN` · `SCREEN_NAVER_EVERY_SEC` | 120 · 180초 | 국내 지표를 한 번에 받는 수와 간격 |
-| `SCREEN_PX_PER_RUN` · `SCREEN_PX_EVERY_SEC` | 300 · 600초 | 1년 시세의 것 |
-| `SCREEN_FIN_PER_RUN` · `SCREEN_FIN_EVERY_SEC` · `SCREEN_FIN_TOP` | 100 · 600초 · 3,000 | 해외 재무의 것, 시가총액 몇 위까지 |
+| `SCREEN_PX_PER_RUN` · `SCREEN_PX_EVERY_SEC` | 300 · 600초 | 1년 시세와 베타의 것 |
+| `SCREEN_FIN_PER_RUN` · `SCREEN_FIN_EVERY_SEC` · `SCREEN_FIN_TOP` | 100 · 600초 · 10,000 | 국내·해외 재무의 것, 해외는 시가총액 몇 위까지 |
 | `SCREEN_FIN_PER_REFRESH` · `SCREEN_FIN_BUDGET_SEC` | 60 · 120초 | 주요 종목을 새로 찍을 때 연간 흐름을 받는 수와 한도 |
 | `SCREEN_ETF_US_TOP` · `SCREEN_ETF_KR_TOP` | 60 · 20 | 종목마다 자세히 받을 ETF 수 |
 | `US_SWEEP` · `US_STARTUP_SWEEP` | 1,500 · 300 | 해외 시세를 한 번에 훑는 종목 수(평소 · 막 떴을 때) |

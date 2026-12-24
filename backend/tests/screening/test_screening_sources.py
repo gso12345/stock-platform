@@ -1,0 +1,288 @@
+"""스크리닝 — 비던 지표를 받아 오는 곳들: 베타 · 연간 재무 · 묶음 호가 · ETF 정보, 그리고 남기는 꼴.
+
+사용자: "스크리닝에 안나오는 지표 없도록 해줘". 종목마다 야후 상세를 묻는 주요 종목 몇백 곳 밖은 예상 PER·PEG·EV/EBITDA·순부채·
+유동비율·베타가 60~100% 비어 있었다(운영 확인). 한 번에 수십 종목씩 묻는 길과 종목마다 요청 하나로 되는 길로 나머지를 채운다.
+"""
+import time
+from datetime import date, datetime, timezone
+
+import pandas as pd
+import pytest
+
+from app.services.market.price_fetcher.naver_stocks import 네이버차트_읽기
+from app.services.screening import prices, quotes, statements, store
+from app.services.screening import service as S
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.history import 원천표
+
+
+def _초(해, 달, 날, 시=0) -> int:
+    return int(datetime(해, 달, 날, 시, tzinfo=timezone.utc).timestamp())
+
+
+class Test베타:
+    """야후 요약과 같은 셈(다섯 해 월 수익률) — 국내는 코스피에 견준다"""
+
+    지수 = {100 + i: v for i, v in enumerate([100, 104, 101, 107, 103, 110, 108, 115, 111, 118, 121, 117, 125, 130])}
+
+    def _종목(self, 배: float) -> dict[int, float]:
+        달들, 값 = sorted(self.지수), {100: 50.0}
+        for 앞, 뒤 in zip(달들, 달들[1:]):
+            값[뒤] = 값[앞] * (1 + 배 * (self.지수[뒤] / self.지수[앞] - 1))
+        return 값
+
+    def test_지수가_움직인_만큼의_몇_배인가(self):
+        assert prices.베타_셈(self._종목(1.5), self.지수) == (1.5, 13)
+        assert prices.베타_셈(self._종목(-0.4), self.지수) == (-0.4, 13)
+
+    def test_견줄_달이_열두_달이_안_되면_달_수만(self):
+        종목 = self._종목(1.5)
+        짧은 = {달: v for 달, v in 종목.items() if 달 >= 105}
+        assert prices.베타_셈(짧은, self.지수) == (None, 8)
+        del 종목[107]                                         # 거래가 멈춘 달 — 그 앞뒤 두 짝이 빠진다
+        assert prices.베타_셈(종목, self.지수) == (None, 11)
+
+    def test_월봉은_그_거래소의_달_첫날_0시다(self):
+        """서울의 9월 봉은 UTC 로 8월 31일 15시다 — 8월로 읽으면 지수와 한 달씩 어긋난다"""
+        assert prices._달마다([(_초(2026, 8, 31, 15), 10.0), (_초(2026, 9, 1), 11.0)]) == {2026 * 12 + 9: 11.0}
+        assert prices._달마다([(_초(2026, 9, 1, 4), 3.0), (_초(2026, 9, 25, 20), 4.0)]) == {2026 * 12 + 9: 4.0}, "그달의 마지막 값"
+
+    def test_지수를_못_받으면_아무것도_안_낸다(self, monkeypatch):
+        async def 없음(심볼들, **kw):
+            return {}
+        monkeypatch.setattr("app.services.market.price_fetcher.fetch_yf_closes", 없음)
+        assert prices.미국_베타(["AAPL"]) == {}
+
+    def test_베타는_스무닷새_동안_그대로_두고_묵은_것과_새_종목만_묻는다(self):
+        지금, 물음 = time.time(), []
+        있던 = pd.DataFrame({"rsi": [50.0] * 3, "beta": [1.1, 0.9, None], "months": [60.0, 60.0, 5.0],
+                           "beta_at": [지금 - 86400, 지금 - 30 * 86400, 지금 - 86400]}, index=["새것", "묵은것", "짧은것"])
+
+        def 묻기(심볼들):
+            물음.extend(심볼들)
+            return {"묵은것": {"beta": 0.95, "months": 60}}
+        받음 = {s: {"rsi": 40.0} for s in ("새것", "묵은것", "짧은것", "처음")}
+        S._베타_잇기(받음, 있던, 묻기)
+        assert 물음 == ["묵은것", "처음"]
+        assert (받음["새것"]["beta"], 받음["묵은것"]["beta"]) == (1.1, 0.95)
+        assert "beta" not in 받음["짧은것"] and 받음["짧은것"]["months"] == 5.0, "빈 값(NaN)은 옮기지 않는다"
+        assert 받음["처음"] == {"rsi": 40.0}, "못 받은 것은 때를 안 적어 다음에 다시 묻는다"
+
+
+def test_네이버_차트는_종가가_있는_날만_오래된_날부터():
+    j = [{"localDate": "20261224", "closePrice": 1200}, {"localDate": "20261223", "closePrice": "1,180"},
+         {"localDate": "20261222", "closePrice": 0}, {"localDate": "2026", "closePrice": 5}, "엉뚱한 것"]
+    assert 네이버차트_읽기(j) == [(_초(2026, 12, 23), 1180.0), (_초(2026, 12, 24), 1200.0)]
+    assert 네이버차트_읽기({"code": "X"}) == []
+
+
+def _재무(연간: dict, 최근: dict | None = None, 분기: dict | None = None, 돈: str = "KRW") -> dict:
+    """{칸: {날: 값}} → 골라받기 꼴({항목: {날: (값, 돈)}})"""
+    return {앞 + 이름: {날: (float(v), 돈) for 날, v in 값.items()}
+            for 앞, 칸들 in (("annual", 연간), ("trailing", 최근 or {}), ("quarterly", 분기 or {})) for 이름, 값 in 칸들.items()}
+
+
+class Test연간_재무:
+    오늘 = date(2026, 12, 24)
+    네해 = ["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"]
+
+    def test_EBITDA_는_영업이익_더하기_감가상각비(self):
+        """야후가 따로 적는 EBITDA 는 지분법 이익 같은 영업 밖의 돈까지 든다 — 종목 상세(야후 요약)의 EV/EBITDA 와 어긋난다"""
+        줄 = statements.연간재무_줄(_재무(
+            {"TotalRevenue": dict(zip(self.네해, [80, 90, 100, 110])), "NetIncome": {"2025-12-31": 9},
+             "OperatingIncome": {"2025-12-31": 12}, "NormalizedEBITDA": {"2025-12-31": 40},
+             "ReconciledDepreciation": {"2025-12-31": 5}},
+            {"TotalRevenue": {"2026-09-30": 120}, "NetIncome": {"2026-09-30": 10}, "OperatingIncome": {"2026-09-30": 14},
+             "ReconciledDepreciation": {"2026-09-30": 6}, "NormalizedEBITDA": {"2026-09-30": 44}}), self.오늘, 바꿀="KRW")
+        assert (줄["ebitda"], 줄["ebitda_now"]) == (17, 20)
+        assert "dep" not in 줄 and "dep_now" not in 줄
+
+    @pytest.mark.parametrize("최근상각, 낸값", [(8, 22), (6, 24)])
+    def test_최근_감가상각비가_지난해의_7할도_안_되면_덜_읽은_것이라_지난해_것을(self, 최근상각, 낸값):
+        """한국타이어 — 야후의 최근 1년 감가상각비 2,410억(지난해 1조 3,828억)이면 EV/EBITDA 가 두 배로 뛴다"""
+        줄 = statements.연간재무_줄(_재무(
+            {"TotalRevenue": {"2025-12-31": 100}, "NetIncome": {"2025-12-31": 9}, "OperatingIncome": {"2025-12-31": 12},
+             "ReconciledDepreciation": {"2025-12-31": 10}},
+            {"TotalRevenue": {"2026-09-30": 120}, "NetIncome": {"2026-09-30": 10}, "OperatingIncome": {"2026-09-30": 14},
+             "ReconciledDepreciation": {"2026-09-30": 최근상각}}), self.오늘, 바꿀="KRW")
+        assert 줄["ebitda_now"] == 낸값
+
+    def test_국내_영업이익은_회사가_적어_낸_것이_먼저_해외는_야후_것이_먼저(self):
+        """에스원 — 야후의 최근 1년 영업이익 5,462억, 회사가 적은 것 2,064억(종목 상세의 재무제표도 이것이다)"""
+        값 = _재무({"TotalRevenue": {"2025-12-31": 100}, "NetIncome": {"2025-12-31": 9},
+                  "OperatingIncome": {"2025-12-31": 30}, "TotalOperatingIncomeAsReported": {"2025-12-31": 12}})
+        assert statements.연간재무_줄(값, self.오늘, 바꿀="KRW")["op_income"] == 12
+        달러 = {k: {날: (v, "USD") for 날, (v, _) in 줄.items()} for k, 줄 in 값.items()}
+        assert statements.연간재무_줄(달러, self.오늘)["op_income"] == 30
+
+    def test_둘을_나누거나_빼는_칸은_한때의_것끼리(self):
+        """유동자산만 최근 분기 것이고 유동부채는 지난해 것이면 유동비율이 거짓이 된다"""
+        줄 = statements.연간재무_줄(_재무(
+            {"TotalRevenue": {"2025-12-31": 100}, "NetIncome": {"2025-12-31": 9}, "CurrentAssets": {"2025-12-31": 50},
+             "CurrentLiabilities": {"2025-12-31": 25}, "TotalAssets": {"2025-12-31": 200}},
+            분기={"CommonStockEquity": {"2026-06-30": 80, "2026-09-30": 90}, "CurrentLiabilities": {"2026-06-30": 40},
+                "CurrentAssets": {"2026-06-30": 60, "2026-09-30": 70}}), self.오늘, 바꿀="KRW")
+        assert 줄["equity_now"] == 90
+        assert (줄["cur_assets_now"], 줄["cur_liab_now"]) == (60, 40)
+
+    def test_재무상태표는_있는데_빚_줄만_없으면_빚이_0(self):
+        """야후는 0 인 줄을 빼고 준다 — 빚 없는 회사의 순부채가 '모름' 으로 비었다"""
+        줄 = statements.연간재무_줄(_재무(
+            {"TotalRevenue": {"2025-12-31": 100}, "NetIncome": {"2025-12-31": 9}, "TotalAssets": {"2025-12-31": 200},
+             "CashAndCashEquivalents": {"2025-12-31": 30}}), self.오늘, 바꿀="KRW")
+        assert (줄["debt"], 줄["cash"]) == (0, 30)
+
+    def test_반년마다_결산하는_리츠는_둘을_더해야_한_해다(self):
+        """한화리츠 — 야후는 반년치를 '연간' 이라 준다. 그대로 두면 매출이 반 토막이고 해마다 두 줄이 선다"""
+        끝들 = ["2024-04-30", "2024-10-31", "2025-04-30", "2025-10-31", "2026-04-30", "2026-10-31"]
+        assert statements._회계연도들(끝들) == [끝들[0:2], 끝들[2:4], 끝들[4:6]]
+        줄 = statements.연간재무_줄(_재무(
+            {"TotalRevenue": dict(zip(끝들, [10, 11, 12, 13, 14, 15])), "NetIncome": dict(zip(끝들, [1, 2, 3, 4, 5, 6])),
+             "CommonStockEquity": {"2026-10-31": 70}},
+            {"TotalRevenue": {"2026-11-30": 15}, "NetIncome": {"2026-11-30": 6}}), self.오늘, 바꿀="KRW")
+        assert (줄["fin_years"], 줄["rev_hist"], 줄["ni_hist"]) == ([2024, 2025, 2026], [21, 25, 29], [3, 7, 11])
+        assert (줄["revenue"], 줄["earnings"], 줄["earnings_prev"], 줄["equity"], 줄["half"]) == (29, 11, 7, 70, 1.0)
+        assert "revenue_now" not in 줄, "그 회사의 '최근 1년' 은 마지막 반년치다"
+
+    def test_결산월을_바꾼_회사의_짧은_해는_견주지_않는다(self):
+        # 사이에 낀 짧은 해(2024년 상반기 여섯 달) — 그 뒤만. 맨 끝의 짧은 해 — 빼고(최근 1년 값이 그 뒤를 맡는다)
+        assert statements._회계연도들(["2022-12-31", "2023-12-31", "2024-06-30", "2025-06-30"]) == [["2025-06-30"]]
+        assert statements._회계연도들(["2023-12-31", "2024-12-31", "2025-06-30"]) == [["2023-12-31"], ["2024-12-31"]]
+        assert statements._회계연도들(["2025-12-31"]) == [["2025-12-31"]]
+
+    def test_국내는_거래소로_야후_종목을_짓고_코드로_돌려준다(self, monkeypatch):
+        물음: list = []
+
+        def 가짜(심볼들, **kw):
+            물음.append((sorted(심볼들), kw["바꿀"]))
+            return {s: {"revenue": 1, "at": 1.0} for s in 심볼들}
+        monkeypatch.setattr(statements, "야후_연간재무", 가짜)
+        받음 = statements.국내_연간재무({"005930": "KOSPI", "247540": "KOSDAQ GLOBAL", "199290": "KONEX", "999990": None})
+        assert 물음 == [(["005930.KS", "199290.KQ", "247540.KQ"], "KRW")]
+        assert set(받음) == {"005930", "247540", "199290"}
+
+
+class Test묶음_호가:
+    def test_예상_EPS_와_최근_EPS_배당(self):
+        q = {"symbol": "KO", "regularMarketPrice": 70.0, "epsForward": 3.2, "epsTrailingTwelveMonths": 2.9,
+             "dividendYield": 2.91, "trailingAnnualDividendYield": 0.0285}
+        assert quotes.호가_읽기(q) == {"dividend_yield": 2.91, "forward_eps": 3.2, "eps": 2.9}
+
+    def test_주가보다_몇_배_큰_EPS_는_틀린_값이다(self):
+        """주식을 수백 대 1 로 합친 작은 회사 — 야후가 옛 주식 수로 센 EPS(주가 1.2달러에 −880달러)를 준다"""
+        assert quotes.호가_읽기({"regularMarketPrice": 1.2, "epsTrailingTwelveMonths": -880.0, "epsForward": -0.4}) \
+            == {"dividend_yield": 0.0, "forward_eps": -0.4}
+
+    def test_배당은_앞으로_1년_없으면_지난_1년_둘_다_없으면_0(self):
+        assert quotes._배당률({"dividendYield": 0, "trailingAnnualDividendYield": 0.0312}) == 3.12
+        assert quotes._배당률({"trailingAnnualDividendYield": 0.0}) == 0.0
+        assert quotes._배당률({}) == 0.0
+
+    def test_열쇠가_막히면_받은_데까지만(self, monkeypatch):
+        부름: list = []
+
+        def 가짜(심볼들, 칸들):
+            부름.append(len(심볼들))
+            return None if len(부름) > 1 else [{"symbol": s, "regularMarketPrice": 10.0, "epsForward": 1.0} for s in 심볼들]
+        monkeypatch.setattr("app.services.market.price_fetcher.yahoo_quotes._fetch_yf_quotes_authed_sync", 가짜)
+        받음 = quotes.미국_묶음호가([f"S{i}" for i in range(150)])
+        assert 부름 == [60, 60] and len(받음) == 60, "60종목에 요청 하나, 막히면 그만 묻는다"
+        assert 받음["S0"]["forward_eps"] == 1.0 and 받음["S0"]["at"] > 0
+
+    def test_ETF_의_PER_총보수_순자산(self):
+        q = {"symbol": "SPY", "trailingPE": 27.123, "netExpenseRatio": 0.0945, "netAssets": 6.7e11, "dividendYield": 1.12}
+        assert quotes.ETF호가_읽기(q) == {"dividend_yield": 1.12, "per": 27.12, "expense_ratio": 0.0945, "net_assets": 6.7e11}
+        assert quotes.ETF호가_읽기({"symbol": "GLD", "trailingPE": None, "netExpenseRatio": 0.4}) \
+            == {"dividend_yield": 0.0, "expense_ratio": 0.4}, "금 ETF 는 이익이 없어 PER 도 없다"
+
+    def test_국내_ETF_의_총보수와_분배율(self):
+        assert quotes.국내ETF정보_읽기({"etfKeyIndicator": {"totalFee": 0.0068, "dividendYieldTtm": 1.234}}) \
+            == {"expense_ratio": 0.0068, "dividend_yield": 1.23}
+        assert quotes.국내ETF정보_읽기({"etfKeyIndicator": {"totalFee": "0.15", "dividendYieldTtm": None}}) == {"expense_ratio": 0.15}
+        assert quotes.국내ETF정보_읽기({"etfKeyIndicator": None}) == {} == quotes.국내ETF정보_읽기(None)
+
+    def test_업종은_바로_그_종목의_것만(self):
+        j = {"quotes": [{"symbol": "ABCD", "sector": "Energy"}, {"symbol": "ABC", "sector": "Technology", "industry": "Semiconductors"}]}
+        assert quotes.업종_읽기(j, "ABC") == {"sector": "Technology", "industry": "Semiconductors"}
+        assert quotes.업종_읽기(j, "ABCE") == {} == quotes.업종_읽기({"quotes": [{"symbol": "ABC"}]}, "ABC")
+
+
+class Test남기는_꼴:
+    """돌아가며 받는 원천은 줄마다 칸 이름을 되풀이하지 않게 칸별로 남긴다(같은 자료가 몇 배 작다)"""
+
+    def test_칸별로_남긴_것을_도로_읽으면_같은_표(self):
+        df = pd.DataFrame({"revenue": [3.0e11, None, 1.5], "fin_fx": [None, "TWD", None], "v": [3.0, 3.0, 3.0],
+                           "없는칸": [None, None, None]}, index=["AAA", "TSM", "CCC"])
+        남긴 = store.칸별로(df)
+        assert 남긴["cols"]["revenue"] == [300000000000, None, 1.5] and "없는칸" not in 남긴["cols"]
+        도로 = store.표로(남긴)
+        assert list(도로.index) == ["AAA", "TSM", "CCC"] and 도로.loc["TSM", "fin_fx"] == "TWD"
+        assert 도로["revenue"].isna().tolist() == [False, True, False] and 도로.loc["CCC", "revenue"] == 1.5
+
+    def test_서버가_다시_떠도_칸별로_남긴_것과_예전_꼴을_다_읽는다(self, monkeypatch):
+        새꼴 = {"at": 5.0, **store.칸별로(pd.DataFrame({"beta": [1.2, None], "at": [5.0, 5.0]}, index=["AAA", "BBB"]))}
+        옛꼴 = {"at": 4.0, "rows": {"005930": {"beta": 0.8, "at": 4.0}}}
+        남긴것 = {"US_PX": 새꼴, "KR_PX": 옛꼴}
+        monkeypatch.setattr(store, "읽기", lambda 열쇠: (남긴것.get(열쇠), 1.0))
+        S.비우기()
+        try:
+            S._원천_불러오기()
+            assert S._원천["us_px"].loc["AAA", "beta"] == 1.2 and pd.isna(S._원천["us_px"].loc["BBB", "beta"])
+            assert S._원천["kr_px"].loc["005930", "beta"] == 0.8
+        finally:
+            S.비우기()
+
+    def test_조금씩_받은_것은_쌓였을_때만_남긴다(self, monkeypatch):
+        남김: list = []
+        monkeypatch.setattr(store, "남기기", lambda 열쇠, 값: 남김.append((열쇠, sorted(값), 값["idx"])))
+        S.비우기()
+        try:
+            S._원천["us_q"] = pd.DataFrame({"eps": [1.0]}, index=["KO"])
+            S._쌓임["us_q"] = [S._남길수, time.time()]
+            S._남기기("us_q", {"at": 7.0, "rows": {}})
+            S._쌓임["us_q"][0] = 10
+            S._남기기("us_q", {"at": 8.0, "rows": {}})
+            assert 남김 == [("US_Q", ["at", "cols", "idx"], ["KO"])], "쌓인 것이 적으면 다음에 남긴다"
+        finally:
+            S.비우기()
+
+
+class Test무엇을_물을까:
+    def test_국내_재무는_우선주와_거래소를_모르는_종목에_안_묻는다(self):
+        표 = 만들기("KR", [{"symbol": "005930", "price": 1.0, "market_cap": 9.0, "exchange": "KOSPI"},
+                         {"symbol": "005935", "price": 1.0, "market_cap": 5.0, "exchange": "KOSPI"},
+                         {"symbol": "123455", "price": 1.0, "market_cap": 4.0, "exchange": "KOSDAQ"},
+                         {"symbol": "199290", "price": 1.0, "market_cap": 3.0, "exchange": "KONEX"},
+                         {"symbol": "888880", "price": 1.0, "market_cap": 2.0}], [], {})
+        assert S._안물을것("kr_fin", 표, {}) == {"005935", "888880"}, "보통주가 표에 없는 우선주 꼴 코드(123455)는 묻는다"
+        assert S._안물을것("kr_px", 표, {}) == {"888880"}, "우선주의 시세·베타는 제 것이다"
+        assert S._안물을것("us_q", 표, {}) == set()
+
+    def test_ETF_정보는_국내는_네이버_해외는_야후에(self, monkeypatch):
+        물음: dict = {}
+        monkeypatch.setattr(S.sources, "국내_ETF정보", lambda c: 물음.update(국내=c) or {x: {"expense_ratio": 0.1} for x in c})
+        monkeypatch.setattr(S.sources, "미국_ETF정보", lambda c: 물음.update(해외=c) or {x: {"expense_ratio": 0.2} for x in c})
+        표 = 만들기("ETF", [{"symbol": "SPY", "price": 600.0, "market": "ETF"}, {"symbol": "069500", "price": 4e4, "market": "KR"}], [], {})
+        받음 = S._종목들_받기("etf_info", ["SPY", "069500"], 표)
+        assert 물음 == {"국내": ["069500"], "해외": ["SPY"]}
+        assert (받음["SPY"]["expense_ratio"], 받음["069500"]["expense_ratio"]) == (0.2, 0.1)
+
+    def test_재무를_한_번_못_받은_종목은_이레가_아니라_여섯_시간_뒤에_다시(self, monkeypatch):
+        """이레에 한 번 묻는 원천이다 — 한 번 못 받았다고 이레를 비워 두면 그 칸이 까닭도 없이 '—' 로 남는다"""
+        monkeypatch.setattr(S.sources, "국내_연간재무", lambda 거래소: {"005930": {"revenue": 1.0, "at": time.time()}})
+        S.비우기()
+        try:
+            S._표["KR"] = 만들기("KR", [{"symbol": s, "price": 1.0, "market_cap": 9.0, "exchange": "KOSPI"}
+                                     for s in ("005930", "000660")], [], {})
+            값 = S._돌아가며_받기("kr_fin")
+            다시 = 값["rows"]["000660"]["at"] + S.재무_수명 - time.time()
+            assert 6 * 3600 - 60 < 다시 <= 6 * 3600
+            assert 값["rows"]["000660"]["v"] == statements.야후재무_판, "판도 적는다 — 안 그러면 맨 앞에 다시 뽑힌다"
+        finally:
+            S.비우기()
+
+
+def test_원천표는_야후_재무의_네_해_흐름을_해마다_칸으로_편다():
+    """줄마다 목록을 들면 7천 줄에 몇 MB 다 — 펴 두면 숫자 칸이라 작고 합칠 때 빠르다"""
+    df = 원천표("kr_fin", {"005930": {"fin_years": [2024, 2025], "rev_hist": [1.0, None], "ni_hist": [3.0, 4.0], "revenue": 2.0}})
+    assert {c: df.loc["005930", c] for c in df.columns} == {"revenue": 2.0, "rev@2024": 1.0, "ni@2024": 3.0, "ni@2025": 4.0}

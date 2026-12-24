@@ -292,7 +292,8 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
     """종목 상세의 빈 칸을 스크리닝 표의 그 종목 줄로 — 사용자: "메뉴마다 연동좀해줘 같은회사 같은지표 데이터여도
     어떤 메뉴에는 나오는데 어떤 메뉴에는 아예 안나와". 상세는 자기 원천만 봐서, 그게 막히면 스크리닝·관심종목에 다
     있는 시가총액·52주·배당수익률·업종이 상세에서만 비었다.
-      · 숫자는 빈 칸만 채운다(상세의 원천이 준 값이 먼저다)
+      · 숫자는 빈 칸만 채운다(상세의 원천이 준 값이 먼저다). 적자 회사의 0 이하인 배수는 채우지 않는다
+      · 국내 종목의 베타·PEG 는 표의 것(국내_표의_지표)
       · 시가총액은 표와 3배 넘게 어긋나면 표의 주식 수 × 지금 시세 — 야후가 TSMC 를 대만 달러로 주는 따위(표가 달러로
         바로잡는다, foreign_cap)와 단위가 다른 원천을 걸러 메뉴끼리 같은 값이 되게
       · 업종·산업은 표의 이름(한글)
@@ -316,7 +317,11 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
             # 모르는 것은 0 이 아니라 빈칸 — 화면이 '0' 대신 '—' 를 적는다(받은 dict 는 캐시의 것일 수 있어 새로)
             d = {**d, "market_cap": None}
         return d
-    out = dict(d)
+    from app.services.fundamentals.fundamentals_service import 국내_표의_지표
+    from app.services.screening.table import 배수_가림
+    줄, out = 배수_가림(줄), dict(d)
+    if market == "KR":
+        out |= 국내_표의_지표(줄)
     for 상세칸, 표칸 in _상세_표칸.items():
         v = 줄.get(표칸)
         지금 = out.get(상세칸)

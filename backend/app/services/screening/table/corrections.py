@@ -167,7 +167,7 @@ _회사칸 = ("revenue", "earnings", "fcf", "net_debt", "ps_ratio", "ev_ebitda",
         "eps_hist", "fin_currency", "fin_fx", "eps_basis", "_흐름끝",
         *(f"_{머리}{i}" for 머리 in ("rev", "eps") for i in range(흐름해수)))
 #: 우선주 줄에 없으면 보통주 줄의 것 — 내년 예상 EPS 는 거의 같다(우선주가 배당을 조금 더 받을 뿐이다)
-_회사주당칸 = ("forward_eps", "forward_eps_growth")
+_회사주당칸 = ("forward_eps",)
 
 
 def _우선주_채움(칸들: dict, idx: pd.Index) -> None:

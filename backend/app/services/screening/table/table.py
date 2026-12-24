@@ -111,11 +111,13 @@ def _견줄값(df: pd.DataFrame, 칸: str) -> np.ndarray:
     return np.where(수 > 0, 수, np.nan) if 칸 in 배수칸 else 수
 
 
+def 배수_가림(줄: dict) -> dict:
+    """0 이하인 배수를 뺀 새 줄 — 화면에 보낼 때만. 퀀트는 그것도 본다(낮을수록 좋은 지표라 적자가 1등이 되지 않게 0점을 준다)"""
+    return {칸: v for 칸, v in 줄.items() if not (칸 in 배수칸 and isinstance(v, (int, float)) and v <= 0)}
+
+
 def _화면줄(r: dict, 시장: str) -> dict:
-    줄 = _줄(r)
-    for 칸 in 배수칸:
-        if 칸 in 줄 and 줄[칸] <= 0:
-            del 줄[칸]
+    줄 = 배수_가림(_줄(r))
     if 까닭 := 까닭들(r, 줄, ETF=시장 == "ETF"):
         줄["why"] = 까닭
     return 줄

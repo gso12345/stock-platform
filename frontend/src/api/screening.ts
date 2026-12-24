@@ -37,9 +37,10 @@ export interface 관심지표 {
   sector?: string;
   industry?: string;
   currency?: string;
-  /** PER 이 빈 까닭을 가르려고 — 적자면 '적자' 로 적는다 */
   eps?: number;
   earnings?: number;
+  /** 빈 칸의 까닭 — 칸 이름 → '적자' 따위. 아직 안 물어본 칸은 없다 */
+  why?: Record<string, string>;
 }
 
 /** 스크리닝 한 번 — 서버 ScreeningRequest 와 같은 모양 */
@@ -73,6 +74,8 @@ export interface 스크리닝줄 {
   /** 회사 누리집 주소 — 화면이 로고를 그 아이콘으로 */
   domain?: string | null;
   fin_years?: number[];
+  /** 빈 칸의 까닭 — 칸 이름 → '적자'·'추정 없음'·'1년 미만' 따위. 서버가 아직 안 물어본 칸은 없다(화면은 '—') */
+  why?: Record<string, string>;
   /** 한 회사의 여러 종류 주식을 한 줄로 묶었으면 [이 줄(대표), 함께 상장된 종류 …] — 알파벳 ['GOOGL', 'GOOG'] */
   share_classes?: string[];
   [칸: string]: unknown;

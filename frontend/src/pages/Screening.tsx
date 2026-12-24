@@ -26,7 +26,7 @@ import { csv내려받기 } from "@/utils/csv";
 import { 용어사전 } from "@/constants/terms";
 import type { Market, ScreeningPreset } from "@/types";
 import {
-  칸들, 처음칸, 보낼조건, 스크리닝CSV, 조건글, ETF칸, 칸이름, 원화로,
+  칸들, 처음칸, 보낼조건, 스크리닝CSV, 조건글, 쓰는칸인가, 칸이름, 원화로,
 } from "@/components/screening/screeningDefs";
 import { useExchangeRateLive } from "@/hooks/useExchangeRate";
 import { 칸값 } from "@/components/screening/ScreeningCells";
@@ -64,7 +64,9 @@ type 판 = "묶음" | "조건" | "칸" | "저장";
 const 쪽크기 = 50;
 
 /** 고른 칸은 이 브라우저에 남긴다 — 열 때마다 칸을 다시 고르게 하면 칸 고르기를 안 쓰게 된다 */
-const 칸_열쇠 = "screening_cols_v2";
+const 칸_열쇠 = "screening_cols_v3";
+/** 총보수 칸이 생기기 전에 고른 칸 — 그 칸을 보탠다(예전에 칸을 고른 사람에게도 처음엔 보이게) */
+const 옛칸_열쇠 = "screening_cols_v2";
 
 /** 해외 종목의 돈을 원화로 볼지 — 이 브라우저에 남긴다 */
 const 원화_열쇠 = "screening_krw_v1";
@@ -75,10 +77,11 @@ function 원화읽기(): boolean {
 
 function 칸읽기(): string[] {
   try {
-    const 값 = JSON.parse(localStorage.getItem(칸_열쇠) ?? "null");
+    const 남긴 = localStorage.getItem(칸_열쇠);
+    const 값 = JSON.parse(남긴 ?? localStorage.getItem(옛칸_열쇠) ?? "null");
     if (Array.isArray(값)) {
       const 아는칸 = 칸들.filter((c) => 값.includes(c.key)).map((c) => c.key);
-      if (아는칸.length) return 아는칸;
+      if (아는칸.length) return 남긴 == null ? [...아는칸, "expense_ratio"] : 아는칸;
     }
   } catch { /* 사생활 보호 창 등 — 처음 칸으로 */ }
   return 처음칸;
@@ -146,9 +149,12 @@ export default function Screening() {
     return () => window.removeEventListener("keydown", 키);
   }, [열린판]);
 
+  // 그 시장에 없는 칸으로 세우면 순서가 뜻이 없다(ETF 의 매출 · 국내 ETF 의 PER) — 시가총액 순으로 본다
+  const 볼정렬 = 쓰는칸인가(정렬, 시장, ETF나라) ? 정렬 : "market_cap";
+
   /* 시장·조건·정렬·찾기가 바뀌면 첫 쪽부터 — 다른 목록의 3쪽은 뜻이 없다. 쪽을 그 목록의 열쇠와
      함께 들어, 바뀐 목록으로 앞 목록의 3쪽을 한 번 묻는 일도 없게 한다 */
-  const 목록열쇠 = JSON.stringify([시장, 조건, 정렬, 순서, 찾는말, 시장 === "ETF" ? ETF나라 : null]);
+  const 목록열쇠 = JSON.stringify([시장, 조건, 볼정렬, 순서, 찾는말, 시장 === "ETF" ? ETF나라 : null]);
   const [쪽기억, set쪽기억] = useState({ 열쇠: 목록열쇠, 쪽: 1 });
   const 쪽 = 쪽기억.열쇠 === 목록열쇠 ? 쪽기억.쪽 : 1;
   const 표자리 = useRef<HTMLDivElement>(null);
@@ -157,9 +163,9 @@ export default function Screening() {
   const 요청: 스크리닝요청 = useMemo(() => ({
     market: 시장,
     filters: 시장 === "ETF" ? { ...보낼조건(조건), country: { eq: ETF나라 } } : 보낼조건(조건),
-    sort_by: 정렬, sort_order: 순서,
+    sort_by: 볼정렬, sort_order: 순서,
     limit: 쪽크기, offset: (쪽 - 1) * 쪽크기, q: 찾는말,
-  }), [시장, 조건, 정렬, 순서, 찾는말, 쪽, ETF나라]);
+  }), [시장, 조건, 볼정렬, 순서, 찾는말, 쪽, ETF나라]);
 
   const 결과 = useQuery({
     queryKey: ["screening", 요청],
@@ -208,8 +214,8 @@ export default function Screening() {
 
   const 보일칸 = useMemo(() => {
     const 켜짐 = new Set(보이는칸);
-    return 칸들.filter((c) => 켜짐.has(c.key) && (시장 !== "ETF" || ETF칸.has(c.key)));
-  }, [보이는칸, 시장]);
+    return 칸들.filter((c) => 켜짐.has(c.key) && 쓰는칸인가(c.key, 시장, ETF나라));
+  }, [보이는칸, 시장, ETF나라]);
 
   const { data: 저장들 } = useQuery<ScreeningPreset[]>({
     queryKey: ["screening-presets"], queryFn: screeningApi.getPresets, enabled: isLoggedIn,
@@ -217,7 +223,7 @@ export default function Screening() {
 
   const 저장 = useMutation({
     mutationFn: (이름: string) => screeningApi.savePreset({
-      name: 이름, market: 시장, filters: 조건, sort_by: 정렬, sort_order: 순서, columns: 보이는칸,
+      name: 이름, market: 시장, filters: 조건, sort_by: 볼정렬, sort_order: 순서, columns: 보이는칸,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["screening-presets"] });
@@ -252,7 +258,7 @@ export default function Screening() {
   };
 
   const 세우기 = (k: string) => {
-    if (k === 정렬) set순서((o) => (o === "desc" ? "asc" : "desc"));
+    if (k === 볼정렬) set순서((o) => (o === "desc" ? "asc" : "desc"));
     else { set정렬(k); set순서("desc"); }
   };
 
@@ -283,8 +289,8 @@ export default function Screening() {
   const 모두지우기 = () => { set조건({}); set찾기(""); set찾는말(""); };
 
   const 걸린수 = Object.keys(조건).length;
-  const 정렬칸 = 칸들.find((c) => c.key === 정렬);
-  const 정렬글 = `${정렬칸 ? 칸이름(정렬칸, 시장) : 정렬} ${순서 === "desc" ? "높은" : "낮은"} 순`;
+  const 정렬칸 = 칸들.find((c) => c.key === 볼정렬);
+  const 정렬글 = `${정렬칸 ? 칸이름(정렬칸, 시장) : 볼정렬} ${순서 === "desc" ? "높은" : "낮은"} 순`;
   const 흐름칸있음 = 시장 !== "ETF" && 보일칸.some((c) => c.모양 === "흐름" || c.key.endsWith("_cagr_3y"));
 
   const 판단추 = (p: 판, Icon: typeof Layers, 글: string) => (
@@ -342,14 +348,14 @@ export default function Screening() {
         <Card className="p-4">
           <div id="스크리닝-판">
             {열린판 === "묶음" && (
-              <묶음판 시장={시장} 지금={{ 조건, 정렬, 순서 }} 고르기={묶음고르기} 로그인함={isLoggedIn}
+              <묶음판 시장={시장} ETF나라={ETF나라} 지금={{ 조건, 정렬: 볼정렬, 순서 }} 고르기={묶음고르기} 로그인함={isLoggedIn}
                 저장들={저장들} 보기열기={보기열기} 보기지우기={(p) => 지우기.mutate(p.id)} />
             )}
             {열린판 === "조건" && (
-              <조건판 key={`${시장}:${JSON.stringify(조건)}`} 시장={시장} 조건={조건} 고를값={결과.data?.facets}
+              <조건판 key={`${시장}:${JSON.stringify(조건)}`} 시장={시장} ETF나라={ETF나라} 조건={조건} 고를값={결과.data?.facets}
                 적용={(다음) => { set조건(다음); set열린판(null); }} />
             )}
-            {열린판 === "칸" && <칸판 시장={시장} 보이는={보이는칸} 바꾸기={칸바꾸기} />}
+            {열린판 === "칸" && <칸판 시장={시장} ETF나라={ETF나라} 보이는={보이는칸} 바꾸기={칸바꾸기} />}
             {열린판 === "저장" && (
               <저장판 로그인함={isLoggedIn} 저장={(이름) => 저장.mutate(이름)} 저장중={저장.isPending}
                 로그인하기={() => navigate("/login")} />
@@ -449,7 +455,7 @@ export default function Screening() {
                     <th scope="col" className={붙박이머리}>종목</th>
                     {보일칸.map((c) => {
                       const 이름 = 칸이름(c, 시장);
-                      const 지금 = 정렬 === c.key;
+                      const 지금 = 볼정렬 === c.key;
                       return (
                         <th key={c.key} scope="col" className={표머리칸}
                           aria-sort={지금 ? (순서 === "desc" ? "descending" : "ascending") : undefined}>
@@ -495,7 +501,7 @@ export default function Screening() {
 
       {흐름칸있음 && (
         <p className="px-1 text-2xs text-text-muted break-keep">
-          매출·EPS 흐름은 최근 4년 연간 실적, 성장률은 그 3년 연평균이에요. 서버가 조금씩 받아 채워서 아직 빈 종목도 있어요.
+          매출·EPS 흐름은 최근 4년 연간 실적, 성장률은 그 3년 연평균이에요. ‘—’ 는 서버가 아직 받는 중인 값이에요.
           {시장 === "US" && " 해외 회사(TSMC 등)의 흐름은 장부의 돈(대만 달러 등)을 지금 환율로 달러로 바꾼 값이에요. EPS 가 ADR 1주가 아닌 원주 1주 기준이면 막대 설명에 적어요."}
         </p>
       )}

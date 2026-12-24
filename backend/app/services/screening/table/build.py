@@ -38,7 +38,7 @@ from .corrections import (
     _주식수_맞추기,
 )
 from .history import _연평균, _원천_흐름_설명, _전년대비, _흐름_달러로, 원천_흐름
-from .metrics import PEG, 물은것, 원천에서_낸값
+from .metrics import PEG, _이익성장, 물은것, 원천에서_낸값
 from .table import 스크리닝표
 
 
@@ -223,10 +223,15 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         그대로 = ~idx.isin(list(시총바꿈)) | 다시.isna().to_numpy()
         칸들["ps_ratio"] = 칸들.get("ps_ratio", pd.Series(np.nan, index=idx)).where(그대로, 다시)
     if "per" in 칸들 and "eps" in 칸들:
-        칸들["per"] = 칸들["per"].where(~(칸들["eps"] <= 0))         # 적자인데 지난 이익으로 낸 PER 이 남은 줄(쿠팡 166배)
+        # 적자인데 지난 이익으로 낸 PER 이 남은 줄(쿠팡 166배). EPS 0 은 소수 둘째 자리에서 반올림된 것일 수 있다 — 순이익으로 가른다
+        이익 = 칸들["eps"].where(칸들["eps"] != 0, 칸들.get("earnings", 0))
+        칸들["per"] = 칸들["per"].where(~(이익 <= 0))
     if "ev_ebitda" in 칸들 and "net_debt" in 칸들:
-        # 현금이 시가총액과 빚보다 많은 회사 — 야후는 음수 배수를 준다. 적자의 음수와 달리 나쁜 것이 아니라 셀 수 없는 것이다
-        칸들["ev_ebitda"] = 칸들["ev_ebitda"].where(~(시총 + 칸들["net_debt"] <= 0))
+        # 현금이 시가총액과 빚보다 많은 회사 — 야후는 음수 배수를 준다. 적자의 음수와 달리 나쁜 것이 아니라 셀 수 없는 것이다.
+        # EBITDA 가 있기는 하다는 것은 남긴다(빈 칸의 까닭을 고를 때 — EBITDA 가 아예 없는 은행과 가른다)
+        회사값, 배수 = 시총 + 칸들["net_debt"], 칸들["ev_ebitda"]
+        칸들["_ebitda"] = _먼저(idx, 칸들.get("_ebitda"), 회사값 / 배수.where(배수 != 0))
+        칸들["ev_ebitda"] = 배수.where(~(회사값 <= 0))
 
     for 칸 in 글자칸:
         값 = _글자칸_값(칸, 시장, idx, 기, 풍, 원천)
@@ -268,8 +273,12 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         _국내원주로(칸들, idx, 원천["kr_adr"], 원천.get("us_fx"))
     if 시장 == "KR":
         _우선주_채움(칸들, idx)
+        # 종목별 야후 줄(주요 종목)의 국내 PEG·예상 성장률은 지난 회계연도 EPS 로 센 것이다(삼성에스디에스 PEG 626배) — 표의 것으로
+        칸들.pop("peg_ratio", None)
         if "forward_eps" in 칸들:
             칸들["forward_per"] = _먼저(idx, 칸들.get("forward_per"), _나눔(가격, 칸들["forward_eps"], 양수만=False))
+            if (성장 := _이익성장(칸들["forward_eps"], 칸들.get("eps"))) is not None:
+                칸들["forward_eps_growth"] = 성장
     if 시장 != "ETF" and (peg := PEG(칸들, idx)).notna().any():
         칸들["peg_ratio"] = peg
 

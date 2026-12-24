@@ -224,7 +224,11 @@ def 네이버_연간_읽기(j) -> dict:
     해들 = [y for y, _k in 열들]
     매출 = [None if v is None else v * 억 for v in 줄("매출액", "영업수익", "순영업수익")]
     영업 = [None if v is None else v * 억 for v in 줄("영업이익")]
-    순익 = [None if v is None else v * 억 for v in 줄("당기순이익", "순이익")]
+    # 순이익은 지배주주의 몫 — EPS·PER·ROE 가 그 기준이다(DART·야후 쪽도 같다). 전체 순이익으로는 LG에너지솔루션이 PER '적자' 에 순이익
+    # +808억이었다(자회사의 남의 몫까지 더한 것). 그 줄이 덜 찬 회사(별도 재무제표만 내는 곳)는 전체 순이익이 곧 제 몫이다
+    전체, 지배 = 줄("당기순이익", "순이익"), 줄("지배주주순이익")
+    순익 = [None if v is None else v * 억
+          for v in (전체 if any(a is not None and b is None for a, b in zip(전체, 지배)) else 지배)]
     eps, roe, 부채 = 줄("EPS"), 줄("ROE"), 줄("부채비율")
     있는해 = [i for i in range(len(해들)) if 매출[i] is not None or 순익[i] is not None]
     out: dict = {}

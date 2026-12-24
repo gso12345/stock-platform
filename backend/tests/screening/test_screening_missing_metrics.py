@@ -815,7 +815,7 @@ def test_관심종목_표_찾는_사이_표가_다_지어져도_짓는중이라_
         S._표[시장] = _미국표()
         return None
 
-    monkeypatch.setattr(S, "한종목", 찾는사이_다지음)
+    monkeypatch.setattr(S, "보일종목", 찾는사이_다지음)
     try:
         r = TestClient(app).post("/api/v1/screening/rows", json={"items": [{"symbol": "QZQ", "market": "US"}]}).json()
         assert r == {"rows": {}, "building": True}

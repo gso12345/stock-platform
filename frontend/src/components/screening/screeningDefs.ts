@@ -39,7 +39,7 @@ export interface 칸정의 {
   ETF이름?: string;
 }
 
-/** 표의 칸 — 앞의 열다섯이 처음 보이는 칸(참고한 스크리너의 기본 칸) */
+/** 표의 칸 — 처음 보이는 칸은 참고한 스크리너의 기본 칸과 총보수(ETF 만) */
 export const 칸들: 칸정의[] = [
   { key: "market_cap",         이름: "시가총액",          모양: "돈",     처음보임: true, ETF이름: "순자산" },
   { key: "price",              이름: "현재가",            모양: "가격",   처음보임: true },
@@ -53,6 +53,7 @@ export const 칸들: 칸정의[] = [
   { key: "revenue",            이름: "매출(1년)",         모양: "돈",     처음보임: true },
   { key: "forward_eps_growth", 이름: "예상 EPS 성장률",   모양: "성장",   처음보임: true },
   { key: "dividend_yield",     이름: "배당수익률",        모양: "퍼센트", 처음보임: true },
+  { key: "expense_ratio",      이름: "총보수",            모양: "퍼센트", 처음보임: true },
   { key: "operating_margin",   이름: "영업이익률",        모양: "퍼센트", 처음보임: true },
   { key: "rev_cagr_3y",        이름: "매출 성장률(3년)",  모양: "성장",   처음보임: true },
   { key: "eps_cagr_3y",        이름: "EPS 성장률(3년)",   모양: "성장",   처음보임: true },
@@ -82,12 +83,19 @@ export const 칸들: 칸정의[] = [
 
 export const 처음칸 = 칸들.filter((c) => c.처음보임).map((c) => c.key);
 
-/** ETF 에도 값이 있는 칸·조건 — ETF 는 회사가 아니라 매출·이익·장부가 없다. 그런 칸을 보이면
- *  줄마다 '—' 만 늘어서고, 그런 조건을 걸면 결과가 0개가 된다 */
-export const ETF칸 = new Set([
-  "market_cap", "price", "change_rate", "volume", "per", "dividend_yield", "beta", "rsi",
+/** ETF 에도 값이 있는 칸·조건 */
+const ETF칸 = new Set([
+  "market_cap", "price", "change_rate", "volume", "per", "dividend_yield", "expense_ratio", "beta", "rsi",
   "pct_from_52w_high", "pct_from_52w_low", "return_1m", "return_3m", "return_1y",
 ]);
+
+/** 그 시장에 값이 있는 칸·조건인가. 없는 칸을 보이면 줄마다 빈칸만 늘어서고, 그런 조건을 걸면 결과가 0개가 된다.
+ *    ETF       회사가 아니라 매출·이익·장부가 없다. 국내 ETF 는 PER 을 알려 주는 곳도 없다
+ *    국내·해외  총보수는 ETF 에만 있다 */
+export function 쓰는칸인가(key: string, 시장: string, ETF나라?: string): boolean {
+  if (시장 !== "ETF") return key !== "expense_ratio";
+  return ETF칸.has(key) && !(key === "per" && ETF나라 === "대한민국");
+}
 
 export function 칸이름(칸: 칸정의, 시장?: string): string {
   return 시장 === "ETF" && 칸.ETF이름 ? 칸.ETF이름 : 칸.이름;
@@ -116,6 +124,7 @@ export const 조건묶음: { 이름: string; 조건: 조건정의[] }[] = [
     { key: "ev_ebitda", 이름: "EV/EBITDA" },
     { key: "ps_ratio", 이름: "PSR (주가매출비)" },
     { key: "dividend_yield", 이름: "배당수익률 (%)" },
+    { key: "expense_ratio", 이름: "총보수 (%)" },
   ] },
   { 이름: "실적 (최근 1년)", 조건: [
     { key: "revenue", 이름: "매출", 억: true },
@@ -148,11 +157,10 @@ export const 조건묶음: { 이름: string; 조건: 조건정의[] }[] = [
   ] },
 ];
 
-/** 그 시장에서 걸 수 있는 조건 무리 — ETF 는 ETF칸 만 */
-export function 시장조건묶음(시장: string) {
-  if (시장 !== "ETF") return 조건묶음;
+/** 그 시장에서 걸 수 있는 조건 무리 */
+export function 시장조건묶음(시장: string, ETF나라?: string) {
   return 조건묶음
-    .map((g) => ({ ...g, 조건: g.조건.filter((c) => ETF칸.has(c.key)) }))
+    .map((g) => ({ ...g, 조건: g.조건.filter((c) => 쓰는칸인가(c.key, 시장, ETF나라)) }))
     .filter((g) => g.조건.length > 0);
 }
 
@@ -298,20 +306,37 @@ export function 수글(v: number): string {
   return v.toLocaleString("ko-KR");
 }
 
-const 음수 = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x < 0;
+/** 서버가 적은 까닭(why)의 풀이 — 마우스를 올리면 뜬다 */
+const 까닭풀이: Record<string, string> = {
+  "적자": "이익이 0 밑이라 셀 수 없어요",
+  "적자 예상": "내년 이익이 0 밑으로 예상돼 셀 수 없어요",
+  "추정 없음": "증권사가 낸 추정치가 없어요",
+  "역성장": "이익이 늘지 않아 셀 수 없어요",
+  "자본잠식": "빚이 자산보다 많아 셀 수 없어요",
+  "순현금": "현금이 시가총액과 빚을 더한 것보다 많아 셀 수 없어요",
+  "해당 없음": "은행·보험·펀드처럼 이 값이 원래 없는 종목이에요",
+  "자료 없음": "공시나 시세에 이 값이 없어요",
+};
 
-/** 이익이 0 밑이라 PER 이 없는 줄인가 — 스크리닝 표·관심종목이 '—'(모름) 대신 '적자' 로 적는다 */
-export const 적자인가 = (줄: { eps?: unknown; earnings?: unknown } | undefined) =>
-  !!줄 && (음수(줄.eps) || 음수(줄.earnings));
+/** 값이 없는 칸이면 대신 적을 말, 값이 있으면 null. 사용자: "스크리닝에 안나오는 지표 없도록 해줘" — 서버가 까닭을
+ *  알면 그 말('적자'·'추정 없음'·'1년 미만' …), 아직 안 물어본 값이면 '—' 다 */
+export function 빈칸글(key: string, 줄: Record<string, any> | undefined): string | null {
+  const v = 줄?.[key];
+  const 있나 = Array.isArray(v) ? v.some((x) => x != null) : typeof v === "number" ? Number.isFinite(v) : !!v;
+  return 있나 ? null : 줄?.why?.[key] ?? "—";
+}
 
-/** 칸 하나의 글자(등락·흐름처럼 따로 그리는 칸은 이 글자를 설명·CSV 에 쓴다) */
+export const 빈칸풀이 = (글: string): string | undefined => 까닭풀이[글];
+
+/** 칸 하나의 글자(등락·흐름처럼 따로 그리는 칸은 이 글자를 설명에 쓴다) */
 export function 칸글(칸: 칸정의, 줄: Record<string, any>): string {
+  const 빈 = 빈칸글(칸.key, 줄);
+  if (빈 != null) return 빈;
   const v = 줄[칸.key];
   const 통화 = 칸.장부 ? (줄.fin_currency ?? 줄.currency) : 줄.currency;
   if (칸.모양 === "흐름") {
-    const 값들: (number | null)[] = Array.isArray(v) ? v : [];
+    const 값들: (number | null)[] = v;
     const 해들: number[] = Array.isArray(줄.fin_years) ? 줄.fin_years : [];
-    if (!값들.some((x) => x != null)) return "—";
     const 글 = (x: number | null) => (x == null ? "—" : 칸.key === "eps_hist" ? x.toFixed(2) : 돈글(x, 통화));
     /* 서버가 장부 돈(TSMC 대만 달러)을 지금 환율로 바꿨으면 그렇다고. EPS 를 시세 1주(ADR 1주)로 못 맞췄으면
        원주 1주의 값이라고(eps_basis) — 맞췄으면 시세와 같은 단위라 따로 적지 않는다 */
@@ -324,18 +349,16 @@ export function 칸글(칸: 칸정의, 줄: Record<string, any>): string {
     return 값들.map((x, i) => `${해들[i] ?? ""} ${글(x)}`.trim()).join(" · ") + 바꿈;
   }
   if (칸.모양 === "글") return 글값(칸.key, v);
-  if (v == null || typeof v !== "number" || !Number.isFinite(v)) {
-    /* 적자면 PER 이 없다 — '—'(모름)과 갈라 적는다. 인텔처럼 적자인 회사가 '지표가 안 나오는 종목' 으로 보였다 */
-    if (칸.key === "per" && 적자인가(줄)) return "적자";
-    if (칸.key === "forward_per" && 음수(줄.forward_eps)) return "적자";
-    return "—";
-  }
+  if (typeof v !== "number") return "—";
   switch (칸.모양) {
     case "돈": return 돈글(v, 통화);
     case "가격": return 가격글(v, 통화);
     case "등락": case "부호": return 부호글(v);
     case "배수": return v.toFixed(2);
-    case "퍼센트": return 칸.key === "debt_ratio" ? `${v.toFixed(0)}%` : `${v.toFixed(2)}%`;
+    case "퍼센트":
+      /* 총보수는 0.0099% 처럼 작다 — 둘째 자리에서 끊으면 서로 다른 ETF 가 다 0.01% 다 */
+      if (칸.key === "expense_ratio") return `${v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}%`;
+      return 칸.key === "debt_ratio" ? `${v.toFixed(0)}%` : `${v.toFixed(2)}%`;
     case "성장": return 부호글(v, 1);
     case "수": return v.toFixed(2);
     case "정수": return v.toFixed(0);

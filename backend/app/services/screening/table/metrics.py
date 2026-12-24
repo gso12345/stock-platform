@@ -10,6 +10,7 @@ from app.core.lazy_modules import np, pd
 from .cells import _나눔, _먼저, _수
 from .columns import 물은예상, 물은재무, 물은정보, 시세만칸
 from .corrections import _시세주_EPS, _순이익_단위, _주당_주식수, 배당_한도
+from .history import 야후매출만
 
 _둠 = Callable[..., None]
 
@@ -109,9 +110,10 @@ def _국내재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series, 비
     }
 
 
-def _국내야후(야후: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series) -> tuple[dict, dict]:
-    """야후 재무(원화) 한 벌 → (칸들, 최근 1년 실적이 있는 줄만 남긴 칸들). 반년마다 결산하는 회사(리츠)는 네이버가 반년치를 한 해라고
-    주니 두 번을 더한 야후 것을 최근 것으로 친다"""
+def _국내야후(원천: dict, idx: pd.Index, 시총: pd.Series) -> tuple[dict, dict]:
+    """야후 재무(원화) 한 벌 → (칸들, DART·네이버보다 먼저 쓸 줄만 남긴 칸들). 먼저 쓰는 곳은 최근 1년 실적이 있는 회사와, 매출 흐름을
+    야후 것만 쓰는 회사(history.야후매출만 — 반년마다 결산하는 리츠, 네이버와 매출의 정의가 다른 증권사)"""
+    야후 = 원천.get("kr_fin")
     if 야후 is None:
         return {}, {}
     지금 = _지금값(야후, idx)
@@ -127,16 +129,16 @@ def _국내야후(야후: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series)
         "pbr": _나눔(시총, 자본), "per": _나눔(시총, 순이익),
         "dividend_yield": _나눔(지금("dividends"), 시총, 100), **_야후재무칸(지금, 시총),
     }
-    최근 = pd.Series(False, index=idx)
-    for 칸 in ("revenue_now", "earnings_now", "half"):
+    먼저 = pd.Series(야후매출만(원천, idx), index=idx)
+    for 칸 in ("revenue_now", "earnings_now"):
         if (v := _수(야후, 칸, idx)) is not None:
-            최근 |= v.notna()
-    return 칸들, {칸: v.where(최근) for 칸, v in 칸들.items() if v is not None}
+            먼저 |= v.notna()
+    return 칸들, {칸: v.where(먼저) for 칸, v in 칸들.items() if v is not None}
 
 
 def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, 둠: _둠) -> None:
     krx, 네이버, dart, 깃헙, 야후 = (원천.get(k) for k in ("kr_krx", "kr_naver", "kr_dart", "kr_git", "kr_fin"))
-    야후칸, 최근 = _국내야후(야후, idx, 시총)
+    야후칸, 야후먼저 = _국내야후(원천, idx, 시총)
     eps = _먼저(idx, _수(krx, "eps", idx), _수(네이버, "eps", idx))
     bps = _먼저(idx, _수(krx, "bps", idx), _수(네이버, "bps", idx))
     dps = _수(krx, "dps", idx)
@@ -158,7 +160,7 @@ def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
     _시세칸(둠, idx, 가격, 원천.get("kr_px"), (krx, 깃헙, 네이버))
     # 재무 — 최근 1년 실적(야후) → 마지막 회계연도: DART(연결 재무제표) → 네이버 연간 실적 → 야후. 칸 제목이 '매출(1년)' 이고 PER 도
     # 최근 네 분기의 것이다. 칸마다 한 원천의 값끼리 낸다(DART 매출 ÷ 네이버 영업이익 처럼 섞지 않는다)
-    재무들 = [최근, _국내재무(dart, idx, 시총), _국내재무(네이버, idx, 시총, 비율칸=True), 야후칸]
+    재무들 = [야후먼저, _국내재무(dart, idx, 시총), _국내재무(네이버, idx, 시총, 비율칸=True), 야후칸]
     for 칸 in ("revenue", "earnings", "operating_margin", "profit_margin", "roe", "roa", "debt_ratio", "ps_ratio",
               "fcf", "net_debt", "current_ratio", "ev_ebitda", "_ebitda"):
         둠(칸, *(재무.get(칸) for 재무 in 재무들))

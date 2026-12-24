@@ -3,7 +3,7 @@
  */
 import { cn } from "@/components/ui";
 import { 등락표시 } from "@/components/common/StockTable";
-import { 칸글, type 칸정의 } from "./screeningDefs";
+import { 빈칸글, 빈칸풀이, 칸글, type 칸정의 } from "./screeningDefs";
 
 export { 회사로고, 등락표시 } from "@/components/common/StockTable";
 
@@ -12,7 +12,6 @@ export { 회사로고, 등락표시 } from "@/components/common/StockTable";
  *  적자(0 밑) 해는 빨간 막대가 아래로 내려간다. 값은 설명(마우스를 올리면 뜨는 글)에 다 적는다. */
 export function 흐름막대({ 값들, 설명 }: { 값들: (number | null)[]; 설명: string }) {
   const 있는 = 값들.filter((v): v is number => v != null && Number.isFinite(v));
-  if (!있는.length) return <span className="text-text-dim">—</span>;
   const 위 = Math.max(0, ...있는);
   const 아래 = Math.min(0, ...있는);
   const 폭 = 위 - 아래 || 1;
@@ -39,16 +38,19 @@ export function 흐름막대({ 값들, 설명 }: { 값들: (number | null)[]; �
   );
 }
 
+/** 값이 없는 칸 — 까닭('적자'·'추정 없음' …)이나 '—'. 숫자보다 눈에 덜 띄게 흐리고 작게 */
+export function 빈칸({ 글 }: { 글: string }) {
+  return <span className={cn("text-text-dim", 글 !== "—" && "text-2xs")} title={빈칸풀이(글)}>{글}</span>;
+}
+
 /** 표의 칸 하나 */
 export function 칸값({ 칸, 줄, 이름 }: { 칸: 칸정의; 줄: Record<string, any>; 이름: string }) {
+  const 빈 = 빈칸글(칸.key, 줄);
+  if (빈 != null) return <빈칸 글={빈} />;
   const v = 줄[칸.key];
-  if (칸.모양 === "흐름") {
-    return <흐름막대 값들={Array.isArray(v) ? v : []} 설명={`${이름}: ${칸글(칸, 줄)}`} />;
-  }
-  if (칸.모양 === "등락" && typeof v === "number" && Number.isFinite(v)) return <등락표시 값={v} />;
+  if (칸.모양 === "흐름") return <흐름막대 값들={v} 설명={`${이름}: ${칸글(칸, 줄)}`} />;
+  if (칸.모양 === "등락") return <등락표시 값={v} />;
   const 글 = 칸글(칸, 줄);
-  if (글 === "—") return <span className="text-text-dim">—</span>;
-  if (글 === "적자") return <span className="text-text-dim" title="이익이 0 밑이라 PER 을 셀 수 없다">적자</span>;
   if (칸.모양 === "글") {
     return <span className="block max-w-[10rem] truncate text-text-secondary" title={글}>{글}</span>;
   }

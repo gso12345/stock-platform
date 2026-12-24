@@ -53,8 +53,8 @@ class _형편:
         return 공시전 if self.갓상장 and not self.재무있나() else 자료없음
 
     def 나뉘지않음(self) -> str | None:
-        """재무제표는 있는데 그 줄이 없다 — 은행·보험·리츠는 유동자산이나 EBITDA 를 따로 적지 않는다"""
-        return 해당없음 if self.물음 & 물은재무 and self.재무있나() else self.재무없음()
+        """재무상태표는 있는데(자산으로 낸 ROA 가 있다) 그 줄이 없다 — 은행·보험·리츠는 유동자산이나 EBITDA 를 따로 적지 않는다"""
+        return 해당없음 if self.물음 & 물은재무 and self.수("roa") is not None else self.재무없음()
 
     def 그밖(self) -> str | None:
         """시가총액·배당·업종 — 여러 곳에서 오는 값이라, 재무든 정보든 물어봤는데 비었으면 없는 것이다"""
@@ -62,8 +62,10 @@ class _형편:
 
     # ── 칸마다 ──────────────────────────────────────────
     def per(self) -> str | None:
-        이익 = self.eps if self.eps is not None else self.순이익
-        return 적자 if 이익 is not None and 이익 <= 0 else self.재무없음()
+        이익 = self.eps or self.순이익                  # EPS 0 은 반올림된 것일 수 있다 — 순이익으로 가른다
+        if 이익 == 0 or (이익 is None and self.eps == 0):
+            return 해당없음                              # 이익도 손실도 없다
+        return self.재무없음() if 이익 is None else 적자 if 이익 < 0 else self.재무없음()
 
     def forward_per(self) -> str | None:
         배수 = self.수("forward_per")
@@ -94,9 +96,9 @@ class _형편:
 
     def ev_ebitda(self) -> str | None:
         이익, 시총, 순부채, 배수 = (self.수(칸) for 칸 in ("_ebitda", "market_cap", "net_debt", "ev_ebitda"))
-        if (이익 is not None and 이익 <= 0) or (이익 is None and 배수 is not None and 배수 <= 0):
+        if (이익 if 이익 is not None else 배수 if 배수 is not None else 1.0) <= 0:
             return 적자
-        if 시총 is not None and 순부채 is not None and 시총 + 순부채 <= 0:
+        if 이익 is not None and 시총 is not None and 순부채 is not None and 시총 + 순부채 <= 0:
             return 순현금
         return self.나뉘지않음()
 
@@ -112,20 +114,25 @@ class _형편:
     def rev_hist(self) -> str | None:
         return self.revenue() if self.매출 is None else self.재무없음()
 
+    @staticmethod
+    def 모자란해(흐름: list) -> str | None:
+        """3년 성장률에는 네 해가 있어야 한다 — 네 해가 안 되는 회사와, 해는 되는데 처음이나 끝 해의 값만 못 구한 회사를 가른다"""
+        return 세해미만 if len(흐름) < 4 else 자료없음 if 흐름[0] is None or 흐름[-1] is None else None
+
     def rev_cagr_3y(self) -> str | None:
         흐름 = _값들(self.줄.get("rev_hist"))
         if not any(v is not None for v in 흐름):
             return self.rev_hist()
-        if len(흐름) < 4 or 흐름[0] is None:
-            return 세해미만 if self.물음 & 물은재무 else None
-        return 매출없음 if 흐름[0] <= 0 or (흐름[-1] or 0) <= 0 else self.재무없음()
+        if 까닭 := self.모자란해(흐름):
+            return 까닭 if self.물음 & 물은재무 else None
+        return 매출없음 if 흐름[0] <= 0 or 흐름[-1] <= 0 else self.재무없음()
 
     def eps_cagr_3y(self) -> str | None:
         흐름 = _값들(self.줄.get("eps_hist"))
         if not any(v is not None for v in 흐름):
             return self.재무없음()
-        if len(흐름) < 4 or 흐름[0] is None or 흐름[-1] is None:
-            return 세해미만 if self.물음 & 물은재무 else None
+        if 까닭 := self.모자란해(흐름):
+            return 까닭 if self.물음 & 물은재무 else None
         처음, 끝 = 흐름[0], 흐름[-1]
         if 처음 <= 0:
             return 적자지속 if 끝 <= 0 else 흑자전환

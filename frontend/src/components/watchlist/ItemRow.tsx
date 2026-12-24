@@ -5,7 +5,8 @@ import { normalizeSymbol } from "@/utils/prices";
 import { fmtKRWFull, fmtUSDFull } from "@/utils/formatters";
 import LivePrice from "@/components/ui/LivePrice";
 import { 등락표시 } from "@/components/common/StockTable";
-import { 돈글, 부호글, 적자인가 } from "@/components/screening/screeningDefs";
+import { 빈칸 } from "@/components/screening/ScreeningCells";
+import { 돈글, 부호글, 빈칸글 } from "@/components/screening/screeningDefs";
 import type { 관심지표 } from "@/api/screening";
 
 /* ── 넓은 화면(lg)의 표 ──
@@ -82,27 +83,25 @@ export function 간단관심줄({ market, symbol, name, price, change, change_ra
   );
 }
 
-/** 넓은 화면의 지표 칸들 — 값이 없으면(서버 표가 아직 없거나 그 종목을 모르면) — */
+/** 넓은 화면의 지표 칸들 — 값이 없으면 스크리닝 표처럼 까닭('적자' …), 서버 표가 아직 없거나 그 종목을 모르면 '—' */
 function 지표칸들({ 지표, 국내 }: { 지표?: 관심지표; 국내: boolean }) {
-  const 없음 = <span className="text-text-dim">—</span>;
-  const 수 = (v: number | undefined, 글: (v: number) => string) =>
-    typeof v === "number" && Number.isFinite(v) ? 글(v) : null;
-  /* 적자면 PER 이 없다 — 스크리닝 표처럼 '—'(모름)과 갈라 적는다 */
-  const 적자 = <span className="text-text-dim" title="이익이 0 밑이라 PER 을 셀 수 없다">적자</span>;
+  const 칸 = (key: "market_cap" | "per" | "dividend_yield" | "pct_from_52w_high" | "return_1m",
+    그리기: (v: number) => React.ReactNode) => {
+    const 빈 = 빈칸글(key, 지표);
+    return 빈 == null ? 그리기(지표![key]!) : <빈칸 글={빈} />;
+  };
   const 칸들 = [
-    수(지표?.market_cap, (v) => 돈글(v, 국내 ? "KRW" : (지표?.currency ?? "USD"))),
-    수(지표?.per, (v) => v.toFixed(1)) ?? (적자인가(지표) ? 적자 : null),
-    수(지표?.dividend_yield, (v) => `${v.toFixed(2)}%`),
-    수(지표?.pct_from_52w_high, (v) => 부호글(v, 1)),
+    칸("market_cap", (v) => 돈글(v, 국내 ? "KRW" : (지표?.currency ?? "USD"))),
+    칸("per", (v) => v.toFixed(1)),
+    칸("dividend_yield", (v) => `${v.toFixed(2)}%`),
+    칸("pct_from_52w_high", (v) => 부호글(v, 1)),
   ];
   return (
     <>
       {칸들.map((글, i) => (
-        <span key={i} className="hidden lg:block text-right font-mono num text-xs text-text-secondary">{글 ?? 없음}</span>
+        <span key={i} className="hidden lg:block text-right font-mono num text-xs text-text-secondary">{글}</span>
       ))}
-      <span className="hidden lg:block text-right text-xs">
-        {typeof 지표?.return_1m === "number" && Number.isFinite(지표.return_1m) ? <등락표시 값={지표.return_1m} /> : 없음}
-      </span>
+      <span className="hidden lg:block text-right text-xs">{칸("return_1m", (v) => <등락표시 값={v} />)}</span>
     </>
   );
 }

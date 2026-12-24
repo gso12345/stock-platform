@@ -30,7 +30,11 @@ _야후흐름칸 = {
     "dividends": ("CommonStockDividendPaid", "CashDividendsPaid"),
     #: 세전이익 — 은행·보험은 영업이익 줄이 없다. 야후도 그 회사들의 영업이익률을 이것으로 낸다
     "fcf": ("FreeCashFlow",), "ebitda": ("NormalizedEBITDA",), "pretax": ("PretaxIncome",),
+    #: 감가상각비 — EBITDA 를 낼 때만 쓴다(_이비타)
+    "dep": ("ReconciledDepreciation", "DepreciationAndAmortization"),
 }
+#: 국내 회사의 영업이익은 회사가 적어 낸 것이 먼저다 — 야후가 비용을 덜 읽은 분기가 있다(에스원 2026년 3분기 654억 → 1,723억)
+_국내흐름칸 = {**_야후흐름칸, "op_income": ("TotalOperatingIncomeAsReported", "OperatingIncome")}
 _야후잔액칸 = {
     "equity": ("CommonStockEquity", "StockholdersEquity"),
     "liabilities": ("TotalLiabilitiesNetMinorityInterest",), "assets": ("TotalAssets",),
@@ -41,6 +45,8 @@ _야후잔액칸 = {
 }
 #: SEC 묶음 자료에 없는 칸 — SEC 에 연간 재무가 있는 회사도 이것은 여기서만 온다(최근값만)
 _SEC에없는칸 = ("fcf", "ebitda", "pretax", "cur_assets", "cur_liab", "debt", "cash")
+#: 최근 1년 감가상각비가 지난해의 이만큼도 안 되면 야후가 분기의 것을 덜 읽은 것이다(한국타이어 1조 3,828억 → 2,410억)
+_상각_찬것 = 0.7
 #: 둘을 빼거나 나눠 쓰는 칸 — 한때의 것끼리만 쓴다(한쪽만 최근 것이면 어긋난다)
 _짝칸 = (("ocf", "capex"), ("cur_assets", "cur_liab"), ("debt", "cash"))
 
@@ -73,6 +79,17 @@ def _회계연도들(날들: list[str]) -> list[list[str]]:
     if 짧은 and 짧은[-1] == len(날들) - 1:
         return _회계연도들(날들[:-1])
     return [[날] for 날 in 날들[짧은[-1] + 1 if 짧은 else 0:]]
+
+
+def _이비타(줄: dict) -> None:
+    """EBITDA = 영업이익 + 감가상각비. 야후 요약(종목 상세)의 EV/EBITDA 가 이 셈이다 — 야후가 따로 적는 EBITDA(NormalizedEBITDA)는 지분법
+    이익 같은 영업 밖의 돈까지 들어, 견준 스무 곳에서 엑슨모빌 7.8배(요약 8.7 · 이 셈 8.6)처럼 어긋났다. 둘 중 하나를 모르면 그것을 둔다"""
+    지난해, 일년 = 줄.pop("dep", None), 줄.pop("dep_now", None)
+    if 일년 is None or (지난해 is not None and 일년 < _상각_찬것 * 지난해):
+        일년 = 지난해
+    for 끝말, 상각 in (("", 지난해), ("_now", 일년)):
+        if 상각 is not None and (이익 := 줄.get(f"op_income{끝말}")) is not None:
+            줄[f"ebitda{끝말}"] = 이익 + 상각
 
 
 def 연간재무_줄(값들: dict, 오늘: date | None = None, 바꿀: str = "USD") -> dict:
@@ -111,7 +128,8 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None, 바꿀: str = "US
         값들_ = [바꾼값(해표, 칸, 날) for 날 in 해]
         return None if None in 값들_ else sum(값들_)
 
-    해표 = 칸별("annual", {**_야후흐름칸, **_야후잔액칸})
+    흐름칸 = _국내흐름칸 if 바꿀 == "KRW" else _야후흐름칸
+    해표 = 칸별("annual", {**흐름칸, **_야후잔액칸})
     날들 = sorted({*해표["revenue"], *해표["earnings"]})
     해들 = _회계연도들(날들)[-4:]
     if not 해들 or date.fromisoformat(해들[-1][-1]) < (오늘 or date.today()) - timedelta(days=_재무_묵음):
@@ -137,7 +155,7 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None, 바꿀: str = "US
 
     # 마지막 회계연도 뒤의 값 — 한 때의 것끼리만(매출만 최근 1년이고 순이익은 지난해면 이익률이 어긋난다)
     줄["fin_end"] = int(끝.replace("-", ""))
-    최근흐름 = 칸별("trailing", _야후흐름칸)
+    최근흐름 = 칸별("trailing", 흐름칸)
     if len(해들[-1]) > 1:                              # 반년 결산 회사의 '최근 1년' 은 마지막 반년치다
         최근흐름 = {칸: {} for 칸 in 최근흐름}
     분기잔액 = 칸별("quarterly", _야후잔액칸)
@@ -156,6 +174,7 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None, 바꿀: str = "US
                     if 같이:
                         새[칸] = 바꾼값(표, 칸, max(같이))
         줄.update({f"{칸}_now": v for 칸, v in 새.items()})
+    _이비타(줄)
     return 줄
 
 
