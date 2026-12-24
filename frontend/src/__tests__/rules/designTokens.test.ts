@@ -5,7 +5,7 @@
  *
  *   1) Tailwind 기본 팔레트를 직접 쓴 곳 252회.
  *      amber 와 orange, emerald 와 green 이 기준 없이 섞여 있었다.
- *      공용 부품(components/ui/index.tsx)에도 25곳이 있어서, 그걸 쓰는
+ *      공용 부품(components/ui)에도 25곳이 있어서, 그걸 쓰는
  *      모든 화면이 함께 어긋났다.
  *
  *   2) px 로 못 박은 글자 87곳.
@@ -124,8 +124,11 @@ describe("색은 토큰으로", () => {
   it("공용 부품이 특히 깨끗해야 한다", () => {
     /* 여기가 어긋나면 이걸 쓰는 모든 화면이 함께 어긋난다.
        실제로 25곳이 있었다. */
-    const s = 화면원문("components/ui/index.tsx");
-    expect(s.match(팔레트) ?? []).toEqual([]);
+    const 부품들 = 소스파일들().filter((f) => f.startsWith("components/ui/"));
+    expect(부품들.length).toBeGreaterThan(10);
+    for (const f of 부품들) {
+      expect(fs.readFileSync(path.join(뿌리, f), "utf-8").match(팔레트) ?? [], f).toEqual([]);
+    }
   });
 
   it("예외는 이유가 적혀 있다", () => {
@@ -371,7 +374,7 @@ describe("공용 Button", () => {
      한꺼번에 옮기면 '통일' 이 아니라 '대량 변경' 이 된다. 지금 화면을
      눈으로 볼 수 없어서, 모양이 정확히 같은 것만 옮겼다(link 형 7곳).
      나머지는 화면을 보면서 하나씩 확인해야 한다. */
-  const ui = 화면원문("components/ui/index.tsx");
+  const ui = 화면원문("components/ui/Button.tsx");
 
   it("실제 쓰임에 맞는 모양을 갖췄다", () => {
     for (const v of ["primary", "secondary", "ghost", "danger", "link"]) {

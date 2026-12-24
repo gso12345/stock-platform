@@ -17,7 +17,7 @@
  * 그대로 저장하고 싶은 사람은 확인만 누르면 된다.
  */
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "./index";
+import { Modal } from "./Modal";
 
 export default function NameDialog({
   title, 설명, 첫값 = "", 확인글 = "저장", 진행중 = false, onConfirm, onClose,

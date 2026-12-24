@@ -16,6 +16,15 @@ export function fmtUSD(v: number | null | undefined): string {
   return `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
+/** 큰 수를 조·억·만으로 — 소수 한 자리(1.2억). 만보다 작으면 그대로 */
+export function formatNumber(n: number | null | undefined, digits = 0): string {
+  if (n == null) return "—";
+  if (Math.abs(n) >= 1e12) return (n / 1e12).toFixed(1) + "조";
+  if (Math.abs(n) >= 1e8)  return (n / 1e8).toFixed(1) + "억";
+  if (Math.abs(n) >= 1e4)  return (n / 1e4).toFixed(1) + "만";
+  return n.toLocaleString("ko-KR", { maximumFractionDigits: digits });
+}
+
 /** 원화 축약 표시 (₩ 기호 포함, 차트 툴팁 등 공간이 좁은 곳에 사용) */
 export function fmtKRWCompact(v: number): string {
   const abs = Math.abs(v);

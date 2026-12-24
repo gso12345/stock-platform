@@ -62,7 +62,7 @@ export const 조각들: Record<string, string[]> = {
   ],
   "components/portfolio/AssetHistory.tsx": ["components/portfolio/historySeries.ts"],
   "components/portfolio/DividendCalendar.tsx": ["components/portfolio/dividend"],
-  "components/stock/FinancialTab.tsx": ["components/stock/FinancialBars.tsx"],
+  "components/stock/FinancialTab.tsx": ["components/stock/financial"],
 };
 
 /** 조각 하나가 가리키는 파일들(src/ 기준) — 폴더면 그 안의 .ts·.tsx 모두 */

@@ -255,7 +255,7 @@ describe("백테스트 화면의 단추", () => {
     /* '반영 안 함' 이 좁은 칩 안에서 두 줄이 되면서 그 칩만 46px 이
        되고, 같은 줄의 형제 칩까지 31px → 46px 로 끌려 올라갔다.
        jsdom 은 레이아웃을 안 재므로 글자로 못을 박는 수밖에 없다. */
-    expect(읽기("components/ui/index.tsx"), "고른칩에 whitespace-nowrap 이 없다")
+    expect(읽기("components/ui/Button.tsx"), "고른칩에 whitespace-nowrap 이 없다")
       .toMatch(/disabled:opacity-40 whitespace-nowrap/);
   });
 

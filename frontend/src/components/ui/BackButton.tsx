@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { cn } from "@/components/ui";
+import { cn } from "./classNames";
 
 /**
  * 뒤로 가기 — 글자 없이 화살표만(앱들처럼).
