@@ -782,6 +782,18 @@ class Test서버를_붙잡지_않게:
         assert 잰것["뒤"] == min(잰것["앞"] + 10, 19), "화면 요청보다 CPU 를 먼저 쓴다"
         assert os.getpriority(os.PRIO_PROCESS, threading.get_native_id()) == 잰것["앞"], "부른 스레드만 낮춘다"
 
+    def test_본_스레드는_낮추지_않는다(self):
+        """본 스레드는 요청을 받는 이벤트 루프다. 뒤에서 도는 일을 그 자리에서 바로 부르면(시험이 그렇게 한다) 본 스레드까지
+        낮아지고, 권한이 없으면 되돌리지도 못한다"""
+        import os
+        import threading
+        if not hasattr(os, "getpriority"):
+            pytest.skip("우선순위를 잴 수 없는 곳")
+        assert threading.current_thread() is threading.main_thread()
+        앞 = os.getpriority(os.PRIO_PROCESS, threading.get_native_id())
+        모듈._뒤로_미루기()
+        assert os.getpriority(os.PRIO_PROCESS, threading.get_native_id()) == 앞
+
     def test_화면에_시세가_언제_것인지_알린다(self, client, monkeypatch):
         import time
         self._사진(받은때_전=60, 찍은때_전=90)
