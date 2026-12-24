@@ -14,12 +14,21 @@ import time
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from slowapi import Limiter
 
+from app.core.cache import cache
+from app.core.config import settings
 from app.core.rate_limit_key import 제한열쇠
 from app.services.market.kis_service import kis_service
 from app.services.market.market_extras.futures import get_kr_futures
 from app.services.market.market_extras.kr_rates import get_kr_rates
+
+# get_eurkrw 는 이름이 겹친다 — price_fetcher 의 것은 async 이고(해외 탭의 /exchange/eur 이 쓴다), 여기 것은 국내 카드가
+# 쓰는 보통 함수다. 같은 이름으로 들여오면 한쪽이 덮여 코루틴을 dict 처럼 다루다 조용히 실패한다 — 그래서 별칭을 단다
+from app.services.market.market_extras.us_rates import get_eurkrw as 카드_원유로
+from app.services.market.market_extras.us_rates import get_jpykrw_100 as 카드_원100엔
 from app.services.market.market_extras.us_rates import get_us_rates
-from app.services.market.ranking_service import get_us_rankings
+from app.services.market.market_extras.vkospi import vkospi_캐시 as 카드_vkospi
+from app.services.market.price_fetcher import fetch_naver_index_ohlcv, fetch_pykrx_index_ohlcv, get_eurkrw, get_usdkrw
+from app.services.market.ranking_service import CATEGORY_PATTERN, US_MIN_ROWS, get_us_rankings
 from app.services.market.yf_service import yf_service
 from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
 from app.services.news_service import (
@@ -29,21 +38,6 @@ from app.services.news_service import (
     strip_internal_fields,
     같은기사빼기,
 )
-
-"""이름이 겹친다 — 별칭으로 갈라 둔다.
-
-price_fetcher 에도 get_eurkrw 가 있고 그쪽은 **async** 다(해외 탭의
-/exchange/eur 이 그걸 쓴다). 아래 import 가 나중이라 그냥 들여오면
-이 이름이 덮여서, 국내 카드를 만드는 자리에서 코루틴을 dict 처럼
-다루게 된다 — 'coroutine was never awaited' 와 AttributeError 로
-조용히 실패한다. 실제로 그렇게 한 번 놓쳤다."""
-from app.core.cache import cache
-from app.core.config import settings
-from app.services.market.market_extras.us_rates import get_eurkrw as 카드_원유로
-from app.services.market.market_extras.us_rates import get_jpykrw_100 as 카드_원100엔
-from app.services.market.market_extras.vkospi import vkospi_캐시 as 카드_vkospi
-from app.services.market.price_fetcher import fetch_naver_index_ohlcv, fetch_pykrx_index_ohlcv, get_eurkrw, get_usdkrw
-from app.services.market.ranking_service import CATEGORY_PATTERN, US_MIN_ROWS
 
 log = logging.getLogger(__name__)
 

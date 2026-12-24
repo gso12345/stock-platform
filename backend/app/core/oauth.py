@@ -1,3 +1,4 @@
+"""소셜 로그인의 공급자별 주소와, 받은 사용자 정보를 우리 모양으로 읽기."""
 import re
 from typing import Optional
 

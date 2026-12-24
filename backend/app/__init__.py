@@ -9,3 +9,9 @@ try:
     _install_libmem()
 except Exception:  # pragma: no cover
     pass
+
+# backend/.env 를 환경변수로 옮긴다. 열쇠는 core/config 가 읽지만, 조절값(IDLE_PAUSE_SEC …)은 쓰는 파일이 os.getenv 로
+# 바로 읽는다. 이미 있는 환경변수가 먼저고, 파일이 없으면(운영) 아무 일도 하지 않는다
+from dotenv import load_dotenv
+
+load_dotenv(".env")

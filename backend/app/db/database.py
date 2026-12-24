@@ -1,3 +1,6 @@
+"""DB 연결 — 엔진, 세션(SessionLocal), 라우트용 `get_db`. DATABASE_URL 이 없으면 SQLite 파일을 쓴다."""
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -8,8 +11,6 @@ is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 connect_args = {"check_same_thread": False} if is_sqlite else {}
 #: hide_parameters — DB 오류 글에 넣으려던 값(메모·이메일 등)이 실려 기록과 관리자 화면에 남지 않게 한다
 engine_kwargs = {"connect_args": connect_args, "hide_parameters": True}
-
-import os
 
 if not is_sqlite:
     #: 연결 수를 줄인다(10+10 → 5+5).

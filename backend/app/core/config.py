@@ -1,6 +1,8 @@
+"""설정 — 환경변수(또는 backend/.env)를 읽는 곳. 무엇이 있는지는 docs/configuration.md."""
 import hashlib
 import logging
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -58,6 +60,7 @@ class Settings(BaseSettings):
 
         seed = f"stock-platform-{self.DATABASE_URL}"
         return "sp-" + hashlib.sha256(seed.encode()).hexdigest()
+
     def secret_key_from_env(self) -> bool:
         """환경변수(또는 .env)로 SECRET_KEY 를 넣었나 — 기본값 그대로면 거짓"""
         return bool(self.SECRET_KEY) and self.SECRET_KEY != _PLACEHOLDER
@@ -71,7 +74,9 @@ class Settings(BaseSettings):
         return 아이디.lower() in {a.lower() for a in self.관리자_아이디들()}
 
     FRONTEND_URL: str = "http://localhost:5173,https://stock-platform-one.vercel.app"
-    APP_ENV: str = "development"   # "production"으로 설정하면 CORS strict 모드
+    #: development · staging · production. 비워 두면 DB 로 정한다 — SQLite(내 컴퓨터의 기본값)면 개발, 그 밖이면 운영.
+    #  적어야만 운영이 되면, 적는 것을 잊은 서버가 개발 방식으로 뜬다. 내 컴퓨터에서 PostgreSQL 을 쓰면 development 라고 적는다
+    APP_ENV: str = ""
 
     # ── 한국투자증권 KIS API ─────────────────────────────
     KIS_APP_KEY:    str = ""
@@ -117,7 +122,14 @@ class Settings(BaseSettings):
     KAKAO_CLIENT_ID:      str = ""
     KAKAO_CLIENT_SECRET:  str = ""
 
+    @model_validator(mode="after")
+    def _환경_정하기(self):
+        if not self.APP_ENV:
+            self.APP_ENV = "development" if self.DATABASE_URL.startswith("sqlite") else "production"
+        return self
+
     # .env 에 여기 없는 이름이 있어도 멈추지 않는다 — 코드 곳곳이 os.getenv 로 바로 읽는 조절값도 같은 파일에 적는다
+    # (app/__init__.py 가 환경변수로 옮긴다)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

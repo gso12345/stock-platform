@@ -11,6 +11,7 @@ from slowapi import Limiter
 from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session
 
+from app.api.routes.stocks._common import _SYMBOL_PATTERN
 from app.core.deps import require_user
 from app.core.inputs import 수량
 from app.core.rate_limit_key import 제한열쇠
@@ -33,7 +34,7 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 종목 꼴 — 종목 길과 같은 꼴(_SYMBOL_PATTERN: 글자·숫자로 시작). 예전 꼴은 '..'·'-' 처럼 점·붙임표만으로 된
 #  값도 받아, 그 값이 시세 받기(바깥 조회) 대상에 그대로 올라갔다(점검)
-from app.api.routes.stocks._common import _SYMBOL_PATTERN as _기호패턴
+_기호패턴 = _SYMBOL_PATTERN
 
 _상한_문구 = f"알림은 {최대_알림수}개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요."
 
@@ -246,7 +247,8 @@ def 지우기(request: Request, alert_id: int = Path(..., ge=1),
     a = _내알림(db, me.id).filter(PriceAlert.id == alert_id).first()
     if not a:
         raise HTTPException(404, "없는 알림입니다")
-    db.delete(a); db.commit()
+    db.delete(a)
+    db.commit()
     return {"ok": True}
 
 

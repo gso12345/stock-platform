@@ -1,3 +1,7 @@
+"""스크리닝 API(/screening) — 조건으로 거르기, 고른 종목의 줄 받기, 조건 저장.
+
+표는 services/screening 이 미리 만들어 들고 있다. 여기서는 바깥에 묻지 않는다.
+"""
 import asyncio
 import re
 from typing import Optional

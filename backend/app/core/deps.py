@@ -1,3 +1,4 @@
+"""라우트가 쓰는 '누구인가' — 로그인한 사람(없으면 None), 로그인 필수, 커뮤니티 이용 정지 확인."""
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session

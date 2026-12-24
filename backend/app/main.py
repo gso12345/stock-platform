@@ -1,3 +1,11 @@
+"""서버의 시작점 — 앱을 만들고, 공통 처리(머리말·요청 제한·본문 크기·오류 답)를 걸고, 주소(라우터)를 붙인다.
+
+차례
+  1. 메모리 상한(맨 앞이어야 한다)과 들여오기
+  2. `_표_준비` — 표와 칸이 지금 코드와 맞는지 보고 모자라면 더한다(db/schema_stamp 가 '이미 했나' 를 기억)
+  3. `lifespan` — 뜰 때 서명 키·뒤에서 도는 일을 준비하고, 내려갈 때 정리한다
+  4. 미들웨어 → 라우터(/api/v1/…) → WebSocket(/ws/…) → /health
+"""
 # 맨 앞이어야 한다 — 힙 나눔 상한은 이미 만들어진 힙에는 소급되지 않는다.
 # 아래 import 들이 스레드 풀과 커넥션 풀을 만들기 시작하면 늦는다.
 from app.core.memory import 힙나눔_제한
@@ -39,7 +47,7 @@ from app.api.routes import gurus as guru_routes
 from app.api.routes import ipo as ipo_routes
 from app.api.routes import push as push_routes
 from app.api.websocket.price_stream import MAX_STREAM_SYMBOLS, stream_indices, stream_prices
-from app.core.body_limit import 본문크기제한
+from app.core.body_limit import 본문크기제한, 웹소켓_상한_걸기
 from app.core.config import settings
 from app.core.rate_limit_key import 제한열쇠
 from app.core.redact import 로그에_걸기
@@ -686,8 +694,11 @@ def _DB연결문제(exc: BaseException) -> bool:
 # 공격을 아무 제약 없이 반복할 수 있었다.
 app.add_middleware(SlowAPIMiddleware)
 
+_내컴퓨터 = ("http://localhost", "http://127.0.0.1")
 _allowed_origins = [o.strip() for o in settings.FRONTEND_URL.split(",") if o.strip()]
-if settings.APP_ENV not in ("production", "staging"):
+if settings.APP_ENV in ("production", "staging"):
+    _allowed_origins = [o for o in _allowed_origins if not o.startswith(_내컴퓨터)]
+else:
     _allowed_origins = ["http://localhost:5173", "http://localhost:3000", *_allowed_origins]
 
 
@@ -811,6 +822,7 @@ app.add_middleware(
 )
 # 맨 바깥 — 너무 큰 본문은 다른 무엇보다 먼저, 앱이 읽기 전에 거른다(app/core/body_limit.py)
 app.add_middleware(본문크기제한)
+웹소켓_상한_걸기()
 
 길_붙이기(app.router, auth.router, prefix="/api/v1")
 길_붙이기(app.router, search.router, prefix="/api/v1")
