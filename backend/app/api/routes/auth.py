@@ -1,3 +1,8 @@
+"""로그인 API(/auth) — 가입, 로그인, 비밀번호 바꾸기, 다른 기기 로그아웃, 탈퇴, 소셜 로그인(구글·네이버·카카오).
+
+토큰은 JWT 하나다(core/security). 관리자는 환경변수 ADMIN_USERNAME 에 적힌 아이디로 로그인할 때 된다 — 그 아이디로는
+새로 가입할 수 없으니 가입을 먼저 하고 적는다(docs/deploy.md '관리자 정하기').
+"""
 import hmac
 import logging
 import re
@@ -14,18 +19,17 @@ from slowapi import Limiter
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.http import SSL
-from app.core.rate_limit_key import 제한열쇠
-
-log = logging.getLogger(__name__)
-
 from app.core.cache import cache
 from app.core.config import settings
 from app.core.deps import require_user
+from app.core.http import SSL
 from app.core.oauth import PROVIDERS, make_username, parse_userinfo
+from app.core.rate_limit_key import 제한열쇠
 from app.core.security import create_access_token, decode_token, hash_password, verify_password
 from app.db.database import get_db
 from app.models.user import User
+
+log = logging.getLogger(__name__)
 
 OAUTH_EXCHANGE_TTL = 60  # 교환 코드 유효 시간(초)
 
@@ -131,7 +135,7 @@ def _make_token_response(user: User, db: Session) -> TokenResponse:
 def register(request: Request, req: RegisterRequest, db: Session = Depends(get_db)):
     """username+비밀번호로 신규 회원가입 후 JWT 토큰 반환"""
     # 관리자로 정해 둔 아이디(ADMIN_USERNAME)로는 새로 가입할 수 없다 — 가입한 계정을 나중에 관리자로 정하는
-    # 차례만 있다(README '관리자 정하기'). 화면에는 이미 있는 아이디와 같은 말을 한다
+    # 차례만 있다(docs/deploy.md '관리자 정하기'). 화면에는 이미 있는 아이디와 같은 말을 한다
     if settings.관리자_아이디인가(req.username):
         log.warning("관리자로 정해 둔 아이디로 가입하려 해서 막음 — 관리자는 먼저 가입한 뒤 ADMIN_USERNAME 에 적어 주세요")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="이미 사용 중인 아이디입니다")

@@ -1,3 +1,10 @@
+"""종목 쪽 표 — 사용자가 만든 것과, 바깥에서 받아 남겨 두는 것.
+
+  사용자의 것   관심종목(watchlist_*), 내 자산(portfolios · portfolio_items · portfolio_trades · portfolio_snapshots),
+               전략·백테스트(strategies · backtest_results · portfolio_experiments), 가격 알림, 스크리닝 조건, 퀀트 가중치,
+               투자 대가 팔로우
+  받아 둔 것    …_cache · …_snapshots · kr_tickers · us_tickers — 지워도 다시 받는다(서버가 다시 떠도 빈 화면이 아니게)
+"""
 from sqlalchemy import (
     JSON,
     Boolean,

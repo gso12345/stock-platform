@@ -19,8 +19,8 @@ class FMPService:
     def _configured(self) -> bool:
         return bool(settings.FMP_API_KEY)
 
-    def _get(self, endpoint: str, params: dict = {}) -> list | dict:
-        params = {**params, "apikey": settings.FMP_API_KEY}
+    def _get(self, endpoint: str, params: dict | None = None) -> list | dict:
+        params = {**(params or {}), "apikey": settings.FMP_API_KEY}
         try:
             r = 공용_동기("fmp", timeout=12).get(f"{BASE}{endpoint}", params=params)
             return r.json()

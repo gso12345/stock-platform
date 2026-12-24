@@ -1,3 +1,4 @@
+"""커뮤니티의 표 — 글·댓글·좋아요·투표, 프로필·팔로우·차단, 알림, 1:1 대화, 신고, 공지·팝업."""
 from sqlalchemy import (
     Boolean,
     Column,

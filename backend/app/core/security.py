@@ -1,3 +1,4 @@
+"""비밀번호 해시(PBKDF2-SHA256)와 로그인 토큰(JWT) 만들기·읽기."""
 import hashlib
 import hmac
 import secrets

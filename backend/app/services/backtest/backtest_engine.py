@@ -1,3 +1,7 @@
+"""전략 백테스트의 셈 — 지표(이동평균·RSI·MACD …)를 만들고, 사고파는 조건을 날마다 확인해 수익과 거래를 낸다.
+
+조건에 쓸 수 있는 지표와 연산은 맨 위의 표(`_고정열`·`연산들`)에 있고, 틀린 조건은 `조건문제` 가 말로 돌려준다.
+"""
 from __future__ import annotations
 
 import re
@@ -217,7 +221,8 @@ class BacktestEngine:
                         capital += 받은돈 * (1 - 비용률)
                         trades.append(self._trade("손절", entry_date, row["date"].date(),
                                                   entry_price, 체결, 실현, position, 비용률))
-                        position = 0; 판봉 = True
+                        position = 0
+                        판봉 = True
                 if not 판봉 and take_profit:
                     익절선 = entry_price * (1 + take_profit / 100)
                     if 고 >= 익절선:
@@ -228,7 +233,8 @@ class BacktestEngine:
                         capital += 받은돈 * (1 - 비용률)
                         trades.append(self._trade("익절", entry_date, row["date"].date(),
                                                   entry_price, 체결, 실현, position, 비용률))
-                        position = 0; 판봉 = True
+                        position = 0
+                        판봉 = True
                 if not 판봉 and self._check(row, 줄들, i, exit_conditions):
                     받은돈 = position * price
                     비용합 += 받은돈 * 비용률

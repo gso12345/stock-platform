@@ -1,3 +1,7 @@
+"""내 자산 API(/portfolio) — 포트폴리오 묶음, 보유 종목, 사고판 기록, 자산 그래프, 배당 달력, 보유 종목 뉴스.
+
+셈은 services/portfolio 가 한다. 여기는 받은 값 확인과 내 것인지 확인, 저장을 맡는다.
+"""
 import logging
 from datetime import datetime
 from typing import Optional

@@ -65,12 +65,12 @@ class FinnhubService:
     def _configured(self) -> bool:
         return bool(settings.FINNHUB_API_KEY)
 
-    def _get(self, endpoint: str, params: dict = {}) -> dict | list:
+    def _get(self, endpoint: str, params: dict | None = None) -> dict | list:
         return self._get_상태(endpoint, params)[1]
 
-    def _get_상태(self, endpoint: str, params: dict = {}) -> "tuple[int, dict | list]":
+    def _get_상태(self, endpoint: str, params: dict | None = None) -> "tuple[int, dict | list]":
         """(HTTP 상태, 본문) — 연결은 같이 쓴다(core/http.공용_동기: 요청마다 TLS 를 새로 맺지 않는다)"""
-        params = {**params, "token": settings.FINNHUB_API_KEY}
+        params = {**(params or {}), "token": settings.FINNHUB_API_KEY}
         try:
             r = 공용_동기("finnhub", timeout=10).get(f"{BASE}{endpoint}", params=params)
             try:

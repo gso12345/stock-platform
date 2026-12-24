@@ -44,7 +44,8 @@ permissions:
   contents: read
 
 env:
-  BASE: https://stock-platform-ksmu.onrender.com
+  # 서버 주소 — 저장소 변수 BACKEND_URL(Settings › Secrets and variables › Actions › Variables)이 있으면 그것
+  BASE: ${{ vars.BACKEND_URL || 'https://stock-platform-ksmu.onrender.com' }}
 
 jobs:
   ping:

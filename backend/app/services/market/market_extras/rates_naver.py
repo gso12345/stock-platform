@@ -24,8 +24,10 @@ def _fetch_kr_rates_naver() -> "tuple[list, dict | None]":
     }
 
     def _sf(v) -> float:
-        try: return float(str(v or 0).replace(",", ""))
-        except: return 0.0
+        try:
+            return float(str(v or 0).replace(",", ""))
+        except (TypeError, ValueError):
+            return 0.0
 
     def _display(raw: str) -> "str | None":
         """네이버가 준 이름 → 화면에 쓸 이름. 모르는 것은 None 이라 버려진다.
