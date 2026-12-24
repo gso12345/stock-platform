@@ -209,7 +209,7 @@ describe("읽는 줄이 화면에 붙어 있는가", () => {
        계산하면 손이 미끄러진다. 값은 자료를 채울 때 표에 담는다 */
     const s = 소스();
     expect(s).toContain("const 표 = new Map<unknown, Record<string, number>>()");
-    expect(s).toContain("지표값Ref.current = 표;");
+    expect(s).toMatch(/걸기\(o => \{\s*지표값Ref\.current = 지표값표\(o, s, settingsRef\.current, 한번\);/);
     const 시작 = s.indexOf("main.subscribeCrosshairMove");
     expect(시작).toBeGreaterThan(-1);
     /* 콜백만 본다 — 바로 뒤가 채우기(자료만 바뀌었을 때)다 */
