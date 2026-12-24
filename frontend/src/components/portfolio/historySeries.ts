@@ -86,10 +86,10 @@ export function 올해일수(오늘 = new Date()): number {
    노랑 나스닥도 붙어 보였다. 코스피(가장 많이 켠다)는 세 주선 모두와 갈리는 호박색, 코스피와 같이 켜는 S&P 500 은
    보라로 */
 export const 벤치마크들 = [
-  { id: "KOSPI",  label: "코스피",   색: "var(--chart-4)" },
-  { id: "KOSDAQ", label: "코스닥",   색: "var(--chart-3)" },
-  { id: "SP500",  label: "S&P 500", 색: "var(--chart-7)" },
-  { id: "NASDAQ", label: "나스닥",   색: "var(--chart-2)" },
+  { id: "KOSPI",  label: "코스피",   색: "var(--chart-4)", 색이름: "--chart-4" },
+  { id: "KOSDAQ", label: "코스닥",   색: "var(--chart-3)", 색이름: "--chart-3" },
+  { id: "SP500",  label: "S&P 500", 색: "var(--chart-7)", 색이름: "--chart-7" },
+  { id: "NASDAQ", label: "나스닥",   색: "var(--chart-2)", 색이름: "--chart-2" },
 ] as const;
 
 /** recharts 의 dataKey 로 쓸 이름. 지수마다 한 칸씩 붙는다 */

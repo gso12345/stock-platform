@@ -4,10 +4,13 @@
  * 안드로이드 13 에 처음 깔린 웹뷰(크롬 109)로 관심종목을 열어 보니 줄마다 옅은 회색이어야 할 구분선이 새까맣고, 꼬리표는
  * 바탕 없이 글자만 떠 있었다. color-mix() 를 모르는 브라우저가 그 색을 버려서다. 빌드가 같은 뜻의 rgb(… / n%) 로 바꾼다.
  */
+import fs from "fs";
+import path from "path";
 import { describe, expect, it } from "vitest";
 import postcss from "postcss";
 // @ts-expect-error — 설정 파일에는 형식 선언이 없다
 import { 옛브라우저색 } from "../../postcss.config.js";
+import { 벤치마크들 } from "@/components/portfolio/historySeries";
 import { 화면원문 } from "@/test/screenSource";
 
 const 바꾸기 = (css: string) => postcss([옛브라우저색()]).process(css, { from: undefined }).css.replace(/\s+/g, " ");
@@ -46,11 +49,26 @@ describe("반투명 색을 옛 브라우저도 읽는 글로", () => {
 describe("화면 코드가 바로 쓰는 숫자 색", () => {
   /* style 속성은 빌드의 스타일 처리를 거치지 않는다. 그래서 화면 코드는 붙여 둔 숫자(--이름-rgb)를 쓰는데,
      이름을 잘못 적으면 색이 조용히 사라진다 */
+  const 뿌리 = path.resolve(__dirname, "..");
+  const 코드들 = (fs.readdirSync(뿌리, { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"))
+    .map((f) => [f, fs.readFileSync(path.join(뿌리, f), "utf-8")] as const);
+
   it("index.css 에 있는 색 이름만 쓴다", () => {
     const 스타일 = 바꾸기(화면원문("index.css"));
-    const 쓴것 = ["components/gurus/GuruExtras.tsx", "components/portfolio/AssetTreemap.tsx"]
-      .flatMap((길) => [...화면원문(길).matchAll(/var\((--[\w-]+-rgb)\)/g)].map((m) => m[1]));
+    const 쓴것 = 코드들.flatMap(([, 글]) => [...글.matchAll(/var\((--[\w-]+-rgb)\)/g)].map((m) => m[1]));
     expect(쓴것.length).toBeGreaterThan(1);
     for (const 이름 of 쓴것) expect(스타일).toContain(`${이름}:`);
+    // 이름을 끼워 넣어 쓰는 곳(자산 흐름의 지수 칩)
+    for (const b of 벤치마크들) {
+      expect(b.색).toBe(`var(${b.색이름})`);
+      expect(스타일).toContain(`${b.색이름}-rgb:`);
+    }
+  });
+
+  it("color-mix() 를 바로 쓰지 않는다 — 옛 브라우저가 그 색을 통째로 버린다", () => {
+    // 클래스에서 '지원할 때만'(supports-[…]) 쓰는 것은 괜찮다
+    const 바로쓴곳 = 코드들.filter(([, 글]) => /color-mix\(/.test(글.replace(/^\s*(\*|\/\/|\/\*).*$/gm, "").replace(/supports-\[\S+/g, "")));
+    expect(바로쓴곳.map(([f]) => f)).toEqual([]);
   });
 });

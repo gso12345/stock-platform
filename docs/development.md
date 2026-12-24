@@ -74,6 +74,7 @@ pandas·numpy·yfinance·feedparser 는 `from app.core.lazy_modules import np, p
 1. `src/pages/` 에 파일을 만들고 `src/routes/pages.ts` 와 `src/main.tsx` 에 한 줄씩 더합니다.
 2. 메뉴에 넣으려면 `src/components/layout/Layout.tsx` 와 `src/constants/moreNav.ts` 를 고칩니다.
 3. 화면 제목은 `useDocumentTitle` 로 정합니다.
+4. 색은 `src/index.css` 에 이름 붙인 것만 씁니다. 옅게 쓸 때는 클래스에서 `bg-accent-blue/10`, `style` 안에서는 `rgb(var(--accent-blue-rgb) / 10%)` 로 적습니다. `color-mix()` 는 2023년 전의 브라우저가 모르므로 `style` 에 쓰지 않습니다. 클래스에서 나오는 것은 `postcss.config.js` 가 빌드할 때 바꿉니다.
 
 ### 업데이트 내역
 
