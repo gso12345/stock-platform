@@ -16,7 +16,9 @@ from slowapi import Limiter
 
 from app.core.rate_limit_key import 제한열쇠
 from app.services.market.kis_service import kis_service
-from app.services.market.market_extras import get_kr_futures, get_kr_rates, get_us_rates
+from app.services.market.market_extras.futures import get_kr_futures
+from app.services.market.market_extras.kr_rates import get_kr_rates
+from app.services.market.market_extras.us_rates import get_us_rates
 from app.services.market.ranking_service import get_us_rankings
 from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
 from app.services.market.yf_service import yf_service
@@ -37,9 +39,9 @@ price_fetcher 에도 get_eurkrw 가 있고 그쪽은 **async** 다(해외 탭의
 조용히 실패한다. 실제로 그렇게 한 번 놓쳤다."""
 from app.core.cache import cache
 from app.core.config import settings
-from app.services.market.market_extras import get_eurkrw as 카드_원유로
-from app.services.market.market_extras import get_jpykrw_100 as 카드_원100엔
-from app.services.market.market_extras import vkospi_캐시 as 카드_vkospi
+from app.services.market.market_extras.us_rates import get_eurkrw as 카드_원유로
+from app.services.market.market_extras.us_rates import get_jpykrw_100 as 카드_원100엔
+from app.services.market.market_extras.vkospi import vkospi_캐시 as 카드_vkospi
 from app.services.market.price_fetcher import (
     fetch_naver_index_ohlcv,
     fetch_pykrx_index_ohlcv,
@@ -363,10 +365,7 @@ async def _get_kr_rankings(category: str) -> list:
     그래서 순위를 열 때마다 목록이 들쭉날쭉했고 느렸다. KIS 는 이제 안 쓴다."""
     from app.services.market import market_hours
     from app.services.market.ranking_service import (
-        get_kr_rankings,
-        refresh_kr_rankings_from_naver,
-        국내갱신_막힘,
-        국내순위_사진_불러오기,
+        get_kr_rankings, refresh_kr_rankings_from_naver, 국내갱신_막힘, 국내순위_사진_불러오기,
     )
 
     ck = f"rank:kr:{category}"
@@ -715,7 +714,7 @@ async def kr_extras():
         환율이름 = {"원/유로", "원/100엔"}
         if not [c for c in 따로 if str(c.get("name")) in 환율이름]:
             from app.core.executor import background_executor
-            from app.services.market.market_extras import get_us_rates
+            from app.services.market.market_extras.us_rates import get_us_rates
             background_executor.submit(get_us_rates)
     except Exception as e:
         log.debug("환율 카드 덧붙이기 건너뜀: %s", type(e).__name__)

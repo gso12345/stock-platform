@@ -564,7 +564,7 @@ class Test공모주_아침:
         assert (c["url"], c["tag"]) == ("/ipo", "ipo-2026-11-03")
 
     def test_켠_기기에_고른_증권사_것만(self, 메모리DB, 푸시서버, monkeypatch):
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         받은, _ = 푸시서버
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         uid = _사람(메모리DB)
@@ -581,7 +581,7 @@ class Test공모주_아침:
         assert "다라테크" in json.loads(모두.풀기(간곳[모두.endpoint].content))["body"]
 
     def test_오늘_청약이_없으면_DB_도_안_본다(self, monkeypatch):
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         import app.db.database as D
         monkeypatch.setattr(D, "SessionLocal", lambda: pytest.fail("청약이 없는데 DB 를 봤다"))
@@ -611,7 +611,7 @@ class Test공모주_아침:
 
     def test_청약_마감_오후_4시까지_들고_있다(self, 메모리DB, 푸시서버, monkeypatch):
         """휴대폰이 꺼져 있어도 푸시 서버가 이만큼 들고 있다가 켜지면 준다 — 8:30 에 보내면 4시까지"""
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         받은, _ = 푸시서버
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         d = 기기()

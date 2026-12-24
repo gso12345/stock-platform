@@ -31,6 +31,7 @@ import pandas as pd
 import pytest
 
 from app.services.market import etf_holdings as 보유
+from helpers import 한몸
 
 # 구조 검사는 모듈로 import 하지 않고 파일로 읽는다
 _소스 = (pathlib.Path(__file__).resolve().parents[2]
@@ -838,7 +839,7 @@ class Test라우트:
         """사용자: "ETF 종목상세탭 섹터별 비중이 안나와" — 운영에서는 야후가 막혀 미국 ETF 섹터가 늘 비었다"""
         _가짜야후(monkeypatch, 막힘=True)
         from app.core.cache import cache
-        from app.services.market import ranking_service
+        ranking_service = 한몸("app.services.market.ranking_service")
         cache.delete("etf_holdings:SCHD")
         monkeypatch.setattr(보유, "_거래소", lambda s: "NYSE ARCA")
         monkeypatch.setattr(ranking_service, "나스닥_분류", lambda: {"NVDA": ("Technology", "반도체", "United States")})

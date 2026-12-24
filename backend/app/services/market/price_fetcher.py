@@ -1158,7 +1158,7 @@ async def _환율배치_한번만(대기: float) -> None:
     global _fx_배치
     loop = asyncio.get_running_loop()
     if _fx_배치 is None or _fx_배치.done():
-        from app.services.market.market_extras import _do_fetch_us_rates
+        from app.services.market.market_extras.us_rates import _do_fetch_us_rates
         _fx_배치 = loop.run_in_executor(None, _do_fetch_us_rates)
     await asyncio.wait_for(asyncio.shield(_fx_배치), 대기)
 

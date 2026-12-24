@@ -17,12 +17,14 @@ VKOSPI 는 새로 넣었다.
   · 곁들이 하나가 실패해도 금리 목록이 살아남는가
 """
 import pytest
+from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 pytest.importorskip("yfinance")
 pytest.importorskip("httpx")
 
 from app.core.cache import cache  # noqa: E402
-from app.services.market import market_extras as M  # noqa: E402
 
 
 class Test엔화_단위:

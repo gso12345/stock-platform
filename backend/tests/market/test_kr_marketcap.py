@@ -19,9 +19,11 @@
 import os
 
 import pytest
+from helpers import 한몸
+
+rs = 한몸("app.services.market.ranking_service")
 
 
-from app.services.market import ranking_service as rs
 
 삼성 = "005930.KS"
 

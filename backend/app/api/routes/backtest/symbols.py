@@ -35,8 +35,8 @@ def _국내상위(n: int = 국내상위수) -> list[str]:
     (서버가 막 떠 종목 목록을 못 읽었을 때) 유니버스의 국내 목록(코스피 30 · 코스닥 15)으로"""
     from app.services.market.yf_service.symbols import KOSDAQ_SYMBOLS, KOSPI_SYMBOLS
     try:
-        from app.services.market import ranking_service
-        줄들 = ranking_service._build_all_kr_rows()
+        from app.services.market.ranking_service.kr import _build_all_kr_rows
+        줄들 = _build_all_kr_rows()
     except Exception as e:
         log.info("국내 시가총액 순위 실패: %s", type(e).__name__)
         줄들 = []

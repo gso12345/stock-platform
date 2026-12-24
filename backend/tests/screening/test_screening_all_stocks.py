@@ -466,7 +466,7 @@ def test_DART_매출은_사업보고서의_전기_전전기까지_흐름으로()
 
 class Test_나스닥_분류:
     def test_업종_산업_국가를_따로_읽는다(self):
-        from app.services.market.ranking_service import 나스닥_분류_읽기
+        from app.services.market.ranking_service.us_nasdaq import 나스닥_분류_읽기
         j = {"data": {"rows": [
             {"symbol": "NVDA", "sector": "Technology", "industry": "Semiconductors", "country": "United States"},
             {"symbol": "BRK/B", "sector": "Finance", "industry": "Insurance", "country": "United States"},
@@ -476,7 +476,7 @@ class Test_나스닥_분류:
                                      "BRK-B": ("Finance", "Insurance", "United States")}
 
     def test_받은_분류는_DB_에_남겨_서버가_깨도_쓴다(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.db.database import Base, engine
         Base.metadata.create_all(engine)
         R._분류_db({"NVDA": ("Technology", "Semiconductors", "United States")}, {"SPCX": 2026})
@@ -489,14 +489,14 @@ class Test_나스닥_분류:
 
     def test_상장한_해를_읽는다(self):
         """새로 상장한 종목(스페이스X 2026)은 첫 연간 공시 전이라 재무 칸이 빈다 — 화면이 그 까닭을 알린다"""
-        from app.services.market.ranking_service import 나스닥_상장해_읽기
+        from app.services.market.ranking_service.us_nasdaq import 나스닥_상장해_읽기
         j = {"data": {"rows": [{"symbol": "SPCX", "ipoyear": "2026"}, {"symbol": "BRK/B", "ipoyear": "1996"},
                                {"symbol": "OLD", "ipoyear": ""}, {"symbol": "BAD", "ipoyear": "20x6"}, {"ipoyear": "2020"}]}}
         assert 나스닥_상장해_읽기(j) == {"SPCX": 2026, "BRK-B": 1996}
         assert 나스닥_상장해_읽기(None) == {}
 
     def test_기초_줄과_표에_상장한_해(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service as T
         cache.set(R.US_ROWS_CK, [{"symbol": "SPCX", "name": "SpaceX", "price": 161.0, "market_cap": 2e12}], 60)
         monkeypatch.setattr(T, "_us_db", [{"s": "SPCX", "n": "Space Exploration Technologies", "x": "NASDAQ", "m": "US"}])
@@ -1020,7 +1020,7 @@ class Test표_공통:
 
 class Test기초줄:
     def test_국내는_코드에서_꼬리를_떼고_거래소를_단다(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_build_all_kr_rows", lambda: [
             {"symbol": "005930.KS", "name": "삼성전자", "market": "KOSPI", "price": 70000, "change_rate": 1.0,
              "volume": 10, "market_cap": 4e14},
@@ -1030,7 +1030,7 @@ class Test기초줄:
             "가격 모르는 종목은 뺀다"
 
     def test_미국은_주식만_한글_이름_나스닥_분류(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service as T
         cache.set(R.US_ROWS_CK, [
             {"symbol": "NVDA", "name": "NVIDIA", "price": 100.0, "market_cap": 2e12},
@@ -1059,7 +1059,7 @@ class Test기초줄:
         assert 줄들["TINY"]["name"] == "Tiny Inc", "이름이 티커와 같으면 종목 목록의 이름"
 
     def test_못_만들면_빈_것(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
 
         def 터짐():
             raise RuntimeError("x")
@@ -1152,7 +1152,7 @@ class Test표_들고있기:
     @pytest.mark.parametrize("시장", ["US", "ETF"])
     def test_지난번에_찬_전_종목_표부터_깔고_짓는다(self, 가짜시장, monkeypatch, 시장):
         """서버가 막 떴을 때 처음 연 사람도 몇백 종목이 아니라 전 종목을 본다. 깐 표가 다 찬 것이면 한 번 더 짓지도 않는다"""
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_한바퀴", False)
 
         def 깔기():
@@ -1787,7 +1787,7 @@ class Test한종목_원천:
 
     @pytest.mark.parametrize("시장", ["US", "ETF"])
     def test_목록이_다_차면_아무도_안_써도_다시_짓는다(self, 가짜시장, monkeypatch, 시장):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_한바퀴", False)
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         S.표(시장)

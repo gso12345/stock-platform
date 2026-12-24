@@ -21,7 +21,9 @@ import pytest
 from app.core import health
 from app.core.cache import cache
 from app.services.market import price_fetcher as pf
-from app.services.market import ranking_service as rs
+from helpers import 한몸
+
+rs = 한몸("app.services.market.ranking_service")
 
 #: conftest 가 검사마다 '사진 남기기' 를 끈다 — 끄기 전의 진짜를 잡아 둔다
 _진짜_사진_남기기 = rs._순위사진_남기기

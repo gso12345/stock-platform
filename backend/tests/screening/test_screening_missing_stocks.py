@@ -176,7 +176,7 @@ class Test대시보드_순위:
                                       ("BRK-B", "Berkshire Hathaway Inc.", 573.72, 3_329_170, 1.219e12))]
 
     def test_시가총액_순위에_한_회사는_한_번(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_해외시총_바로", lambda 줄들: 줄들)
         순위 = R._sort_us(self._줄들(), "시가총액")
         assert [r["symbol"] for r in 순위] == ["AAPL", "GOOGL", "BRK-B"]
@@ -184,7 +184,7 @@ class Test대시보드_순위:
 
     def test_묶은_대표의_한글_이름은_종류를_뗀다(self, monkeypatch):
         """배포 뒤 운영 대시보드에 '알파벳 Class C' 로 나왔다 — 스크리닝처럼 '알파벳'"""
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.services.screening import service as SV
         monkeypatch.setattr(R, "_해외시총_바로", lambda 줄들: 줄들)
         이름들 = {"GOOGL": "알파벳 Class A", "GOOG": "알파벳 Class C", "AAPL": "애플", "BRK-B": "버크셔해서웨이 Class B"}
@@ -196,7 +196,7 @@ class Test대시보드_순위:
         assert 혼자[0]["name_ko"] == "알파벳 Class C", "묶을 형제가 없으면 이름 그대로"
 
     def test_모든_순위를_한_번에_만들_때도(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_해외시총_바로", lambda 줄들: 줄들)
         monkeypatch.setattr(R, "_마지막_장만", lambda 줄들: 줄들)
         monkeypatch.setattr(R, "_순위사진_남기기", lambda 모두: None)
@@ -258,7 +258,7 @@ class Test국내ETF목록:
 @pytest.fixture
 def ETF원천(monkeypatch):
     from app.services.listings import ticker_service as T
-    from app.services.market import ranking_service as R
+    R = 한몸("app.services.market.ranking_service")
     cache.set(R.US_ROWS_CK, [
         {"symbol": "SPY", "name": "SPDR S&P 500 ETF Trust", "price": 739.0, "change_rate": 0.5, "volume": 6e7,
          "amount": 739.0 * 6e7},

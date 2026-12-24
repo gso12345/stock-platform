@@ -16,8 +16,10 @@ import time
 import pytest
 
 from app.core import trends
-from app.services.market import ranking_service as rs
 from app.services import scheduler
+from helpers import 한몸
+
+rs = 한몸("app.services.market.ranking_service")
 
 
 # ── 1. 순위표 ────────────────────────────────────────────────

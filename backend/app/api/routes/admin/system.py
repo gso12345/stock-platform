@@ -83,7 +83,7 @@ def _news_status() -> dict:
     """뉴스 캐시는 압축돼 있어 한 번 읽을 때마다 압축을 푼다.
     같은 캐시를 세 번 읽으면 그만큼 헛일이라 한 번만 읽는다."""
     from app.services import news_service
-    from app.services.market.market_extras import get_kr_rates
+    from app.services.market.market_extras.kr_rates import get_kr_rates
     kr = cache.get_stale("news:kr") or []
     us = cache.get_stale("news:us") or []
     쉬는곳 = sorted(이름 for 이름, _ in news_service.KR_FEEDS + news_service.US_FEEDS
@@ -122,12 +122,13 @@ def _쉬는금리(지금값: "list | None" = None) -> list:
 
     그래서 지금 실제로 나가는 목록을 먼저 빼고 센다."""
     try:
-        from app.services.market import market_extras as me
+        from app.services.market.market_extras.diagnosis import 금리쉼표
+        from app.services.market.market_extras.rates_naver import _네이버_금리후보, _시장지표_금리, 지표쉼표
         나가는것 = {x.get("name") for x in (지금값 or [])}
-        쉬는코드 = set(me.금리쉼표.쉬는것들()) | set(me.지표쉼표.쉬는것들())
-        못찾은것 = [이름 for 이름, _, 코드들 in me._네이버_금리후보
+        쉬는코드 = set(금리쉼표.쉬는것들()) | set(지표쉼표.쉬는것들())
+        못찾은것 = [이름 for 이름, _, 코드들 in _네이버_금리후보
                     if all(f"rate:{c}" in 쉬는코드 for c in 코드들)]
-        못찾은것 += [이름 for 이름, 코드 in me._시장지표_금리
+        못찾은것 += [이름 for 이름, 코드 in _시장지표_금리
                      if f"지표:{코드}" in 쉬는코드]
         return sorted(set(못찾은것) - 나가는것)
     except Exception:
@@ -150,7 +151,8 @@ def get_rates_diagnosis(_: User = Depends(require_admin)):
         은 대부분의 통계가 막혀 있다 — ecos.bok.or.kr 에서 무료로 받는다.
     """
     from app.core.config import settings as _s
-    from app.services.market.market_extras import get_kr_rates, 금리진단
+    from app.services.market.market_extras.kr_rates import get_kr_rates
+    from app.services.market.market_extras.diagnosis import 금리진단
     지금값 = get_kr_rates()
     키 = getattr(_s, "BOK_API_KEY", "sample") or "sample"
     return {

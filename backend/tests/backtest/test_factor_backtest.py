@@ -472,7 +472,7 @@ def test_요청_제한은_분당_5번(client, 원천):
 
 # ── 국내 시가총액 상위 ────────────────────────────────────────
 def test_국내_상위는_보통주만_시총_순으로(monkeypatch):
-    from app.services.market import ranking_service
+    ranking_service = 한몸("app.services.market.ranking_service")
     줄들 = [{"symbol": f"{i:05d}0.KS", "name": f"회사{i}", "market_cap": 1000 - i} for i in range(40)]
     줄들 += [{"symbol": "005935.KS", "name": "삼성전자우", "market_cap": 99999},
             {"symbol": "123450.KQ", "name": "하나스팩10호", "market_cap": 99998},

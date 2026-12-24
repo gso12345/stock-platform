@@ -17,7 +17,7 @@ from app.api.routes.stocks import news as N
 from app.core.cache import cache
 from app.main import app
 from app.services import news_service as NS
-from helpers import 원문
+from helpers import 원문, 한몸
 
 지금 = time.time()
 
@@ -261,7 +261,7 @@ class Test야후저장소:
         import pandas as pd
         import yfinance
         from yfinance.data import YfData
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         받은 = []
         monkeypatch.setattr(yfinance, "download", lambda *a, **k: 받은.append(k) or pd.DataFrame())
         M._batch_close(["^TNX", "KRW=X"])

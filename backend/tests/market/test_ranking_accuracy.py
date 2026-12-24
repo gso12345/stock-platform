@@ -29,7 +29,9 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.core.cache import cache
-from app.services.market import ranking_service as rs
+from helpers import 한몸
+
+rs = 한몸("app.services.market.ranking_service")
 
 뉴욕 = ZoneInfo("America/New_York")
 

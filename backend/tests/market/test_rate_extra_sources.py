@@ -18,8 +18,9 @@ import pandas as pd
 
 from app.core import pykrx_light
 from app.core.cache import cache
-import app.services.market.market_extras as M
 from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 
 # pykrx 문서(website/krx/bond/wrap.py)에 적힌 표 그대로

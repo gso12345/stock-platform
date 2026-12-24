@@ -797,7 +797,7 @@ async def refresh_exchange():
     """환율 갱신 — 원달러·원유로·원엔 모두 us_rates 배치(yfinance history)로 통일"""
     try:
         loop = asyncio.get_running_loop()
-        from app.services.market.market_extras import _do_fetch_us_rates
+        from app.services.market.market_extras.us_rates import _do_fetch_us_rates
         await loop.run_in_executor(None, _do_fetch_us_rates)
         from app.core.cache import cache as _cache
         for ck, sym in [("extra:usdkrw", "USD"), ("extra:eurkrw", "EUR"), ("extra:jpykrw", "JPY")]:
@@ -947,7 +947,7 @@ async def run_startup_prefetch():
     loop = asyncio.get_running_loop()
     from app.services.news_service import get_kr_news, get_us_news
     from app.services.market.ranking_service import refresh_kr_rankings_from_naver
-    from app.services.market.market_extras import get_kr_rates
+    from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.listings.ticker_service import init_ticker_db
 
     # 차례를 둔다. 예전에는 지수·환율·순위·금리·뉴스 여덟 가지를 한꺼번에
@@ -1040,7 +1040,7 @@ async def 국내금리_갱신() -> None:
     if _국내금리일 is not None and not _국내금리일.done():
         log.warning("국내 금리 갱신이 아직 안 끝나 이번 차례는 건너뜀")
         return
-    from app.services.market.market_extras import _do_fetch_kr_rates
+    from app.services.market.market_extras.kr_rates import _do_fetch_kr_rates
     _국내금리일 = asyncio.get_running_loop().run_in_executor(None, _do_fetch_kr_rates)
     try:
         await asyncio.wait_for(asyncio.shield(_국내금리일), timeout=국내금리_상한)
@@ -1212,7 +1212,7 @@ async def periodic_refresh():
 
         # 미국 환율·금리·국채 (5분)
         if counter % 30 == 0:
-            from app.services.market.market_extras import get_us_rates
+            from app.services.market.market_extras.us_rates import get_us_rates
             loop2 = asyncio.get_running_loop()
             await loop2.run_in_executor(None, get_us_rates)
 

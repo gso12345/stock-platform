@@ -11,11 +11,13 @@ import pytest
 
 from app.core import health
 from app.services.listings import naver_world as N
-from app.services.market import ranking_service as R
 from app.services.market import share_counts as J
 from app.services.screening import service as S
 from app.services.screening import sources, store
 from app.services.screening.table import 만들기, 원천표, 주식수_고침, 주식수_채움
+from helpers import 한몸
+
+R = 한몸("app.services.market.ranking_service")
 
 없음 = float("nan")
 

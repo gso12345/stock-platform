@@ -24,6 +24,7 @@ from app.services.market import watched
 from app.services import scheduler
 from app.api.websocket import price_stream
 from app.core.cache import TTLCache
+from helpers import 한몸
 
 KST = timezone(timedelta(hours=9))
 
@@ -244,7 +245,7 @@ class Test백그라운드_부하:
         assert 채움 == list(range(1, 201))
 
     def test_쉬는_동안_채우기는_덜_찼을_때만_훑고_기다리지_않는다(self, monkeypatch):
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         from app.services.screening import service as 스크리닝
         찼나, 훑음, 원천 = [False], [], []
         monkeypatch.setattr(rs, "전종목_채움", lambda: 찼나[0])

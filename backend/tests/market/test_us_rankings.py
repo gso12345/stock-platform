@@ -35,7 +35,9 @@ import asyncio
 import pytest
 
 from app.core.cache import cache  # noqa: E402
-from app.services.market import ranking_service as R  # noqa: E402
+from helpers import 한몸
+
+R = 한몸("app.services.market.ranking_service")
 
 
 def _가짜시세(n: int, 시작: int = 0) -> dict:

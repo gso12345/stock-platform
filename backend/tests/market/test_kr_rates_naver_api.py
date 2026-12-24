@@ -9,7 +9,9 @@ import datetime
 import pytest
 
 from app.core.cache import cache
-from app.services.market import market_extras as M
+from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 #: 준비물(conftest)이 바꿔 끼우기 전의 진짜
 _진짜 = M._fetch_kr_rates_네이버지표

@@ -15,15 +15,15 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { 서버원문 } from "@/test/serverSource";
 
 const 뿌리 = path.resolve(__dirname, "../..");
-const 백엔드 = path.resolve(__dirname, "../../../../backend");
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
    .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
 
 const 화면 = 코드만(fs.readFileSync(path.join(뿌리, "pages/Dashboard.tsx"), "utf-8"));
-const 서버 = 코드만(fs.readFileSync(path.join(백엔드, "app/api/routes/dashboard.py"), "utf-8"));
+const 서버 = 코드만(서버원문("app/api/routes/dashboard"));
 
 describe("코스닥150 을 걷어냈다", () => {
   it("화면·서버 어디에도 남아 있지 않다", () => {
@@ -41,16 +41,16 @@ describe("코스닥150 을 걷어냈다", () => {
   });
 
   it("서버 지수 목록에 없다", () => {
-    for (const f of ["app/services/scheduler.py", "app/services/market/price_fetcher.py",
-                     "app/services/market/yf_service.py", "app/api/websocket/price_stream.py"]) {
-      const s = fs.readFileSync(path.join(백엔드, f), "utf-8");
+    for (const f of ["app/services/scheduler", "app/services/market/price_fetcher",
+                     "app/services/market/yf_service", "app/api/websocket/price_stream"]) {
+      const s = 서버원문(f);
       expect(s, `${f} 에 남아 있다`).not.toContain("KOSDAQ150");
     }
   });
 });
 
 describe("안 되는 지수는 스스로 물러난다", () => {
-  const pf = fs.readFileSync(path.join(백엔드, "app/services/market/price_fetcher.py"), "utf-8");
+  const pf = 서버원문("app/services/market/price_fetcher");
 
   it("연속 실패를 세고 쉬게 한다", () => {
     /* 이게 없으면 후보 지수를 넣어 보는 것 자체가 위험한 일이 된다 —
@@ -70,13 +70,13 @@ describe("안 되는 지수는 스스로 물러난다", () => {
        여기서는 '옮긴 자리에 그대로 있는지' 만 본다. 규칙이 정말
        그렇게 도는지는 backend/tests/market/test_rate_backoff.py 가 실제로
        돌려 보며 확인한다(글자 대조보다 그쪽이 세다). */
-    const bo = fs.readFileSync(path.join(백엔드, "app/core/backoff.py"), "utf-8");
+    const bo = 서버원문("app/core/backoff");
     expect(bo).toContain("고른것 or list(전체[:1])");
     expect(bo).toContain("or 쉬는것[:1]");
   });
 
   it("가끔은 다시 찔러본다", () => {
-    const bo = fs.readFileSync(path.join(백엔드, "app/core/backoff.py"), "utf-8");
+    const bo = 서버원문("app/core/backoff");
     expect(pf).toContain("되살림_주기=int(os.getenv(\"INDEX_PROBE_EVERY\"");
     expect(bo).toContain("self._회차 % self.되살림_주기 == 0");
   });
@@ -84,8 +84,8 @@ describe("안 되는 지수는 스스로 물러난다", () => {
   it("세 곳이 같은 것을 쓴다", () => {
     /* 뉴스·지수·금리가 각자 자기 것을 들고 있으면, 관리자 화면에서
        꺼내 볼 때도 세 벌을 따로 알아야 한다 */
-    const ns = fs.readFileSync(path.join(백엔드, "app/services/news_service.py"), "utf-8");
-    const me = fs.readFileSync(path.join(백엔드, "app/services/market/market_extras.py"), "utf-8");
+    const ns = 서버원문("app/services/news_service");
+    const me = 서버원문("app/services/market/market_extras");
     for (const s of [pf, ns, me]) {
       expect(s).toContain("from app.core.backoff import 쉼표");
     }
@@ -171,8 +171,8 @@ describe("뉴스는 이미지 있는 기사만", () => {
 });
 
 describe("해외 순위 대상", () => {
-  const rs = fs.readFileSync(path.join(백엔드, "app/services/market/ranking_service.py"), "utf-8");
-  const ul = fs.readFileSync(path.join(백엔드, "app/services/listings/us_listing.py"), "utf-8");
+  const rs = 서버원문("app/services/market/ranking_service");
+  const ul = 서버원문("app/services/listings/us_listing");
 
   it("목록을 못 받으면 거울을 본다", () => {
     /* NASDAQ Trader 가 막히면 순위 대상이 코드에 적어 둔 372개로

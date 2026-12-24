@@ -8,7 +8,9 @@
 import pytest
 
 from app.core.backoff import 쉼표
-import app.services.market.market_extras as M
+from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 
 # ── 공용 쉼표 그 자체 ───────────────────────────────────────

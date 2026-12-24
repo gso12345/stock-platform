@@ -316,7 +316,7 @@ class Test깨어날때:
     def test_미국_금리_배치는_동시에_불러도_한_번만_돈다(self, monkeypatch):
         import threading
         import time
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         from app.core.cache import cache
         횟수 = {"n": 0}
 
@@ -336,7 +336,7 @@ class Test깨어날때:
         assert 결과 == [[{"name": "원/달러", "value": 1380.0}]] * 4
 
     def test_끝나면_다음_사람은_새로_받는다(self, monkeypatch):
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         횟수 = {"n": 0}
         monkeypatch.setattr(M, "_us_rates_받기", lambda: 횟수.__setitem__("n", 횟수["n"] + 1) or [])
         M._do_fetch_us_rates()
@@ -348,7 +348,8 @@ class Test깨어날때:
         """시작 프리페치가 부르는 것들을 가짜로 바꾸고 부른 순서를 남긴다."""
         import asyncio
         from app.services import scheduler as S, news_service
-        from app.services.market import ranking_service, market_extras
+        market_extras = 한몸("app.services.market.market_extras")
+        ranking_service = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service
         순서: list[str] = []
 
@@ -406,7 +407,7 @@ class Test깨어날때:
             await asyncio.sleep(1.0)
             순서.append("순위:끝")
 
-        from app.services.market import ranking_service
+        ranking_service = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(ranking_service, "refresh_kr_rankings_from_naver", 멈춘순위)
         monkeypatch.setattr(S, "STARTUP_FIRST_WAIT", 0.2)
         asyncio.run(S.run_startup_prefetch())

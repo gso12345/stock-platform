@@ -286,7 +286,7 @@ def test_종목_DB_에_없는_ETF_는_이름으로_ETF(monkeypatch):
 def test_분류가_비어도_늘_같은_빈_dict_라_지어_둔_상세를_쓴다(monkeypatch):
     """상세의 캐시 열쇠가 분류의 id 를 쓴다 — 비었을 때 부를 때마다 새 {} 를 주면 열쇠가 매번 달라져
     지어 둔 상세를 못 쓴다(CI 에서 test_지어_둔_상세는_자료가_바뀌면_새로_짓는다 가 가끔 깨지던 까닭)"""
-    from app.services.market import ranking_service as R
+    R = 한몸("app.services.market.ranking_service")
     monkeypatch.setattr(R, "나스닥_분류", lambda: {})
     assert g._나스닥분류() is g._나스닥분류()
 

@@ -10,7 +10,9 @@ from datetime import date, datetime, timezone
 import pytest
 
 from app.services import ipo_calendar as C
-from app.services import ipo_service
+from helpers import 한몸
+
+ipo_service = 한몸("app.services.ipo_service")
 
 
 def _펴기(글: str) -> str:

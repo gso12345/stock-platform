@@ -168,11 +168,11 @@ class Test처음_쓸_때_읽기:
                            ([a.name for a in n.names] if isinstance(n, ast.Import)
                             else [n.module or ""] if isinstance(n, ast.ImportFrom) else []))]
         나무들 = {f.relative_to(앱폴더).as_posix(): ast.parse(f.read_text(encoding="utf-8-sig")) for f in 앱폴더.rglob("*.py")}
-        야후 = 나무들["services/market/yf_service.py"]
+        야후 = 나무들["services/market/yf_service/session.py"]
         읽은뒤 = {n.args[0].id for n in ast.walk(야후) if isinstance(n, ast.Call)
                 and isinstance(n.func, ast.Attribute) and n.func.attr == "읽은뒤"}
         assert 읽은뒤 == {"야후세션_시한_걸기", "야후저장소_준비", "야후열쇠_걸기"}
-        허락 = {id(n) for 이름 in ("services/market/yf_service.py", "services/market/yahoo_crumb.py") for f in ast.walk(나무들[이름])
+        허락 = {id(n) for 이름 in ("services/market/yf_service/session.py", "services/market/yahoo_crumb.py") for f in ast.walk(나무들[이름])
                 if isinstance(f, ast.FunctionDef) and f.name in 읽은뒤 for n in 야후문들(f)}
         assert len(허락) == 5
         assert [f"{이름}:{n.lineno}" for 이름, 나무 in 나무들.items() for n in 야후문들(나무) if id(n) not in 허락] == []
