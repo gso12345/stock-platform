@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app_name 은 gradle.properties 의 app.name 에서 온다 -->
+<resources>
+    <string name="retry">다시 시도</string>
+    <string name="offline">연결할 수 없어요</string>
+    <string name="offline_about">인터넷 연결을 확인해 주세요</string>
+    <string name="no_app">열 수 있는 앱이 없어요</string>
+    <string name="saved">내 파일의 다운로드에 저장했어요</string>
+    <string name="save_failed">저장하지 못했어요</string>
+
+    <string name="shortcut_watchlist">관심종목</string>
+    <string name="shortcut_portfolio">내 자산</string>
+    <string name="shortcut_ipo">공모주</string>
+    <string name="shortcut_widget">위젯 추가</string>
+
+    <string name="widget_watchlist">관심종목</string>
+    <string name="widget_watchlist_about">관심종목의 지금 가격</string>
+    <string name="widget_index">지수</string>
+    <string name="widget_index_about">국내·해외 지수와 환율</string>
+    <string name="widget_all">전체</string>
+    <string name="widget_refresh">새로 받기</string>
+    <string name="widget_pick">추가할 위젯</string>
+    <string name="widget_folder">보일 폴더</string>
+    <string name="widget_cannot_pin">홈 화면 빈 곳을 길게 눌러 위젯에서 골라 주세요</string>
+    <string name="widget_loading">시세를 받고 있어요</string>
+    <string name="widget_failed">시세를 받지 못했어요</string>
+    <string name="widget_login">로그인하면 관심종목이 보여요</string>
+    <string name="widget_empty">관심종목을 담아 주세요</string>
+</resources>

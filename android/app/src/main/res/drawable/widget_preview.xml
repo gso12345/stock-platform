@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 11 까지의 견본 그림(12 부터는 previewLayout 이 그린다) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_card" />
+    <item
+        android:width="56dp"
+        android:height="56dp"
+        android:drawable="@drawable/logo"
+        android:gravity="center" />
+</layer-list>

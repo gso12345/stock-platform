@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 밝은 쪽과 어두운 쪽(values-night)의 부모가 다르다 — 웹 화면의 prefers-color-scheme 이 부모의 isLightTheme 을 따른다 -->
+    <style name="AppTheme.Base" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <style name="AppTheme" parent="AppTheme.Base">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@drawable/start</item>
+        <!-- 삼성·안드로이드가 어두운 화면에서 색을 멋대로 뒤집지 않게. 어두운 화면은 사이트가 그린다 -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <!-- 다음에 열 때의 시작 바탕(안드로이드 12 부터 — values-v31) -->
+    <style name="Start.Light" parent="AppTheme" />
+    <style name="Start.Dark" parent="AppTheme" />
+
+    <!-- 고르는 창만 띄우는 화면 — 뒤의 홈 화면이 비친다 -->
+    <style name="AppTheme.Clear" parent="AppTheme.Base">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
