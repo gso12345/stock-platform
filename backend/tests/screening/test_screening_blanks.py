@@ -15,7 +15,7 @@ from app.services.screening.table.blanks import 까닭들
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
 
-다물음 = 7.0
+다물음 = 15.0
 
 
 def _까닭(ETF: bool = False, **값) -> dict:
@@ -86,6 +86,7 @@ class Test까닭:
         """까닭을 지어내지 않는다 — 화면은 '—' 로 두고, 서버가 받으면 값이나 까닭으로 바뀐다"""
         assert 까닭들({}, {}) == {} == 까닭들({}, {}, ETF=True)
         assert 까닭들({"_물음": 2.0}, {}) == {"forward_per": "추정 없음", "forward_eps_growth": "추정 없음"}
+        assert "expense_ratio" not in 까닭들({"_물음": 4.0}, {}, ETF=True), "배당·PER 은 물었는데 총보수는 아직이다"
 
     def test_아는_값에서_나오는_까닭은_안_물어봤어도_적는다(self):
         글 = 까닭들({"eps": -1.0, "_자본": -5.0}, {"eps": -1.0})
@@ -250,6 +251,15 @@ class Test해외_표:
         assert (줄["ev_ebitda"], 줄["net_debt"], 줄["current_ratio"], 줄["fcf"]) == (5.0, 100.0, 1.5, 70.0)
         assert (줄["beta"], 줄["dividend_yield"], 줄["sector"], 줄["industry"]) == (1.3, 1.5, "기술", "반도체")
 
+    def test_야후가_못_준_예상_EPS_는_핀허브_것으로(self):
+        """운영에서 야후 열쇠가 막힌 동안 인텔·쉘·노바티스의 예상 PER 이 비어 있었다 — 종목 상세에는 핀허브 것이 나왔다"""
+        재무 = {"QZQ": {"revenue": 400.0, "earnings": 90.0, "revenue_now": 500.0, "earnings_now": 100.0}}
+        줄 = self._표(us_fin=재무, us_fh={"QZQ": {"forward_eps": 1.25}}).보일줄("QZQ")
+        assert (줄["forward_per"], 줄["forward_eps_growth"], 줄["peg_ratio"]) == (8.0, 25.0, 0.4), "성장률은 최근 1년 EPS 에 견준다"
+        둘다 = self._표(us_fin=재무, us_fh={"QZQ": {"forward_eps": 1.25}}, us_q={"QZQ": {"forward_eps": 2.0, "eps": 1.0}}).보일줄("QZQ")
+        assert 둘다["forward_per"] == 5.0, "야후 것이 있으면 그것이 먼저다"
+        assert self._표(us_fh={"QZQ": {"at": 1.0}}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음"
+
     def test_현금이_시가총액보다_많으면_배수가_없다(self):
         줄 = self._표(us_fin={"QZQ": {"revenue": 500.0, "earnings": 100.0, "assets": 3000.0, "debt": 0.0, "cash": 1500.0,
                                        "ebitda": 90.0}}).보일줄("QZQ")
@@ -289,6 +299,16 @@ class TestETF_표:
         assert 표.보일줄("069500")["expense_ratio"] == 0.15
         줄들, 수 = 표.결과({"expense_ratio": {"max": 0.2}}, "", "expense_ratio", False, 0, 10)
         assert 수 == 2 and [r["symbol"] for r in 줄들] == ["SPY", "069500"]
+
+    def test_야후가_못_준_총보수는_네이버_것으로(self):
+        """야후 줄의 요약이 왔어도 총보수를 물은 것은 아니다 — SPY·QQQ 가 묻기도 전에 '자료 없음' 이었다(운영)"""
+        기초 = [{"symbol": s, "price": 50.0, "market": "ETF"} for s in ("SPY", "BKLC", "NEWD")]
+        표 = 만들기("ETF", 기초, [{"symbol": s, "price": 50.0, "market": "ETF", "info_at": 1.0} for s in ("SPY", "NEWD")],
+                 {"etf_info": 원천표("etf_info", {"SPY": {"expense_ratio": 0.0945}}),
+                  "etf_fee": 원천표("etf_fee", {"SPY": {"expense_ratio": 0.09}, "BKLC": {"at": 1.0}})})
+        assert 표.보일줄("SPY")["expense_ratio"] == 0.0945, "야후 것이 먼저다(실제로 내는 보수)"
+        assert 표.보일줄("BKLC")["why"]["expense_ratio"] == "자료 없음"
+        assert "expense_ratio" not in 표.보일줄("NEWD").get("why", {}), "아직 안 물었다"
 
     def test_네이버의_분배금_0_은_아직_못_센_것이기도_하다(self):
         표 = 만들기("ETF", [{"symbol": s, "price": 50.0, "market": "ETF"} for s in ("NEWD", "NODV")], [],

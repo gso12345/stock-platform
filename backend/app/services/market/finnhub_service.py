@@ -193,6 +193,19 @@ class FinnhubService:
         cache.set(ck, result, 3600)
         return result
 
+    def 예상PER(self, symbol: str) -> "tuple[bool, float | None]":
+        """(물어봤나, 예상 PER) — 스크리닝이 여러 종목을 차례로 묻는다(screening/quotes.미국_예상PER). 상세가 담아 둔 답이 있으면
+        그것으로. 이쪽 답은 담아 두지 않는다(하루 수천 곳). 한도에 걸렸거나 못 닿으면 (False, None)"""
+        if not self._configured:
+            return False, None
+        if c := cache.get(f"fh:metrics:{symbol}"):
+            return True, c.get("forward_per")
+        상태, d = self._get_상태("/stock/metric", {"symbol": symbol, "metric": "all"})
+        m = d.get("metric") if isinstance(d, dict) else None
+        if 상태 != 200 or not isinstance(m, dict):
+            return False, None
+        return True, safe_float(m.get("forwardPE"))
+
     # ── 애널리스트 목표가 ───────────────────────────────
     def get_price_target(self, symbol: str) -> dict:
         if not self._configured:

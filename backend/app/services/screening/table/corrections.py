@@ -1,4 +1,4 @@
-"""틀린 값 고치기 — 순이익 단위, 형제 티커의 재무, 국내 회사 ADR, 주식 수, 시가총액의 돈."""
+"""틀린 값 고치기 — 순이익 단위, 형제 티커의 재무, 국내 회사 ADR, 국내 시가총액, 주식 수, 시가총액의 돈."""
 from __future__ import annotations
 
 import math
@@ -159,6 +159,30 @@ def _국내원주로(칸들: dict, idx: pd.Index, 원주줄들: dict, 환율표:
 def 보통주(코드: str) -> str | None:
     """국내 우선주(005935 · 00088K)의 보통주 코드(005930 · 000880), 우선주가 아니면 None — 국내 보통주의 코드는 0 으로 끝난다"""
     return 코드[:-1] + "0" if len(코드) == 6 and 코드[-1] != "0" else None
+
+
+#: 기초 줄과 야후 줄의 시세가 이보다 크게(배) 어긋나면 한쪽이 주식을 나누거나 합치기 전의 것이다 — 시가총액을 새 시세로 맞추지 않는다
+_시세_어긋남 = 2.0
+
+
+def _국내_시총(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 기: pd.DataFrame, 풍: pd.DataFrame) -> tuple[pd.Series, pd.DataFrame]:
+    """국내 시가총액은 그 종목만의 것(상장주식수 × 시세 — 기초 줄) → (시가총액, PSR 을 거기 맞춘 종목별 야후 줄).
+
+    야후는 우선주까지 더한 회사 전체의 값을 준다 — 현대차 85.7조(보통주만은 66조), 삼성전자 1,197조(1,075조). 섞어 쓰면 주요 종목만
+    뜻이 다른 시가총액으로 서고, 종목 상세·대시보드 순위와도 어긋난다"""
+    제것 = _수(기, "market_cap", idx)
+    if 제것 is None:
+        return 시총, 풍
+    제것 = 제것.where(제것 > 0)
+    if (제가격 := _수(기, "price", idx)) is not None:
+        배 = 가격 / 제가격.where(제가격 > 0)
+        제것 = 제것 * 배.where((배 < _시세_어긋남) & (배 > 1 / _시세_어긋남), 1.0)
+    새 = _먼저(idx, 제것, 시총)
+    if "ps_ratio" in 풍.columns and "market_cap" in 풍.columns:
+        배수, 옛 = (pd.to_numeric(풍[칸], errors="coerce") for 칸 in ("ps_ratio", "market_cap"))
+        고침 = (배수 * 새.reindex(풍.index) / 옛.where(옛 > 0)).round(2)
+        풍 = 풍.assign(ps_ratio=고침.where(고침.notna(), 배수))
+    return 새, 풍
 
 
 #: 회사 전체의 값이라 우선주도 보통주 줄의 것을 쓰는 칸(주당 값·시세에서 나오는 칸은 우선주 제 것)

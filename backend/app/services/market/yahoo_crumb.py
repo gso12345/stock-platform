@@ -13,7 +13,13 @@
   · 받은 열쇠는 쿠키와 함께 DB 에 남긴다 — 다시 뜬 서버도 그것을 쓴다(다른 세션에 옮겨 심어도 된다: 실측).
   · 열쇠가 거절되면(401) 한 번만 새로 받는다. 못 받으면 쉬었다가(5분 → 두 배씩 → 30분) 다시 묻고, 쉬는 동안에는 열쇠가 필요한
     요청을 아예 안 보내고 곧바로 YFRateLimitError 를 낸다. 예전엔 거절(401)을 yfinance 가 '자료 없음' 으로 바꿔 줘서, 부른 쪽이
-    빈 값을 하루씩 담았다 — 이제 '못 받음' 과 '없음' 이 갈린다."""
+    빈 값을 하루씩 담았다 — 이제 '못 받음' 과 '없음' 이 갈린다.
+
+받은 열쇠를 잃지 않는 법 — 운영에서 어렵게 받은 열쇠가 7~21시간 만에(배포 직후) 거절됐고, 새것은 몇 시간을 못 받았다. 재 보니:
+  · 열쇠는 받을 때의 쿠키와 함께여야 통한다. 쿠키가 다르면 멀쩡한 열쇠도 거절된다. 세션 하나를 여럿이 쓰므로, 쿠키 없이 나간 차트
+    요청의 답이 쿠키를 새로 심으면 그 순간의 열쇠 요청이 거절되고 열쇠를 버리게 된다 — 자료를 받는 요청은 쿠키를 심지 못하게 한다.
+  · 같은 쿠키로 다시 물으면 같은 열쇠가 온다. 수명이 다하기 전에(갈나이) 딴 세션에서 새 쿠키로 새 열쇠를 받아 둔다 — 쓰던 것이
+    통하는 동안이라 못 받아도 여러 번 해 볼 수 있다."""
 from __future__ import annotations
 
 import contextlib
@@ -34,6 +40,8 @@ _DB칸 = "YF_KEY"
 #: 열쇠를 못 받으면 쉬는 시간(초) — 거듭 막히면 두 배씩. 자료 쪽이 429 면 열쇠는 두고 더 짧게 쉰다
 첫쉼, 긴쉼 = 300.0, 1800.0
 자료_첫쉼, 자료_긴쉼 = 60.0, 600.0
+#: 받은 지 이만큼 지난 열쇠는 미리 갈아 둔다(초). 못 갈았으면 이만큼 뒤에 다시
+갈나이, 갈기쉼 = 4 * 3600.0, 3600.0
 #: 열쇠 받는 요청 하나의 시한, 남이 받는 동안 기다려 주는 상한(초)
 _열쇠시한, _열쇠기다림 = 6.0, 8.0
 
@@ -46,6 +54,9 @@ class _상태:
 
     def __init__(self):
         self.짝: "tuple[str, tuple] | None" = None
+        self.받은때 = 0.0                          # 그 짝을 받은 때 — DB 에서 읽은 것은 남길 때
+        self.갈때 = 0.0                            # 미리 갈기를 다시 해 볼 때
+        self.산시간 = None                         # 마지막으로 거절된 열쇠가 받은 지 몇 시간 만이었나
         self.DB봄 = False
         self.쉼끝 = self.쉼 = 0.0                  # 열쇠를 다시 물을 때, 지금 쉬는 길이
         self.자료쉼끝 = self.자료쉼 = 0.0
@@ -64,10 +75,15 @@ def 다시() -> None:
 
 
 def 상태() -> dict:
-    """/health 에 싣는 한 줄 — 열쇠가 있나, 몇 초 더 쉬나, 뜬 뒤로 몇 번 물어 몇 번 거절됐나, 마지막 거절은 왜였나"""
+    """/health 에 싣는 한 줄 — 열쇠가 있나, 몇 초 더 쉬나, 뜬 뒤로 몇 번 물어 몇 번 거절됐나, 마지막 거절은 왜였나, 들고 있는 열쇠는
+    받은 지 몇 시간 됐나(age), 마지막으로 잃은 열쇠는 몇 시간 살았나(lost)"""
     s, 지금 = _지금, time.time()
     return {"key": s.짝 is not None, "rest": max(0, round(max(s.쉼끝 if s.짝 is None else 0.0, s.자료쉼끝) - 지금)),
-            "asked": s.물음, "refused": s.거절, "why": s.왜}
+            "asked": s.물음, "refused": s.거절, "why": s.왜, "age": None if s.짝 is None else _시간(지금 - s.받은때), "lost": s.산시간}
+
+
+def _시간(초: float) -> float:
+    return round(초 / 3600, 1)
 
 
 def 쉬는중인가() -> bool:
@@ -104,6 +120,11 @@ def _심기(세션, 쿠키: tuple) -> None:
     for 이름, 값, 도메인, 길 in 쿠키:
         if 있는.get((이름, 도메인, 길)) != 값:
             세션.cookies.set(이름, 값, domain=도메인, path=길)
+
+
+def _쿠키_그대로(세션) -> dict:
+    """요청에 붙일 것 — 답이 준 쿠키를 세션에 안 담는다(curl_cffi). 쿠키를 바꾸는 것은 열쇠를 받을 때뿐이어야 한다"""
+    return {"discard_cookies": True} if hasattr(세션, "discard_cookies") else {}
 
 
 def _쿠키_새로(세션) -> None:
@@ -150,7 +171,8 @@ def _새로받기(야후) -> bool:
         _쉬기()
         log.info("야후 열쇠를 못 받았다(%s) — %d초 쉰다", 상태값 or 글, _지금.쉼)
         return False
-    _지금.짝, _지금.쉼, _지금.쉼끝, _지금.왜 = (글, tuple(_쿠키들(세션))), 0.0, 0.0, None
+    _지금.짝, _지금.받은때 = (글, tuple(_쿠키들(세션))), time.time()
+    _지금.쉼, _지금.쉼끝, _지금.왜 = 0.0, 0.0, None
     return True
 
 
@@ -167,12 +189,50 @@ def _자료_쉬기() -> None:
 def _DB에서() -> None:
     """지난 프로세스가 받아 둔 열쇠"""
     from app.services.screening import store
-    값, _때 = store.읽기(_DB칸)
+    값, 때 = store.읽기(_DB칸)
     try:
         if 값 and _열쇠인가(200, 값["crumb"]) and (쿠키 := tuple((n, v, d, p) for n, v, d, p in 값["cookies"])):
-            _지금.짝 = (값["crumb"], 쿠키)
+            _지금.짝, _지금.받은때 = (값["crumb"], 쿠키), 때
     except (KeyError, TypeError, ValueError):
         pass
+
+
+def _DB에(짝: tuple) -> None:
+    if DB씀:
+        from app.services.screening import store
+        store.남기기(_DB칸, {"crumb": 짝[0], "cookies": [list(c) for c in 짝[1]]})
+
+
+def _새세션():
+    from app.core.lazy_modules import yf
+    return yf._http.new_session()
+
+
+def _갈기(s: _상태) -> None:
+    """딴 세션에서 새 쿠키로 새 열쇠를 받아 갈아 끼운다. 못 받으면 쓰던 것을 그대로 쓴다"""
+    try:
+        with contextlib.closing(_새세션()) as 세션:
+            _쿠키_새로(세션)
+            상태값, 글 = _묻기(세션, _열쇠주소[0])
+            쿠키 = tuple(_쿠키들(세션))
+    except Exception as e:
+        log.info("야후 열쇠를 미리 못 갈았다: %s", type(e).__name__)
+        return
+    if not (_열쇠인가(상태값, 글) and 쿠키):
+        log.info("야후 열쇠를 미리 못 갈았다(%s) — 쓰던 것을 계속 쓴다", 상태값 or 글)
+        return
+    with _문:
+        s.짝, s.받은때 = (글, 쿠키), time.time()
+    _DB에((글, 쿠키))
+
+
+def _미리갈기() -> None:
+    """들고 있는 열쇠가 묵었으면 뒤에서 새것을 받는다 — 묻는 사람을 기다리게 하지 않는다"""
+    s, 지금 = _지금, time.time()
+    if 지금 - s.받은때 < 갈나이 or 지금 < s.갈때:
+        return
+    s.갈때 = 지금 + 갈기쉼                             # 먼저 적는다 — 여럿이 한꺼번에 시작하지 않게
+    threading.Thread(target=_갈기, args=(s,), name="yahoo-key", daemon=True).start()
 
 
 def _열쇠얻기(야후) -> "str | None":
@@ -197,9 +257,9 @@ def _열쇠얻기(야후) -> "str | None":
             _문.release()
         if 짝 is None:
             return None
-        if 새것 and DB씀:
-            from app.services.screening import store
-            store.남기기(_DB칸, {"crumb": 짝[0], "cookies": [list(c) for c in 짝[1]]})
+        if 새것:
+            _DB에(짝)
+    _미리갈기()
     _심기(야후._session, 짝[1])
     return 짝[0]
 
@@ -208,7 +268,7 @@ def _버리기(열쇠: str) -> None:
     """거절된 열쇠 — 그새 남이 새로 받아 둔 것은 안 버린다"""
     with _문:
         if _지금.짝 is not None and _지금.짝[0] == 열쇠:
-            _지금.짝 = None
+            _지금.짝, _지금.산시간 = None, _시간(time.time() - _지금.받은때)
 
 
 def 야후열쇠_걸기() -> bool:
@@ -236,13 +296,14 @@ def 야후열쇠_걸기() -> bool:
             self._session.proxies = _normalize_proxy(YfConfig.network.proxy)
         if "crumb" in (params or {}):
             raise YFException("Don't manually add 'crumb' to params dict, let data.py handle it")
-        요청 = {"url": url, "params": dict(params or {}), "timeout": timeout}
+        요청 = {"url": url, "params": dict(params or {}), "timeout": timeout, **_쿠키_그대로(self._session)}
         if body:
             요청["json"] = body
         if data:
             요청["data"], 요청["headers"] = data, {"Content-Type": "application/json"}
 
-        if not 열쇠드나(url):
+        열쇠길 = 열쇠드나(url)
+        if not 열쇠길:
             답 = 보내기(request_method, 요청)
             if 답.status_code >= 500:
                 답 = 보내기(request_method, 요청)          # 잠깐의 장애 — 한 번만 더
@@ -256,6 +317,8 @@ def 야후열쇠_걸기() -> bool:
                 raise YFRateLimitError()
             답 = 보내기(request_method, {**요청, "params": {**요청["params"], "crumb": 열쇠}})
             if 답.status_code == 401:
+                if not 열쇠길:                              # 열쇠 탓인지 모른다 — 멀쩡한 열쇠를 버리지 않는다
+                    return 답
                 _버리기(열쇠)
                 continue
             if 답.status_code == 429:

@@ -26,6 +26,8 @@
 | 국내 분기 순이익 · 자본 | DART 일괄 파일(열쇠 없이) | `dart_bulk.py`, `.github/workflows/kr-quarterly.yml` |
 | 해외 재무제표 | FMP(열쇠) → 야후 → SEC | `services/fundamentals/fundamentals_service.py` |
 | 해외 전 종목 재무 | SEC EDGAR | `services/fundamentals/sec_frames.py` |
+| 해외 전 종목 예상 PER | 야후 → Finnhub(열쇠) | `services/screening/quotes.py` |
+| ETF 총보수 | 국내는 네이버, 해외는 야후 → 네이버 | `services/screening/quotes.py` |
 | 국내 공시 | DART(열쇠), 없으면 네이버 | `dart_service.py`, `naver_disclosures.py` |
 | 투자의견 · 목표주가 · 실적일 | 야후 → Finnhub(열쇠) → 네이버. 국내는 네이버 먼저 | `api/routes/stocks/analyst.py`, `foreign_targets.py` |
 | 수급(외국인 · 기관) | KRX(pykrx) | `api/routes/stocks/flows.py` |
@@ -39,7 +41,7 @@
 | 곳 | 알아 둘 것 |
 |---|---|
 | 야후 | 클라우드 서버의 주소를 자주 막습니다(429). 열쇠(crumb)가 필요한 길과 아닌 길이 있어 `yahoo_crumb.py` 가 아껴 씁니다 |
-| Finnhub 무료 | 분당 60번 |
+| Finnhub 무료 | 분당 60번. 종목 상세를 한 번 열 때 세 번, 스크리닝이 분당 20번까지 씁니다 |
 | DART | 하루 20,000번 |
 | FMP 무료 | 하루 250번 |
 | SEC | 초당 10번. 연락처를 적은 User-Agent가 없으면 막습니다. 관리자 화면 › 시스템에서 이메일을 넣습니다 |

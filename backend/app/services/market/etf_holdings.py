@@ -398,11 +398,12 @@ def 해외코드후보(symbol: str, 거래소: str = "", 네이버코드: str | 
     """야후 꼴 티커 → 네이버 해외 코드 후보(앞에서부터 묻는다).
 
     네이버 자동완성이 알려 준 코드가 있으면 그것부터. 없으면 꼴로 짐작한다 — 나스닥 상장은 '.O'(QQQ.O),
-    뉴욕·아카 상장은 꼬리가 없거나(SPY·GLD) '.K'(SCHD.K·ARKK.K). 나스닥이면 '.O' 부터, 아니면 꼬리 없는 것부터"""
+    뉴욕·아카 상장은 세 글자까지 꼬리가 없고(SPY·GLD) 네 글자부터 '.K'(SCHD.K·ARKK.K) — 네이버의 ETF 5,870곳이 그렇다"""
     s = (symbol or "").strip().upper().replace("-", ".")
     if not s:
         return []
-    짐작 = [f"{s}.O", s, f"{s}.K"] if (거래소 or "").upper() == "NASDAQ" else [s, f"{s}.K", f"{s}.O"]
+    뉴욕 = [s, f"{s}.K"] if len(s.split(".")[0]) <= 3 else [f"{s}.K", s]
+    짐작 = [f"{s}.O", *뉴욕] if (거래소 or "").upper() == "NASDAQ" else [*뉴욕, f"{s}.O"]
     return list(dict.fromkeys([네이버코드, *짐작] if 네이버코드 else 짐작))
 
 

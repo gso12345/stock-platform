@@ -20,7 +20,7 @@
 
 | 이름 | 어디서 | 있으면 |
 |---|---|---|
-| `FINNHUB_API_KEY` | [finnhub.io](https://finnhub.io) 무료 | 해외 실시간 시세, 투자의견, 실적 일정 |
+| `FINNHUB_API_KEY` | [finnhub.io](https://finnhub.io) 무료 | 해외 실시간 시세, 투자의견, 실적 일정, 스크리닝의 해외 예상 PER |
 | `DART_API_KEY` | [OpenDART](https://opendart.fss.or.kr) 무료 | 국내 공시 목록, 스크리닝의 국내 전 종목 재무, 야후에 없는 종목의 재무제표 |
 | `KIS_APP_KEY` · `KIS_APP_SECRET` · `KIS_IS_REAL` | [한국투자증권 Open API](https://apiportal.koreainvestment.com), 계좌 필요 | 국내 실시간 시세. `KIS_IS_REAL` 은 실전이면 `true`, 모의면 `false` |
 | `FMP_API_KEY` | [Financial Modeling Prep](https://financialmodelingprep.com) | 해외 재무제표 |

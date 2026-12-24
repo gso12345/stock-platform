@@ -30,6 +30,7 @@ from .columns import (
 from .corrections import (
     _ETF_시총,
     _형제_SEC,
+    _국내_시총,
     _국내원주로,
     _네이버배당,
     _시총_달러로,
@@ -147,6 +148,9 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
               "us_dps": _네이버배당(idx, 풍, 기, 원천)}
         시총, 달러로 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
         시총바꿈 |= 달러로
+        칸들["market_cap"] = 시총
+    elif 시장 == "KR":
+        시총, 풍 = _국내_시총(idx, 가격, 시총, 기, 풍)
         칸들["market_cap"] = 시총
     elif 시장 == "ETF":
         칸들["market_cap"] = 시총 = _ETF_시총(idx, 가격, 시총, 칸들["volume"], 원천)

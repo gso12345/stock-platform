@@ -6,7 +6,7 @@ service 가 정한다. 통째로 받는 것은 {"at": 받은 때, "rows": {종�
 여기 있는 것은 KRX·GitHub·네이버·DART·SEC·환율이고, 나머지는 갈래마다 파일이 따로 있다. service 는 모두 sources 를 거쳐 부른다:
   prices      1년 시세의 지표와 베타(야후 spark · 네이버 차트)
   statements  야후 연간 재무(해외·국내)
-  quotes      예상 EPS·배당·ETF 총보수(야후 묶음 호가 · 네이버), 업종(야후 검색)
+  quotes      예상 EPS·배당·ETF 총보수(야후 묶음 호가 · 핀허브 · 네이버), 업종(야후 검색)
 """
 from __future__ import annotations
 
@@ -30,9 +30,14 @@ from app.services.screening.prices import (  # noqa: F401 — service·검사가
     일년_최소거래일,
 )
 from app.services.screening.quotes import (  # noqa: F401
+    ETF보수_판,
     ETF정보_판,
     국내_ETF정보,
+    미국_ETF보수,
     미국_ETF정보,
+    미국_예상PER,
+    예상PER_판,
+    덜받음,
     미국_묶음호가,
     미국_업종,
     이름_호가,
@@ -158,7 +163,7 @@ async def _네이버_여럿(코드들: list[str], 동시: int) -> dict[str, dict
 
 
 #: 네이버 종목 응답에서 스크리닝이 쓰는 칸
-_네이버칸 = ("forward_per", "forward_eps", "per", "pbr", "eps", "bps", "dividend_yield")
+_네이버칸 = ("forward_per", "forward_eps", "per", "pbr", "eps", "bps", "dividend_yield", "dps")
 
 
 def _네이버수(v) -> float | None:

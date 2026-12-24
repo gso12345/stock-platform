@@ -543,7 +543,35 @@ class Test표_국내:
         assert 삼성["name_en"] == "Samsung Electronics", "영문은 찾기에 쓴다"
         assert 삼성["sector"] == "전기전자", "KRX 업종이 야후('Technology')보다 먼저"
         assert 삼성["price"] == 71000.0 and 삼성["rsi"] == 55.0
-        assert 삼성["exchange"] == "KOSPI" and 삼성["market_cap"] == 400000000000000
+        assert 삼성["exchange"] == "KOSPI" and 삼성["market_cap"] == round(4.0e14 * 71 / 70), "상장주식수 × 보이는 시세"
+
+    def test_시가총액은_그_종목만의_것(self):
+        """야후는 우선주까지 더한 회사 전체의 값을 준다 — 현대차가 66조인데 85.7조로 나왔다. PSR 도 같은 시가총액으로"""
+        풍부 = [{"symbol": "005930", "price": 70000.0, "market_cap": 4.8e14, "ps_ratio": 1.2, "revenue": 4.0e14},
+              {"symbol": "111111", "price": 100.0, "market_cap": 1e12, "ps_ratio": 3.0}]
+        표 = 만들기("KR", _국내기초(), 풍부, _국내원천())
+        삼성 = 표.한줄("005930")
+        assert 삼성["market_cap"] == 4.0e14 and 삼성["ps_ratio"] == 1.0
+        남 = 표.한줄("111111")
+        assert (남["market_cap"], 남["ps_ratio"]) == (1e12, 3.0), "기초 줄이 없는 종목은 야후 것 그대로"
+        # 주식을 나눈 날 — 한쪽 시세만 새것이면 시가총액을 거기 맞추지 않는다
+        나눔 = 만들기("KR", _국내기초(), [{"symbol": "005930", "price": 1400.0, "market_cap": 4.8e14}], {}).한줄("005930")
+        assert 나눔["market_cap"] == 4.0e14
+
+    def test_주당_값은_네이버가_KRX_보다_먼저(self):
+        """KRX 의 EPS·BPS·배당은 지난 회계연도 것, 네이버는 최근 1년·최근 분기 것이다 — 같은 삼성전자가 스크리닝에서는 PER 27.84배,
+        종목 상세에서는 5.78배였다. 네이버가 모르는 종목은 KRX 것으로"""
+        원천 = _국내원천()
+        원천["kr_naver"] = pd.DataFrame({
+            "eps": [10000.0, -500.0], "bps": [70000.0, -100.0], "dps": [2800.0, None], "dividend_yield": [3.9, 1.0],
+            "per": [6.9, None], "pbr": [0.9, None]}, index=["005930", "247540"])
+        표 = 만들기("KR", _국내기초(), [], 원천)
+        삼성, 에코 = 표.한줄("005930"), 표.한줄("247540")
+        assert (삼성["eps"], 삼성["per"], 삼성["pbr"]) == (10000.0, 7.0, 1.0)
+        assert (삼성["dividend_yield"], 삼성["dividend_rate"]) == (4.0, 2800.0), "배당도 지금 가격으로"
+        assert 에코["eps"] == -500.0 and "per" not in 에코, "최근 1년이 적자면 지난해 이익으로 낸 KRX 의 PER 을 안 쓴다"
+        assert "pbr" not in 에코, "자본잠식인데 지난해 자본으로 낸 PBR 을 안 쓴다"
+        assert (에코["dividend_yield"], 에코["dividend_rate"]) == (1.0, 1500.0), "주당 배당을 모르면 네이버의 수익률로"
 
     def test_야후_이름이_종목_코드면_영문_이름이_아니다(self):
         """야후 상세가 막히면 이름 자리에 종목 코드가 온다"""
@@ -1221,6 +1249,8 @@ def 원천켜기(monkeypatch):
         "국내_연간재무": lambda 거래소: 부름.append(("krfin", sorted(거래소))) or {},
         "미국_업종": lambda 심볼들: {},
         "미국_묶음호가": lambda 심볼들: 부름.append(("q", list(심볼들))) or {},
+        "미국_예상PER": lambda 시세들: 부름.append(("fh", list(시세들))) or {},
+        "미국_ETF보수": lambda 거래소들: {},
         "미국_ETF정보": lambda 심볼들: {},
         "국내_ETF정보": lambda 코드들: {},
         "미국_SEC": lambda: 부름.append("sec") or {"at": time.time(), "year": 2025, "v": sources.SEC_판, "rows": {"AAA": {
