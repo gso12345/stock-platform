@@ -60,6 +60,10 @@ class _형편:
         """시가총액·배당·업종 — 여러 곳에서 오는 값이라, 재무든 정보든 물어봤는데 비었으면 없는 것이다"""
         return 자료없음 if self.물음 & (물은재무 | 물은정보) else None
 
+    def 나라(self) -> str | None:
+        """나스닥 목록에 없으면 예상 PER 을 물을 때 같이 묻는다"""
+        return 자료없음 if self.물음 & 물은예상 and self.물음 & 물은재무 else None
+
     # ── 칸마다 ──────────────────────────────────────────
     def per(self) -> str | None:
         이익 = self.eps or self.순이익                  # EPS 0 은 반올림된 것일 수 있다 — 순이익으로 가른다
@@ -166,6 +170,7 @@ _주식 = {
     "net_debt": _형편.나뉘지않음, "current_ratio": _형편.나뉘지않음,
     "rev_hist": _형편.rev_hist, "eps_hist": _형편.재무없음, "rev_cagr_3y": _형편.rev_cagr_3y, "eps_cagr_3y": _형편.eps_cagr_3y,
     "beta": _형편.beta, "market_cap": _형편.그밖, "dividend_yield": _형편.그밖, "sector": _형편.그밖, "industry": _형편.그밖,
+    "country": _형편.나라,
 }
 _상장지수펀드 = {"per": _형편.ETF_per, "beta": _형편.beta, "market_cap": _형편.그밖, "dividend_yield": _형편.그밖,
             "expense_ratio": _형편.총보수}

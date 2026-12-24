@@ -87,9 +87,10 @@ def 미국_묶음호가(심볼들: list[str]) -> dict[str, dict]:
     return _묶음호가(심볼들, _주식칸, 이름_호가, 호가_읽기)
 
 
-def 미국_예상PER(시세들: dict[str, float]) -> dict[str, dict]:
+def 미국_예상PER(시세들: dict[str, float], 나라없음: set[str] | frozenset[str] = frozenset()) -> dict[str, dict]:
     """미국 종목들 {종목: 시세} → {종목: {forward_eps(시세 ÷ 핀허브의 예상 PER), "at"}} — 추정이 없는 종목은 "at" 만. 시세가
-    움직이면 PER 도 따라가게 EPS 로 바꿔 든다. 종목마다 한 번 묻는데 한도(분당 60번)를 종목 상세와 나눠 쓴다 — 걸리면 그친다"""
+    움직이면 PER 도 따라가게 EPS 로 바꿔 든다. 종목마다 한 번 묻는데 한도(분당 60번)를 종목 상세와 나눠 쓴다 — 걸리면 그친다.
+    나라없음 — 나스닥 목록에 나라가 없는 종목(딜라즈·유홀 …)은 본사가 있는 나라(country, 두 글자)도 같이 묻는다"""
     from app.services.market.finnhub_service import finnhub_service
     시작, out = time.time(), {}
     for s, 시세 in 시세들.items():
@@ -97,7 +98,9 @@ def 미국_예상PER(시세들: dict[str, float]) -> dict[str, dict]:
         if not 물음:
             out = 덜받음(out)
             break
-        out[s] = {"at": 시작, **({"forward_eps": round(시세 / 배수, 4)} if 배수 and abs(배수) >= 1 / EPS_상한배 else {})}
+        나라 = finnhub_service.get_profile(s).get("country") if s in 나라없음 else None
+        out[s] = {"at": 시작, **({"forward_eps": round(시세 / 배수, 4)} if 배수 and abs(배수) >= 1 / EPS_상한배 else {}),
+                  **({"country": 나라} if 나라 else {})}
     if out:
         health.record_ok(이름_예상PER, _재기(시작), f"{sum('forward_eps' in v for v in out.values())}/{len(시세들)}종목")
     elif 시세들:

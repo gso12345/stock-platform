@@ -221,6 +221,8 @@ class Test핀허브_예상PER:
 
         def 가짜(self, 길, params=None):
             물음.append((길, params["symbol"]))
+            if 길 == "/stock/profile2":
+                return 200, {"DDS": {"country": "US", "name": "Dillard's"}}.get(params["symbol"], {})
             답 = 답들.get(params["symbol"], (200, {"metric": {}}))
             return 답 if isinstance(답, tuple) else (200, {"metric": {"forwardPE": 답}})
         cache.clear()
@@ -246,6 +248,15 @@ class Test핀허브_예상PER:
         받음 = quotes.미국_예상PER({"A1": 20.0, "A2": 20.0, "A3": 20.0})
         assert list(받음) == ["A1"] and [s for _길, s in 물음] == ["A1", "A2"]
         assert isinstance(받음, quotes.덜받음)
+
+    def test_나라를_모르는_종목은_나라도_같이(self, 핀허브):
+        """나스닥 목록에 나라가 없는 종목(운영에서 4%)은 '국가: 미국' 으로 거르면 안 나왔다"""
+        답들, 물음 = 핀허브
+        답들.update(DDS=20.0, BAM=25.0, AAPL=30.0)
+        받음 = quotes.미국_예상PER({"DDS": 600.0, "BAM": 50.0, "AAPL": 300.0}, {"DDS", "BAM"})
+        assert (받음["DDS"]["country"], 받음["DDS"]["forward_eps"]) == ("US", 30.0)
+        assert "country" not in 받음["BAM"] and "country" not in 받음["AAPL"]
+        assert [s for 길, s in 물음 if 길 == "/stock/profile2"] == ["DDS", "BAM"], "아는 종목은 안 묻는다"
 
     def test_종목_상세가_방금_받아_둔_것은_다시_안_묻는다(self, 핀허브):
         from app.core.cache import cache
@@ -373,6 +384,8 @@ class Test무엇을_물을까:
                 [{"symbol": "YHOO", "forward_eps": 1.0}], {"us_fh": 원천표("us_fh", {"MINE": {"forward_eps": 2.0}})})
             S._원천["us_q"] = 원천표("us_q", {"QUOT": {"forward_eps": 3.0}, "NONE": {"eps": 1.0}})
             assert S._안물을것("us_fh", 표, {"MINE": 1.0}) == {"YHOO", "QUOT", "PRD"}
+            표.df["country"] = 표.df.index.map({"QUOT": "미국", "MINE": "미국"})
+            assert S._안물을것("us_fh", 표, {"MINE": 1.0}) == {"QUOT", "PRD"}, "예상 PER 은 알아도 나라를 모르면 묻는다"
             표 = 만들기("ETF", [{"symbol": "SPY", "price": 600.0, "market": "ETF"}, {"symbol": "VOO", "price": 600.0, "market": "ETF"},
                               {"symbol": "069500", "price": 4e4, "market": "KR"}], [],
                      {"etf_info": 원천표("etf_info", {"SPY": {"expense_ratio": 0.0945}})})
@@ -382,12 +395,26 @@ class Test무엇을_물을까:
 
     def test_예상_PER_은_표의_시세로_총보수는_거래소로_묻는다(self, monkeypatch):
         물음: list = []
-        monkeypatch.setattr(S.sources, "미국_예상PER", lambda 시세들: 물음.append(시세들) or {})
+        monkeypatch.setattr(S.sources, "미국_예상PER", lambda 시세들, 나라없음: 물음.append(시세들) or {})
         monkeypatch.setattr(S.sources, "미국_ETF보수", lambda 거래소들: 물음.append(거래소들) or {})
         S._종목들_받기("us_fh", ["AAA"], 만들기("US", [{"symbol": "AAA", "price": 12.5, "market_cap": 9.0}], [], {}))
         S._종목들_받기("etf_fee", ["QQQ", "XYZ"], 만들기("ETF", [{"symbol": "QQQ", "price": 6.0, "market": "ETF", "exchange": "NASDAQ"},
                                                              {"symbol": "XYZ", "price": 6.0, "market": "ETF"}], [], {}))
         assert 물음 == [{"AAA": 12.5}, {"QQQ": "NASDAQ", "XYZ": ""}]
+
+    def test_한_번_안_나라는_다시_받아도_그대로(self, monkeypatch):
+        물음: list = []
+        monkeypatch.setattr(S.sources, "미국_예상PER", lambda 시세들, 나라없음: 물음.append(나라없음) or {s: {"at": 9.0} for s in 시세들})
+        S.비우기()
+        try:
+            S._원천["us_fh"] = 원천표("us_fh", {"DDS": {"at": 1.0, "country": "US"}})
+            기초 = [{"symbol": s, "price": 10.0, "market_cap": 9.0, "country": 나라} for s, 나라 in (("DDS", None), ("BAM", None), ("AAPL", "United States"))]
+            표 = 만들기("US", 기초, [], {"us_fh": S._원천["us_fh"]})
+            assert 표.보일줄("DDS")["country"] == "미국"
+            받음 = S._종목들_받기("us_fh", ["DDS", "BAM", "AAPL"], 표)
+            assert 물음 == [{"BAM"}] and 받음["DDS"] == {"at": 9.0, "country": "US"} and 받음["BAM"] == {"at": 9.0}
+        finally:
+            S.비우기()
 
     def test_묻다가_막히면_못_물은_종목을_물은_것으로_안_친다(self, monkeypatch):
         """예전엔 야후 열쇠가 중간에 막히면 남은 종목까지 '물었는데 없다' 로 적혀, 하루 동안 '자료 없음' 이라 보이고 다시 안 물었다"""
@@ -399,6 +426,22 @@ class Test무엇을_물을까:
             assert set(S._돌아가며_받기("us_q")["rows"]) == {"AAA"}
             monkeypatch.setattr(S.sources, "미국_묶음호가", lambda 심볼들: dict(온것))
             assert set(S._돌아가며_받기("us_q")["rows"]) == {"AAA", "BBB"}, "답은 왔는데 없는 종목은 물은 것이다"
+        finally:
+            S.비우기()
+
+    def test_스무_곳씩_자주_오는_원천은_모아서_표를_새로_짓게(self):
+        """표 한 번 짓는 데 약한 서버로 몇 초다 — 50초마다 온 것마다 새로 지으면 네 시간 동안 표만 짓는다"""
+        S.비우기()
+        try:
+            판 = S._원천판[0]
+            for i in range(9):
+                S._넣기("us_fh", {"rows": {f"S{i}{j}": {"at": 1.0} for j in range(20)}}, 1.0)
+            assert S._원천판[0] == 판 and len(S._원천["us_fh"]) == 180
+            S._넣기("us_fh", {"rows": {f"T{j}": {"at": 1.0} for j in range(20)}}, 1.0)
+            S._넣기("us_fh", {"rows": {f"U{j}": {"at": 1.0} for j in range(20)}}, 1.0)
+            assert S._원천판[0] == 판 + 1, "이백 곳이 모이면 한 번"
+            S._넣기("us_q", {"rows": {"S1": {"at": 1.0}}}, 1.0)
+            assert S._원천판[0] == 판 + 2, "다른 원천은 올 때마다"
         finally:
             S.비우기()
 

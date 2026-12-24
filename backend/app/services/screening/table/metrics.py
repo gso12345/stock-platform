@@ -255,7 +255,9 @@ _물은곳 = {"KR": ((물은재무, ("kr_fin",), True), (물은예상, ("kr_nave
 
 def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict) -> pd.Series:
     """종목마다 무엇을 물어봤나(물은재무·물은예상·물은정보·물은보수를 더한 수) — 빈 칸이 '자료 없음' 인지 '아직 안 물음' 인지 가른다
-    (blanks). 종목별 야후 줄은 요약(info)이 온 것만 물은 것으로 친다"""
+    (blanks). 종목별 야후 줄은 요약(info)이 온 것만 물은 것으로 친다. 옛 받는 법(판)으로 받은 줄도 안 물은 것이다 — 새 칸을 받기
+    시작한 날 다시 물을 때까지 몇천 곳의 순부채·유동비율이 '자료 없음' 이었다(운영)"""
+    판들 = 원천.get("줄판") or {}
     요약 = _수(풍, "info_at", idx)
     요약 = np.zeros(len(idx), dtype=bool) if 요약 is None else 요약.notna().to_numpy()
     합 = np.zeros(len(idx))
@@ -263,6 +265,6 @@ def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict) -> pd
         물음 = 요약 if 요약도 else np.zeros(len(idx), dtype=bool)
         for 원 in 원들:
             if (df := 원천.get(원)) is not None:
-                물음 = 물음 | idx.isin(df.index)
+                물음 = 물음 | idx.isin(df.index[df["v"] == 판들[원]] if 원 in 판들 and "v" in df.columns else df.index)
         합 = 합 + np.where(물음, float(무엇), 0.0)
     return pd.Series(합, index=idx)

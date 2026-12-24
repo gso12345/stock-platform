@@ -84,7 +84,9 @@ def _글자칸_값(칸: str, 시장: str, idx: pd.Index, 기: pd.DataFrame, 풍:
         return _먼저(idx, _글자(깃헙, 칸, idx), _글자(기, 칸, idx, 산업_이름), _글자(풍, 칸, idx, 산업_이름),
                    _글자(원천.get("us_fin"), 칸, idx, 산업_이름), 숫자=False)
     if 칸 == "country":
-        return _먼저(idx, _글자(기, 칸, idx, 나라_이름), _글자(풍, 칸, idx, 나라_이름), 숫자=False)
+        # 나스닥 목록에 나라가 없는 종목은 핀허브의 본사 나라
+        return _먼저(idx, _글자(기, 칸, idx, 나라_이름), _글자(풍, 칸, idx, 나라_이름),
+                   _글자(원천.get("us_fh"), 칸, idx, 나라_이름), 숫자=False)
     if 칸 == "domain":
         # 로고 — 국내는 KRX 기업 상세의 누리집(GitHub)으로 전 종목에
         return _먼저(idx, _글자(기, 칸, idx), _글자(풍, 칸, idx), _글자(깃헙, "homepage", idx, _도메인), 숫자=False)

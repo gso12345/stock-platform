@@ -113,6 +113,8 @@ _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "u
            "us_fin": ("US", "재무_한번", "재무_수명"), "kr_fin": ("KR", "재무_한번", "재무_수명"),
            "us_q": ("US", "호가_한번", "호가_수명"), "us_fh": ("US", "예상_한번", "예상_수명"),
            "etf_info": ("ETF", "정보_한번", "정보_수명"), "etf_fee": ("ETF", "보수_한번", "보수_수명")}
+#: 조금씩 자주 오는 원천은 이만큼 모인 뒤에 표를 새로 짓게 한다 — 스무 곳이 올 때마다(50초) 지으면 약한 서버가 표만 짓는다
+_모아짓기 = {"us_fh": 200}
 #: 1년 시세 원천 — 베타도 같이 받는다
 _시세원천 = ("kr_px", "us_px", "etf_px")
 #: 네이버 해외 목록에서 이름 말고 읽는 것 — 주식 수, 1년 주당 배당
@@ -143,6 +145,8 @@ _원천_읽음 = [False]
 _불러오기잠금 = threading.Lock()
 #: 돌아가며 받는 원천마다 [남긴 뒤 새로 받은 수, 마지막으로 남긴 때]
 _쌓임: dict[str, list] = {}
+#: _모아짓기 원천 → 표를 새로 짓게 한 뒤 받은 수
+_모인수: dict[str, int] = {}
 
 _원천일꾼 = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-src", initializer=낮은_우선순위)
 _표일꾼 = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-table", initializer=낮은_우선순위)
@@ -159,6 +163,7 @@ def 비우기() -> None:
         _시도때.clear()
         _원천_읽음[0] = False
         _쌓임.clear()
+        _모인수.clear()
 
 
 def 원천_다시(칸: str) -> None:
@@ -287,7 +292,10 @@ def _넣기(칸: str, 값: dict, 때: float) -> None:
     else:
         _원천[칸] = 원천표(칸, 줄들)
     _원천때[칸] = 때
-    _원천판[0] += 1
+    _모인수[칸] = _모인수.get(칸, 0) + len(줄들)
+    if _모인수[칸] >= _모아짓기.get(칸, 0):
+        _모인수[칸] = 0
+        _원천판[0] += 1
 
 
 def _원천_불러오기() -> None:
@@ -312,7 +320,8 @@ def _원천_불러오기() -> None:
 
 
 def _원천_모음() -> dict:
-    return {k: _원천.get(k) for k in ("us_nv", *(칸 for 칸 in 원천들 if 칸 != "us_ko"))}
+    """표를 지을 재료 — 원천마다의 표와, 줄마다의 지금 판(옛 판으로 받은 줄은 아직 안 물은 것으로 친다 — table.물은것)"""
+    return {**{k: _원천.get(k) for k in ("us_nv", *(칸 for 칸 in 원천들 if 칸 != "us_ko"))}, "줄판": _줄판들}
 
 
 def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
@@ -335,6 +344,20 @@ def _야후가_준곳(칸: str, 원: str, 표: 스크리닝표, 있던: dict) ->
     def 아는곳(df) -> set:
         return set(df.index[df[칸].notna()]) if df is not None and 칸 in df.columns else set()
     return (아는곳(표.df) - set(있던)) | 아는곳(_원천.get(원))
+
+
+def _나라없음(표: 스크리닝표) -> set:
+    return set(표.df.index[표.df["country"].isna()]) if "country" in 표.df.columns else set()
+
+
+def _예상_받기(심볼들: list[str], 표: 스크리닝표) -> dict[str, dict]:
+    """핀허브의 예상 PER — 나라를 모르는 종목은 나라도. 한 번 안 나라는 그대로 둔다(안 이으면 다음에 받을 때 도로 빈다)"""
+    있던 = _원천.get("us_fh")
+    안것 = 있던["country"].dropna().to_dict() if 있던 is not None and "country" in 있던.columns else {}
+    받음 = sources.미국_예상PER(표.df["price"].reindex(심볼들).dropna().to_dict(), _나라없음(표) - set(안것))
+    for s in 받음.keys() & 안것.keys():
+        받음[s]["country"] = 안것[s]
+    return 받음
 
 
 def _재무_받기(심볼들: list[str], 표: 스크리닝표) -> dict[str, dict]:
@@ -406,7 +429,7 @@ def _종목들_받기(칸: str, 고를: list[str], 표: 스크리닝표) -> dict
     if 칸 == "us_q":
         return sources.미국_묶음호가(고를)
     if 칸 == "us_fh":
-        return sources.미국_예상PER(표.df["price"].reindex(고를).dropna().to_dict())
+        return _예상_받기(고를, 표)
     if 칸 == "etf_info":
         국내것 = _국내ETF들(표)
         국내, 해외 = [c for c in 고를 if c in 국내것], [c for c in 고를 if c not in 국내것]
@@ -428,7 +451,7 @@ def _안물을것(칸: str, 표: 스크리닝표, 있던: dict) -> set:
     if 칸 == "us_fin":
         return _재무_안물을곳(표, 있던)
     if 칸 == "us_fh":
-        return _야후가_준곳("forward_eps", "us_q", 표, 있던) | _주식아님(표)
+        return (_야후가_준곳("forward_eps", "us_q", 표, 있던) - _나라없음(표)) | _주식아님(표)
     if 칸 == "etf_fee":
         return _야후가_준곳("expense_ratio", "etf_info", 표, 있던) | _국내ETF들(표)
     if 칸 == "etf_info":
