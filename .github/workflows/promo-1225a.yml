@@ -1,0 +1,234 @@
+name: "점검(임시) — 화면 사진"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/promo-1225a.yml"] } }
+permissions: { contents: read }
+jobs:
+  jA:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: 준비
+        run: |
+          npm init -y >/dev/null && npm i --silent playwright@1.56.1 pretendard@1.3.9 sharp@0.34.5
+          mkdir -p ~/.fonts && cp node_modules/pretendard/dist/public/variable/PretendardVariable.ttf ~/.fonts/ && fc-cache -f && fc-list | grep -ci pretendard
+      - name: 찍기
+        run: |
+          cat > lib.js <<'끝_LIB'
+          // 홍보 사진에 쓸 앱 화면을 실제 사이트에서 찍는다. 읽기만 한다 — 개인 자료(내 자산·관심종목)는 이 브라우저 안에서만 본보기로 바꿔 끼운다.
+          const { chromium } = require('playwright');
+          const W = 'https://stock-platform-one.vercel.app', API = 'https://stock-platform-ksmu.onrender.com/api/v1';
+          const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
+          const 시 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 19);
+          const 받기 = async (길) => { for (let i = 0; i < 3; i++) { try { const r = await fetch(API + 길, { headers: { 'User-Agent': 'deploy-check' }, signal: AbortSignal.timeout(60000) }); if (r.ok) return r.json(); } catch {} await 쉼(1500); } return null; };
+
+          // 본보기 보유 — 산 날의 실제 종가로 매입가를 정한다(수익률을 지어내지 않는다)
+          const 보유 = [
+            ['005930', 'KR', '삼성전자', 40, '2026-10-14'], ['000660', 'KR', 'SK하이닉스', 6, '2026-10-14'], ['069500', 'KR', 'KODEX 200', 60, '2026-09-15'],
+            ['AAPL', 'US', '애플', 14, '2026-08-17'], ['MSFT', 'US', '마이크로소프트', 8, '2026-09-15'], ['GOOGL', 'US', '알파벳', 12, '2026-10-14'],
+            ['SCHD', 'ETF', 'SCHD', 180, '2026-07-15'], ['411060', 'KR', 'ACE KRX금현물', 150, '2026-09-15'],
+          ];
+          const 관심 = [['005930', 'KR', '삼성전자'], ['000660', 'KR', 'SK하이닉스'], ['NVDA', 'US', '엔비디아'], ['AAPL', 'US', '애플'], ['TSLA', 'US', '테슬라'], ['035420', 'KR', 'NAVER'], ['VOO', 'ETF', 'VOO'], ['005380', 'KR', '현대차'], ['GOOGL', 'US', '알파벳']];
+          const 물음 = (줄) => `symbols=${줄.map((x) => x[0]).join(',')}&markets=${줄.map((x) => x[1]).join(',')}`;
+
+          async function 본보기만들기() {
+            const 봉 = {}; const 날짜 = (x) => String(x.time ?? x.date ?? x.t ?? '').slice(0, 10);
+            for (const [s, m] of 보유) { const d = await 받기(`/stocks/${m}/${s}/ohlcv?period=1y&interval=1d`); const 줄 = Array.isArray(d) ? d : d?.data ?? []; 봉[s] = 줄.map((x) => { const t = x.time ?? x.date; return [typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10) : String(t).slice(0, 10), x.close]; }).filter((x) => x[1] > 0); await 쉼(1200); }
+            const 환율 = ((await 받기('/dashboard/us/rates')) ?? []).find?.((x) => /원\/달러|USD/.test(JSON.stringify(x)))?.price ?? 1333;
+            const 그날값 = (s, 날) => { let v = null; for (const [d, c] of 봉[s] ?? []) { if (d <= 날) v = c; else break; } return v ?? 봉[s]?.[0]?.[1]; };
+            const items = 보유.map(([symbol, market, name, shares, 날], i) => ({ id: i + 1, portfolioId: 1, symbol, market, name, shares, avgPrice: 그날값(symbol, 날), currency: market === 'KR' ? 'KRW' : 'USD', inputExchangeRate: market === 'KR' ? null : 환율, purchaseDate: 날, note: null, assetClass: null, portfolioName: '내 포트폴리오' }));
+            items.push({ id: 99, portfolioId: 1, symbol: '현금', market: 'KR', name: '원화 현금', shares: 1, avgPrice: 5000000, currency: 'KRW', inputExchangeRate: null, purchaseDate: null, note: null, assetClass: '현금', portfolioName: '내 포트폴리오' });
+            const 시세 = (await 받기('/watchlist/prices?' + 물음(보유))) ?? [], 관심시세 = (await 받기('/watchlist/prices?' + 물음(관심))) ?? [];
+            // 자산 흐름 — 마지막에 산 날 뒤부터, 담은 종목의 실제 종가로 셈한다
+            const 기준 = 봉['005930'] ?? []; const 시작 = '2026-10-15';
+            const points = 기준.filter(([d]) => d >= 시작).map(([d]) => { const v = items.reduce((a, x) => a + (x.symbol === '현금' ? 5000000 : x.shares * 그날값(x.symbol, d) * (x.market === 'KR' ? 1 : 환율)), 0); const c = items.reduce((a, x) => a + x.shares * x.avgPrice * (x.market === 'KR' ? 1 : 환율), 0); return { day: d, value: Math.round(v), cost: Math.round(c), filled: 8, priced: 8 }; });
+            return { items, 시세, 관심시세, points, 환율 };
+          }
+
+          async function 열기(b, 본, { 폰 = true, 배 = 1, 어둡게 = false, 폭, 높이, 로그인 = true } = {}) {
+            const c = await b.newContext({ viewport: { width: 폭 ?? (폰 ? 390 : 1360), height: 높이 ?? (폰 ? 844 : 900) }, deviceScaleFactor: 배, isMobile: 폰, hasTouch: 폰, locale: 'ko-KR', timezoneId: 'Asia/Seoul', serviceWorkers: 'block', colorScheme: 어둡게 ? 'dark' : 'light',
+              userAgent: (폰 ? `Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${b.version()} Mobile Safari/537.36` : `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${b.version()} Safari/537.36`) + ' deploy-check' });
+            if (로그인) await c.addInitScript(() => { localStorage.setItem('stkplt_auth', JSON.stringify({ state: { token: 'demo', userId: 1, username: 'demo01', isLoggedIn: true, isAdmin: false }, version: 0 })); });
+            await c.routeWebSocket(/.*/, () => {});
+            const 답 = (r, d) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': W, 'access-control-allow-credentials': 'true' }, body: JSON.stringify(d) });
+            await c.route(/onrender\.com\/api\/v1\//, async (r) => {
+              const q = r.request(), u = new URL(q.url()), p = u.pathname.replace('/api/v1', '');
+              if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': W, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE' } });
+              if (p === '/admin/popups/active') return 답(r, []);
+              if (p === '/admin/announcement') return 답(r, { text: '' });
+              if (p === '/auth/me') return 답(r, { id: 1, username: 'demo01', email: null, is_active: true, is_admin: false, oauth_provider: null });
+              if (p === '/portfolio/portfolios') return 답(r, [{ id: 1, name: '내 포트폴리오', position: 0, count: 본.items.length, is_public: false }]);
+              if (p === '/portfolio/items') return 답(r, u.searchParams.get('with_prices') ? { items: 본.items, prices: 본.시세 } : 본.items);
+              if (p === '/portfolio/history') return 답(r, { points: 본.points, days: 180, portfolio_id: null });
+              if (p === '/portfolio/dividends') return 답(r, { items: [], pending: 0 });
+              if (p === '/portfolio/trades') return 답(r, { year: 2026, years: [2026], items: [], summary: { realized: 0, domestic: 0, overseas: 0, deduction: 2500000, taxable: 0, tax: 0, rate: 0.22 } });
+              if (p === '/watchlist/folders') return 답(r, [{ id: 1, name: '관심종목', position: 0, count: 관심.length }]);
+              const 관심줄 = 관심.map(([symbol, market, name], i) => ({ id: i + 1, symbol, market, name, memo: '', folder_id: 1, folder_name: '관심종목', added_at: '2026-12-01 09:00:00' }));
+              if (p === '/watchlist/' || p === '/watchlist') return 답(r, { id: 1, name: '관심종목', count: 관심.length });
+              if (p === '/watchlist/items') return 답(r, u.searchParams.get('with_prices') ? { items: 관심줄, prices: 본.관심시세 } : 관심줄);
+              if (/unread-count$/.test(p)) return 답(r, { count: 0, capped: false });
+              if (/^\/(alerts|community\/notifications|community\/dm\/threads|community\/blocks|backtest\/(strategies|results|experiments)|portfolio\/news)/.test(p)) return 답(r, { items: [], limit: 30, covered: [], pending: 0, missing: [] });
+              if (p === '/community/profile/me') return 답(r, { user_id: 1, username: 'demo01', nickname: '나', avatar_color: 0, bio: null, avatar_url: null });
+              if (p === '/gurus/follows') return 답(r, { follows: [] });
+              if (/^\/(clienterr|client-error|push)/.test(p)) return 답(r, {});
+              const 머리 = { ...q.headers() }; delete 머리.authorization;
+              return r.continue({ headers: 머리 });
+            });
+            const p = await c.newPage(); p.setDefaultTimeout(20000); const 탈 = [];
+            p.on('pageerror', (e) => 탈.push('화면오류 ' + e.message.slice(0, 160)));
+            p.on('console', (m) => { if (m.type() === 'error') 탈.push('기록 ' + m.text().slice(0, 200)); });
+            p.on('response', (r) => { if (r.status() >= 400 && /onrender|vercel\.app/.test(r.url())) 탈.push(r.status() + ' ' + r.request().method() + ' ' + r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 100)); });
+            return [c, p, 탈];
+          }
+          module.exports = { chromium, W, API, 쉼, 시, 받기, 본보기만들기, 열기, 보유, 관심 };
+          끝_LIB
+          cat > main.js <<'끝_MAIN'
+          const L = require('./lib.js');
+          (async () => {
+            const 본 = await L.본보기만들기(); console.log('@@', L.시(), '본보기', 본.items.map((x) => `${x.name} ${x.avgPrice}`).join(' · '), '| 시세', 본.시세.map((x) => `${x.symbol ?? '?'} ${x.price}`).join(' · '), '| 환율', 본.환율, '| 흐름', 본.points.length, JSON.stringify(본.points.at(-1)));
+            const b = await L.chromium.launch({ channel: 'chrome' });
+            const 찍 = async (p, 이름, o = {}) => { const x = (await p.screenshot({ type: 'jpeg', quality: 62, ...o })).toString('base64').match(/.{1,3000}/g); x.forEach((s, i) => console.log(`@@IMG ${이름} ${i + 1}/${x.length} ${s}`)); };
+            const 장 = async (이름, 길, 옵션, 뒷일) => {
+              const [c, p, 탈] = await L.열기(b, 본, 옵션); const t = Date.now(); let 말 = 'ok';
+              try { await p.goto(L.W + 길, { waitUntil: 'domcontentloaded' }); await 뒷일(p); await p.waitForTimeout(600); } catch (e) { 말 = '!! ' + e.message.split('\n')[0].slice(0, 200); }
+              await 찍(p, 이름).catch(() => {}); console.log('@@', L.시(), 이름, 말, Date.now() - t + 'ms', '탈', JSON.stringify([...new Set(탈)].slice(0, 5))); await c.close();
+            };
+            const 탭 = (p, n) => p.getByRole('tab', { name: n }).first().click();
+            const 위로 = (l, 여백 = 70) => l.evaluate((e, y) => { e.scrollIntoView({ block: 'start' }); let q = e.parentElement; while (q && !(q.scrollHeight > q.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(q).overflowY))) q = q.parentElement; (q ?? window).scrollBy(0, -y); }, 여백);
+            if (process.argv[2] === 'A') {
+              await 장('A1대시국내', '/', {}, async (p) => { await p.getByText(/005930/).first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('A2대시해외', '/', {}, async (p) => { await p.getByText(/005930/).first().waitFor(); await p.getByRole('tab', { name: '해외' }).or(p.getByRole('button', { name: '해외', exact: true })).first().click(); await p.getByText('NVDA').first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('A3삼성차트', '/stocks/KR/005930', {}, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+              await 장('A4엔비차트', '/stocks/US/NVDA', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+              await 장('A5재무', '/stocks/US/AAPL', { 높이: 1300 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /재무/); await p.waitForTimeout(3500); });
+              await 장('A6퀀트', '/stocks/KR/000660', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /퀀트/); await p.waitForTimeout(5000); });
+              await 장('A7투자의견', '/stocks/US/NVDA', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /투자의견/); await p.waitForTimeout(5000); });
+              await 장('A8어둡게차트', '/stocks/US/AAPL', { 어둡게: true, 높이: 1100 }, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+            } else {
+              await 장('B1자산', '/portfolio', { 높이: 1300 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await p.waitForTimeout(3000); });
+              await 장('B2비중', '/portfolio', { 높이: 1300 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await 탭(p, /비중/); await p.waitForTimeout(3500); });
+              await 장('B3추이', '/portfolio', { 높이: 1100 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await 탭(p, /추이/); await p.waitForTimeout(3500); });
+              await 장('B4관심', '/watchlist', { 높이: 1100 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await p.waitForTimeout(3000); });
+              await 장('B5스크리닝', '/screening', { 높이: 1300 }, async (p) => { await p.locator('tbody tr').first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('B6퀀트순위', '/quant', { 높이: 1300 }, async (p) => { await p.waitForTimeout(9000); });
+              await 장('B7대가', '/gurus', { 높이: 2400 }, async (p) => { await p.getByText('여럿이 고른 종목').waitFor(); await p.waitForTimeout(2000); });
+              await 장('B8공모주', '/ipo', { 높이: 1300 }, async (p) => { await p.waitForTimeout(5000); });
+              await 장('B9백테스트', '/backtest', { 높이: 2600 }, async (p) => { await p.getByText('올웨더').first().click(); await p.waitForTimeout(800); await p.getByRole('button', { name: /돌리기|실행|백테스트 (시작|돌)/ }).first().click(); await p.waitForTimeout(16000); });
+            }
+            await b.close(); console.log('@@', L.시(), '끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e.stack).slice(0, 500)); process.exit(1); });
+          끝_MAIN
+          node main.js A
+  jB:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: 준비
+        run: |
+          npm init -y >/dev/null && npm i --silent playwright@1.56.1 pretendard@1.3.9 sharp@0.34.5
+          mkdir -p ~/.fonts && cp node_modules/pretendard/dist/public/variable/PretendardVariable.ttf ~/.fonts/ && fc-cache -f && fc-list | grep -ci pretendard
+      - name: 찍기
+        run: |
+          cat > lib.js <<'끝_LIB'
+          // 홍보 사진에 쓸 앱 화면을 실제 사이트에서 찍는다. 읽기만 한다 — 개인 자료(내 자산·관심종목)는 이 브라우저 안에서만 본보기로 바꿔 끼운다.
+          const { chromium } = require('playwright');
+          const W = 'https://stock-platform-one.vercel.app', API = 'https://stock-platform-ksmu.onrender.com/api/v1';
+          const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
+          const 시 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 19);
+          const 받기 = async (길) => { for (let i = 0; i < 3; i++) { try { const r = await fetch(API + 길, { headers: { 'User-Agent': 'deploy-check' }, signal: AbortSignal.timeout(60000) }); if (r.ok) return r.json(); } catch {} await 쉼(1500); } return null; };
+
+          // 본보기 보유 — 산 날의 실제 종가로 매입가를 정한다(수익률을 지어내지 않는다)
+          const 보유 = [
+            ['005930', 'KR', '삼성전자', 40, '2026-10-14'], ['000660', 'KR', 'SK하이닉스', 6, '2026-10-14'], ['069500', 'KR', 'KODEX 200', 60, '2026-09-15'],
+            ['AAPL', 'US', '애플', 14, '2026-08-17'], ['MSFT', 'US', '마이크로소프트', 8, '2026-09-15'], ['GOOGL', 'US', '알파벳', 12, '2026-10-14'],
+            ['SCHD', 'ETF', 'SCHD', 180, '2026-07-15'], ['411060', 'KR', 'ACE KRX금현물', 150, '2026-09-15'],
+          ];
+          const 관심 = [['005930', 'KR', '삼성전자'], ['000660', 'KR', 'SK하이닉스'], ['NVDA', 'US', '엔비디아'], ['AAPL', 'US', '애플'], ['TSLA', 'US', '테슬라'], ['035420', 'KR', 'NAVER'], ['VOO', 'ETF', 'VOO'], ['005380', 'KR', '현대차'], ['GOOGL', 'US', '알파벳']];
+          const 물음 = (줄) => `symbols=${줄.map((x) => x[0]).join(',')}&markets=${줄.map((x) => x[1]).join(',')}`;
+
+          async function 본보기만들기() {
+            const 봉 = {}; const 날짜 = (x) => String(x.time ?? x.date ?? x.t ?? '').slice(0, 10);
+            for (const [s, m] of 보유) { const d = await 받기(`/stocks/${m}/${s}/ohlcv?period=1y&interval=1d`); const 줄 = Array.isArray(d) ? d : d?.data ?? []; 봉[s] = 줄.map((x) => { const t = x.time ?? x.date; return [typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10) : String(t).slice(0, 10), x.close]; }).filter((x) => x[1] > 0); await 쉼(1200); }
+            const 환율 = ((await 받기('/dashboard/us/rates')) ?? []).find?.((x) => /원\/달러|USD/.test(JSON.stringify(x)))?.price ?? 1333;
+            const 그날값 = (s, 날) => { let v = null; for (const [d, c] of 봉[s] ?? []) { if (d <= 날) v = c; else break; } return v ?? 봉[s]?.[0]?.[1]; };
+            const items = 보유.map(([symbol, market, name, shares, 날], i) => ({ id: i + 1, portfolioId: 1, symbol, market, name, shares, avgPrice: 그날값(symbol, 날), currency: market === 'KR' ? 'KRW' : 'USD', inputExchangeRate: market === 'KR' ? null : 환율, purchaseDate: 날, note: null, assetClass: null, portfolioName: '내 포트폴리오' }));
+            items.push({ id: 99, portfolioId: 1, symbol: '현금', market: 'KR', name: '원화 현금', shares: 1, avgPrice: 5000000, currency: 'KRW', inputExchangeRate: null, purchaseDate: null, note: null, assetClass: '현금', portfolioName: '내 포트폴리오' });
+            const 시세 = (await 받기('/watchlist/prices?' + 물음(보유))) ?? [], 관심시세 = (await 받기('/watchlist/prices?' + 물음(관심))) ?? [];
+            // 자산 흐름 — 마지막에 산 날 뒤부터, 담은 종목의 실제 종가로 셈한다
+            const 기준 = 봉['005930'] ?? []; const 시작 = '2026-10-15';
+            const points = 기준.filter(([d]) => d >= 시작).map(([d]) => { const v = items.reduce((a, x) => a + (x.symbol === '현금' ? 5000000 : x.shares * 그날값(x.symbol, d) * (x.market === 'KR' ? 1 : 환율)), 0); const c = items.reduce((a, x) => a + x.shares * x.avgPrice * (x.market === 'KR' ? 1 : 환율), 0); return { day: d, value: Math.round(v), cost: Math.round(c), filled: 8, priced: 8 }; });
+            return { items, 시세, 관심시세, points, 환율 };
+          }
+
+          async function 열기(b, 본, { 폰 = true, 배 = 1, 어둡게 = false, 폭, 높이, 로그인 = true } = {}) {
+            const c = await b.newContext({ viewport: { width: 폭 ?? (폰 ? 390 : 1360), height: 높이 ?? (폰 ? 844 : 900) }, deviceScaleFactor: 배, isMobile: 폰, hasTouch: 폰, locale: 'ko-KR', timezoneId: 'Asia/Seoul', serviceWorkers: 'block', colorScheme: 어둡게 ? 'dark' : 'light',
+              userAgent: (폰 ? `Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${b.version()} Mobile Safari/537.36` : `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${b.version()} Safari/537.36`) + ' deploy-check' });
+            if (로그인) await c.addInitScript(() => { localStorage.setItem('stkplt_auth', JSON.stringify({ state: { token: 'demo', userId: 1, username: 'demo01', isLoggedIn: true, isAdmin: false }, version: 0 })); });
+            await c.routeWebSocket(/.*/, () => {});
+            const 답 = (r, d) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': W, 'access-control-allow-credentials': 'true' }, body: JSON.stringify(d) });
+            await c.route(/onrender\.com\/api\/v1\//, async (r) => {
+              const q = r.request(), u = new URL(q.url()), p = u.pathname.replace('/api/v1', '');
+              if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': W, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE' } });
+              if (p === '/admin/popups/active') return 답(r, []);
+              if (p === '/admin/announcement') return 답(r, { text: '' });
+              if (p === '/auth/me') return 답(r, { id: 1, username: 'demo01', email: null, is_active: true, is_admin: false, oauth_provider: null });
+              if (p === '/portfolio/portfolios') return 답(r, [{ id: 1, name: '내 포트폴리오', position: 0, count: 본.items.length, is_public: false }]);
+              if (p === '/portfolio/items') return 답(r, u.searchParams.get('with_prices') ? { items: 본.items, prices: 본.시세 } : 본.items);
+              if (p === '/portfolio/history') return 답(r, { points: 본.points, days: 180, portfolio_id: null });
+              if (p === '/portfolio/dividends') return 답(r, { items: [], pending: 0 });
+              if (p === '/portfolio/trades') return 답(r, { year: 2026, years: [2026], items: [], summary: { realized: 0, domestic: 0, overseas: 0, deduction: 2500000, taxable: 0, tax: 0, rate: 0.22 } });
+              if (p === '/watchlist/folders') return 답(r, [{ id: 1, name: '관심종목', position: 0, count: 관심.length }]);
+              const 관심줄 = 관심.map(([symbol, market, name], i) => ({ id: i + 1, symbol, market, name, memo: '', folder_id: 1, folder_name: '관심종목', added_at: '2026-12-01 09:00:00' }));
+              if (p === '/watchlist/' || p === '/watchlist') return 답(r, { id: 1, name: '관심종목', count: 관심.length });
+              if (p === '/watchlist/items') return 답(r, u.searchParams.get('with_prices') ? { items: 관심줄, prices: 본.관심시세 } : 관심줄);
+              if (/unread-count$/.test(p)) return 답(r, { count: 0, capped: false });
+              if (/^\/(alerts|community\/notifications|community\/dm\/threads|community\/blocks|backtest\/(strategies|results|experiments)|portfolio\/news)/.test(p)) return 답(r, { items: [], limit: 30, covered: [], pending: 0, missing: [] });
+              if (p === '/community/profile/me') return 답(r, { user_id: 1, username: 'demo01', nickname: '나', avatar_color: 0, bio: null, avatar_url: null });
+              if (p === '/gurus/follows') return 답(r, { follows: [] });
+              if (/^\/(clienterr|client-error|push)/.test(p)) return 답(r, {});
+              const 머리 = { ...q.headers() }; delete 머리.authorization;
+              return r.continue({ headers: 머리 });
+            });
+            const p = await c.newPage(); p.setDefaultTimeout(20000); const 탈 = [];
+            p.on('pageerror', (e) => 탈.push('화면오류 ' + e.message.slice(0, 160)));
+            p.on('console', (m) => { if (m.type() === 'error') 탈.push('기록 ' + m.text().slice(0, 200)); });
+            p.on('response', (r) => { if (r.status() >= 400 && /onrender|vercel\.app/.test(r.url())) 탈.push(r.status() + ' ' + r.request().method() + ' ' + r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 100)); });
+            return [c, p, 탈];
+          }
+          module.exports = { chromium, W, API, 쉼, 시, 받기, 본보기만들기, 열기, 보유, 관심 };
+          끝_LIB
+          cat > main.js <<'끝_MAIN'
+          const L = require('./lib.js');
+          (async () => {
+            const 본 = await L.본보기만들기(); console.log('@@', L.시(), '본보기', 본.items.map((x) => `${x.name} ${x.avgPrice}`).join(' · '), '| 시세', 본.시세.map((x) => `${x.symbol ?? '?'} ${x.price}`).join(' · '), '| 환율', 본.환율, '| 흐름', 본.points.length, JSON.stringify(본.points.at(-1)));
+            const b = await L.chromium.launch({ channel: 'chrome' });
+            const 찍 = async (p, 이름, o = {}) => { const x = (await p.screenshot({ type: 'jpeg', quality: 62, ...o })).toString('base64').match(/.{1,3000}/g); x.forEach((s, i) => console.log(`@@IMG ${이름} ${i + 1}/${x.length} ${s}`)); };
+            const 장 = async (이름, 길, 옵션, 뒷일) => {
+              const [c, p, 탈] = await L.열기(b, 본, 옵션); const t = Date.now(); let 말 = 'ok';
+              try { await p.goto(L.W + 길, { waitUntil: 'domcontentloaded' }); await 뒷일(p); await p.waitForTimeout(600); } catch (e) { 말 = '!! ' + e.message.split('\n')[0].slice(0, 200); }
+              await 찍(p, 이름).catch(() => {}); console.log('@@', L.시(), 이름, 말, Date.now() - t + 'ms', '탈', JSON.stringify([...new Set(탈)].slice(0, 5))); await c.close();
+            };
+            const 탭 = (p, n) => p.getByRole('tab', { name: n }).first().click();
+            const 위로 = (l, 여백 = 70) => l.evaluate((e, y) => { e.scrollIntoView({ block: 'start' }); let q = e.parentElement; while (q && !(q.scrollHeight > q.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(q).overflowY))) q = q.parentElement; (q ?? window).scrollBy(0, -y); }, 여백);
+            if (process.argv[2] === 'A') {
+              await 장('A1대시국내', '/', {}, async (p) => { await p.getByText(/005930/).first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('A2대시해외', '/', {}, async (p) => { await p.getByText(/005930/).first().waitFor(); await p.getByRole('tab', { name: '해외' }).or(p.getByRole('button', { name: '해외', exact: true })).first().click(); await p.getByText('NVDA').first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('A3삼성차트', '/stocks/KR/005930', {}, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+              await 장('A4엔비차트', '/stocks/US/NVDA', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+              await 장('A5재무', '/stocks/US/AAPL', { 높이: 1300 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /재무/); await p.waitForTimeout(3500); });
+              await 장('A6퀀트', '/stocks/KR/000660', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /퀀트/); await p.waitForTimeout(5000); });
+              await 장('A7투자의견', '/stocks/US/NVDA', { 높이: 1500 }, async (p) => { await p.getByTestId('등락').waitFor(); await 탭(p, /투자의견/); await p.waitForTimeout(5000); });
+              await 장('A8어둡게차트', '/stocks/US/AAPL', { 어둡게: true, 높이: 1100 }, async (p) => { await p.getByTestId('등락').waitFor(); await p.waitForTimeout(6000); });
+            } else {
+              await 장('B1자산', '/portfolio', { 높이: 1300 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await p.waitForTimeout(3000); });
+              await 장('B2비중', '/portfolio', { 높이: 1300 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await 탭(p, /비중/); await p.waitForTimeout(3500); });
+              await 장('B3추이', '/portfolio', { 높이: 1100 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await 탭(p, /추이/); await p.waitForTimeout(3500); });
+              await 장('B4관심', '/watchlist', { 높이: 1100 }, async (p) => { await p.getByText('삼성전자').first().waitFor(); await p.waitForTimeout(3000); });
+              await 장('B5스크리닝', '/screening', { 높이: 1300 }, async (p) => { await p.locator('tbody tr').first().waitFor(); await p.waitForTimeout(2500); });
+              await 장('B6퀀트순위', '/quant', { 높이: 1300 }, async (p) => { await p.waitForTimeout(9000); });
+              await 장('B7대가', '/gurus', { 높이: 2400 }, async (p) => { await p.getByText('여럿이 고른 종목').waitFor(); await p.waitForTimeout(2000); });
+              await 장('B8공모주', '/ipo', { 높이: 1300 }, async (p) => { await p.waitForTimeout(5000); });
+              await 장('B9백테스트', '/backtest', { 높이: 2600 }, async (p) => { await p.getByText('올웨더').first().click(); await p.waitForTimeout(800); await p.getByRole('button', { name: /돌리기|실행|백테스트 (시작|돌)/ }).first().click(); await p.waitForTimeout(16000); });
+            }
+            await b.close(); console.log('@@', L.시(), '끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e.stack).slice(0, 500)); process.exit(1); });
+          끝_MAIN
+          node main.js B
