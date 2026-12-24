@@ -7,42 +7,7 @@ import { 갈수있는태그 } from "@/components/community/StockChips";
 import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
 import AvatarComponent from "@/components/community/Avatar";
 import { timeAgo } from "@/utils/formatters";
-
-// ── 타입 ──────────────────────────────────────────────────────────
-interface PollData {
-  question: string;
-  options: string[];
-  counts: number[];
-  total: number;
-  my_vote: number | null;
-}
-
-export interface Post {
-  id: number;
-  user_id: number;
-  username: string;
-  avatar_color: number;
-  avatar_url?: string | null;
-  title: string;
-  body: string;
-  image: string;
-  poll: PollData | null;
-  tags: { symbol: string; market: string; name?: string }[];
-  portfolio?: { symbol: string; market: string; name: string; shares: number; avg_price: number; currency?: string; input_exchange_rate?: number | null }[] | null;
-  like_count: number;
-  comment_count: number;
-  view_count?: number;
-  liked: boolean;
-  created_at: string;
-  is_mine: boolean;
-  is_following?: boolean;
-}
-
-export interface StockTag {
-  symbol: string;
-  market: string;
-  name?: string;
-}
+import type { 글자료 } from "./types";
 
 export function Avatar({
   username, colorIndex, avatarUrl, size = "sm", userId, isMine,
@@ -63,7 +28,7 @@ export const PostCard = memo(function PostCard({
   onVote,
   onOpen,
 }: {
-  post: Post;
+  post: 글자료;
   uid?: number;
   isLoggedIn: boolean;
   market: string;
@@ -71,7 +36,7 @@ export const PostCard = memo(function PostCard({
   onDelete: (id: number) => void;
   onLike: (id: number) => void;
   onVote: (postId: number, optionIndex: number) => void;
-  onOpen: (post: Post) => void;
+  onOpen: (post: 글자료) => void;
 }) {
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);

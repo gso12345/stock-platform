@@ -55,17 +55,18 @@ vi.mock("@/api/stocks", async (원본가져오기) => {
 });
 
 import Feed from "../Feed";
-import { 다음쪽, 한줄로, 글고치기, 글빼기, PAGE_SIZE, type FeedPost } from "@/components/community/feed/feedData";
+import { 다음쪽, 한줄로, 글고치기, 글빼기, PAGE_SIZE } from "@/components/community/feed/feedData";
+import type { 글자료 } from "@/components/community/types";
 import { API_BASE } from "@/api/client";
 import { 화면원문 } from "@/test/screenSource";
 
-const 글 = (o: Partial<FeedPost> & { id: number }): FeedPost => ({
+const 글 = (o: Partial<글자료> & { id: number }): 글자료 => ({
   symbol: "005930", market: "KR", name: "삼성전자", user_id: 2, username: "주식고수", avatar_color: 0,
   title: "삼성전자 3분기 실적 리뷰", body: "본문", image: "", has_image: false, poll: null, tags: [], portfolio: null,
   like_count: 3, comment_count: 2, view_count: 0, liked: false, created_at: new Date().toISOString(),
   is_mine: false, ...o,
 });
-const 피드 = (items: FeedPost[], total = items.length) => Promise.resolve({ items, total, page: 1 });
+const 피드 = (items: 글자료[], total = items.length) => Promise.resolve({ items, total, page: 1 });
 const 마지막호출 = () => getFeed.mock.calls[getFeed.mock.calls.length - 1];
 
 function 그리기() {

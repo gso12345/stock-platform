@@ -28,6 +28,7 @@ let 댓글들: any[] = [];
 const reportPost = vi.fn(() => Promise.resolve({}));
 const createComment = vi.fn(() => Promise.resolve({}));
 const deleteComment = vi.fn(() => Promise.resolve({}));
+const updatePost = vi.fn(() => Promise.resolve({}));
 vi.mock("@/api/stocks", async (원본가져오기) => {
   const 원본 = await 원본가져오기<any>();
   return {
@@ -39,6 +40,7 @@ vi.mock("@/api/stocks", async (원본가져오기) => {
       reportPost: (...a: any[]) => (reportPost as any)(...a),
       createComment: (...a: any[]) => (createComment as any)(...a),
       deleteComment: (...a: any[]) => (deleteComment as any)(...a),
+      updatePost: (...a: any[]) => (updatePost as any)(...a),
     },
     dashboardApi: { getExchangeRate: vi.fn(() => Promise.resolve({ value: 1000 })) },
   };
@@ -57,13 +59,13 @@ const 기본글 = (o: any = {}) => ({
 
 function 상세그리기() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return { qc, ...render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={["/post/6"]}>
         <Routes><Route path="/post/:postId" element={<PostDetail />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
-  );
+  ) };
 }
 
 beforeEach(() => {
@@ -107,6 +109,33 @@ describe("글 상세 — ⋯ 메뉴", () => {
     expect(항목).toEqual(["수정", "링크 복사", "삭제"]);
     await u.click(screen.getByRole("menuitem", { name: "수정" }));
     expect(screen.getByRole("textbox", { name: "내용 고치기" })).toHaveValue("영업이익이 컨센서스를 웃돌았습니다.");
+  });
+
+  const 고치기 = async (새글: string) => {
+    글자료 = 기본글({ is_mine: true, user_id: 1 });
+    const { qc } = 상세그리기();
+    const { u } = await 메뉴열기("글 메뉴");
+    await u.click(screen.getByRole("menuitem", { name: "수정" }));
+    const 칸 = screen.getByRole("textbox", { name: "내용 고치기" });
+    await u.clear(칸);
+    await u.type(칸, 새글);
+    await u.click(screen.getByRole("button", { name: "저장" }));
+    return qc;
+  };
+
+  it("고쳐서 저장하면 화면과 받아 둔 글이 함께 바뀐다", async () => {
+    const qc = await 고치기("고친 글");
+    expect(await screen.findByText("고친 글")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "내용 고치기" })).toBeNull();
+    /* 예전에는 받아 둔 글이 아니라 다른 이름표에 넣었다 — 나갔다가 바로 다시 들어오면 고치기 전 글이 보였다 */
+    expect(qc.getQueryData(["post", "6"])).toMatchObject({ body: "고친 글" });
+  });
+
+  it("저장에 실패하면 알리고, 고치던 글은 그대로 남는다", async () => {
+    updatePost.mockRejectedValueOnce(new Error("끊김"));
+    await 고치기("날리면 아까운 글");
+    expect(await screen.findByText("고친 글을 저장하지 못했어요")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "내용 고치기" })).toHaveValue("날리면 아까운 글");
   });
 
   it("남의 글 — 링크 복사·신고. 깃발 아이콘은 없다", async () => {

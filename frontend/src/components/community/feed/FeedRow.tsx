@@ -10,7 +10,7 @@ import 글메뉴, { type 메뉴항목 } from "@/components/community/PostMenu";
 import 종목칩, { 갈수있는태그 } from "@/components/community/StockChips";
 import 포트폴리오띠 from "@/components/community/PortfolioStrip";
 import { timeAgo } from "@/utils/formatters";
-import type { FeedPost } from "./feedData";
+import type { 글자료 } from "../types";
 
 /** 확인창에 보여 줄 한 줄. 제목이 없으면 본문 앞머리를 쓴다 */
 export function 글요약(p: { title?: string; body?: string }): string {
@@ -21,17 +21,17 @@ export function 글요약(p: { title?: string; body?: string }): string {
 export const FeedRow = memo(function FeedRow({
   post, onLike, onVote, onOpen, onComments, onDelete, onReport, onShare, onCopy, onImage,
 }: {
-  post: FeedPost;
+  post: 글자료;
   onLike: (id: number) => void;
   onVote: (postId: number, optionIndex: number) => void;
-  onOpen: (post: FeedPost) => void;
+  onOpen: (post: 글자료) => void;
   /* 댓글은 새 화면으로 넘어가지 않고 아래에서 올라오게 한다.
      보던 자리를 잃지 않고, 닫으면 그대로 돌아온다 — 알림창과 같은 방식. */
-  onComments: (post: FeedPost) => void;
-  onDelete: (post: FeedPost) => void;
-  onReport: (post: FeedPost) => void;
-  onShare: (post: FeedPost) => void;
-  onCopy: (post: FeedPost) => void;
+  onComments: (post: 글자료) => void;
+  onDelete: (post: 글자료) => void;
+  onReport: (post: 글자료) => void;
+  onShare: (post: 글자료) => void;
+  onCopy: (post: 글자료) => void;
   onImage: (주소: string) => void;
 }) {
   const { isLoggedIn } = useAuthStore();

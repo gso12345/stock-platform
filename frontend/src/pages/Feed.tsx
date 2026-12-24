@@ -31,7 +31,8 @@ import { use알림 } from "@/hooks/useDialogs";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
-import { 다음쪽, 한줄로, 글고치기, 글빼기, type FeedPost, type 피드쪽, type 피드자료 } from "@/components/community/feed/feedData";
+import { 다음쪽, 한줄로, 글고치기, 글빼기, type 피드쪽, type 피드자료 } from "@/components/community/feed/feedData";
+import type { 글자료 } from "@/components/community/types";
 import { 글요약, FeedRow, 목록뼈대 } from "@/components/community/feed/FeedRow";
 
 type SortType = "latest" | "likes";
@@ -63,10 +64,10 @@ export default function Feed() {
   /* 댓글을 볼 글. 새 화면으로 넘어가는 대신 아래에서 올라오게 한다 —
      피드를 훑다가 댓글만 확인하고 돌아오는 흐름이 대부분인데, 화면을
      갈아타면 스크롤 위치도 필터도 잃는다. */
-  const [댓글글, set댓글글] = useState<FeedPost | null>(null);
+  const [댓글글, set댓글글] = useState<글자료 | null>(null);
   /* 어느 글을 지우는지 보여 주려면 id 만으로는 안 된다 */
-  const [지울글, set지울글] = useState<FeedPost | null>(null);
-  const [신고할글, set신고할글] = useState<FeedPost | null>(null);
+  const [지울글, set지울글] = useState<글자료 | null>(null);
+  const [신고할글, set신고할글] = useState<글자료 | null>(null);
   const [크게볼사진, set크게볼사진] = useState<string | null>(null);
   const [sort, setSort] = useState<SortType>("latest");
   const [marketFilter, setMarketFilter] = useState<MarketFilter>("ALL");
@@ -117,7 +118,7 @@ export default function Feed() {
     return () => io.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, posts.length]);
 
-  const 고치기 = (id: number, 바꾸기: (p: FeedPost) => FeedPost) =>
+  const 고치기 = (id: number, 바꾸기: (p: 글자료) => 글자료) =>
     qc.setQueryData<피드자료>(queryKey, (앞) => 글고치기(앞, id, 바꾸기));
 
   const likeMutation = useMutation({
@@ -152,7 +153,7 @@ export default function Feed() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (post: FeedPost) => communityApi.deletePost(post.market, post.symbol, post.id),
+    mutationFn: (post: 글자료) => communityApi.deletePost(post.market, post.symbol, post.id),
     /* 목록에서 먼저 뺀다. 예전에는 서버 왕복 뒤에 피드를 통째로 다시
        받아서, 지운 글이 한참 그대로 남아 있었다 */
     onMutate: (post) => 미리<피드자료>(queryKey, (앞) => 글빼기(앞, post.id)),
@@ -177,11 +178,11 @@ export default function Feed() {
   };
   const 글쓰기로 = () => navigate(isLoggedIn ? "/feed/write" : "/login");
 
-  const 공유하기 = useCallback(async (p: FeedPost) => {
+  const 공유하기 = useCallback(async (p: 글자료) => {
     const 알림 = 공유알림(await 글공유(글주소(p.id), p.title || `${종목이름(p.name, p.symbol)} 이야기`));
     if (알림) 보이기(알림.글, 알림.종류);
   }, [보이기]);
-  const 복사하기 = useCallback(async (p: FeedPost) => {
+  const 복사하기 = useCallback(async (p: 글자료) => {
     const 알림 = 공유알림(await 링크복사(글주소(p.id)));
     if (알림) 보이기(알림.글, 알림.종류);
   }, [보이기]);
@@ -192,7 +193,7 @@ export default function Feed() {
   const 투표 = voteMutation.mutate;
   const 누름좋아요 = useCallback((id: number) => 좋아요(id), [좋아요]);
   const 누름투표 = useCallback((postId: number, optionIndex: number) => 투표({ postId, optionIndex }), [투표]);
-  const 글열기 = useCallback((p: FeedPost) => navigate(`/post/${p.id}`), [navigate]);
+  const 글열기 = useCallback((p: 글자료) => navigate(`/post/${p.id}`), [navigate]);
 
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-3 pb-24 lg:pb-6">

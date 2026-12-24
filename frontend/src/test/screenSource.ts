@@ -20,6 +20,12 @@ export const 조각들: Record<string, string[]> = {
   ],
   "pages/Dashboard.tsx": ["components/dashboard"],
   "pages/Feed.tsx": ["components/community/feed"],
+  "pages/FeedWrite.tsx": [
+    "components/community/write/DraftNotice.tsx", "components/community/write/StockPicker.tsx",
+    "components/community/write/PortfolioFields.tsx", "components/community/write/PollFields.tsx",
+    "components/community/write/TagFields.tsx", "components/community/write/WriteToolbar.tsx",
+    "hooks/community",
+  ],
   "pages/Portfolio.tsx": [
     "components/portfolio/PortfolioBar.tsx", "components/portfolio/PortfolioHeader.tsx",
     "components/portfolio/SummaryCard.tsx", "components/portfolio/WeightsTab.tsx",
@@ -49,7 +55,11 @@ export const 조각들: Record<string, string[]> = {
     "components/backtest/allocation/ResultMetrics.tsx", "components/backtest/allocation/ResultNotes.tsx",
   ],
   "components/chart/StockChart.tsx": ["components/chart/stock"],
-  "components/community/CommunityTab.tsx": ["components/community/PostCard.tsx"],
+  "components/community/CommunityTab.tsx": [
+    "components/community/PostCard.tsx",
+    "components/community/write/StockPostForm.tsx", "components/community/write/wakeServer.ts",
+    "components/community/write/PollFields.tsx", "components/community/write/TagFields.tsx",
+  ],
   "components/portfolio/AssetHistory.tsx": ["components/portfolio/historySeries.ts"],
   "components/portfolio/DividendCalendar.tsx": ["components/portfolio/dividend"],
   "components/stock/FinancialTab.tsx": ["components/stock/FinancialBars.tsx"],

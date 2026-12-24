@@ -9,62 +9,27 @@
  *     다시 올라가야 했고, 댓글 창(아래에서 올라오는 것)은 입력칸이 아래라 둘이 달랐다. 휴대폰은 아래 탭 바로
  *     위, 자판이 올라오면 자판 바로 위. 입력칸 옆 내 아바타도 닉네임·색·사진으로(예전에는 아이디 첫 글자 'P')
  */
-import { useState, useRef, useCallback, lazy, Suspense } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useState, useRef } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft, Heart, MessageCircle, Share2, Send, Trash2, Eye, PenLine, Pencil, X,
-  Hash, BarChart2, Image as ImageIcon, Flag, Link2,
-} from "lucide-react";
+import { ArrowLeft, Trash2, Pencil, Flag, Link2 } from "lucide-react";
 import { communityApi } from "@/api/stocks";
-import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
-import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
-import AvatarComponent from "@/components/community/Avatar";
 import 글메뉴, { type 메뉴항목 } from "@/components/community/PostMenu";
-import 종목칩, { 갈수있는태그 } from "@/components/community/StockChips";
 import 사진보기 from "@/components/community/PhotoViewer";
 import 신고창, { 신고보내기 } from "@/components/community/ReportModal";
-import { BODY_MAX, TITLE_MAX, POLL_QUESTION_MAX, POLL_OPTION_MAX } from "@/constants/community";
 import { use확인, use알림 } from "@/hooks/useDialogs";
-import { useMyProfile } from "@/hooks/useMyProfile";
-import { use넓은화면 } from "@/hooks/useWideScreen";
-import { use자판높이 } from "@/hooks/useSheet";
-import { Button, 못불러옴, cn } from "@/components/ui";
-import { timeAgo } from "@/utils/formatters";
+import { Button, 못불러옴 } from "@/components/ui";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
-import { CommentItem, type Comment } from "@/components/community/post/Comments";
+import type { 댓글자료 } from "@/components/community/types";
 import { PostSkeleton } from "@/components/community/post/PostSkeleton";
-
-/* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
-   예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
-const 포트폴리오담기 = lazy(() => import("@/components/community/SaveSharedPortfolio"));
-
-async function compressImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const maxSize = 800;
-      let { width, height } = img;
-      if (width > maxSize || height > maxSize) {
-        const ratio = Math.min(maxSize / width, maxSize / height);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) { URL.revokeObjectURL(url); reject(new Error("canvas unavailable")); return; }
-      ctx.drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.7));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image load failed")); };
-    img.src = url;
-  });
-}
+import { 글작성자 } from "@/components/community/post/PostAuthor";
+import { 글내용 } from "@/components/community/post/PostBody";
+import { 글단추줄 } from "@/components/community/post/PostActions";
+import { 글고치기, type 고친글 } from "@/components/community/post/PostEditor";
+import { 댓글목록, type 댓글순서 } from "@/components/community/post/CommentList";
+import { 댓글입력칸 } from "@/components/community/post/CommentBar";
 
 export default function PostDetail() {
   const { 묻기, 화면: 확인화면 } = use확인();
@@ -72,36 +37,22 @@ export default function PostDetail() {
   const { postId } = useParams<{ postId: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { isLoggedIn, userId } = useAuthStore();
-  const 나 = useMyProfile();
-  const uid = userId ?? undefined;
-  /* 댓글 입력칸 자리 — 휴대폰은 화면 아래(아래 탭 바로 위, 자판이 올라오면 자판 바로 위), PC 는 본문 끝에 붙어
-     따라 내려온다(sticky) */
-  const 넓음 = use넓은화면();
-  const 자판 = use자판높이(!넓음);
-
-  const [commentText, setCommentText] = useState("");
-  const [submittingComment, setSubmittingComment] = useState(false);
+  const { isLoggedIn } = useAuthStore();
   const [following, setFollowing] = useState<boolean | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const [신고중, set신고중] = useState(false);
   const [크게볼사진, set크게볼사진] = useState<string | null>(null);
 
-  const autoResize = useCallback((el: HTMLTextAreaElement | null) => {
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 120) + "px";
-  }, []);
-
+  const 글열쇠 = ["post", postId];
   const { data: post, isLoading: postLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = useQuery<any>({
-    queryKey: ["post", postId],
+    queryKey: 글열쇠,
     queryFn: () => communityApi.getPost(Number(postId)),
     staleTime: 60_000,
   });
 
-  const [commentSort, setCommentSort] = useState<"latest" | "popular">("latest");
+  const [commentSort, setCommentSort] = useState<댓글순서>("latest");
   const commentsKey = ["post-comments", Number(postId), commentSort];
-  const { data: comments = [], isLoading: commentsLoading, refetch: refetchComments } = useQuery<Comment[]>({
+  const { data: comments = [], isLoading: commentsLoading, refetch: refetchComments } = useQuery<댓글자료[]>({
     queryKey: commentsKey,
     queryFn: () => communityApi.getComments(Number(postId), commentSort),
     enabled: !!postId,
@@ -113,7 +64,7 @@ export default function PostDetail() {
   const activePost = localPost ?? post;
   /* 탭 제목 — 글 제목(없으면 본문 앞부분). 지운 글·못 받은 글은 '글' */
   use문서제목(activePost ? (String(activePost.title || "").trim()
-    || String(activePost.content || "").replace(/\s+/g, " ").trim().slice(0, 30) || "글") : null);
+    || String(activePost.body || "").replace(/\s+/g, " ").trim().slice(0, 30) || "글") : null);
 
   const handleLike = async () => {
     if (!isLoggedIn) { navigate("/login"); return; }
@@ -181,83 +132,10 @@ export default function PostDetail() {
   };
 
   const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editBody, setEditBody] = useState("");
-  const [editTags, setEditTags] = useState<{ symbol: string; market: string; name?: string }[]>([]);
-  const [editTagQuery, setEditTagQuery] = useState("");
-  const [editTagResults, setEditTagResults] = useState<any[]>([]);
-  const [editShowTagSearch, setEditShowTagSearch] = useState(false);
-  const [editShowPoll, setEditShowPoll] = useState(false);
-  const [editPollQuestion, setEditPollQuestion] = useState("");
-  const [editPollOptions, setEditPollOptions] = useState(["", ""]);
-  const [editImage, setEditImage] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
-  const editBodyRef = useRef<HTMLTextAreaElement>(null);
-  const editFileInputRef = useRef<HTMLInputElement>(null);
-  const editTagSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const startEdit = () => {
-    if (!activePost) return;
-    setEditTitle(activePost.title ?? "");
-    setEditBody(activePost.body ?? "");
-    setEditImage(activePost.image ?? "");
-    setEditTags(activePost.tags ?? []);
-    setEditTagQuery("");
-    setEditTagResults([]);
-    setEditShowTagSearch(false);
-    setEditShowPoll(false);
-    setEditPollQuestion("");
-    setEditPollOptions(["", ""]);
-    setIsEditing(true);
-    setTimeout(() => {
-      if (editBodyRef.current) {
-        editBodyRef.current.style.height = "auto";
-        editBodyRef.current.style.height = editBodyRef.current.scrollHeight + "px";
-      }
-    }, 0);
-  };
-
-  const cancelEdit = () => setIsEditing(false);
-
-  const handleEditTagSearch = (q: string) => {
-    setEditTagQuery(q);
-    if (editTagSearchTimer.current) clearTimeout(editTagSearchTimer.current);
-    if (!q.trim()) { setEditTagResults([]); return; }
-    editTagSearchTimer.current = setTimeout(async () => {
-      try {
-        const { data } = await api.get<{ results: any[] }>("/search", { params: { q } });
-        setEditTagResults((data.results || []).slice(0, 6));
-      } catch { setEditTagResults([]); }
-    }, 300);
-  };
-
-  const addEditTag = (tag: { symbol: string; market: string; name?: string }) => {
-    if (editTags.length >= 5) return;
-    if (!editTags.find(t => t.symbol === tag.symbol && t.market === tag.market)) {
-      setEditTags(prev => [...prev, tag]);
-    }
-    setEditTagQuery("");
-    setEditTagResults([]);
-  };
-
-  const saveEdit = async () => {
-    if (!activePost || savingEdit) return;
-    setSavingEdit(true);
-    try {
-      const newPoll = !activePost.poll && editShowPoll && editPollQuestion.trim() && editPollOptions.filter(o => o.trim()).length >= 2
-        ? { question: editPollQuestion.trim(), options: editPollOptions.filter(o => o.trim()) }
-        : undefined;
-      await communityApi.updatePost(activePost.market, activePost.symbol, activePost.id, editTitle, editBody, editTags, newPoll, editImage);
-      const updatedPoll = newPoll
-        ? { question: newPoll.question, options: newPoll.options, counts: newPoll.options.map(() => 0), total: 0, my_vote: null }
-        : activePost.poll;
-      setLocalPost((p: any) => ({ ...(p ?? activePost), title: editTitle, body: editBody, image: editImage, tags: editTags, poll: updatedPoll }));
-      qc.setQueryData(["post", activePost.id], (old: any) => old ? { ...old, title: editTitle, body: editBody, image: editImage, tags: editTags, poll: updatedPoll } : old);
-      setIsEditing(false);
-    } catch {
-    } finally {
-      setSavingEdit(false);
-    }
+  const 고쳤다 = (바뀐것: 고친글) => {
+    setLocalPost((p: any) => ({ ...(p ?? activePost), ...바뀐것 }));
+    qc.setQueryData(글열쇠, (old: any) => old ? { ...old, ...바뀐것 } : old);
+    setIsEditing(false);
   };
 
   const handleDelete = () => {
@@ -273,32 +151,6 @@ export default function PostDetail() {
         } catch { 보이기("삭제하지 못했습니다", "error"); }
       },
     });
-  };
-
-  const submitComment = async () => {
-    const txt = commentText.trim();
-    if (!txt || submittingComment || !activePost) return;
-    setSubmittingComment(true);
-    setCommentText("");
-    if (commentInputRef.current) { commentInputRef.current.style.height = "auto"; }
-    const tempId = -Date.now();
-    qc.setQueryData<Comment[]>(commentsKey, (prev) => [
-      ...(prev ?? []),
-      { id: tempId, post_id: activePost.id, parent_id: null, user_id: uid ?? 0,
-        username: 나.displayName, avatar_color: 나.avatarColor, avatar_url: 나.avatarUrl, content: txt, like_count: 0,
-        liked: false, is_mine: true, created_at: new Date().toISOString(), replies: [] },
-    ]);
-    setLocalPost((p: any) => ({ ...(p ?? activePost), comment_count: (activePost.comment_count ?? 0) + 1 }));
-    try {
-      await communityApi.createComment(activePost.id, txt);
-      refetchComments();
-    } catch {
-      qc.setQueryData<Comment[]>(commentsKey, (prev) => (prev ?? []).filter(c => c.id !== tempId));
-      setCommentText(txt);
-      setLocalPost((p: any) => ({ ...(p ?? activePost), comment_count: activePost.comment_count }));
-    } finally {
-      setSubmittingComment(false);
-    }
   };
 
   if (postLoading) {
@@ -324,9 +176,8 @@ export default function PostDetail() {
   }
 
   const isFollowing = following ?? activePost.is_following ?? false;
-  const 포트폴리오글 = (activePost.portfolio?.length ?? 0) > 0;
   const 글메뉴항목: 메뉴항목[] = [
-    ...(activePost.is_mine ? [{ 이름: "수정", 아이콘: Pencil, 누르면: startEdit }] : []),
+    ...(activePost.is_mine ? [{ 이름: "수정", 아이콘: Pencil, 누르면: () => setIsEditing(true) }] : []),
     { 이름: "링크 복사", 아이콘: Link2, 누르면: handleCopy },
     ...(activePost.is_mine
       ? [{ 이름: "삭제", 아이콘: Trash2, 위험: true, 누르면: handleDelete }]
@@ -352,343 +203,22 @@ export default function PostDetail() {
       <div className="flex-1 pb-6">
         <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex flex-col gap-5">
 
-          {/* 작성자 · 종목 · 팔로우 */}
-          <div className="flex items-start gap-3">
-            <AvatarComponent username={activePost.username} colorIndex={activePost.avatar_color}
-              avatarUrl={activePost.avatar_url} userId={activePost.user_id} isMine={activePost.is_mine} size="lg" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <Link to={activePost.is_mine ? "/mypage" : `/profile/${activePost.user_id}`}
-                  className="text-sm font-semibold text-text-primary hover:text-accent-blue transition-colors truncate">
-                  {activePost.username}
-                </Link>
-                <span className="text-2xs text-text-dim flex-shrink-0">{timeAgo(activePost.created_at)}</span>
-              </div>
-              <div className="mt-1">
-                {포트폴리오글
-                  ? <span className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-bg-elevated text-text-secondary">포트폴리오</span>
-                  : <종목칩 symbol={activePost.symbol} market={activePost.market} name={activePost.name} />}
-              </div>
-            </div>
-            {!activePost.is_mine && isLoggedIn && (
-              <button onClick={handleFollow}
-                className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-full border font-semibold transition-all ${
-                  isFollowing
-                    ? "bg-bg-elevated border-border text-text-muted hover:border-accent-red/50 hover:text-accent-red"
-                    : "bg-accent-blue/10 border-accent-blue/30 text-accent-blue hover:bg-accent-blue hover:text-white"
-                }`}>
-                {isFollowing ? "팔로잉" : "팔로우"}
-              </button>
-            )}
-          </div>
+          <글작성자 글={activePost} isLoggedIn={isLoggedIn} 팔로잉={isFollowing} 팔로우하기={handleFollow} />
 
-          {/* 수정 패널 — 글쓰기와 동일한 UI */}
-          {isEditing ? (
-            <div className="bg-bg-elevated border border-accent-blue/30 rounded-2xl p-4 flex flex-col gap-3">
-              <input ref={editFileInputRef} type="file" accept="image/*" className="hidden"
-                onChange={async e => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try { setEditImage(await compressImage(file)); } catch {}
-                  e.target.value = "";
-                }} />
-              {/* 제목 + 본문 */}
-              <input value={editTitle} onChange={e => setEditTitle(e.target.value)} aria-label="제목 고치기"
-                placeholder="제목 (선택사항)" maxLength={TITLE_MAX}
-                className="w-full bg-transparent border-none text-sm font-semibold text-text-primary placeholder:text-text-dim focus:outline-none" />
-              <div className="h-px bg-border/50" />
-              <textarea ref={editBodyRef} value={editBody} aria-label="내용 고치기"
-                onChange={e => { setEditBody(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }}
-                placeholder="의견을 입력하세요..." maxLength={BODY_MAX}
-                className="w-full bg-transparent border-none text-sm text-text-primary placeholder:text-text-dim resize-none focus:outline-none leading-relaxed"
-                style={{ minHeight: "5rem" }} />
+          {isEditing
+            ? <글고치기 글={activePost} 닫기={() => setIsEditing(false)} 고쳤다={고쳤다} 보이기={보이기} />
+            : <글내용 글={activePost} 투표하기={handleVote} 사진크게={set크게볼사진} />}
 
-              {/* 이미지 미리보기 */}
-              {editImage && (
-                <div className="relative w-full">
-                  <img src={editImage} alt="미리보기" className="w-full max-h-48 object-cover rounded-xl" />
-                  <button aria-label="첨부 이미지 지우기" onClick={() => setEditImage("")}
-                    className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors">
-                    <X size={13} />
-                  </button>
-                </div>
-              )}
+          <글단추줄 글={activePost} 좋아요={handleLike} 공유하기={handleShare}
+            댓글쓰러={() => commentInputRef.current?.focus()} />
 
-              {/* 투표 — 기존 있으면 읽기전용, 없으면 추가 가능 */}
-              {activePost.poll ? (
-                <div className="bg-bg-card rounded-xl p-3 border border-border/50">
-                  <p className="text-xs text-text-dim mb-1.5">투표 (수정 불가)</p>
-                  <p className="text-xs font-semibold text-text-primary mb-2">{activePost.poll.question}</p>
-                  <div className="flex flex-col gap-1">
-                    {activePost.poll.options.map((opt: string, i: number) => (
-                      <div key={i} className="text-xs px-2.5 py-1.5 bg-bg-elevated rounded-lg text-text-secondary">{opt}</div>
-                    ))}
-                  </div>
-                </div>
-              ) : editShowPoll && (
-                <div className="bg-bg-card rounded-xl p-3 flex flex-col gap-2 border border-border/50">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-text-primary">투표 만들기</span>
-                    <button aria-label="투표 없애기" onClick={() => setEditShowPoll(false)} className="text-text-dim hover:text-accent-red transition-colors"><X size={13} /></button>
-                  </div>
-                  <input value={editPollQuestion} onChange={e => setEditPollQuestion(e.target.value)}
-                    placeholder="투표 질문을 입력하세요" maxLength={POLL_QUESTION_MAX}
-                    className="w-full px-2.5 py-1.5 bg-bg-elevated border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50" />
-                  {editPollOptions.map((opt, i) => (
-                    <div key={i} className="flex gap-1.5">
-                      <input value={opt}
-                        onChange={e => { const n = [...editPollOptions]; n[i] = e.target.value; setEditPollOptions(n); }}
-                        placeholder={`선택지 ${i + 1}`} maxLength={POLL_OPTION_MAX}
-                        className="flex-1 px-2.5 py-1.5 bg-bg-elevated border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50" />
-                      {editPollOptions.length > 2 && (
-                        <button aria-label="선택지 지우기" onClick={() => setEditPollOptions(prev => prev.filter((_, j) => j !== i))} className="text-text-dim hover:text-accent-red"><X size={13} /></button>
-                      )}
-                    </div>
-                  ))}
-                  {editPollOptions.length < 4 && (
-                    <Button onClick={() => setEditPollOptions(prev => [...prev, ""])} variant="link" className="text-xs text-left">+ 옵션 추가</Button>
-                  )}
-                </div>
-              )}
-
-              {/* 태그 UI */}
-              {editShowTagSearch && (
-                <div className="bg-bg-card rounded-xl p-3 flex flex-col gap-2 border border-border/50">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-text-primary">종목 태그</span>
-                    <button aria-label="태그 검색 닫기" onClick={() => { setEditShowTagSearch(false); setEditTagQuery(""); setEditTagResults([]); }} className="text-text-dim hover:text-accent-red"><X size={13} /></button>
-                  </div>
-                  {editTags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {editTags.map(t => (
-                        <span key={t.symbol} className="flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue">
-                          #{t.market === "KR" && t.name ? t.name : t.symbol}
-                          <button aria-label="태그 빼기" onClick={() => setEditTags(prev => prev.filter(x => x.symbol !== t.symbol))}><X size={11} /></button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {editTags.length < 5 && (
-                    <div className="relative">
-                      <input value={editTagQuery} onChange={e => handleEditTagSearch(e.target.value)}
-                        placeholder="종목명 또는 심볼 검색..."
-                        className="w-full px-2.5 py-1.5 bg-bg-elevated border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50" />
-                      {editTagResults.length > 0 && (
-                        <div className="absolute z-10 w-full mt-1 bg-bg-card border border-border rounded-xl shadow-float max-h-36 overflow-y-auto">
-                          {editTagResults.map((r: any, idx) => (
-                            <button key={idx} onClick={() => addEditTag({ symbol: r.symbol, market: r.market, name: r.name })}
-                              className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-bg-elevated transition-colors text-left">
-                              <span className="font-semibold text-text-primary">{r.symbol}</span>
-                              <span className="text-text-dim">{r.name || r.market}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 툴바 */}
-              <div className="flex items-center justify-between pt-1 border-t border-border/50">
-                <div className="flex items-center gap-1">
-                  <button onClick={() => editFileInputRef.current?.click()} title="사진 첨부" aria-label="사진 첨부"
-                    className={`p-1.5 rounded-lg transition-all ${editImage ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-                    <ImageIcon size={14} />
-                  </button>
-                  {!activePost.poll && (
-                    <button onClick={() => setEditShowPoll(v => !v)} title="투표 만들기" aria-label="투표 만들기"
-                      className={`p-1.5 rounded-lg transition-all ${editShowPoll ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-                      <BarChart2 size={14} />
-                    </button>
-                  )}
-                  <button onClick={() => setEditShowTagSearch(v => !v)} title="종목 태그" aria-label="종목 태그"
-                    className={`p-1.5 rounded-lg transition-all ${(editShowTagSearch || editTags.length > 0) ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-                    <Hash size={14} />
-                  </button>
-                  <span className="text-2xs text-text-dim ml-1">{editBody.length}/{BODY_MAX}</span>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={cancelEdit}
-                    className="px-3 py-1.5 rounded-xl text-xs text-text-dim hover:text-text-primary border border-border hover:bg-bg-elevated transition-colors">취소</button>
-                  <button onClick={saveEdit} disabled={savingEdit}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-blue text-white text-xs font-semibold hover:bg-accent-blue/90 disabled:opacity-50 transition-all">
-                    <Send size={13} />{savingEdit ? "저장 중..." : "저장"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-          {activePost.title && (
-            <h1 className="text-lg sm:text-xl font-bold text-text-primary leading-snug">{activePost.title}</h1>
-          )}
-
-          {activePost.body && (
-            <p className="text-sm sm:text-base text-text-secondary leading-relaxed whitespace-pre-wrap break-words">
-              {activePost.body}
-            </p>
-          )}
-
-          {/* 사진 — 누르면 크게 */}
-          {activePost.image && (
-            <button type="button" aria-label="사진 크게 보기" onClick={() => set크게볼사진(activePost.image)}
-              className="block w-full overflow-hidden rounded-2xl border border-border/60">
-              <img src={activePost.image} alt="첨부 사진" className="w-full max-h-96 object-cover" />
-            </button>
-          )}
-
-          {activePost.poll && (
-            <div className="bg-bg-elevated rounded-2xl p-4 space-y-3">
-              <p className="text-sm font-semibold text-text-primary">{activePost.poll.question}</p>
-              <div className="space-y-2">
-                {activePost.poll.options.map((opt: string, i: number) => {
-                  const voted = activePost.poll!.my_vote !== null;
-                  const pct = activePost.poll!.total > 0
-                    ? Math.round((activePost.poll!.counts[i] / activePost.poll!.total) * 100) : 0;
-                  const isMy = activePost.poll!.my_vote === i;
-                  return (
-                    <button key={i} disabled={voted}
-                      onClick={() => handleVote(i)}
-                      className={`w-full relative text-left px-4 py-3 rounded-xl border transition-all overflow-hidden text-sm font-medium ${
-                        voted ? (isMy ? "border-accent-blue text-accent-blue" : "border-border text-text-muted") : "border-border hover:border-accent-blue/50 hover:bg-bg-card text-text-primary"
-                      }`}>
-                      {voted && (
-                        <div className={`absolute inset-0 ${isMy ? "bg-accent-blue/10" : "bg-bg-card/50"}`}
-                          style={{ width: `${pct}%`, transition: "width 0.5s ease" }} />
-                      )}
-                      <span className="relative z-10 flex justify-between">
-                        <span>{opt}</span>
-                        {voted && <span className="font-bold">{pct}%</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-text-dim text-right">총 {activePost.poll.total}명 투표</p>
-            </div>
-          )}
-
-          {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자다 */}
-          {갈수있는태그<any>(activePost.tags).length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {갈수있는태그<any>(activePost.tags).map((t: any) => (
-                <Link key={`${t.market}-${t.symbol}`} to={t.주소}
-                  className="text-xs px-2.5 py-1 bg-accent-blue/10 text-accent-blue rounded-lg font-semibold hover:bg-accent-blue/20 transition-colors">
-                  #{(t as any).market === "KR" && (t as any).name ? (t as any).name : t.symbol}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {포트폴리오글 && (
-            <div className="flex flex-col gap-2">
-              <PortfolioSnapshot items={activePost.portfolio} />
-              {/* 공유된 종목을 내 관심종목·포트폴리오에(사용자: "피드 공유 포트폴리오 관심종목이나 내 포트폴리오에 추가") */}
-              <Suspense fallback={null}><포트폴리오담기 items={activePost.portfolio} 작성자={activePost.username} /></Suspense>
-            </div>
-          )}
-            </>
-          )}
-
-          {/* 액션 바 — 아이콘과 숫자만. 신고는 ⋯ 메뉴로 옮겼다 */}
-          <div className="flex items-center gap-1 py-2 border-t border-border/50">
-            <button onClick={handleLike} aria-pressed={activePost.liked}
-              aria-label={activePost.like_count > 0 ? `좋아요 ${activePost.like_count}` : "좋아요"}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all active:scale-95 ${
-                activePost.liked ? "text-accent-red bg-accent-red/10" : "text-text-dim hover:text-accent-red hover:bg-accent-red/5"
-              }`}>
-              <Heart size={17} className={activePost.liked ? "fill-accent-red" : ""} />
-              {activePost.like_count > 0 && <span className="num">{activePost.like_count}</span>}
-            </button>
-            <button onClick={() => commentInputRef.current?.focus()}
-              aria-label={(activePost.comment_count ?? 0) > 0 ? `댓글 ${activePost.comment_count}` : "댓글"}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-text-dim hover:text-accent-blue hover:bg-accent-blue/5 transition-all">
-              <MessageCircle size={17} />
-              {(activePost.comment_count ?? 0) > 0 && <span className="num">{activePost.comment_count}</span>}
-            </button>
-            <button onClick={handleShare} aria-label="공유"
-              className="flex items-center justify-center px-3 py-2 rounded-xl text-sm text-text-dim hover:text-text-primary hover:bg-bg-elevated transition-all">
-              <Share2 size={17} />
-            </button>
-            {(activePost.view_count ?? 0) > 0 && (
-              <span className="ml-auto flex items-center gap-1 pr-1 text-xs text-text-dim" aria-label={`조회 ${activePost.view_count}`}>
-                <Eye size={14} />
-                <span className="num">{activePost.view_count}</span>
-              </span>
-            )}
-          </div>
-
-          {/* 댓글 목록 */}
-          <div className="flex flex-col gap-5 border-t border-border/50 pt-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-text-primary">
-                댓글 {(activePost.comment_count ?? 0) > 0 ? activePost.comment_count : ""}
-              </p>
-              <div className="flex items-center gap-0.5 bg-bg-elevated rounded-lg p-0.5">
-                {(["latest", "popular"] as const).map(s => (
-                  <button key={s} onClick={() => setCommentSort(s)} aria-pressed={commentSort === s}
-                    className={`text-2xs px-2.5 py-1 rounded-lg transition-all font-medium ${
-                      commentSort === s ? "bg-select-pill text-select-ink shadow-card classic:bg-bg-card" : "text-text-dim hover:text-text-secondary"
-                    }`}>
-                    {s === "latest" ? "최신순" : "인기순"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {commentsLoading ? (
-              <div className="flex justify-center py-6">
-                <div className="w-5 h-5 rounded-full border-2 border-accent-blue border-t-transparent animate-spin" />
-              </div>
-            ) : comments.length > 0 ? (
-              comments.map(c => (
-                <CommentItem key={c.id} comment={c} postId={activePost.id} uid={uid}
-                  isLoggedIn={isLoggedIn} queryKey={commentsKey} 나={나} />
-              ))
-            ) : (
-              <p className="text-sm text-text-dim text-center py-6">첫 댓글을 남겨보세요</p>
-            )}
-          </div>
+          <댓글목록 글={activePost} comments={comments} 받는중={commentsLoading}
+            순서={commentSort} 순서바꾸기={setCommentSort} commentsKey={commentsKey} />
         </div>
       </div>
 
-      {/* 댓글 입력칸 — 화면 아래에 붙는다 */}
-      <div data-comment-bar=""
-        className={cn("z-30 bg-bg-card/95 backdrop-blur-md border-t border-border",
-          넓음 ? "sticky bottom-0" : "fixed inset-x-0")}
-        style={넓음 ? undefined : { bottom: 자판 > 0 ? 자판 : "calc(3.5rem + env(safe-area-inset-bottom))" }}>
-        <div className="max-w-2xl mx-auto px-3 sm:px-4 py-2.5">
-          {isLoggedIn ? (
-            <div className="flex items-end gap-2.5">
-              <div className="pb-0.5">
-                <AvatarComponent username={나.displayName} colorIndex={나.avatarColor} avatarUrl={나.avatarUrl} size="md" />
-              </div>
-              <div className="flex-1 flex items-end gap-2 bg-bg-elevated border border-border rounded-[22px] px-3.5 py-2 focus-within:border-accent-blue/50 transition-colors">
-                <textarea ref={commentInputRef} value={commentText} aria-label="댓글 쓰기"
-                  rows={1}
-                  onChange={e => { setCommentText(e.target.value); autoResize(e.target); }}
-                  onKeyDown={e => (e.ctrlKey || e.metaKey) && e.key === "Enter" && (e.preventDefault(), submitComment())}
-                  placeholder="댓글을 입력하세요..."
-                  maxLength={BODY_MAX}
-                  className="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-dim focus:outline-none resize-none overflow-hidden leading-relaxed min-h-[20px]" />
-                <button onClick={submitComment} disabled={submittingComment || !commentText.trim()} aria-label="댓글 올리기"
-                  className="shrink-0 mb-0.5 transition-all active:scale-90 disabled:opacity-40">
-                  <Send size={16} className={commentText.trim() ? "text-accent-blue" : "text-text-dim"} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button onClick={() => navigate("/login")}
-              className="w-full flex items-center gap-3 bg-bg-elevated border border-border rounded-[22px] px-4 py-2.5 hover:border-accent-blue/40 transition-colors">
-              <PenLine size={13} className="text-text-dim shrink-0" />
-              <span className="text-sm text-text-dim">로그인 후 댓글 작성</span>
-            </button>
-          )}
-        </div>
-      </div>
-      {/* 휴대폰 — 입력칸(fixed)에 가리지 않게 마지막 댓글 아래를 그만큼 비운다 */}
-      {!넓음 && <div aria-hidden className="h-16" />}
+      <댓글입력칸 글={activePost} 입력칸={commentInputRef} commentsKey={commentsKey} 댓글다시받기={refetchComments}
+        댓글수바꾸기={(수) => setLocalPost((p: any) => ({ ...(p ?? activePost), comment_count: 수 }))} />
     </div>
     {신고중 && (
       <신고창 무엇="글" 대상={(activePost.title || activePost.body || "").slice(0, 60)} 닫기={() => set신고중(false)}
