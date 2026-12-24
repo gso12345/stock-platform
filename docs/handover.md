@@ -23,6 +23,7 @@
 | Vercel | 화면 | 프로젝트 이전 또는 새로 만들기 |
 | Supabase | DB | 조직 이전 또는 새 프로젝트에 되살리기 |
 | 도메인 | 쓰는 것이 있으면 | 등록 대행사에서 이전 |
+| 안드로이드 서명 열쇠 | 앱 | 파일과 비밀번호를 그대로 넘깁니다. 없으면 이미 깔린 앱을 새 판으로 바꿀 수 없습니다 |
 | Finnhub · DART · FMP · 한국은행 · 한국투자증권 · KRX | 자료 | 안 됨. 새로 신청 |
 | 구글 · 네이버 · 카카오 | 소셜 로그인 | 앱 소유자 변경 또는 새로 등록. 새로 등록하면 전에 소셜로 가입한 사람은 이어지지 않을 수 있습니다 |
 
@@ -39,6 +40,7 @@
 | `frontend/src/utils/siteUrl.ts` | `기본사이트주소` |
 | `.github/workflows/keep-alive.yml` | `BASE` (저장소 변수 `BACKEND_URL` 이 먼저) |
 | `render.yaml` | `FRONTEND_URL`, 서비스 이름 |
+| `android/gradle.properties` | 앱 이름, 앱이 여는 사이트와 서버 주소([android.md](android.md)) |
 | `frontend/src/pages/Terms.tsx` · `Privacy.tsx` · `DeleteAccount.tsx` | 서비스 이름, 고친 날. 개인정보처리방침 6번에는 맡긴 곳, 12번에는 받을 수 있는 연락처를 적습니다(연락처는 지금 비어 있음) |
 | `frontend/index.html` · `public/manifest.json` · `components/layout/Logo.tsx` | 서비스 이름, 설명, 아이콘 |
 

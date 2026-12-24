@@ -1,11 +1,12 @@
 # StockPlatform
 
-한국·미국 주식과 ETF를 고르고, 따져 보고, 지켜보는 웹앱입니다. PC·휴대폰 브라우저에서 쓰고, 휴대폰에는 앱처럼 설치할 수 있습니다(PWA).
+한국·미국 주식과 ETF를 고르고, 따져 보고, 지켜보는 웹앱입니다. PC·휴대폰 브라우저에서 쓰고, 휴대폰에는 앱처럼 설치할 수 있습니다(PWA). 안드로이드 앱과 홈 화면 위젯도 있습니다.
 
 | | |
 |---|---|
 | 서버 | Python 3.11 · FastAPI · SQLAlchemy · PostgreSQL (내 컴퓨터에서는 SQLite) |
 | 화면 | React 18 · TypeScript · Vite · Tailwind CSS · TanStack Query |
+| 안드로이드 앱 | Kotlin · WebView — 사이트를 그대로 띄우고 위젯·공유·저장을 더합니다 |
 | 배포 | Render(서버) · Vercel(화면) · Supabase(DB) — `main` 에 올리면 자동으로 나갑니다 |
 
 ## 기능
@@ -63,8 +64,9 @@ frontend/           화면
     api/            서버 부르기
     hooks/ utils/ store/ constants/ types/ routes/
   public/           아이콘, 서비스 워커(sw.js)
+android/            안드로이드 앱과 홈 화면 위젯
 docs/               설명서
-.github/workflows/  자동 작업 — 시험, DB 백업, 국내 분기 재무 만들기, 서버 깨워 두기
+.github/workflows/  자동 작업 — 시험, DB 백업, 국내 분기 재무 만들기, 서버 깨워 두기, 안드로이드 앱 만들기
 render.yaml  vercel.json   배포 설정
 ```
 
@@ -87,6 +89,7 @@ cd frontend && npm run lint && npm run typecheck && npm test
 | [docs/deploy.md](docs/deploy.md) | 처음부터 배포하기, 관리자 정하기, 백업, 되돌리기 |
 | [docs/database.md](docs/database.md) | 표 |
 | [docs/data-sources.md](docs/data-sources.md) | 자료를 받는 곳과 막혔을 때 |
+| [docs/android.md](docs/android.md) | 안드로이드 앱 — 만들기, 서명, 이름·주소 바꾸기 |
 | [docs/handover.md](docs/handover.md) | 운영하는 사람이 바뀔 때 바꿀 것 |
 
 ## 라이선스

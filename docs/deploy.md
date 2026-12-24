@@ -79,6 +79,7 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 | `backup.yml` | 날마다 새벽 3:23 | DB를 받아 암호화해 30일 보관 | 비밀값 `DATABASE_URL`, `BACKUP_PASSPHRASE` |
 | `kr-quarterly.yml` | 일·수요일 | DART에서 국내 분기 재무를 받아 `data-kr-quarterly` 가지에 | |
 | `keep-alive.yml` | 10분마다 부르고, 한 번 뜨면 6시간쯤 지킨다 | 무료 서버가 잠들지 않게 두드리기 | 저장소 변수 `BACKEND_URL` |
+| `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 서명하려면 비밀값 넷(없으면 서명 없이) |
 
 ### 백업 켜기
 
