@@ -1,0 +1,30 @@
+name: "점검(임시) — 업체 연락처와 안드로이드 도구"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/env-1226b.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 연락처
+        run: |
+          for u in https://render.com/privacy https://render.com/dpa https://supabase.com/privacy https://vercel.com/legal/privacy-policy https://www.kopico.go.kr/main/main.do https://privacy.kisa.or.kr/main.do; do
+            curl -sL --max-time 20 -A "Mozilla/5.0 (X11; Linux x86_64) deploy-check" "$u" -o /tmp/p.html -w "\n@@ $u %{http_code} %{size_download}\n" || true
+            python3 -I - <<'PY'
+          import re, html
+          t = open("/tmp/p.html", encoding="utf-8", errors="ignore").read()
+          t = html.unescape(re.sub(r"(?s)<(script|style).*?</\1>", " ", t)); t = re.sub(r"<[^>]+>", " ", t); t = re.sub(r"\s+", " ", t)
+          print("@@   메일:", sorted(set(re.findall(r"[\w.+-]+@[\w-]+\.[a-z.]{2,8}", t)))[:8])
+          print("@@   전화:", sorted(set(re.findall(r"\b(?:1833-6972|02-\d{3,4}-\d{4}|국번없이 ?118|118)\b", t)))[:8])
+          for m in list(re.finditer(r"(?i)contact us|sub-?processor|singapore|region", t))[:4]: print("@@   ", t[max(0, m.start()-80):m.start()+160])
+          PY
+          done
+      - name: 안드로이드 도구
+        run: |
+          echo "@@ SDK $ANDROID_HOME"; ls $ANDROID_HOME | tr '\n' ' ' | sed 's/^/@@ /'; echo
+          echo "@@ platforms $(ls $ANDROID_HOME/platforms | tr '\n' ' ')"; echo "@@ build-tools $(ls $ANDROID_HOME/build-tools | tr '\n' ' ')"
+          java -version 2>&1 | head -1 | sed 's/^/@@ /'; ls -d $JAVA_HOME_* 2>/dev/null | head; env | grep -E "^JAVA_HOME" | sed 's/^/@@ /'
+          gradle --version 2>/dev/null | grep -E "^Gradle|Kotlin" | sed 's/^/@@ /'; kotlinc -version 2>&1 | head -1 | sed 's/^/@@ /'
+          for u in https://dl.google.com/dl/android/maven2/androidx/browser/browser/maven-metadata.xml https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/maven-metadata.xml https://dl.google.com/dl/android/maven2/androidx/work/work-runtime/maven-metadata.xml https://repo1.maven.org/maven2/com/google/androidbrowserhelper/androidbrowserhelper/maven-metadata.xml https://dl.google.com/dl/android/maven2/com/google/androidbrowserhelper/androidbrowserhelper/maven-metadata.xml; do
+            echo "@@ $u $(curl -s --max-time 15 "$u" | grep -oE '<(latest|release)>[^<]+' | tr '\n' ' ')"; done
+          egrep -c '(vmx|svm)' /proc/cpuinfo | sed 's/^/@@ 가상화 /'; ls -la /dev/kvm 2>&1 | sed 's/^/@@ /'; ls $ANDROID_HOME/system-images 2>/dev/null | sed 's/^/@@ /'
