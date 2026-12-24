@@ -1,0 +1,31 @@
+name: 금융위 설명 앞뒤 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/txt-1228c.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          set +e
+          mkdir -p /tmp/d && cd /tmp/d
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+          g() { curl -sSL -m 40 -A "$UA" -o "$1" -w "$1 %{http_code} %{size_download}\n" "$2" 2>&1 | sed 's/^/@@ /'; }
+          g a.html "https://fsc.go.kr/po010105/75847"
+          g b.html "https://www.fsc.go.kr/no010101/82887"
+          python3 - <<'PY'
+          import re, html
+          def 줄들(f):
+              t = open(f, "rb").read().decode("utf-8", "replace")
+              t = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", t)
+              return [x for x in (re.sub(r"\s+", " ", x).strip() for x in html.unescape(re.sub(r"<[^>]+>", "\n", t)).split("\n")) if x]
+          a = 줄들("a.html"); i = next(i for i, x in enumerate(a) if "개인방송 신고대상" in x)
+          print("@@A", " ¦ ".join(a[i-12:i+22])[:1500])
+          날 = [x for x in a if re.search(r"20\d\d[.-]\d\d?[.-]\d\d?", x)][:4]; print("@@A 날짜", 날)
+          b = 줄들("b.html")
+          for i, x in enumerate(b):
+              if re.search(r"양방향|단방향|채팅|투자자문업자로|불특정", x): print("@@B", " ¦ ".join(b[max(0, i-3):i+4])[:700])
+          PY
