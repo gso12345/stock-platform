@@ -1,5 +1,5 @@
 /**
- * 회원 탈퇴 — 두 번 막고(확인 문구·비밀번호), 되면 로그아웃하고 나간다.
+ * 회원 탈퇴 — 무엇이 지워지는지 먼저 말하고, 두 번 막고(확인 문구·비밀번호), 되면 로그아웃하고 나간다.
  * 소셜 계정은 비밀번호를 정한 적이 없으므로 묻지 않는다.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -54,15 +54,15 @@ describe("회원 탈퇴", () => {
     expect(screen.queryByRole("button", { name: "회원 탈퇴" })).toBeNull();
   });
 
-  it("열기 전에는 단추 하나뿐, 열면 무엇이 막히고 무엇이 남는지 먼저 알려 준다", async () => {
+  it("열기 전에는 단추 하나뿐, 열면 무엇이 지워지는지 먼저 알려 준다", async () => {
     그리기();
-    expect(screen.queryByText(/다시 로그인할 수 없어요/)).toBeNull();
+    expect(screen.queryByText(/되돌릴 수 없어요/)).toBeNull();
     열기();
-    expect(await screen.findByText(/다시 로그인할 수 없어요/)).toBeTruthy();
-    expect(screen.getByText(/기록은 지워지지 않고 남아요/)).toBeTruthy();
-    expect(screen.getByText(/비공개로 바뀌어요/)).toBeTruthy();
-    //: 지운다는 말이 남아 있으면 안 된다
-    expect(document.body.textContent).not.toMatch(/지워져요/);
+    expect(await screen.findByText(/기록이 모두 지워지고 되돌릴 수 없어요/)).toBeTruthy();
+    expect(screen.getByText(/내 자산, 관심종목, 전략, 쓴 글·댓글, 1:1 대화/)).toBeTruthy();
+    expect(screen.getByText(/내 글에 달린 다른 사람의 댓글/)).toBeTruthy();
+    //: 예전(계정만 닫고 기록은 남기던 때)의 말이 남아 있으면 안 된다
+    expect(document.body.textContent).not.toMatch(/남아요|비공개로 바뀌|다시 가입할 수 없/);
   });
 
   it("확인 문구와 비밀번호가 다 있어야 단추가 켜진다", async () => {
@@ -81,7 +81,9 @@ describe("회원 탈퇴", () => {
     expect(단추().disabled).toBe(false);
   });
 
-  it("탈퇴하면 서버에 보내고, 로그아웃한 뒤 로그인 화면에 '완료' 를 남긴다", async () => {
+  it("탈퇴하면 서버에 보내고, 로그아웃한 뒤 로그인 화면에 '완료' 를 남긴다 — 이 기기에 남은 것도 치운다", async () => {
+    localStorage.setItem("recently_viewed_stocks:u1", "[]");
+    localStorage.setItem("feed-write-draft", "{}");
     그리기();
     열기();
     fireEvent.change(await screen.findByLabelText("비밀번호"), { target: { value: "pw" } });
@@ -91,13 +93,15 @@ describe("회원 탈퇴", () => {
     expect(지운요청).toEqual([{ url: "/auth/me", body: { confirm: "탈퇴합니다", password: "pw" } }]);
     expect(navigate).toHaveBeenCalledWith("/login", { replace: true });
     expect(sessionStorage.getItem("stkplt_withdrawn")).toBe("1");
+    expect(localStorage.getItem("recently_viewed_stocks:u1")).toBeNull();
+    expect(localStorage.getItem("feed-write-draft")).toBeNull();
   });
 
   it("소셜 계정은 비밀번호를 묻지 않고 보내지도 않는다", async () => {
     나 = { id: 2, username: "k", oauth_provider: "kakao" };
     그리기();
     열기();
-    await screen.findByText(/다시 로그인할 수 없어요/);
+    await screen.findByText(/되돌릴 수 없어요/);
     await waitFor(() => expect(screen.queryByLabelText("비밀번호")).toBeNull());
     fireEvent.change(screen.getByPlaceholderText("탈퇴합니다"), { target: { value: "탈퇴합니다" } });
     await waitFor(() => expect(단추().disabled).toBe(false));
@@ -108,6 +112,7 @@ describe("회원 탈퇴", () => {
 
   it("서버가 거절하면 이유를 보여 주고 로그아웃하지 않는다", async () => {
     지우기결과 = () => Promise.reject({ response: { status: 400, data: { detail: "비밀번호가 맞지 않습니다" } } });
+    localStorage.setItem("feed-write-draft", "{}");
     그리기();
     열기();
     fireEvent.change(await screen.findByLabelText("비밀번호"), { target: { value: "x" } });
@@ -116,5 +121,6 @@ describe("회원 탈퇴", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("비밀번호가 맞지 않습니다");
     expect(logout).not.toHaveBeenCalled();
     expect(sessionStorage.getItem("stkplt_withdrawn")).toBeNull();
+    expect(localStorage.getItem("feed-write-draft")).toBe("{}");
   });
 });

@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import 글화면틀 from "@/components/common/DocPage.tsx?raw";
 
 const 화면들 = import.meta.glob("../../pages/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -37,6 +38,12 @@ describe("모든 화면이 탭 제목을 단다", () => {
   });
 
   it.each(파일들.map(([경로, 글]) => [경로.split("/").pop()!, 글]))("%s", (_이름, 글) => {
+    // 약관·처리방침 같은 글 화면은 공통 틀(DocPage)이 제목을 단다 — 화면은 제목을 넘기기만 한다
+    if (글.includes('from "@/components/common/DocPage"')) {
+      expect(글).toMatch(/<DocPage 제목="[^"]+"/);
+      expect(글화면틀).toMatch(/\buse문서제목\(제목\)/);
+      return;
+    }
     expect(글).toMatch(/import \{ use문서제목 \} from "@\/hooks\/useDocumentTitle";/);
     expect(글).toMatch(/\buse문서제목\(/);
   });

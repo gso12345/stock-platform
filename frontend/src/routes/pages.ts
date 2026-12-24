@@ -26,6 +26,7 @@ export const 화면들 = {
   Admin:         () => import("../pages/Admin"),
   Terms:         () => import("../pages/Terms"),
   Privacy:       () => import("../pages/Privacy"),
+  DeleteAccount: () => import("../pages/DeleteAccount"),
   MyPage:        () => import("../pages/MyPage"),
   Feed:          () => import("../pages/Feed"),
   FeedWrite:     () => import("../pages/FeedWrite"),

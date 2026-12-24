@@ -116,7 +116,7 @@ export function UsersTab({ qc }: { qc: QueryClient }) {
                 )}
                 {u.withdrawn_at && (
                   <span className="text-2xs bg-bg-elevated text-text-muted px-1.5 py-px rounded font-bold shrink-0"
-                        title={`탈퇴 ${String(u.withdrawn_at).slice(0, 10)} — 기록은 남아 있어요`}>탈퇴</span>
+                        title={`탈퇴 ${String(u.withdrawn_at).slice(0, 10)} — 기록이 남아 있어요. 눌러서 지울 수 있어요`}>탈퇴</span>
                 )}
                 {!u.is_admin && u.is_community_banned && (
                   <span className="text-2xs bg-accent-orange/15 text-accent-orange px-1.5 py-px rounded font-bold shrink-0 hidden sm:inline">커뮤차단</span>
@@ -199,7 +199,7 @@ export function UsersTab({ qc }: { qc: QueryClient }) {
 }
 
 export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClose: () => void; qc: QueryClient }) {
-  const [확인, set확인] = useState<"active" | "ban" | "admin" | null>(null);
+  const [확인, set확인] = useState<"active" | "ban" | "admin" | "delete" | null>(null);
   const 내번호 = useAuthStore((s) => s.userId);
   /* 어느 숫자를 펼쳤나. 한 번에 하나만 연다 — 모달 안이라 자리가 좁다 */
   const [펼친것, set펼친것] = useState<항목종류 | null>(null);
@@ -217,12 +217,18 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
     mutationFn: () => adminApi.toggleCommunityBan(userId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-users"] }); qc.invalidateQueries({ queryKey: ["admin-user-detail", userId] }); },
   });
+  /* 2026-12 까지는 탈퇴해도 계정만 닫고 기록을 남겼다. 그때 닫힌 계정을 여기서 지운다 — 지금은 탈퇴하면 바로 지워진다 */
+  const 기록지우기 = useMutation({
+    mutationFn: () => adminApi.deleteUser(userId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-users"] }); onClose(); },
+  });
   const 권한내리기 = useMutation({
     mutationFn: () => adminApi.revokeAdmin(userId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-users"] }); qc.invalidateQueries({ queryKey: ["admin-user-detail", userId] }); },
   });
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onClick={onClose}>
       <div className="bg-bg-card border border-border rounded-2xl shadow-modal w-full max-w-md flex flex-col max-h-[85vh] overflow-hidden"
@@ -332,8 +338,22 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
               </div>
             )}
 
-            {/* 액션 버튼 */}
-            {!detail.is_admin && (
+            {detail.withdrawn_at && !detail.is_admin && (
+              <div className="flex flex-col gap-2 pt-2 border-t border-border">
+                <button onClick={() => { 기록지우기.reset(); set확인("delete"); }} disabled={기록지우기.isPending}
+                  className="py-2 rounded-xl text-xs font-semibold transition-all bg-accent-red/10 text-accent-red hover:bg-accent-red/20 disabled:opacity-50">
+                  {기록지우기.isPending ? "지우는 중…" : "남은 기록 모두 지우기"}
+                </button>
+                {기록지우기.isError && (
+                  <p role="alert" className="text-xs text-accent-red break-keep">
+                    {요청실패말(기록지우기.error, "지우지 못했어요. 잠시 후 다시 시도해 주세요")}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 액션 버튼 — 탈퇴한 계정은 정지·차단할 것이 없다 */}
+            {!detail.is_admin && !detail.withdrawn_at && (
               <div className="flex gap-2 pt-2 border-t border-border">
                 <button onClick={() => set확인("active")} disabled={toggleMut.isPending}
                   className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${
@@ -358,7 +378,10 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
           <div className="py-12 text-center text-text-muted text-sm">정보를 불러올 수 없습니다</div>
         )}
       </div>
+    </div>
 
+      {/* 확인 창은 위의 바탕(누르면 닫힘) 밖에 둔다. 안에 두었더니 확인 창의 단추를 누른 것이 바탕까지 올라가
+          상세가 함께 닫혔다 — 못 했을 때의 까닭도 볼 수 없었다 */}
       {확인 === "admin" && detail && (
         <ConfirmDialog
           title="관리자 권한을 내릴까요?"
@@ -372,7 +395,20 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
         />
       )}
 
-      {확인 && 확인 !== "admin" && detail && (
+      {확인 === "delete" && detail && (
+        <ConfirmDialog
+          title="남은 기록을 모두 지울까요?"
+          message={`${String(detail.withdrawn_at).slice(0, 10)}에 탈퇴한 계정입니다. 글·댓글, 내 자산, 관심종목 등이 모두 지워지고 되돌릴 수 없습니다.`}
+          대상={detail.username}
+          위험
+          확인글="모두 지우기"
+          진행중={기록지우기.isPending}
+          onConfirm={() => { 기록지우기.mutate(); set확인(null); }}
+          onClose={() => set확인(null)}
+        />
+      )}
+
+      {(확인 === "active" || 확인 === "ban") && detail && (
         <ConfirmDialog
           title={확인 === "active"
             ? (detail.is_active ? "계정을 정지할까요?" : "계정을 다시 열까요?")
@@ -394,7 +430,7 @@ export function UserDetailModal({ userId, onClose, qc }: { userId: number; onClo
           onClose={() => set확인(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

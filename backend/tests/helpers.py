@@ -60,3 +60,7 @@ class 한몸:
     def __delattr__(self, 이름):
         for 조각 in self.__dict__["_조각들"]:
             vars(조각).pop(이름, None)
+
+
+#: 가입 화면의 두 확인란(만 14세 이상 · 약관 동의)에 표시한 것 — 없으면 서버가 가입을 받지 않는다
+가입동의 = {"over_14": True, "agree_terms": True}

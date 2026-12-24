@@ -27,6 +27,7 @@ import { use확인 } from "@/hooks/useDialogs";
 import { 고른칩 } from "@/components/ui";
 import { use임시저장, use임시본알림, 임시저장지우기 } from "@/hooks/useDraft";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 쓰던글_열쇠 } from "@/utils/deviceTraces";
 import { use투표 } from "@/hooks/community/usePoll";
 import { use종목태그 } from "@/hooks/community/useStockTags";
 import { use공유포트폴리오 } from "@/hooks/community/useSharedPortfolio";
@@ -36,9 +37,6 @@ import { 포트폴리오고르기, 포트폴리오미리보기 } from "@/compone
 import { 투표칸 } from "@/components/community/write/PollFields";
 import { 태그줄 } from "@/components/community/write/TagFields";
 import { 글도구줄 } from "@/components/community/write/WriteToolbar";
-
-/** 브라우저에 담아 두는 자리 이름 */
-const 임시본열쇠 = "feed-write-draft";
 
 export default function FeedWrite() {
   use문서제목("글쓰기");
@@ -82,8 +80,8 @@ export default function FeedWrite() {
   }), [mode, title, body, 투표.열림, 투표.질문, 투표.선택지, 태그.태그들, selectedStock, selectedPfId]);
   const 담을만한가 = !!(title.trim() || body.trim() || 태그.태그들.length > 0
                        || 투표.선택지.some((o) => o.trim()));
-  use임시저장(임시본열쇠, 쓴것, 담을만한가);
-  const { 임시본, 닫기: 임시본닫기, 버리기: 임시본버리기 } = use임시본알림<typeof 쓴것>(임시본열쇠);
+  use임시저장(쓰던글_열쇠, 쓴것, 담을만한가);
+  const { 임시본, 닫기: 임시본닫기, 버리기: 임시본버리기 } = use임시본알림<typeof 쓴것>(쓰던글_열쇠);
 
   const 임시본이어쓰기 = () => {
     if (!임시본) return;
@@ -161,7 +159,7 @@ export default function FeedWrite() {
       await communityApi.createPost(market, symbol, title.trim(), bodyToSubmit, image, 투표.보낼것, allTags,
         포트폴리오모드 ? 공유.사본() : null);
       qc.invalidateQueries({ queryKey: ["feed"] });
-      임시저장지우기(임시본열쇠);           // 올렸으니 더 들고 있을 이유가 없다
+      임시저장지우기(쓰던글_열쇠);           // 올렸으니 더 들고 있을 이유가 없다
       navigate("/feed", { replace: true });
     } catch {
       setError("게시글 작성에 실패했습니다. 다시 시도해주세요.");
@@ -179,7 +177,7 @@ export default function FeedWrite() {
       message: "작성 중인 내용이 사라집니다. 되돌릴 수 없습니다.",
       대상: (title.trim() || body.trim() || "(첨부만 있음)").slice(0, 40),
       확인글: "나가기",
-      onConfirm: () => { 임시저장지우기(임시본열쇠); navigate("/feed"); },
+      onConfirm: () => { 임시저장지우기(쓰던글_열쇠); navigate("/feed"); },
     });
   };
 

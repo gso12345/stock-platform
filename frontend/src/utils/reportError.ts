@@ -10,6 +10,7 @@
  * 지켜야 할 것 — 오류를 보내다가 화면이 또 터지면 고치려던 것보다 나쁘다.
  * 그래서 모든 실패를 삼키고, 답도 안 기다린다.
  */
+import { API_BASE } from "@/api/client";
 
 /** 같은 오류를 몇 번까지 보낼지. 무한 루프에 빠진 화면이 초당 수십 건을
  *  쏘면 그것 자체가 0.15 CPU 서버를 멈춰 세운다. */
@@ -45,7 +46,9 @@ export function 오류보내기(무엇: unknown, 자세히: unknown, 어디서?:
     /* sendBeacon 을 먼저 쓴다 — 화면을 떠나는 순간에도 나간다.
        fetch 는 그때 취소되는 일이 있어서, 정작 제일 알고 싶은
        '화면이 죽어서 나간 경우' 를 놓친다. */
-    const 주소 = "/api/v1/client-errors";
+    // 서버는 화면과 다른 주소에 있다. '/api/v1/…' 로만 적어 두었더니 화면을 주는 쪽으로 가서, 배포한 곳에서는
+    // 오류가 하나도 서버에 닿지 않았다
+    const 주소 = `${API_BASE}/client-errors`;
     if (navigator.sendBeacon) {
       const ok = navigator.sendBeacon(주소, new Blob([본문], { type: "application/json" }));
       if (ok) return;

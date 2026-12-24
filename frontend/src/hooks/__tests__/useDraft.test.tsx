@@ -163,7 +163,7 @@ describe("글쓰기 화면에 실제로 붙어 있다", () => {
   });
 
   it("버리고 나갈 때도 치운다", () => {
-    expect(s).toContain("임시저장지우기(임시본열쇠); navigate(\"/feed\")");
+    expect(s).toContain("임시저장지우기(쓰던글_열쇠); navigate(\"/feed\")");
   });
 
   it("사진은 담지 않는다", () => {

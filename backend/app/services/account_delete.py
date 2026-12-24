@@ -22,6 +22,7 @@ User 쪽에 cascade 선언이 없고 외래키에도 ON DELETE 가 없다. 그�
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+from app.core.cache import cache
 from app.models.user import User
 
 #: 내가 남의 글·사람에게 한 것 — (표, 나를 가리키는 칸)
@@ -137,8 +138,23 @@ def 회원지우기(db: Session, user: User) -> dict:
     for 표 in 개인표:
         _지우기(db, f"DELETE FROM {표} WHERE user_id = :uid", 지운수, 표, uid=uid)
 
+    # ── 7. 관리 기록에 적힌 아이디 — 관리자가 한 일(정지·차단)은 남기고, 누구였는지는 지운다 ──
+    db.execute(text("UPDATE admin_logs SET detail = :d WHERE target_type = 'user' AND target_id = :t"),
+               {"d": "(지운 회원)", "t": str(uid)})
+
     db.delete(user)
     return 지운수
+
+
+def 메모리에서_버리기(uid: int) -> None:
+    """서버가 잠깐 들고 있는 목록과 프로필 사진 — 지운 사람의 것이 몇 분 더 보이지 않게. commit 한 **뒤에** 부른다."""
+    cache.delete(f"avatar:{uid}")
+    cache.delete_pattern("feed:")
+
+
+def 가린아이디(아이디: str) -> str:
+    """관리 기록에 남길 이름 — 지운 사람의 아이디를 그대로 두지 않는다. 앞 두 글자면 관리자가 무엇을 지웠는지 안다"""
+    return f"{(아이디 or '')[:2]}***"
 
 
 #: 이 파일이 치우는 (표, 칸). 사용자를 가리키는 표가 새로 생겼는데 여기

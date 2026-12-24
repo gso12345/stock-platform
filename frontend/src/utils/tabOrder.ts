@@ -44,6 +44,11 @@ export function 탭순서쓰기(사용자: number | string | null | undefined, �
   }
 }
 
+/** 그 사람의 순서를 지운다 — 탈퇴했을 때 */
+export function 탭순서지우기(사용자: number): void {
+  try { localStorage.removeItem(저장자리(사용자)); } catch { /* 무시 */ }
+}
+
 /**
  * 저장된 순서를 실제 목록에 입힌다.
  *

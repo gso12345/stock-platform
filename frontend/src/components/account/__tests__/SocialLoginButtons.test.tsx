@@ -37,6 +37,20 @@ describe("소셜 로그인 버튼", () => {
     expect(screen.getByText(/준비중/)).toBeTruthy();
   });
 
+  it("가입 화면 — 확인란에 표시하기 전에는 넘어가지 않고 알리기만, 표시하면 그렇다고 달고 넘어간다", async () => {
+    get.mockResolvedValue({ data: { providers: ["google"] } });
+    const 막힘 = vi.fn();
+    const { rerender } = render(<SocialLoginButtons 동의={false} 막힘={막힘} />);
+    await vi.waitFor(() => { fireEvent.click(screen.getByRole("button", { name: /Google/ })); expect(막힘).toHaveBeenCalled(); });
+    expect(screen.queryByRole("link", { name: /Google/ })).toBeNull();
+    // 안 켜진 것은 확인란과 상관없이 준비중
+    fireEvent.click(screen.getByRole("button", { name: /카카오/ }));
+    expect(screen.getByText(/준비중/)).toBeTruthy();
+    rerender(<SocialLoginButtons 동의 막힘={막힘} />);
+    expect(screen.getByRole("link", { name: /Google/ }).getAttribute("href"))
+      .toBe(`${API_BASE}/auth/oauth/google/login?agree=1`);
+  });
+
   it("서버에 못 물으면 전부 준비중으로 둔다", async () => {
     응답 = () => Promise.reject(new Error("x"));
     render(<SocialLoginButtons />);

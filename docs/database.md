@@ -10,7 +10,7 @@
 
 | 표 | 담는 것 |
 |---|---|
-| `users` | 회원. 비밀번호는 해시만. 탈퇴하면 계정만 닫히고(`withdrawn_at`), 완전히 지우는 것은 관리자 화면에서 |
+| `users` | 회원. 비밀번호는 해시만. 탈퇴하면 그 회원의 기록이 모든 표에서 지워집니다(`services/account_delete.py`). `withdrawn_at` 은 2026년 12월 전에 탈퇴해 기록이 남은 계정의 표시이고, 관리자 화면 › 유저 관리에서 지웁니다 |
 | `user_profiles` | 별명, 소개, 프로필 사진 |
 | `quant_score_weights` | 퀀트 점수의 내 가중치 |
 | `push_subscriptions` | 웹 푸시를 켠 기기 |

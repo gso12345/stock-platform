@@ -12,7 +12,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import 한몸
+from helpers import 가입동의, 한몸
 from sqlalchemy import event
 
 from app.core.cache import cache
@@ -204,7 +204,8 @@ def test_SQLite_에서도_글을_쓴다(monkeypatch):
     C.limiter._storage.reset()
     c = TestClient(app)
     이름 = f"rtw{uuid.uuid4().hex[:8]}"
-    c.post("/api/v1/auth/register", json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com"})
+    c.post("/api/v1/auth/register",
+           json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com", **가입동의})
     토큰 = c.post("/api/v1/auth/login", json={"username": 이름, "password": "Passw0rd!23"}).json()["access_token"]
     r = c.post("/api/v1/community/KR/005930/posts", json={"title": "글쓰기 확인", "body": "본문"},
                headers={"Authorization": f"Bearer {토큰}"})

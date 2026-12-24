@@ -147,16 +147,17 @@ def delete_user(request: Request, user_id: int, db: Session = Depends(get_db), c
     try:
         # 순서·범위는 한 곳(services/account_delete)에서만 정한다 —
         # 본인 탈퇴도 같은 함수를 쓴다
-        from app.services.account_delete import 회원지우기
+        from app.services.account_delete import 가린아이디, 메모리에서_버리기, 회원지우기
         지운수 = 회원지우기(db, user)
         db.commit()
+        메모리에서_버리기(user_id)
     except Exception as e:
         db.rollback()
         log.error("계정 삭제 실패 user_id=%s: %s: %s", user_id, type(e).__name__, e)
         raise HTTPException(status_code=500, detail="삭제하지 못했습니다. 계정 정지를 대신 사용해 주세요")
 
     관리기록(db, current, "user.delete", "user", user_id,
-             f"{이름} · 함께 지운 것 {지운수}")
+             f"{가린아이디(이름)} · 함께 지운 것 {지운수}")
     return {"message": "삭제 완료", "deleted": 지운수}
 
 
