@@ -21,7 +21,9 @@ from app.core.config import settings
 from app.main import app
 from app.services.fundamentals import dart_service as D
 from app.services.fundamentals import naver_disclosures as N
-from app.services.listings import ticker_service as T
+from helpers import 한몸
+
+T = 한몸("app.services.listings.ticker_service")
 
 네이버줄 = [
     {"itemCode": "005930", "disclosureId": 218716522, "title": "삼성전자(주) 타법인주식및출자증권취득결정",

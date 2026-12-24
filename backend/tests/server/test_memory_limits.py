@@ -18,7 +18,9 @@ import pytest
 
 from app.core.cache import TTLCache, _rough_size, MAX_CACHE_BYTES
 from app.core import memory
-from app.services import scheduler
+from helpers import 원문, 한몸
+
+scheduler = 한몸("app.services.scheduler")
 
 
 def _본문(fn):
@@ -340,7 +342,7 @@ class Test메모리_구성_보고:
 
         문자열로 찾으면 주석 처리된 것도 '있다'고 세므로 구문으로 본다."""
         import ast
-        나무 = ast.parse(inspect.getsource(scheduler))
+        나무 = ast.parse(원문("app.services.scheduler"))
         호출들 = {
             ast.unparse(n.func) for n in ast.walk(나무)
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)

@@ -13,8 +13,10 @@
 from datetime import date, timedelta
 
 import pytest
+from helpers import 한몸
 
-from app.services.backtest import portfolio_backtest as P
+P = 한몸("app.services.backtest.portfolio_backtest")
+
 
 
 def 날들만들기(n: int, 시작=date(2020, 1, 1)) -> list[date]:

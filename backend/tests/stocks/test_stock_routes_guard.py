@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.cache import cache
+from helpers import 한몸
 
 
 class _요청:
@@ -268,7 +269,7 @@ class Test시장_열쇠:
 class Test상장_확인:
     @pytest.fixture
     def 목록(self, monkeypatch):
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(T, "상장_확인", True)
         monkeypatch.setattr(T, "_kr_db", [{"s": f"{i:06d}.KS", "c": f"{i:06d}"} for i in range(1, 1201)]
                             + [{"s": "0193W0.KQ", "c": "0193W0"}])
@@ -362,7 +363,7 @@ class Test실시간_구독:
 
     def test_구독할_짝을_거른다(self, monkeypatch):
         from app.api.websocket.price_stream import 구독할_짝들
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(T, "상장됐나", lambda s, m: False if s == "GONE" else None)
         짝 = 구독할_짝들(["AAPL", "AAPL", "..", "-X", "005930", "SPY", "BRK.B", "GONE", "현금", "MSFT"],
                        ["US", "US", "US", "US", "kr", "ETF", "US", "US", "KR", "JP"])
@@ -504,7 +505,7 @@ class Test알림_고르게:
         assert ("Z2S0", "US") in A.켜진_알림종목()
 
     def test_값이_안_온_종목은_10분_쉰다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         S._알림시세_쉼[("해외", "GONE")] = time.time()
         _, 해외 = S._알림_받을종목([("GONE", "US"), ("AAPL", "US")], True, True, lambda k: None)
         assert 해외 == ["AAPL"]
@@ -513,7 +514,7 @@ class Test알림_고르게:
         assert 해외 == ["GONE"]
 
     def test_받았는데_값이_없으면_쉬게_한다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.services import alert_checker as A
         monkeypatch.setattr(S.market_hours, "kr_session", lambda *a: "closed")
         monkeypatch.setattr(S.market_hours, "us_session", lambda *a: "regular")

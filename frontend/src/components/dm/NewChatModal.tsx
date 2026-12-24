@@ -17,7 +17,7 @@ import { useAuthStore } from "@/store/authStore";
 import Avatar from "@/components/community/Avatar";
 import { Modal, 못불러옴, RowSkeleton, cn } from "@/components/ui";
 
-/** 서버의 팔로워·팔로잉 한 줄(routes/community.py get_followers·get_following) */
+/** 서버의 팔로워·팔로잉 한 줄(routes/community/profiles.py get_followers·get_following) */
 export interface 팔로우사람 {
   user_id: number;
   username: string;

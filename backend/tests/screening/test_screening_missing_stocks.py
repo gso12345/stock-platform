@@ -19,7 +19,8 @@ from app.services.listings import us_listing as ul
 from app.services.market import share_classes as H
 from app.services.screening import service as S
 from app.services.screening import sources
-from app.services.screening.table import 만들기, 원천에서_낸값, 원천표
+from app.services.screening.table.build import 만들기, 원천에서_낸값
+from app.services.screening.table.history import 원천표
 from helpers import 한몸
 
 
@@ -257,7 +258,7 @@ class Test국내ETF목록:
 
 @pytest.fixture
 def ETF원천(monkeypatch):
-    from app.services.listings import ticker_service as T
+    T = 한몸("app.services.listings.ticker_service")
     R = 한몸("app.services.market.ranking_service")
     cache.set(R.US_ROWS_CK, [
         {"symbol": "SPY", "name": "SPDR S&P 500 ETF Trust", "price": 739.0, "change_rate": 0.5, "volume": 6e7,

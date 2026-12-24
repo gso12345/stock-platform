@@ -13,8 +13,10 @@
 import gc
 
 import pytest
+from helpers import 한몸
 
-from app.services.listings import ticker_service as ts
+ts = 한몸("app.services.listings.ticker_service")
+
 
 
 @pytest.fixture

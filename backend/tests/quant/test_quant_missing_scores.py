@@ -350,7 +350,7 @@ class Test국내_꼬리:
 
     def test_새로_읽은_종목_목록을_따른다(self, monkeypatch):
         """내장 목록에 없는 코스닥 종목 — DB·pykrx 로 읽은 목록이 바뀌면 표도 다시 만든다."""
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("990001", "KS") == "990001.KS"
         monkeypatch.setattr(T, "_kr_db", [
@@ -363,7 +363,7 @@ class Test국내_꼬리:
         assert _resolve_kr_symbol("990003", "KS") == "990003.KS"
 
     def test_목록을_못_읽어도_스크리닝_국내_목록은_맞힌다(self, monkeypatch):
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         from app.services.market.yf_service.symbols import _resolve_kr_symbol
         monkeypatch.setattr(T, "_kr_db", [])
         monkeypatch.setattr(T, "KR_TICKERS_BUILTIN", [])
@@ -393,7 +393,7 @@ class Test국내_꼬리:
 
     def test_펀더멘털도_코스닥_이름으로_받는다(self, monkeypatch):
         from app.services.fundamentals import fundamentals_service as FS
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         from app.services.market.yf_service.screening_scan import yf_service
         받은이름 = []
 

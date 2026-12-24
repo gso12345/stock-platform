@@ -16,7 +16,8 @@ import pytest
 from app.core import health
 from app.services.market import foreign_cap as F
 from app.services.screening import service as S
-from app.services.screening.table import 만들기, 원천표
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.history import 원천표
 from helpers import 한몸
 
 R = 한몸("app.services.market.ranking_service")

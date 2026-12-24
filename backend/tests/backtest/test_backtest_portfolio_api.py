@@ -189,7 +189,7 @@ class Test예외_처리기가_스스로_터지지_않는다:
     def test_로거가_정의돼_있다(self):
         R = 한몸("app.api.routes.backtest")
         assert hasattr(R, "log"), \
-            ("backtest.py 에 log 가 없다. 시세 실패를 적으려다 NameError 가 "
+            ("routes/backtest 에 log 가 없다. 시세 실패를 적으려다 NameError 가 "
              "나서 500 이 된다 — 실제로 그렇게 났었다.")
 
     def test_모든_except_가_실제로_불러_봐도_안_터진다(self, client, monkeypatch):

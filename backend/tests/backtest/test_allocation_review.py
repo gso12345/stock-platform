@@ -20,8 +20,9 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.services.backtest import portfolio_backtest as PB
 from helpers import 한몸
+
+PB = 한몸("app.services.backtest.portfolio_backtest")
 
 
 def 장날(부터: date, 까지: date) -> list[date]:

@@ -254,7 +254,7 @@ export interface 대시보드응답 {
  *  처음엔 필드 이름을 짐작해서 적었는데(next_date, eps_actual) 서버가
  *  주는 것과 달랐다. 타입을 붙이자마자 빌드가 그 자리를 전부 짚어 줬다 —
  *  any 로 두면 화면이 조용히 빈칸을 그리고 아무도 모른다.
- *  아래는 backend/app/api/routes/stocks.py 의 earnings 응답 그대로다. */
+ *  아래는 backend/app/api/routes/stocks/analyst.py 의 earnings 응답 그대로다. */
 export interface 실적응답 {
   /** 지난 실적. 연 단위이고 매출·순이익이 함께 온다 */
   history: { period: string; revenue: number; earnings: number }[];

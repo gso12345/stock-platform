@@ -11,8 +11,10 @@ import inspect
 import pytest
 
 from app.api.routes.admin.system import get_runtime
-from app.services import scheduler
 from app.services.market import watched
+from helpers import 한몸
+
+scheduler = 한몸("app.services.scheduler")
 
 
 @pytest.fixture
@@ -66,7 +68,7 @@ class Test백그라운드_상태:
     def test_구현이_실제_태스크_목록을_읽는다(self):
         # 고정값을 돌려주면 화면은 늘 정상으로 보인다
         src = inspect.getsource(get_runtime)
-        assert "scheduler._tasks" in src
+        assert "백그라운드._tasks" in src
 
 
 class Test운영_판단에_필요한_값:

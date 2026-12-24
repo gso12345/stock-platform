@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.services.portfolio import portfolio_snapshot as PS
+from helpers import 원문
 
 
 class _항목:
@@ -366,9 +367,7 @@ class Test찍기:
 
 class Test배관:
     def test_주기_갱신이_자산을_기록한다(self):
-        import inspect
-        from app.services import scheduler as S
-        본문 = inspect.getsource(S)
+        본문 = 원문("app.services.scheduler")
         assert "portfolio_snapshot" in 본문 and "찍기" in 본문
 
     def test_기록은_캐시만_읽는다(self):

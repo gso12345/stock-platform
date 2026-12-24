@@ -474,7 +474,7 @@ def _아는종목() -> tuple[set[str], set[str]]:
     get_kr_db() 는 비어 있으면 바깥에서 받아 오므로 쓰지 않는다"""
     try:
         from app.services.listings import ticker_service as ts
-        국내 = {str(r.get("c") or "").upper() for r in (ts._kr_db or ts.KR_TICKERS_BUILTIN)}
+        국내 = {str(r.get("c") or "").upper() for r in ts.들고있는_국내()}
         미국 = {str(r.get("s") or "").upper() for r in ts.get_us_db() if r.get("m") in ("US", "ETF")}
         return 국내 - {""}, 미국 - {""}
     except Exception:

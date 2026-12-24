@@ -24,9 +24,11 @@ from app.main import app
 from app.services.fundamentals import fundamentals_service as FS
 from app.services.market import yahoo_financials as Y
 from app.services.market.finnhub_service import FinnhubService, _미국시세_것만, finnhub_service
-from app.services.screening import service as 스크리닝, table
+from app.services.screening import service as 스크리닝
 from test_yahoo_financials import _가짜야후, _분기들, _시계열답, _초, _한벌, _해들
 from helpers import 한몸
+
+table = 한몸("app.services.screening.table")
 
 YS = 한몸("app.services.market.yf_service")
 

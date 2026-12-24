@@ -221,7 +221,7 @@ class Test화면에_붙어_있는가:
 
     def test_지수도_검사를_지난다(self):
         import inspect
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         본문 = inspect.getsource(S.refresh_kr_indices)
         assert "지수_확인" in 본문
 

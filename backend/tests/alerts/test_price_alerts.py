@@ -19,7 +19,7 @@ import pytest
 
 from app.services import alert_checker as A
 from app.api.routes import alerts as R
-from helpers import 한몸
+from helpers import 원문, 한몸
 
 
 # ── 대역 ──────────────────────────────────────────────────────
@@ -454,9 +454,7 @@ class Test알림함에_실린다:
         assert '_add_col_if_missing("notifications", "market"' in 본문
 
     def test_주기_갱신이_알림을_확인한다(self):
-        import inspect
-        from app.services import scheduler as S
-        본문 = inspect.getsource(S)
+        본문 = 원문("app.services.scheduler")
         assert "alert_checker" in 본문 and "확인하기" in 본문
 
 

@@ -9,8 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.listings import ticker_service as ts
 from helpers import 한몸
+
+ts = 한몸("app.services.listings.ticker_service")
 
 
 @pytest.fixture

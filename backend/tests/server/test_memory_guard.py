@@ -105,8 +105,7 @@ def test_훑을_양을_인자로_받는다():
 
 
 def test_시작_프리페치가_여유를_먼저_본다():
-    본문 = open(os.path.join(os.path.dirname(__file__), "..", "..",
-                             "app", "services", "scheduler.py"), encoding="utf-8").read()
+    본문 = 원문("app.services.scheduler")
     코드만 = "\n".join(l for l in 본문.split("\n") if not l.strip().startswith("#"))
     시작블록 = 코드만[코드만.index("async def run_startup_prefetch"):]
     시작블록 = 시작블록[:시작블록.index("HEAVY_PREFETCH")]
@@ -137,7 +136,7 @@ def test_멈춘_자리를_커서에_남긴다():
 def test_아는_코드로_바로_받는다():
     """이름 대조는 KRX 가 표기를 조금만 바꿔도 못 찾는다.
     코드는 안 바뀌므로 그걸 먼저 건다."""
-    from app.services.market import price_fetcher as pf
+    pf = 한몸("app.services.market.price_fetcher")
     assert pf.PYKRX_INDEX_TICKER["KOSPI"] == "1001"
     assert pf.PYKRX_INDEX_TICKER["KOSDAQ"] == "2001"
     assert pf.PYKRX_INDEX_TICKER["KOSPI200"] == "1028"
@@ -145,8 +144,7 @@ def test_아는_코드로_바로_받는다():
 
 def test_코드가_안_통하면_이름으로_찾는다():
     """없던 실패가 생기면 안 된다 — 예전 길이 그대로 남아 있어야 한다."""
-    본문 = open(os.path.join(os.path.dirname(__file__), "..", "..",
-                             "app", "services", "market", "price_fetcher.py"), encoding="utf-8").read()
+    본문 = 원문("app.services.market.price_fetcher")
     몸통 = 본문[본문.index("def fetch_pykrx_index"):]
     몸통 = 몸통[:몸통.index("\ndef ", 10)]
     assert "PYKRX_INDEX_TICKER" in 몸통

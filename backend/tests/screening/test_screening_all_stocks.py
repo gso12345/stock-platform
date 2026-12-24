@@ -32,7 +32,8 @@ from app.core.cache import cache
 from app.main import app
 from app.services.screening import service as S
 from app.services.screening import sources, store
-from app.services.screening.table import 만들기, 원천표
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.history import 원천표
 from helpers import 한몸
 
 
@@ -372,7 +373,7 @@ class Test_환율:
     """해외 회사 장부 돈 → 달러(야후 spark 의 TWDUSD=X …). 운영에서 야후 상세가 막혀도 spark 는 된다"""
 
     def test_돈마다_마지막_종가(self, monkeypatch):
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         물음: list = []
 
         async def 가짜(심볼들, 기간="1y"):
@@ -385,7 +386,7 @@ class Test_환율:
         assert 물음 == [(["EURUSD=X", "JPYUSD=X", "KRWUSD=X", "TWDUSD=X"], "5d")], "달러는 묻지 않는다"
 
     def test_못_받으면_None(self, monkeypatch):
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
 
         async def 빈(심볼들, 기간="1y"):
             return {}
@@ -497,7 +498,7 @@ class Test_나스닥_분류:
 
     def test_기초_줄과_표에_상장한_해(self, monkeypatch):
         R = 한몸("app.services.market.ranking_service")
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         cache.set(R.US_ROWS_CK, [{"symbol": "SPCX", "name": "SpaceX", "price": 161.0, "market_cap": 2e12}], 60)
         monkeypatch.setattr(T, "_us_db", [{"s": "SPCX", "n": "Space Exploration Technologies", "x": "NASDAQ", "m": "US"}])
         monkeypatch.setattr(R, "나스닥_분류", lambda: {})
@@ -765,7 +766,7 @@ class Test표_미국:
         assert r["YAH"]["eps_hist"] == [0.4, 0.5] and "eps_basis" not in r["YAH"], "야후 흐름을 쓰는 줄은 어림이 아니다"
 
     def test_회사이름과_형제_티커(self):
-        from app.services.screening.table import _회사이름, _형제티커인가
+        from app.services.screening.table.corrections import _회사이름, _형제티커인가
         assert _회사이름("Alphabet Inc. Class C Capital Stock") == _회사이름("Alphabet Inc.") == "alphabet"
         assert _회사이름("Berkshire Hathaway Inc. Class B Common Stock") == "berkshire hathaway"
         assert _회사이름("HSBC Holdings plc American Depositary Shares") == "hsbc holdings"
@@ -1031,7 +1032,7 @@ class Test기초줄:
 
     def test_미국은_주식만_한글_이름_나스닥_분류(self, monkeypatch):
         R = 한몸("app.services.market.ranking_service")
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         cache.set(R.US_ROWS_CK, [
             {"symbol": "NVDA", "name": "NVIDIA", "price": 100.0, "market_cap": 2e12},
             {"symbol": "ZZZZ", "name": "Tiny Co", "price": 1.0, "market_cap": 1e6},
@@ -1483,7 +1484,7 @@ class Test_네이버_연간:
 
     def test_종목_응답에_연간_실적을_붙인다(self, monkeypatch):
         from app.core import health
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         import httpx as _httpx
 
         async def 하나(cl, code):
@@ -1499,7 +1500,7 @@ class Test_네이버_연간:
 
 
 def test_네이버_종목_응답에서_스크리닝_칸만_담고_52주_고저는_이름을_바꾼다(monkeypatch):
-    from app.services.market import price_fetcher
+    price_fetcher = 한몸("app.services.market.price_fetcher")
     import httpx as _httpx
 
     async def 하나(cl, code):
@@ -1658,7 +1659,7 @@ class Test한종목_원천:
         import ast
         import inspect
         import textwrap
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         나무 = ast.parse(textwrap.dedent(inspect.getsource(scheduler.periodic_refresh)))
         갈래 = [n for n in ast.walk(나무) if isinstance(n, ast.If) and "counter" in ast.unparse(n.test)
               and "원천_돌리기" in ast.unparse(n)]

@@ -66,7 +66,7 @@ def _야후_쉼_풀기():
     몇 분 쉬기로 하면, 그 뒤 검사들이 가짜로 바꿔 둔 길까지 건너뛴다."""
     def 풀기():
         try:
-            from app.services.market import price_fetcher as pf
+            pf = 한몸("app.services.market.price_fetcher")
             pf._인증_막힌때 = 0.0
             pf._맨몸_막힌때 = 0.0
             pf._spark_막힌때 = 0.0
@@ -112,7 +112,7 @@ def _요청제한_비우기():
     _제한_비우기()
     T = None
     try:
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         원래 = T.상장_확인
         T.상장_확인 = False
     except Exception:
@@ -164,7 +164,7 @@ def _해외_한글이름_되돌리기():
     가짜 이름({"AAA": "에이"})을 넣으면(_넣기 → set_ko_names) 그 뒤 검사들이 그 이름을 보게 된다 — 단독으로는 통과하고
     전체로 돌리면 깨진다"""
     try:
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
     except Exception:
         yield
         return

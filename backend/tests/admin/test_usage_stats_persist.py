@@ -214,7 +214,7 @@ class Test언제_저장하는가:
 
     @staticmethod
     def _루프():
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         return ast.parse(textwrap.dedent(inspect.getsource(scheduler.periodic_refresh)))
 
     def test_1분마다_저장한다(self):

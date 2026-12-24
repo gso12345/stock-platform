@@ -605,7 +605,7 @@ class Test공모주_아침:
         """주기 갱신(periodic_refresh)은 사람이 10분 안 쓰면 쉰다 — 아무도 안 쓰는 이른 아침에 거기 두면
         알림이 안 나갔다. 쉬지 않는 가격 알림 루프가 30초마다 본다"""
         import inspect
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         assert "push_service.아침_챙기기" in inspect.getsource(S.가격알림_루프)
         assert S.알림_확인_간격 <= 60, "8:30~9:00 의 30분 안에 넉넉히 여러 번 봐야 한다"
 

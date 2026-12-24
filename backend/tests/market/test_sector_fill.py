@@ -42,5 +42,5 @@ def test_분류표가_먼저_비었거나_Miscellaneous_면_보충표():
 
 
 def test_보충표의_업종은_다_나스닥_이름이라_한글로_바뀐다():
-    from app.services.screening.table import 나스닥업종_한글
+    from app.services.screening.table.columns import 나스닥업종_한글
     assert set(보충.보충표.values()) <= set(나스닥업종_한글) - {"Miscellaneous"}

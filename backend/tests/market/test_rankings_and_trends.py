@@ -16,8 +16,9 @@ import time
 import pytest
 
 from app.core import trends
-from app.services import scheduler
 from helpers import 한몸
+
+scheduler = 한몸("app.services.scheduler")
 
 rs = 한몸("app.services.market.ranking_service")
 
@@ -346,28 +347,26 @@ class Test검색_트렌드_종목명:
         yield
 
     def test_이름_없이_들어와도_서버가_채워_준다(self, monkeypatch):
-        monkeypatch.setattr(
-            "app.services.listings.ticker_service.get_kr_db",
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db",
             lambda: [{"s": "005930.KS", "c": "005930", "n": "삼성전자", "x": "KOSPI"}])
         trends.track_search("005930", "", "KR")
         assert trends.get_search_trends()[0]["name"] == "삼성전자"
 
     def test_접미사가_붙어_와도_찾는다(self, monkeypatch):
         """화면은 '005930', 종목 목록은 '005930.KS' 를 쓴다"""
-        monkeypatch.setattr(
-            "app.services.listings.ticker_service.get_kr_db",
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db",
             lambda: [{"s": "005930.KS", "c": "005930", "n": "삼성전자", "x": "KOSPI"}])
         trends.track_search("005930.KS", "", "KR")
         assert trends.get_search_trends()[0]["name"] == "삼성전자"
 
     def test_브라우저가_보낸_이름이_있으면_그걸_쓴다(self, monkeypatch):
-        monkeypatch.setattr("app.services.listings.ticker_service.get_kr_db",
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db",
                             lambda: [{"s": "005930.KS", "c": "005930", "n": "삼성전자"}])
         trends.track_search("005930", "삼성전자(보통주)", "KR")
         assert trends.get_search_trends()[0]["name"] == "삼성전자(보통주)"
 
     def test_모르는_종목이면_코드만_남기고_터지지_않는다(self, monkeypatch):
-        monkeypatch.setattr("app.services.listings.ticker_service.get_kr_db", lambda: [])
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db", lambda: [])
         trends.track_search("999999", "", "KR")
         r = trends.get_search_trends()[0]
         assert r["symbol"] == "999999" and r["name"] == ""
@@ -375,6 +374,6 @@ class Test검색_트렌드_종목명:
     def test_종목_목록을_못_읽어도_화면이_죽지_않는다(self, monkeypatch):
         def 터짐():
             raise RuntimeError("DB 없음")
-        monkeypatch.setattr("app.services.listings.ticker_service.get_kr_db", 터짐)
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db", 터짐)
         trends.track_search("005930", "", "KR")
         assert trends.get_search_trends()[0]["name"] == ""

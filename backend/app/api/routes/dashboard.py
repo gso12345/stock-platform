@@ -42,12 +42,7 @@ from app.core.config import settings
 from app.services.market.market_extras.us_rates import get_eurkrw as 카드_원유로
 from app.services.market.market_extras.us_rates import get_jpykrw_100 as 카드_원100엔
 from app.services.market.market_extras.vkospi import vkospi_캐시 as 카드_vkospi
-from app.services.market.price_fetcher import (
-    fetch_naver_index_ohlcv,
-    fetch_pykrx_index_ohlcv,
-    get_eurkrw,
-    get_usdkrw,
-)
+from app.services.market.price_fetcher import fetch_naver_index_ohlcv, fetch_pykrx_index_ohlcv, get_eurkrw, get_usdkrw
 from app.services.market.ranking_service import CATEGORY_PATTERN, US_MIN_ROWS
 
 log = logging.getLogger(__name__)
@@ -113,7 +108,7 @@ async def _get_kr_index(name: str) -> dict:
 
 async def _refresh_indices_bg():
     """백그라운드 지수 전체 갱신 (non-blocking)"""
-    from app.services.scheduler import refresh_kr_indices, refresh_us_indices
+    from app.services.scheduler.indices import refresh_kr_indices, refresh_us_indices
     try:
         await asyncio.gather(refresh_kr_indices(), refresh_us_indices(), return_exceptions=True)
     except Exception:

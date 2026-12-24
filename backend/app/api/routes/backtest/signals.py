@@ -163,12 +163,8 @@ def _신호분석(곡선: list, 기준곡선: Optional[list], 자본: float) -> 
     '그냥 들고 있기' 도 같은 것을 재서 낙폭·해마다를 나란히 그린다(값이 없는 날은 빼고 잰다)."""
     from datetime import date as _date
 
-    from app.services.backtest.portfolio_backtest import (
-        _낙폭곡선,
-        _낙폭순위,
-        _달마다,
-        _해마다,
-    )
+    from app.services.backtest.portfolio_backtest.curves import _낙폭곡선
+    from app.services.backtest.portfolio_backtest.measures import _낙폭순위, _달마다, _해마다
 
     def _잴것(날들: list, 값들: list) -> dict:
         return {"drawdown": _낙폭곡선(날들, 값들), "drawdowns": _낙폭순위(날들, 값들),

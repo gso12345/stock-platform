@@ -1,0 +1,115 @@
+"""스크리닝 표 — 거르기·세우기는 배열로, 화면에 보낼 한 쪽만 dict 로."""
+from __future__ import annotations
+import math
+import re
+import time
+from app.core.lazy_modules import np, pd
+from app.services.screening.names_ko import 나라_이름, 산업_이름
+from .columns import _정수칸, 성장칸, 최근칸, 장부돈칸, 업종_한글
+from .history import _흐름_엮기
+
+
+class 스크리닝표:
+    """한 시장의 전 종목 표. 만든 뒤에는 바꾸지 않는다 — 새로 만들어 갈아 끼운다"""
+
+    def __init__(self, df: pd.DataFrame, 기초수: int = 0, 만든때: float | None = None,
+                 시총바꿈: dict[str, str] | None = None):
+        self.df = df
+        self.기초수 = 기초수
+        self.만든때 = 만든때 or time.time()
+        #: 시가총액을 달러로 바로잡은 해외 회사 → 까닭(바꾼 돈 또는 '닻') — 대시보드 해외 순위가 같은 값을 쓴다
+        self.시총바꿈 = dict(시총바꿈 or {})
+        self._고를값 = None
+
+    def __len__(self) -> int:
+        return len(self.df)
+
+    def 고를값들(self) -> dict:
+        """국가·섹터·산업·거래소 조건에 내놓을 값들 — 그 시장 전체에 실제로 있는 것만, 가나다(ABC)순"""
+        if self._고를값 is None:
+            self._고를값 = {
+                k: (sorted({v for v in self.df[k].tolist() if isinstance(v, str) and v})
+                    if k in self.df.columns else [])
+                for k in ("country", "sector", "industry", "exchange")}
+        return self._고를값
+
+    def _거름(self, filters: dict, q: str) -> np.ndarray:
+        df = self.df
+        고름 = np.ones(len(df), dtype=bool)
+        for 칸, 조건 in (filters or {}).items():
+            if 칸 not in df.columns:
+                return np.zeros(len(df), dtype=bool)        # 모르는 값 — 아무도 못 지난다
+            값 = df[칸]
+            if "eq" in 조건:
+                # 업종·나라는 한글로 바꿔 담는다 — 예전에 영문('Technology')으로 저장해 둔 보기도
+                # 같은 번역을 거쳐 맞춘다(안 그러면 저장한 보기가 조용히 0개가 된다)
+                바꿈 = {"sector": 업종_한글, "country": 나라_이름, "industry": 산업_이름}.get(칸)
+                목표 = 바꿈(조건["eq"]) if 바꿈 else 조건["eq"]
+                고름 &= (값 == 목표).to_numpy(dtype=bool)
+                continue
+            수 = pd.to_numeric(값, errors="coerce").to_numpy(dtype=float)
+            맞음 = ~np.isnan(수)                             # 값이 없으면 조건을 통과시키지 않는다
+            if "min" in 조건:
+                맞음 &= 수 >= 조건["min"]
+            if "max" in 조건:
+                맞음 &= 수 <= 조건["max"]
+            고름 &= 맞음
+        말들 = [m for m in (re.sub(r"\s+", "", 조각).lower() for 조각 in re.split(r"[,，]", q or "")) if m]
+        if 말들 and "_찾기" in df.columns:
+            글 = df["_찾기"]
+            맞음 = np.zeros(len(df), dtype=bool)
+            for m in 말들:
+                맞음 |= 글.str.contains(m, regex=False).to_numpy(dtype=bool)
+            고름 &= 맞음
+        return 고름
+
+    def 한줄(self, 종목: str) -> dict | None:
+        """한 종목의 줄(화면에 보내는 꼴) + 퀀트가 쓰는 전년 대비 성장률(성장칸)·최근칸·장부돈칸. 없으면 None"""
+        if 종목 not in self.df.index:
+            return None
+        r = {"symbol": 종목, **self.df.loc[종목].to_dict()}
+        줄 = _줄(r)
+        for k in (*성장칸, 최근칸):
+            v = r.get(k)
+            if isinstance(v, (int, float)) and math.isfinite(v):
+                줄[k] = float(v)
+        if isinstance(돈 := r.get(장부돈칸), str):
+            줄[장부돈칸] = 돈
+        return 줄
+
+    def 결과(self, filters: dict, q: str, 세울칸: str, 내림: bool, 앞: int, 몇: int) -> tuple[list[dict], int]:
+        """거르고 세운 뒤 앞(offset)부터 몇(limit) 줄. 값 없는 종목은 오름·내림 어느 쪽이든 맨 뒤
+        (예전엔 없는 값을 0 으로 쳐서, PER 낮은 순이면 PER 모르는 적자 기업이 1등부터 깔렸다)"""
+        고름 = self._거름(filters, q)
+        if "_숨김" in self.df.columns:
+            # 한 회사의 다른 종류(GOOG·BRK-A …) — 대표 줄 하나로 보인다(한줄 은 그대로 찾는다)
+            고름 &= ~self.df["_숨김"].fillna(False).to_numpy(dtype=bool)
+        자리 = np.flatnonzero(고름)
+        if 세울칸 in self.df.columns and len(자리):
+            값 = pd.to_numeric(self.df[세울칸], errors="coerce").to_numpy(dtype=float)[자리]
+            있음 = ~np.isnan(값)
+            순서 = np.argsort(-값[있음] if 내림 else 값[있음], kind="stable")
+            자리 = np.concatenate([자리[있음][순서], 자리[~있음]])
+        쪽 = self.df.iloc[자리[앞:앞 + 몇]].reset_index()
+        return [_줄(r) for r in 쪽.to_dict("records")], len(자리)
+
+
+def _줄(r: dict) -> dict:
+    out = {}
+    끝 = r.get("_흐름끝")
+    if isinstance(끝, float) and math.isfinite(끝):
+        out.update(_흐름_엮기(int(끝), r))
+    for k, v in r.items():
+        if k.startswith("_") or v is None:
+            continue
+        if isinstance(v, float):
+            if not math.isfinite(v):
+                continue
+            if k in _정수칸:
+                v = int(round(v))
+        elif isinstance(v, (np.floating, np.integer)):
+            v = v.item()
+            if isinstance(v, float) and not math.isfinite(v):
+                continue
+        out[k] = v
+    return out

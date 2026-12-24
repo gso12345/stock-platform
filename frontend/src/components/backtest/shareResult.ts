@@ -69,7 +69,7 @@ export function 공유주소(것: 공유할것, 바탕 = window.location.origin)
 
 /* ── 받은 것 검사 ── */
 const 날짜꼴 = /^\d{4}-\d{2}-\d{2}$/;
-/** 서버의 심볼 모양과 같다(backtest.py 심볼모양) */
+/** 서버의 심볼 모양과 같다(routes/backtest/schemas.py 심볼모양) */
 const 심볼꼴 = /^[A-Za-z0-9.^=\-가-힣]{1,20}$/;
 const 주기들: 주기[] = ["none", "monthly", "quarterly", "yearly"];
 const 벤치마크들: 벤치마크키[] = ["none", "spy", "qqq", "kospi_index", "kospi", "6040", "allweather"];

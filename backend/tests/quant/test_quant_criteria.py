@@ -23,7 +23,7 @@ import pytest
 from app.services.quant import quant_percentile_service as QP
 from app.services.quant import quant_score as QS
 from app.services.screening import service as S
-from app.services.screening.table import 스크리닝표
+from app.services.screening.table.table import 스크리닝표
 
 
 # ── 가짜 스크리닝 표 ─────────────────────────────────────────────
@@ -700,7 +700,8 @@ class Test시세_지표는_표에서:
         assert 줄["return_6m"] == round((종가.iloc[-1] / 여섯달전 - 1) * 100, 2)
 
     def test_표가_1년_시세_줄의_새_칸을_싣는다(self):
-        from app.services.screening.table import 만들기, 원천표
+        from app.services.screening.table.build import 만들기
+        from app.services.screening.table.history import 원천표
         시세 = 원천표("us_px", {"AAA": {"return_6m": 12.0, "ma200_dev": 3.5, "volatility": 28.0, "at": 1.0}})
         r = 만들기("US", [{"symbol": "AAA", "price": 90.0, "market_cap": 2.0}], [], {"us_px": 시세}).한줄("AAA")
         assert (r["return_6m"], r["ma200_dev"], r["volatility"]) == (12.0, 3.5, 28.0)
@@ -712,7 +713,7 @@ class Test시세_지표는_표에서:
     def test_옛_판_1년_시세_줄은_먼저_다시_받는다(self, monkeypatch):
         """새 칸이 없는 줄 — 받은 지 20시간이 안 됐어도 먼저 다시 받는다(안 그러면 배포 뒤 하루 가까이 국내 1년 수익률이 빈다)"""
         from app.services.screening import sources
-        from app.services.screening.table import 만들기
+        from app.services.screening.table.build import 만들기
         물음 = []
         monkeypatch.setattr(sources, "미국_시세흐름", lambda 심볼들: 물음.append(list(심볼들)) or {
             s: {"rsi": 50.0, "at": time.time()} for s in 심볼들})

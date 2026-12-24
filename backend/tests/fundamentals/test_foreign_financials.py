@@ -12,7 +12,9 @@ import pytest
 from app.services.market import yahoo_financials as 야후재무
 from app.services.screening import service as S
 from app.services.screening import sources
-from app.services.screening.table import 만들기, 원천표, 요약_묵음, 최근칸
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.history import 원천표
+from app.services.screening.table.columns import 요약_묵음, 최근칸
 
 환율표 = {"EUR": 1.2, "DKK": 0.15, "JPY": 0.0065, "TWD": 0.03, "INR": 0.011}
 

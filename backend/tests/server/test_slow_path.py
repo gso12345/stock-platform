@@ -22,8 +22,10 @@ import os
 
 
 from app.core.cache import cache
-from app.services.market import price_fetcher as pf
 from app.services import news_service as ns
+from helpers import 한몸
+
+pf = 한몸("app.services.market.price_fetcher")
 
 
 def 비우기():

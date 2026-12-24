@@ -97,10 +97,11 @@ def _us_search_terms(symbol: str, name: str | None) -> list[str]:
     # 위 표(33곳) 밖의 종목도 한글 기사에서 찾게 — 앱이 쓰는 한글 이름(별칭 → 네이버, ticker_service)을 더한다.
     # 예전엔 표에 없는 종목은 영문 이름·기호로만 맞춰 봐, 국내 언론사의 한글 기사가 거의 안 걸렸다
     try:
-        from app.services.listings import ticker_service as _종목목록
-        for 꼴 in _종목목록._기호꼴들(symbol):
-            terms.extend(_종목목록.KO_NAME_MAP.get(꼴, []))
-        if (한글 := _종목목록.ko_name(symbol)):
+        from app.services.listings.ticker_service.builtin import KO_NAME_MAP
+        from app.services.listings.ticker_service.korean_names import _기호꼴들, ko_name
+        for 꼴 in _기호꼴들(symbol):
+            terms.extend(KO_NAME_MAP.get(꼴, []))
+        if (한글 := ko_name(symbol)):
             terms.append(한글)
     except Exception:
         pass
@@ -149,9 +150,10 @@ def _영문검색이름(name: str | None) -> str | None:
 def _미국이름(symbol: str) -> str | None:
     """들고 있는 미국 종목 목록에서 영문 이름 — 새로 받지 않는다(요청 안에서 부른다)"""
     try:
-        from app.services.listings import ticker_service as _종목목록
-        꼴들 = set(_종목목록._기호꼴들(symbol))
-        for t in _종목목록._us_db or []:
+        from app.services.listings.ticker_service import get_us_db
+        from app.services.listings.ticker_service.korean_names import _기호꼴들
+        꼴들 = set(_기호꼴들(symbol))
+        for t in get_us_db() or []:
             if t.get("s") in 꼴들 and t.get("n"):
                 return t["n"]
     except Exception:
@@ -518,7 +520,7 @@ async def get_stock_news(
             # 시세를 아직 안 받은 종목 — 들고 있는 상장 목록에서 이름을 찾는다(새로 받지 않는다). 예전엔 곧장 코드로
             # 넘어가 '005930 주식 주가' 로 검색하고 종합피드는 코드로 맞춰 봐, 뉴스가 거의 안 나왔다
             from app.services.listings import ticker_service
-            for t in ticker_service._kr_db or ticker_service.KR_TICKERS_BUILTIN:
+            for t in ticker_service.들고있는_국내():
                 if str(t.get("c") or str(t.get("s") or "").split(".")[0]) == code6 and t.get("n"):
                     stock_name = t["n"]
                     break

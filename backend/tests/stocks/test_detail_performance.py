@@ -84,7 +84,7 @@ _표없는답 = {"timeseries": {"result": [{"meta": {"symbol": ["X"], "type": ["
 class Test국내_상세:
     @pytest.fixture
     def 네이버(self, monkeypatch):
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         불림 = []
 
         async def 가짜(code6):

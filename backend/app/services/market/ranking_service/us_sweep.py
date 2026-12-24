@@ -96,8 +96,8 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
     us_state._us_rows_refreshing = True
     try:
         from collections import Counter
-        from app.services.market.price_fetcher import fetch_yf_quotes
-        from app.services.market import market_hours, price_fetcher as _pf
+        from app.services.market.price_fetcher import fetch_yf_quotes, yahoo_quotes as 야후시세
+        from app.services.market import market_hours
 
         # 표를 쌓기 전에 DB 에 남긴 마지막 순위부터 깐다(프로세스당 한 번).
         # 시가총액을 아는 줄이 먼저 있어야, spark(시가총액 없음)로만 받는
@@ -152,7 +152,7 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
                 log.debug("미국 시세 묶음 실패: %s", type(e).__name__)
                 continue
             if 받음:
-                길[_pf.마지막_야후경로] += 1
+                길[야후시세.마지막_야후경로] += 1
                 if not us_state._한바퀴:
                     _확인하기(묶음, 받음)
             for sym, q in 받음.items():

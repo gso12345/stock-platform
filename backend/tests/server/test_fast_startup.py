@@ -22,6 +22,7 @@ from app.core import activity
 from app.core import lazy_modules as L
 from app.db import schema_stamp as 도장
 from app.services import keep_awake as 깨어있기
+from helpers import 한몸
 
 앱폴더 = Path(M.__file__).resolve().parent
 
@@ -304,6 +305,6 @@ class Test쓰레기_청소:
 
     def test_시작_프리페치가_라이브러리를_읽은_뒤에_얼린다(self):
         import inspect
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         글 = inspect.getsource(scheduler.run_startup_prefetch)
         assert 글.index("refresh_us_indices()") < 글.index("memory.얼리기") < 글.index("startup_jobs = []")

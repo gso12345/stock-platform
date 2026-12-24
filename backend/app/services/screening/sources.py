@@ -109,7 +109,8 @@ NAVER_연간 = "https://m.stock.naver.com/api/stock/{코드}/finance/annual"
 async def _네이버_여럿(코드들: list[str], 동시: int) -> dict[str, dict]:
     import httpx
     from app.core.http import SSL
-    from app.services.market.price_fetcher import NAVER_HEADERS, _fetch_naver_one
+    from app.services.market.price_fetcher import NAVER_HEADERS
+    from app.services.market.price_fetcher.naver_stocks import _fetch_naver_one
     sem = asyncio.Semaphore(동시)
     out: dict[str, dict] = {}
     async with httpx.AsyncClient(timeout=10, headers=NAVER_HEADERS, verify=SSL) as cl:

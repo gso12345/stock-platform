@@ -27,7 +27,7 @@ def us_universe() -> list[str]:
     목록을 못 받았으면(내장 182개로 떨어진 상태) 예전처럼 335개로 돈다 —
     적은 목록으로 도는 것과 아예 안 나오는 것 중에는 전자가 낫다.
     """
-    from app.services.scheduler import POPULAR_US
+    from app.services.scheduler.stocks import POPULAR_US
 
     """대표 ETF 를 앞줄에 함께 둔다.
 

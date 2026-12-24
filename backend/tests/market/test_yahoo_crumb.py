@@ -234,7 +234,7 @@ class Test열쇠를_이어_쓴다:
 def test_다른_길로_받는_시세도_거절되면_쉰다(monkeypatch):
     """열쇠 없이 묻는 묶음 시세(맨몸 배치)는 늘 401 이다 — 묶음마다 다시 묻지 않는다"""
     import asyncio
-    from app.services.market import price_fetcher as P
+    P = 한몸("app.services.market.price_fetcher")
     물음 = []
 
     class 클라이언트:
@@ -256,7 +256,7 @@ def test_다른_길로_받는_시세도_거절되면_쉰다(monkeypatch):
 def test_장전_장후_시세는_열쇠를_들고_묻는다(monkeypatch):
     """예전엔 열쇠 없이 물어 언제나 401 이었다"""
     import asyncio
-    from app.services.market import price_fetcher as P
+    P = 한몸("app.services.market.price_fetcher")
     받은 = []
 
     def 인증(심볼들, 칸들):

@@ -27,7 +27,7 @@ pct 는 안에서 key.lower() 를 하기 때문이다. 그래서 화면에는
 import asyncio
 
 
-from app.services.market.price_fetcher import _fetch_naver_one
+from app.services.market.price_fetcher.naver_stocks import _fetch_naver_one
 
 
 class _응답:
@@ -172,7 +172,7 @@ class Test원붙은값:
         assert 나온것["eps"] == 111 and 나온것["forward_eps"] == -118
 
     def test_큰_단위도_그대로(self):
-        from app.services.market.price_fetcher import _parse_kr_num
+        from app.services.market.price_fetcher.naver_stocks import _parse_kr_num
         assert _parse_kr_num("1,068조 6,997억") == 1068e12 + 6997e8
         assert _parse_kr_num("9,938억") == 9938e8
         assert _parse_kr_num("5,913원") == 5913

@@ -347,10 +347,11 @@ class Test깨어날때:
     def 기록(self, monkeypatch):
         """시작 프리페치가 부르는 것들을 가짜로 바꾸고 부른 순서를 남긴다."""
         import asyncio
-        from app.services import scheduler as S, news_service
+        from app.services import news_service
+        S = 한몸("app.services.scheduler")
         market_extras = 한몸("app.services.market.market_extras")
         ranking_service = 한몸("app.services.market.ranking_service")
-        from app.services.listings import ticker_service
+        ticker_service = 한몸("app.services.listings.ticker_service")
         순서: list[str] = []
 
         def 비동기(이름, 걸림=0.0):
@@ -589,7 +590,7 @@ class Test관심종목_시세:
 
     @pytest.fixture
     def 가짜네이버(self, monkeypatch):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         from app.core.cache import cache
         불림 = {"light": [], "full": []}
 
@@ -816,7 +817,7 @@ class Test깨어난_직후_지수:
 class Test지수_갱신은_한번에_하나:
     def test_동시에_불러도_한_번만_돈다(self, monkeypatch):
         import asyncio
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         횟수 = {"n": 0}
 
         async def 느린(*a, **k):
@@ -836,7 +837,7 @@ class Test지수_갱신은_한번에_하나:
 
     def test_기다리던_쪽이_취소돼도_갱신은_끝까지(self):
         import asyncio
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         끝남 = {"v": False}
 
         async def 느린():
@@ -856,7 +857,7 @@ class Test지수_갱신은_한번에_하나:
         assert 끝남["v"], "시한에 걸린 쪽이 갱신까지 죽였다"
 
     def test_지수_갱신에_씌워져_있다(self):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         assert S.refresh_kr_indices.__wrapped__ and S.refresh_us_indices.__wrapped__
 
 
@@ -1045,7 +1046,8 @@ class Test미국_상세_장외시세:
         from app.main import app
         from app.core.cache import cache
         from app.api.routes.stocks import price as P
-        from app.services.market import market_hours, price_fetcher
+        from app.services.market import market_hours
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         불림 = {"장외": 0}
         세션 = {"v": "regular"}
 
@@ -1099,7 +1101,7 @@ class Test미국_상세_장외시세:
     def test_못_받으면_한동안_다시_안_묻는다(self, 상세, monkeypatch):
         import time
         from app.core.cache import cache
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         c, 불림, 세션 = 상세
         세션["v"] = "after"
 

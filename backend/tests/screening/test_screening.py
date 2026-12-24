@@ -707,7 +707,7 @@ class Test서버를_붙잡지_않게:
         assert "US" not in 모듈._스크리닝_새로찍는중
 
     def test_묶음_시세는_막_받아_둔_시세를_다시_묻지_않고_국내외를_갈라_묻는다(self, monkeypatch):
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         물은해외: list = []
         물은국내: list = []
 
@@ -1013,7 +1013,7 @@ def test_프리셋_저장도_같은_검사를_한다():
 # ── ⑤ 정렬 ────────────────────────────────────────────────────
 
 def test_값_없는_종목은_오름차순이든_내림차순이든_맨_뒤():
-    from app.services.screening.table import 만들기
+    from app.services.screening.table.build import 만들기
     줄들 = [{"symbol": "a", "per": 10, "market_cap": 4}, {"symbol": "b", "per": None, "market_cap": 3},
             {"symbol": "c", "per": 5, "market_cap": 2}, {"symbol": "d", "market_cap": 1}]
     표 = 만들기("US", [], 줄들)
