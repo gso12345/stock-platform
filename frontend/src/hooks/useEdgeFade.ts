@@ -23,6 +23,7 @@ export function use끝흐림<T extends HTMLElement>(): [(el: T | null) => void, 
 
   // 내용(탭 개수·글자)이 바뀌면 넘침도 바뀐다 — 그릴 때마다 잰다. 한 줄의 폭만 읽어 가볍고, 값이 같으면
   // 다시 그리지 않는다
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 일부러 그릴 때마다 돈다
   useLayoutEffect(() => {
     if (줄) set쪽(넘친쪽재기(줄));
   });

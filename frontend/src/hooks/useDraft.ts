@@ -72,7 +72,7 @@ export function use임시저장<T>(열쇠: string, 값: T, 담을까: boolean) {
       } catch { /* 저장 공간이 꽉 찼거나 막혀 있다 */ }
     }, 담는간격);
     return () => { if (시계.current) clearTimeout(시계.current); };
-  }, [열쇠, JSON.stringify(값), 담을까]);
+  }, [열쇠, JSON.stringify(값), 담을까]); // eslint-disable-line react-hooks/exhaustive-deps -- 값은 내용으로 견준다
 
   /* 탭을 닫거나 새로고침할 때는 위 시계를 기다릴 수 없다.
      그 순간 바로 담는다.

@@ -1562,9 +1562,6 @@ class YFinanceService:
         cache.set(ck, v, 86400)
         return v
 
-    def screen_stocks(self, market: str, filters: dict) -> list:
-        return [r for r in self.스크리닝_전체(market) if self._apply_filters(r, filters)]
-
     def _스크리닝_전체_새로(self, market: str, 흐름채우기: bool = False) -> list:
         """시장 전체를 새로 훑는다. 잠금을 잡은 쪽만 부른다.
 
@@ -1826,21 +1823,6 @@ class YFinanceService:
         except Exception:
             pass
         return out
-
-    def _apply_filters(self, stock: dict, filters: dict) -> bool:
-        for key, condition in filters.items():
-            value = stock.get(key)
-            #: 값이 없는 종목은 조건을 **통과시키지 않는다.** PER 10 이하를
-            #  찾는데 PER 모르는 종목이 끼면 조건이 거짓말이 된다.
-            if value is None:
-                return False
-            if "eq" in condition and value != condition["eq"]:
-                return False
-            if "min" in condition and value < condition["min"]:
-                return False
-            if "max" in condition and value > condition["max"]:
-                return False
-        return True
 
 
 yf_service = YFinanceService()

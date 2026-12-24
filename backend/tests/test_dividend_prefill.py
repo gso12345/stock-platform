@@ -38,7 +38,6 @@ def _DB흉내(monkeypatch, 보유, 관심=()):
 
     class _세션:
         def query(self, *cols):
-            from app.models.stock import PortfolioItem
             첫 = cols[0]
             이름 = getattr(getattr(첫, "class_", None), "__name__", "")
             if 이름 == "PortfolioItem":

@@ -154,8 +154,8 @@ class Test실제로_불러본다:
                     "change_rate": 1.26, "name": "삼성전자", "currency": "KRW"}
 
         monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
-        S.cache.delete(f"price:005930")
-        S.cache.delete(f"fund:005930")
+        S.cache.delete("price:005930")
+        S.cache.delete("fund:005930")
         S.cache.delete(_지표열쇠("005930", "KR"))
         return S
 

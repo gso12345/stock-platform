@@ -57,7 +57,7 @@ def test_벤치는_남긴_날짜에_맞추고_없는날은_그전_값을_쓴다(
                      {"date": "2020-01-08", "value": 4}]
 
 
-def test_실제_응답이_작아지고_마지막_점이_최종평가액이다(client):
+def test_실제_응답이_작아지고_마지막_점이_최종평가액이다(client):  # noqa: F811 — 위에서 들여온 준비물
     r = client.post("/api/v1/backtest/portfolio", json=몸(benchmark="spy"))
     assert r.status_code == 200, r.text
     결과 = r.json()

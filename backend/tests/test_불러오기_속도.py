@@ -1355,20 +1355,20 @@ class Test스크리닝_사진:
 
     def test_사진이_있으면_다시_묻지_않는다(self, 야후):
         Y, 불림 = 야후
-        Y.yf_service.screen_stocks("US", {})
-        Y.yf_service.screen_stocks("US", {"per": {"min": 0}})
-        assert 불림["n"] == 3, "조건만 바꿨는데 300종목을 다시 물었다"
+        Y.yf_service.스크리닝_전체("US")
+        Y.yf_service.스크리닝_전체("US")
+        assert 불림["n"] == 3, "다시 열었는데 300종목을 다시 물었다"
 
     def test_오래됐으면_지난_사진으로_곧바로_답하고_뒤에서_새로(self, 야후, monkeypatch):
         import time
         Y, 불림 = 야후
-        Y.yf_service.screen_stocks("US", {})
+        Y.yf_service.스크리닝_전체("US")
         줄들, _ = Y._스크리닝_사진["US"]
         Y._스크리닝_사진["US"] = (줄들, time.time() - 4000)          # 30분이 지났다
         Y._통째_해본때["US"] -= 4000
         불림["늦음"], 불림["값"] = 0.3, 2.0
         t = time.perf_counter()
-        결과 = Y.yf_service.screen_stocks("US", {})
+        결과 = Y.yf_service.스크리닝_전체("US")
         assert time.perf_counter() - t < 0.1, "새로 찍는 것을 기다렸다"
         assert [r["per"] for r in 결과] == [1.0, 1.0, 1.0]          # 지난 사진
         for _ in range(40):
@@ -1379,10 +1379,10 @@ class Test스크리닝_사진:
 
     def test_서버가_깨도_DB_의_사진으로_답한다(self, 야후):
         Y, 불림 = 야후
-        Y.yf_service.screen_stocks("US", {})
+        Y.yf_service.스크리닝_전체("US")
         Y._스크리닝_사진.clear()                                   # 메모리가 비었다(서버가 깼다)
         불림["n"] = 0
-        결과 = Y.yf_service.screen_stocks("US", {})
+        결과 = Y.yf_service.스크리닝_전체("US")
         assert len(결과) == 3 and 불림["n"] == 0
 
     def test_사진이_없을_때_여럿이_눌러도_한_번만_찍는다(self, 야후):
@@ -1392,27 +1392,27 @@ class Test스크리닝_사진:
         Y, 불림 = 야후
         불림["늦음"] = 0.2
         결과들 = []
-        스레드들 = [threading.Thread(target=lambda: 결과들.append(Y.yf_service.screen_stocks("US", {})))
+        스레드들 = [threading.Thread(target=lambda: 결과들.append(Y.yf_service.스크리닝_전체("US")))
                     for _ in range(4)]
         for t in 스레드들: t.start()
         for t in 스레드들: t.join()
         assert 불림["n"] == 3, "여럿이 눌렀다고 시장 전체를 여러 번 받았다"
         assert any(len(r) == 3 for r in 결과들), "짓기 시작한 사람이 다 지어질 때까지 기다리지 않았다"
-        assert len(Y.yf_service.screen_stocks("US", {})) == 3 and 불림["n"] == 3
+        assert len(Y.yf_service.스크리닝_전체("US")) == 3 and 불림["n"] == 3
 
     def test_오래된_DB_사진은_안_쓴다(self, 야후):
         from datetime import datetime, timedelta
         from app.db.database import SessionLocal
         from app.models.stock import ScreeningSnapshot
         Y, 불림 = 야후
-        Y.yf_service.screen_stocks("US", {})
+        Y.yf_service.스크리닝_전체("US")
         db = SessionLocal()
         db.query(ScreeningSnapshot).filter_by(market="US").update(
             {"fetched_at": datetime.utcnow() - timedelta(days=8)})
         db.commit(); db.close()
         Y._스크리닝_사진.clear()
         불림["n"] = 0
-        Y.yf_service.screen_stocks("US", {})
+        Y.yf_service.스크리닝_전체("US")
         assert 불림["n"] == 3
 
 

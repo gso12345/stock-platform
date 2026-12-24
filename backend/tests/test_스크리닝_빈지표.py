@@ -14,7 +14,6 @@ import json
 import time
 from datetime import date
 
-import pandas as pd
 import pytest
 
 from app.services.screening import names_ko as N

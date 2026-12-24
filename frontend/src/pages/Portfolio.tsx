@@ -229,7 +229,7 @@ export default function Portfolio() {
     if (selectedPortfolioId !== "all" && !portfolios.some((p) => p.id === selectedPortfolioId)) {
       setSelectedPortfolioId("all");
     }
-  }, [isLoggedIn, portfolios, selectedPortfolioId]);
+  }, [isLoggedIn, portfolios, selectedPortfolioId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isAllView = selectedPortfolioId === "all";
   /* count 가 하나라도 비면 합계 전체가 NaN 이 되어 탭에 '전체 (NaN)' 이
@@ -837,7 +837,7 @@ export default function Portfolio() {
   /* ── 전체 보기를 벗어나면 포트폴리오별 비중 탭에 머물러 있지 않도록 ── */
   useEffect(() => {
     if (!isAllView && chartMode === "portfolio") setChartMode("stock");
-  }, [isAllView, chartMode]);
+  }, [isAllView, chartMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const 보일탭들 = useMemo(() => 모든탭.map((t) => ({ id: t, label: t })), []);
 

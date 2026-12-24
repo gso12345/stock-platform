@@ -404,7 +404,7 @@ class Test나눠_훑는가:
         assert len(받은) == 400, f"끝자락에서 {len(받은)}개만 받았다"
 
     def test_요청_한_번에_담는_수가_주소_길이를_넘지_않는다(self, monkeypatch):
-        받은 = self._준비(monkeypatch, 5000, 훑는양=400)
+        self._준비(monkeypatch, 5000, 훑는양=400)
         묶음들 = []
         import app.services.market.price_fetcher as PF
 

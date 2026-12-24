@@ -12,7 +12,6 @@
 
 여기서 못 박는 것은 그 셋이다.
 """
-import os
 
 import pytest
 

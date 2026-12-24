@@ -653,11 +653,6 @@ async def _fetch_naver_fx(naver_symbol: str, display_name: str, symbol: str) -> 
     return None
 
 
-async def fetch_naver_exchange() -> dict | None:
-    """하위호환 래퍼 — USD/KRW 전용"""
-    return await _fetch_naver_fx("FX_USDKRW", "원/달러 환율", "USDKRW")
-
-
 # ── Yahoo Finance — 미국 주식 ──────────────────────────────
 # v7/quote 가 검증하는 화이트리스트. 항목을 추가하면 요청 전체가 빈 응답으로
 # 실패한다 — 프리/애프터마켓 등이 필요하면 fetch_yf_quote_extended(단건)를 쓸 것

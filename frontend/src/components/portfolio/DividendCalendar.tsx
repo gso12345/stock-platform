@@ -580,7 +580,6 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
   const [펼친것, set펼친것] = useState<Set<string>>(() => new Set());
   const 펴기 = (키: string) => set펼친것((앞) => {
     const 뒤 = new Set(앞);
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
     뒤.has(키) ? 뒤.delete(키) : 뒤.add(키);
     return 뒤;
   });

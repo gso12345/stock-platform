@@ -1,3 +1,5 @@
-# 개발·테스트 전용 — 배포(render.yaml)는 requirements.txt만 설치한다
+# 개발·시험 전용 — 배포(render.yaml)는 requirements.txt 만 설치한다
 -r requirements.txt
 pytest==9.1.1
+# 코드 검사(ruff.toml) — `ruff check .`
+ruff==0.17.8

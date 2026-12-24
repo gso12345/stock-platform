@@ -815,7 +815,6 @@ async def ws_prices(
     interval: int = Query(default=15, ge=5, le=60),
     token: str = Query(default=""),
 ):
-    import re as _re
     raw_syms = [s.strip() for s in symbols.split(",") if s.strip()][:MAX_STREAM_SYMBOLS]
     raw_mkts = [m.strip() for m in markets.split(",") if m.strip()]
 

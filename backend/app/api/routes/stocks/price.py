@@ -167,7 +167,6 @@ async def _봉_새로(market, symbol, period, interval, ck, 보관) -> "bytes | 
 
 async def _ohlcv(market: str, symbol: str, period: str, interval: str) -> list:
     """원천에서 봉을 받는다(캐시는 부른 쪽이 눌러서 한 겹만 담는다). 못 받으면 빈 목록."""
-    is_intraday = interval in _분봉
     is_annual = interval == "1y"
     # yfinance는 1y interval을 지원하지 않으므로 1mo로 가져와서 연봉으로 리샘플링
     yf_interval_mapped = "1mo" if is_annual else interval

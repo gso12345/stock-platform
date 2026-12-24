@@ -25,9 +25,7 @@ pct 는 안에서 key.lower() 를 하기 때문이다. 그래서 화면에는
 그대로 태운다. 담는 쪽과 꺼내는 쪽의 대소문자가 어긋나면 걸린다.
 """
 import asyncio
-import json
 
-import pytest
 
 from app.services.market.price_fetcher import _fetch_naver_one
 

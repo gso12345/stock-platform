@@ -977,6 +977,18 @@ class Test표_공통:
         assert not {r["symbol"] for r in 첫} & {r["symbol"] for r in 둘}
         assert 표.결과({}, "", "market_cap", True, 300, 100) == ([], 250)
 
+    def test_거르기_최소_최대_같음_그리고_모름은_탈락(self):
+        표 = 만들기("US", [], [{"symbol": "A", "price": 1.0, "per": 10.0, "sector": "Technology"},
+                          {"symbol": "B", "price": 1.0, "per": 20.0, "sector": "Energy"},
+                          {"symbol": "C", "price": 1.0, "sector": "Technology"}])
+
+        def 남은(조건: dict) -> set:
+            return {r["symbol"] for r in 표.결과(조건, "", "price", True, 0, 9)[0]}
+        assert 남은({"per": {"min": 5, "max": 15}}) == {"A"}
+        assert 남은({"per": {"max": 15}}) == {"A"}, "PER 을 모르는 종목이 끼면 조건이 거짓말이 된다"
+        assert 남은({"per": {"min": 15}}) == {"B"}
+        assert 남은({"sector": {"eq": "Technology"}}) == {"A", "C"}
+
     def test_모르는_칸으로_거르면_아무도_못_지난다(self):
         표 = 만들기("US", [{"symbol": "AAA", "price": 1.0}], [])
         assert 표.결과({"per": {"max": 10}}, "", "price", True, 0, 9) == ([], 0)

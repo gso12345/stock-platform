@@ -207,7 +207,7 @@ class Test지수_차트:
         assert all(len(x) == 5 for x in 결과) and 부름["야후"] == 1, "동시에 온 같은 차트를 따로따로 받았다"
 
     def test_눌러_둔_바이트로_답하고_NaN_봉은_뺀다(self, 차트):
-        import gzip, json as _json
+        import json as _json
         부름, 상태 = 차트
         봉 = _봉(4)
         봉[1]["open"] = float("nan")

@@ -4,7 +4,6 @@
 - 해외: Finnhub/yfinance (지수) → demo 폴백
 """
 from fastapi import APIRouter, Path, Query, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
 from slowapi import Limiter
 import asyncio
 import gzip as _gzip

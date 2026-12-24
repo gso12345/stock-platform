@@ -43,5 +43,3 @@ export const 종목상세본문 = 본문;
 /** 주석·설명글이 검사에 걸리지 않게 걷어낸다 */
 export const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-
-export const 종목상세코드 = 코드만(종목상세원문);

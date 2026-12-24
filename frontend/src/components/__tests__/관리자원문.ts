@@ -32,12 +32,3 @@ export function 관리자원문(): string {
   if (파일.length < 5) throw new Error(`관리자 조각을 못 찾았다: ${파일.length}개`);
   return 파일.map((p) => fs.readFileSync(p, "utf-8")).join("\n");
 }
-
-/** 주석·문서화 문자열을 걷어낸 원문.
- *  무엇을 왜 그만뒀는지 주석에 적어 두므로, 그걸 현재 코드로 착각하면
- *  멀쩡한 구현이 걸린다. */
-export function 관리자코드(): string {
-  return 관리자원문()
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-}

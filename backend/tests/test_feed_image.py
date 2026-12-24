@@ -19,7 +19,6 @@ DB 쪽은 이미 손봤다(인덱스도 있고 공통 부분은 캐시한다). �
 """
 import base64
 
-import pytest
 
 from app.api.routes import community as C
 

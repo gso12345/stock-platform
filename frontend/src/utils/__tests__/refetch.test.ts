@@ -145,9 +145,7 @@ describe("실제로 붙어 있는가", () => {
      누군가 '어차피 5분이면 되겠지' 하고 지워도 화면만 봐서는 티가
      안 난다 — 빈 화면은 원래 빈 화면처럼 보인다. */
   const 소스 = (rel: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = require("fs") as typeof import("fs");
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const path = require("path") as typeof import("path");
     return fs.readFileSync(path.resolve(__dirname, "../..", rel), "utf-8");
   };

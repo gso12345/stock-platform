@@ -218,7 +218,6 @@ class Test찍기:
 
     def test_오늘_치가_없으면_한_줄_남긴다(self, monkeypatch, 시세):
         시세("005930", 80_000)
-        from app.models.stock import PortfolioItem, PortfolioSnapshot
 
         항목 = [_항목(user_id=7, shares=10, avg_price=70_000)]
         db = _찍기DB(항목)                       # 오늘 치 없음
@@ -241,7 +240,6 @@ class Test찍기:
 
     def test_오늘_이미_적었으면_다시_안_적는다(self, monkeypatch, 시세):
         시세("005930", 80_000)
-        from app.models.stock import PortfolioItem, PortfolioSnapshot
 
         db = _찍기DB([], 끝난=(7,))              # 오늘 것이 이미 온전하다
         self._붙이기(monkeypatch, db)
@@ -316,7 +314,6 @@ class Test찍기:
         """매입금액을 그대로 적으면 '그날 원금과 같았다' 는 거짓말이
         그래프에 영원히 남는다. 빈 날은 비워 두는 편이 낫다."""
         from app.core.cache import cache
-        from app.models.stock import PortfolioItem, PortfolioSnapshot
         cache.delete("price:없는종목")
         항목 = [_항목(user_id=7, symbol="없는종목", shares=10, avg_price=70_000)]
 
@@ -328,7 +325,6 @@ class Test찍기:
     def test_현금만_가진_사람도_적힌다(self, monkeypatch):
         """현금에는 시세가 원래 없다. '못 구했다' 로 세면 이 사람의
         기록이 영영 안 남는다."""
-        from app.models.stock import PortfolioItem, PortfolioSnapshot
         항목 = [_항목(user_id=7, symbol="현금", asset_class="현금",
                       shares=1, avg_price=3_000_000)]
 
@@ -344,7 +340,6 @@ class Test찍기:
         적을 것이 분명히 있는 상황을 만들어 놓고 본다 — 사람이 없어서
         0 이 나오면 이 검사는 아무것도 안 지킨다."""
         from app.core.cache import cache
-        from app.models.stock import PortfolioItem, PortfolioSnapshot
         시세("005930", 80_000)
         cache.delete("extra:usdkrw")
         항목 = [_항목(user_id=7, shares=10, avg_price=70_000)]

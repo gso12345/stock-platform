@@ -53,7 +53,7 @@ export function 자산마다칸({ r }: { r: 자산배분결과 }) {
   const 배색 = useSettingsStore((s) => s.colorScheme);
   const { pnlColor, loss } = usePnlColors(배색);
   const 넓음 = use넓은화면();
-  const 자산들 = r.asset_stats ?? [];
+  const 자산들 = useMemo(() => r.asset_stats ?? [], [r]);
 
   const 줄들 = useMemo(() => 자산들.map((x, i) => ({
     ...x, 이름: 자산이름(r, x.symbol), 색: 조각색(i, 자산들.length), 몫: x.weight * 100,

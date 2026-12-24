@@ -402,9 +402,6 @@ class Test국내_순위_라우트:
     @pytest.fixture
     def D(self, monkeypatch):
         from app.api.routes import dashboard as D
-        from app.services.market.kis_service import kis_service
-        monkeypatch.setattr(kis_service, "get_top_movers",
-                            lambda *a, **k: pytest.fail("KIS 를 불렀다"), raising=False)
         return D
 
     def _장(self, monkeypatch, 상태):

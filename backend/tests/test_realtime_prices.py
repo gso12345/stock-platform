@@ -365,7 +365,6 @@ class Test시세없는자산_섞임:
 
     def test_WS_심볼이_전부_이상하면_그냥_닫는다(self):
         # 구독할 게 없는 연결을 열어두면 슬롯만 차지한다
-        import websockets.exceptions
         c = self._client()
         try:
             with c.websocket_connect("/ws/prices?symbols=현금&markets=KR") as ws:

@@ -73,11 +73,6 @@ export const 막대 = { radius: [4, 4, 0, 0] as [number, number, number, number]
  *  이던 것을 28% 로 — 폰·분기처럼 칸이 좁을 때 막대가 칸에 눌려 가늘어지던 것을 덜어 준다 */
 export const 막대묶음 = { barGap: 2, barCategoryGap: "14%" } as const;
 
-/** 범례 — 작은 글자·버금 글자색. 막대·면은 네모, 선은 짧은 선(그래프의 모양을 그대로) */
-const 범례바탕 = { wrapperStyle: { fontSize: 그래프글자.범례, color: "var(--text-secondary)", paddingTop: 4 }, iconSize: 10 };
-export const 막대범례 = { ...범례바탕, iconType: "square" as const };
-export const 선범례 = { ...범례바탕, iconType: "plainline" as const };
-
 /** 마우스를 올렸을 때 — 선은 가는 세로선이 가장 가까운 날을 찾고, 막대는 그 칸에 옅은 바탕.
  *  recharts 기본(#ccc 상자)은 어두운 화면에서 칸 하나가 하얗게 번쩍였다 */
 export const 선커서 = { stroke: "var(--text-dim)", strokeWidth: 1 } as const;

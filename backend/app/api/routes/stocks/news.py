@@ -11,7 +11,6 @@ from fastapi import HTTPException, Path, Query, Request, Response
 
 from app.core import fetchcache
 from app.core.cache import cache
-from app.core.config import settings
 from app.services.fundamentals.dart_service import dart_service
 from app.services.demo_data import DEMO_PRICES
 

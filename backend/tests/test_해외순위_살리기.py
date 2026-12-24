@@ -542,7 +542,7 @@ class Test나스닥_목록:
             줄 = {r["symbol"]: r for r in rs.나스닥_목록_읽기(j)}
             assert "BRK-B" in 줄 and "BRK/B" not in 줄
             assert "XNA" not in 줄, "가격을 모르는 줄을 담았다"
-            assert rs.나스닥_주식수_읽기(j)["NVDA"] == pytest.approx(4_400_000_000_000 / 180.0)
+            assert (줄["NVDA"]["price"], 줄["NVDA"]["market_cap"]) == (180.0, 4_400_000_000_000)
         assert rs.나스닥_목록_읽기(None) == [] and rs.나스닥_목록_읽기([1]) == []
 
     def test_등락률_거래량_거래대금(self):

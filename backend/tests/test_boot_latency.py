@@ -23,7 +23,6 @@
 이 검사들은 '빠른가' 를 재지 않는다(그건 기계 성능에 따라 흔들린다).
 **느려질 수 있는 구조가 남아 있는가** 를 본다.
 """
-import ast
 import asyncio
 import inspect
 import pytest

@@ -2,8 +2,7 @@
 공시 뒤 수익률 · 야후가 적은 분할 · 새 공시 알림(팔로우).
 
 바깥(SEC·야후)에는 묻지 않는다 — 받는 함수를 가짜로 바꿔 끼운다."""
-import asyncio
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 import pandas as pd
 import pytest

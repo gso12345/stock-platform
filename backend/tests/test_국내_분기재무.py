@@ -519,7 +519,7 @@ class Test합치기:
 
 # ── 가치 위치에 실제로 쓰이나 ───────────────────────────────────
 def _날들(n: int, 끝: str = "2026-11-11") -> list[str]:
-    끝날, out, d = date.fromisoformat(끝), [], date.fromisoformat(끝)
+    out, d = [], date.fromisoformat(끝)
     while len(out) < n:
         if d.weekday() < 5:
             out.append(d.isoformat())

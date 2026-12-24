@@ -7,7 +7,6 @@
   · 아무 주소나 받으면 우리 서버가 그 주소로 요청을 보낸다 — 알려진 푸시 서버만
   · 앱을 지운 기기(410)는 지우고, 남의 알림이 내 휴대폰에 가지 않는다
 """
-import base64
 import json
 import time
 from datetime import date, datetime, timezone

@@ -75,7 +75,6 @@ class Settings(BaseSettings):
     # ── 한국투자증권 KIS API ─────────────────────────────
     KIS_APP_KEY:    str = ""
     KIS_APP_SECRET: str = ""
-    KIS_ACCOUNT_NO: str = ""
     KIS_IS_REAL:    bool = False   # False = 모의투자, True = 실거래
 
     # ── Finnhub (미국 주식 실시간) ──────────────────────

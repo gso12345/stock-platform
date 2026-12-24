@@ -2,7 +2,7 @@
 
 스크리닝 화면에는 조건 칸이 스물다섯 개 있는데, 서버는 그중 여덟 개
 값만 만들고 있었다. 나머지(거래량·RSI·배당·1년 수익률…)는 값이 없으니
-`_apply_filters` 가 '모름 → 탈락' 으로 처리해서 **걸기만 하면 결과가
+거르는 쪽이 '모름 → 탈락' 으로 처리해서 **걸기만 하면 결과가
 0개**였다. 오류는 안 났다. 화면은 "조건이 너무 좁습니다" 라고 말했다.
 
 그래서 여기서 보는 것은:
@@ -518,18 +518,6 @@ def test_가격을_하나도_못_받으면_줄을_안_만든다():
     assert 스크리닝줄("X", "US", {}, pd.DataFrame()) is None
 
 
-# ── 거르기 ─────────────────────────────────────────────────────
-
-def test_거르기_최소_최대_같음_그리고_모름은_탈락():
-    f = yf_service._apply_filters
-    assert f({"per": 10}, {"per": {"min": 5, "max": 15}})
-    assert not f({"per": 20}, {"per": {"max": 15}})
-    assert not f({"per": 1}, {"per": {"min": 5}})
-    assert not f({"per": None}, {"per": {"max": 15}})
-    assert f({"sector": "Technology"}, {"sector": {"eq": "Technology"}})
-    assert not f({"sector": "Energy"}, {"sector": {"eq": "Technology"}})
-
-
 class Test야후가_답을_못_할_때:
     """화면이 열자마자 표를 채우므로, 새로 찍다 야후가 잠깐 멈추면 그게 곧 빈 화면이다"""
 
@@ -952,7 +940,7 @@ def test_목록에_두번_적힌_종목도_결과엔_한번만(monkeypatch):
     불린것 = []
     monkeypatch.setattr(yf_service, "_screen_one",
                         lambda s, m: 불린것.append(s) or {"symbol": s, "price": 1})
-    결과 = yf_service.screen_stocks("US", {})
+    결과 = yf_service.스크리닝_전체("US")
     assert sorted(r["symbol"] for r in 결과) == ["AAA", "BBB"]
     assert sorted(불린것) == ["AAA", "BBB"]
 
@@ -1007,9 +995,7 @@ def test_스크리닝_요청_상한은_칸_몇_번_눌러_보다_막히지_않�
     {"sector": {"eq": 3}},
     {"sector": {"min": 1}},
 ])
-def test_모르는_조건이나_숫자_아닌_값은_422(client, 조건, monkeypatch):
-    # 검사를 빠져나가면 야후까지 가지 않고 곧장 200 으로 드러나게 한다
-    monkeypatch.setattr(yf_service, "screen_stocks", lambda m, f: [])
+def test_모르는_조건이나_숫자_아닌_값은_422(client, 조건):
     r = client.post("/api/v1/screening/run", json={"market": "US", "filters": 조건})
     assert r.status_code == 422
 

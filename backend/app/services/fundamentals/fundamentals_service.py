@@ -7,7 +7,7 @@
 import asyncio
 import math
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app.db.database import SessionLocal
 from app.models.stock import FundamentalsCache, FinancialsCache

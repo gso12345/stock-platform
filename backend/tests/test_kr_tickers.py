@@ -214,7 +214,7 @@ def 빈테이블():
     테이블 생성은 app.main 이 import 될 때 일어난다. 이 테스트는 라우터를
     안 쓰므로 여기서 직접 만들어야 한다 — 실제 서버에서 테이블이 안 만들어지는
     상황은 아래 Test마이그레이션 에서 따로 확인한다."""
-    from app.db.database import Base, SessionLocal, engine
+    from app.db.database import SessionLocal, engine
     from app.models.stock import KrTicker
     KrTicker.__table__.create(bind=engine, checkfirst=True)
     with SessionLocal() as db:

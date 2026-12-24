@@ -242,52 +242,5 @@ class KISService:
         except Exception:
             return cache.get_stale(ck)
 
-    # ── 상승/하락 순위 ─────────────────────────────────
-    async def get_top_movers(self, sort: str = "rise") -> list:
-        if not self._configured:
-            return []
-        ck = f"kis:movers:{sort}"
-        if c := cache.get(ck):
-            return c
-        token = await self._get_token()
-        if not token:
-            return []
-        try:
-            async with httpx.AsyncClient(timeout=10, verify=SSL) as client:
-                r = await client.get(
-                    f"{self.base}/uapi/domestic-stock/v1/ranking/fluctuation",
-                    headers=self._headers(token, "FHPST01700000"),
-                    params={
-                        "fid_cond_mrkt_div_code": "J",
-                        "fid_cond_scr_div_code":  "20170",
-                        "fid_input_iscd":         "0000",
-                        "fid_rank_sort_cls_code":  "0" if sort == "rise" else "1",
-                        "fid_input_cnt_1":         "0",
-                        "fid_prc_cls_code":        "1",
-                        "fid_input_price_1": "", "fid_input_price_2": "",
-                        "fid_vol_cnt": "", "fid_trgt_cls_code": "0",
-                        "fid_trgt_exls_cls_code": "0", "fid_div_cls_code": "0",
-                        "fid_rsfl_rate1": "", "fid_rsfl_rate2": "",
-                        "fid_aply_rang_prc_4": "", "fid_aply_rang_prc_5": "",
-                    },
-                )
-                items = r.json().get("output", [])[:20]
-                result = [
-                    {
-                        "rank":   i + 1,
-                        "symbol": item.get("mksc_shrn_iscd", ""),
-                        "name":   item.get("hts_kor_isnm", ""),
-                        "price":  float(item.get("stck_prpr", 0)),
-                        "change_rate": float(item.get("prdy_ctrt", 0)),
-                        "volume": int(item.get("acml_vol", 0)),
-                        "amount": int(item.get("acml_tr_pbmn", 0)),
-                    }
-                    for i, item in enumerate(items)
-                ]
-                cache.set(ck, result, 60)
-                return result
-        except Exception:
-            return cache.get_stale(ck) or []
-
 
 kis_service = KISService()

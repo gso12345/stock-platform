@@ -500,11 +500,6 @@ def 나스닥_목록_읽기(j) -> list:
     return out
 
 
-def 나스닥_주식수_읽기(j) -> dict:
-    """나스닥 종목 목록 응답 → {심볼: 주식 수(시가총액 ÷ 가격)}."""
-    return {r["symbol"]: r["market_cap"] / r["price"] for r in 나스닥_목록_읽기(j) if r["market_cap"]}
-
-
 def 나스닥_분류_읽기(j) -> dict:
     """나스닥 종목 목록 응답 → {심볼: (업종, 산업, 국가)} — 스크리닝의 섹터·산업·국가 칸.
 

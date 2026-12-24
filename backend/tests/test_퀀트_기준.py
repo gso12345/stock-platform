@@ -13,7 +13,6 @@
   ⑨ 성장이 마지막 한 해의 전년 대비뿐이었다 → 3년 연평균을 더한다
 """
 import asyncio
-import math
 import random
 import time
 

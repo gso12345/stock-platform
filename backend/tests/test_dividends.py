@@ -218,7 +218,7 @@ class Test한종목:
         담김 = 야후(_가짜티커(터짐=True))
         for _ in range(DV.쉼.쉼_기준 + 2):
             from app.core import fetchcache
-            fetchcache.잊기(f"div:US:XYZ")      # 빈손 표시를 지워도
+            fetchcache.잊기("div:US:XYZ")      # 빈손 표시를 지워도
             DV.한종목("XYZ", "US")
         쉰뒤 = 담김["부른수"]
         from app.core import fetchcache

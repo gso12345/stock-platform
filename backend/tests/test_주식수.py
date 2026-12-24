@@ -10,7 +10,6 @@ import pandas as pd
 import pytest
 
 from app.core import health
-from app.core.cache import cache
 from app.services.listings import naver_world as N
 from app.services.market import ranking_service as R
 from app.services.market import 주식수 as J

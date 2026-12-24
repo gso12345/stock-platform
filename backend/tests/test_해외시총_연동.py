@@ -14,7 +14,6 @@ import pandas as pd
 import pytest
 
 from app.core import health
-from app.core.cache import cache
 from app.services.market import foreign_cap as F
 from app.services.market import ranking_service as R
 from app.services.screening import service as S

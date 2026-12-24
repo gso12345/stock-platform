@@ -72,7 +72,7 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
     placeholderData: (앞) => 앞,
   });
 
-  const 행 = data ?? [];
+  const 행 = useMemo(() => data ?? [], [data]);
 
   const 누적 = useMemo(() => {
     const 합 = { foreign: 0, institution: 0, individual: 0 };

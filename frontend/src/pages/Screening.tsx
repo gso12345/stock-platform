@@ -179,7 +179,7 @@ export default function Screening() {
     },
   });
 
-  const 줄들 = 결과.data?.results ?? [];
+  const 줄들 = useMemo(() => 결과.data?.results ?? [], [결과.data]);
   // 원화 환산은 보이는 돈만 바꾼다(세우기·거르기는 서버가 원래 돈으로). 국내는 이미 원화
   const 원화로봄 = 원화 && 시장 !== "KR";
   const 보일줄들 = useMemo(() => (원화로봄 ? 줄들.map((s) => 원화로(s, 환율) as 스크리닝줄) : 줄들),
