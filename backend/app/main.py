@@ -16,7 +16,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Query, Request, WebSocket
+from fastapi import Depends, FastAPI, Query, Request, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +25,8 @@ from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.fast_include import 길_붙이기
@@ -51,7 +53,7 @@ from app.core.body_limit import 본문크기제한, 웹소켓_상한_걸기
 from app.core.config import settings
 from app.core.rate_limit_key import 제한열쇠
 from app.core.redact import 로그에_걸기
-from app.db.database import Base, engine
+from app.db.database import Base, engine, get_db
 from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 기록 테이블 생성 보장
 from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
 from app.models.community import (  # noqa: F401
@@ -745,7 +747,7 @@ class ActivityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # 헬스체크는 사람의 사용이 아니다 — 이걸로 '사용 중'을 판단하면
         # 아무도 안 보는데도 백그라운드 갱신이 계속 돈다
-        if request.url.path not in ("/health", "/"):
+        if request.url.path not in ("/health", "/health/db", "/"):
             from app.core.activity import mark_visit, touch_request
             touch_request()
 
@@ -911,3 +913,11 @@ def health():
     # 야후 요약(실적 예상치·ETF 배당)이 되는지 밖에서 본다 — 서버 안에서만 보이던 막힘이라 배포 뒤 확인할 길이 없었다
     from app.services.market import yahoo_crumb as 야후열쇠
     return {"status": "healthy", "yahoo": 야후열쇠.상태()}
+
+
+@app.get("/health/db")
+def health_db(db: Session = Depends(get_db)):
+    """DB 에 닿는지 — 서버는 켜져 있는데 로그인·관심종목이 안 되는 고장을 밖에서 알아챈다(.github/workflows/keep-alive.yml).
+    /health 에 넣지 않는 까닭: Render 가 그것을 보고 서버를 다시 켜는데, DB 가 멈춘 것은 다시 켠다고 낫지 않는다."""
+    db.execute(text("SELECT 1"))
+    return {"status": "healthy"}

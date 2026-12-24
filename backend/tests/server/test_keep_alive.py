@@ -39,7 +39,7 @@ _스크립트 = _잡["steps"][0]["run"]
 쉬는_기준_분 = 10
 
 #: ActivityMiddleware 가 '사람의 사용'에서 일부러 빼는 경로
-활동으로_안_치는_경로 = ("/health", "/")
+활동으로_안_치는_경로 = ("/health", "/health/db", "/")
 
 
 def _주석없는_스크립트() -> str:
@@ -202,3 +202,111 @@ class Test무엇을_두드리는가:
         assert "/api/v1/dashboard/kr" in 루프앞, "캐시를 안 데운다"
         루프안 = 본문.split("while", 1)[1]
         assert "/api/v1/dashboard" not in 루프안, "매분 무거운 요청을 던진다"
+
+
+#: 스크립트를 진짜로 돌리되 시계·서버·GitHub 만 흉내 낸다. 시간은 sleep 이 부르는 만큼만 흐른다
+_흉내 = r'''
+sleep() { SECONDS=$((SECONDS + $1)); }
+within() { for r in $1; do if [ "$SECONDS" -ge "${r%-*}" ] && [ "$SECONDS" -lt "${r#*-}" ]; then return 0; fi; done; return 1; }
+curl() {
+  if within "$DOWN"; then return 28; fi
+  case "$*" in *"/health/db"*) if within "$DB_DOWN"; then return 22; fi ;; esac
+}
+gh() {
+  if [ -n "$REFUSED" ]; then echo '{"message":"Resource not accessible by integration","status":"403"}'; return 1; fi
+  case "$*" in
+    *"issues?state=open"*) echo "$OPEN" ;;
+    *"/comments"*) echo "댓글 $SECONDS $*" >> "$LOG" ;;
+    *"-X PATCH"*) echo "닫기 $SECONDS $*" >> "$LOG" ;;
+    *) echo "열기 $SECONDS $*" >> "$LOG"; echo 7 ;;
+  esac
+}
+SECONDS=0
+'''
+
+
+class Test멈추면_알리는가:
+    """서버가 멈춰도 아무도 몰랐다 — 사람이 들어와 보고서야 알았다. 이슈를 열면 GitHub 가 주인에게 메일을 보낸다."""
+
+    @pytest.fixture
+    def 돌리기(self, tmp_path):
+        bash = shutil.which("bash")
+        if not bash:
+            pytest.skip("bash 없음")
+
+        def 돌린다(**형편):
+            (tmp_path / "run.sh").write_text(_흉내 + _스크립트, encoding="utf-8")
+            기록 = tmp_path / "log"
+            기록.write_text("", encoding="utf-8")
+            환경 = {"PATH": "/usr/bin:/bin", "LOG": str(기록), "BASE": "https://server.test", "TITLE": "서버에 문제가 생겼어요",
+                    "GITHUB_REPOSITORY": "me/app", "GITHUB_REPOSITORY_OWNER": "me",
+                    "DOWN": "", "DB_DOWN": "", "OPEN": "", "REFUSED": "", **형편}
+            # GitHub 는 -e 로 돌린다 — 조건문 밖에서 하나만 실패해도 거기서 끝난다
+            r = subprocess.run([bash, "-e", str(tmp_path / "run.sh")], env=환경, text=True, capture_output=True, timeout=60)
+            return r, [줄.split(" ", 2) for 줄 in 기록.read_text(encoding="utf-8").splitlines()]
+        return 돌린다
+
+    def test_멀쩡하면_아무것도_안_연다(self, 돌리기):
+        r, 한일 = 돌리기()
+        assert r.returncode == 0 and 한일 == [], r.stdout + r.stderr
+
+    def test_새로_올리는_1_2분은_안_알린다(self, 돌리기):
+        assert 돌리기(DOWN="3000-3150")[1] == []
+
+    def test_몇_분째_멈추면_한_번_알리고_돌아오면_닫는다(self, 돌리기):
+        r, 한일 = 돌리기(DOWN="3000-6000")
+        assert [일[0] for 일 in 한일] == ["열기", "댓글", "닫기"], 한일
+        연때, 닫은때 = int(한일[0][1]), int(한일[2][1])
+        assert 3000 + 240 <= 연때 <= 3000 + 600, "너무 이르거나 늦게 알린다"
+        assert 6000 <= 닫은때 <= 6060, "돌아온 지 한참 뒤에야 닫는다"
+        assert "assignees[]=me" in 한일[0][2] and "응답하지 않아요" in 한일[0][2]
+        assert re.search(r"멈춘 시간은 약 (4[5-9]|50)분", 한일[1][2]), 한일[1][2]
+        assert "issues/7" in 한일[2][2] and "state=closed" in 한일[2][2]
+        assert r.returncode == 0
+
+    def test_DB_만_안_닿아도_알린다(self, 돌리기):
+        한일 = 돌리기(DB_DOWN="3000-6000")[1]
+        assert [일[0] for 일 in 한일] == ["열기", "댓글", "닫기"], 한일
+        assert "DB 에 닿지 못해요" in 한일[0][2]
+
+    def test_내내_멈춰_있으면_한_번만_알리고_실패로_끝낸다(self, 돌리기):
+        r, 한일 = 돌리기(DOWN="0-99999")
+        assert [일[0] for 일 in 한일] == ["열기"], "같은 고장에 알림이 여러 번 간다"
+        assert int(한일[0][1]) <= 600, "10분마다 새 실행이 자리를 넘겨받으면 끝내 못 알린다"
+        assert r.returncode == 1
+
+    def test_앞_실행이_연_알림을_이어받는다(self, 돌리기):
+        assert [일[0] for 일 in 돌리기(OPEN="12", DOWN="0-99999")[1]] == [], "이미 알린 고장을 또 알린다"
+        한일 = 돌리기(OPEN="12")[1]
+        assert [일[0] for 일 in 한일] == ["댓글", "닫기"] and "issues/12" in 한일[1][2]
+
+    def test_GitHub_가_거절해도_계속_깨운다(self, 돌리기):
+        """거절당하면 gh 는 번호 자리에 오류 글을 내놓는다. 그것을 번호로 알면 다음부터 알림이 아예 안 간다."""
+        r, _ = 돌리기(REFUSED="1", DOWN="3000-4000")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "알림을 못 보냈다" in r.stdout
+
+    def test_이슈를_열_권한이_있다(self):
+        assert _문서["permissions"] == {"contents": "read", "issues": "write"}
+        assert "github.token" in _잡["steps"][0]["env"]["GH_TOKEN"]
+
+    def test_DB_를_보는_주소가_있고_고장이면_503_이다(self):
+        from fastapi.testclient import TestClient
+        from sqlalchemy.exc import OperationalError
+
+        from app.db.database import get_db
+        from app.main import app
+
+        assert '"$BASE/health/db"' in _주석없는_스크립트()
+        assert TestClient(app).get("/health/db").json() == {"status": "healthy"}
+
+        class 끊긴DB:
+            def execute(self, *_):
+                raise OperationalError("SELECT 1", {}, Exception("연결 안 됨"))
+
+        app.dependency_overrides[get_db] = lambda: 끊긴DB()
+        try:
+            r = TestClient(app, raise_server_exceptions=False).get("/health/db")
+        finally:
+            app.dependency_overrides.pop(get_db, None)
+        assert r.status_code == 503 and "연결 안 됨" not in r.text
