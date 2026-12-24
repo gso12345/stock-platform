@@ -66,7 +66,7 @@ describe("시트를 켜는 곳은 보고 고르는 창 여섯뿐", () => {
 
   it("종목 추가·수정·매매·관리·삭제 창은 시트를 켜지 않는다", () => {
     for (const f of ["components/watchlist/WatchlistModals.tsx", "components/portfolio/PortfolioModals.tsx",
-      "components/portfolio/TradeModal.tsx", "components/ui/ConfirmDialog.tsx", "components/ui/NameDialog.tsx"]) {
+      "components/portfolio/HoldingModal.tsx", "components/portfolio/TradeModal.tsx", "components/ui/ConfirmDialog.tsx", "components/ui/NameDialog.tsx"]) {
       const 글 = readFileSync(join(뿌리, f), "utf-8");
       expect(글, f).toMatch(/<Modal\b/);
       expect(글, f).not.toMatch(/<Modal\s+시트(?=[\s>])/);

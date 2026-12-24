@@ -20,6 +20,7 @@ import userEvent from "@testing-library/user-event";
 import QuantScoreView, { 강점약점, 게이지길이, 점수색값, 순위줄 } from "@/components/stock/QuantScoreView";
 import { scoreColor, gradeColor } from "@/utils/quant";
 import type { QuantFactor, QuantScoreResult } from "@/api/stocks";
+import { 화면원문 } from "@/test/screenSource";
 
 const 지표 = (key: string, value: number | null, score: number | null) =>
   ({ key, label: key, value, score, unit: "%", direction: "high" as const });
@@ -262,7 +263,7 @@ describe("종목상세에 실제로 붙어 있는가", () => {
   it("퀀트 탭이 이 화면을 쓴다", async () => {
     const fs = await import("fs");
     const path = await import("path");
-    const 상세 = fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
+    const 상세 = 화면원문("pages/StockDetail.tsx");
     /* 받기·다시 묻기·기준 수정은 QuantTab, 그리기는 QuantScoreView */
     const 탭 = fs.readFileSync(path.resolve(__dirname, "../QuantTab.tsx"), "utf-8");
     /* ETF 에는 퀀트 탭을 안 그린다(사용자: "ETF는 퀀트점수 나오지 않도록 그냥 아예 없애줘") */

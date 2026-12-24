@@ -8,7 +8,9 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MarketBadge } from "@/components/ui";
 import { ItemRow, 간단관심줄 } from "@/components/watchlist/ItemRow";
-import 관심화면 from "../Watchlist.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 관심화면 = 화면원문("pages/Watchlist.tsx");
 
 const 긴이름 = "인터내셔널 비즈니스 머신즈 코퍼레이션 보통주 클래스 에이";
 

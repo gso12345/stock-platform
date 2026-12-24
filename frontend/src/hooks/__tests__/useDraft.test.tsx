@@ -10,18 +10,16 @@
  */
 import { renderHook, act, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import fs from "fs";
-import path from "path";
 
 import { use임시저장, use임시본알림, 임시저장읽기, 임시저장지우기 } from "../useDraft";
+import { 화면원문 } from "@/test/screenSource";
 
 const 열쇠 = "검사-임시본";
 
 beforeEach(() => { localStorage.clear(); vi.useRealTimers(); });
 afterEach(cleanup);
 
-const 소스 = (rel: string) =>
-  fs.readFileSync(path.resolve(__dirname, "../..", rel), "utf-8");
+const 소스 = 화면원문;
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 

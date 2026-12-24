@@ -19,8 +19,9 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { 화면원문 } from "@/test/screenSource";
 
-const 읽기 = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const 읽기 = (p: string) => p.startsWith("src/") ? 화면원문(p.slice(4)) : readFileSync(join(process.cwd(), p), "utf8");
 
 /** 주석은 뺀다 — "예전에는 체크박스였다" 같은 설명이 검사에 걸린다 */
 const 코드만 = (s: string) =>

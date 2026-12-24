@@ -17,8 +17,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import Watchlist원문 from "../Watchlist.tsx?raw";
-import Portfolio원문 from "../Portfolio.tsx?raw";
 
 vi.mock("react-router-dom", async () => {
   const 실제 = await vi.importActual<any>("react-router-dom");
@@ -58,6 +56,12 @@ vi.mock("@/hooks/useWebSocket", () => ({
 
 import Watchlist from "../Watchlist";
 import Portfolio from "../Portfolio";
+import { 화면원문 } from "@/test/screenSource";
+import { 합계내기 } from "@/components/portfolio/holdingsSummary";
+import type { EnrichedItem } from "@/types/portfolio";
+
+const Watchlist원문 = 화면원문("pages/Watchlist.tsx");
+const Portfolio원문 = 화면원문("pages/Portfolio.tsx");
 
 function 그리기(무엇: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -137,19 +141,21 @@ describe("관심종목 미리보기 — 등락 금액이 나온다", () => {
 });
 
 describe("내 자산 — 오늘 등락을 같은 방법으로 센다", () => {
-  it("미리보기라고 0 으로 눌러 두지 않는다", () => {
+  it("미리보기라고 0 으로 눌러 두지 않는다 — 로그인했을 때와 같은 합계내기 하나를 쓴다", () => {
     /* 시세는 실제로 받아 온다. 등락률도 같이 오므로 셀 수 있는데도
        0 으로 덮으면, 로그인해야 비로소 '오늘' 칸이 살아난다 */
-    const i = Portfolio원문.indexOf("const displaySummary");
-    const 본문 = Portfolio원문.slice(i, Portfolio원문.indexOf("}, [", i));
-    expect(본문).not.toMatch(/totalDailyChangeKRW: 0/);
+    expect(Portfolio원문).toContain("const displaySummary = useMemo(() => 합계내기(displayEnriched), [displayEnriched]);");
+    expect(Portfolio원문).not.toMatch(/totalDailyChange(?:KRW|Rate): 0/);
   });
 
-  it("미리보기 합계가 오늘치를 실제로 센다", () => {
-    const i = Portfolio원문.indexOf("const previewSummaryLive");
-    const 본문 = Portfolio원문.slice(i, Portfolio원문.indexOf("}, [", i));
-    expect(본문).toMatch(/dailyChangeKRW/);
-    expect(본문).not.toMatch(/totalDailyChangeRate: 0/);
+  it("합계가 오늘치를 실제로 센다", () => {
+    const 줄 = (currentValueKRW: number, costKRW: number, dailyChangeKRW?: number) =>
+      ({ currentValueKRW, costKRW, dailyChangeKRW }) as EnrichedItem;
+    const 합계 = 합계내기([줄(1_100_000, 1_000_000, 100_000), 줄(2_000_000, 2_500_000)]);
+    expect(합계.totalValue).toBe(3_100_000);
+    expect(합계.totalPnl).toBe(-400_000);
+    expect(합계.totalDailyChangeKRW).toBe(100_000);
+    expect(합계.totalDailyChangeRate).toBeCloseTo((100_000 / 3_000_000) * 100, 6);   // 어제 평가금액 대비
   });
 
   it("미리보기 종목에도 전일대비가 붙는다", () => {

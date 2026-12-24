@@ -24,7 +24,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-const 읽기 = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const 읽기 = (p: string) => p.startsWith("src/") ? 화면원문(p.slice(4)) : readFileSync(join(process.cwd(), p), "utf8");
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -65,6 +65,7 @@ vi.mock("@/api/stocks", async (원본가져오기) => {
 
 import { queryClient } from "../api/queryClient";
 import Feed from "../pages/Feed";
+import { 화면원문 } from "@/test/screenSource";
 
 beforeEach(() => {
   togglePostLike.mockReset();

@@ -7,7 +7,9 @@
  * (화면은 브라우저로 띄워 PC·폰 폭으로 찍어 확인했다. 여기서는 그 모양이 되돌아가지 않게 못 박는다)
  */
 import { describe, it, expect } from "vitest";
-import 원문 from "../../../pages/StockDetail.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 원문 = 화면원문("pages/StockDetail.tsx");
 
 const 머리 = (() => {
   const 시작 = 원문.indexOf("<h1 ");

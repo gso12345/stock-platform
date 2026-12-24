@@ -67,7 +67,7 @@ export default function 보유뉴스({ portfolioId, 미리보기 }: {
   /** 로그인 전 미리보기. 주면 /portfolio/news(로그인 필요)를 안 부른다.
    *
    *  기사는 **진짜다** — 대시보드가 이미 받아 둔 종합 뉴스에서 예시
-   *  종목을 언급한 것을 골라낸다(hooks/usePortfolioPreview). 서버에
+   *  종목을 언급한 것을 골라낸다(hooks/portfolio/usePortfolioPreview). 서버에
    *  요청이 하나도 안 늘어나고, 눌러도 실제 기사로 간다. */
   미리보기?: 보유뉴스응답;
 }) {

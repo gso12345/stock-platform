@@ -5,7 +5,9 @@
  */
 import { describe, it, expect } from "vitest";
 import 머리 from "../PriceHeader.tsx?raw";
-import 상세 from "../../../pages/StockDetail.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 상세 = 화면원문("pages/StockDetail.tsx");
 
 describe("종목 상세 실시간 시세", () => {
   it("이 종목 하나를 실시간 구독한다", () => {

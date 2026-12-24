@@ -30,7 +30,7 @@ vi.mock("@/api/stocks", () => ({
   stocksApi: { getPrice: vi.fn(() => Promise.resolve({ price: 100 })) },
 }));
 
-import { PortfolioModal } from "@/components/portfolio/PortfolioModals";
+import { PortfolioModal } from "@/components/portfolio/HoldingModal";
 
 const 저장 = vi.fn();
 

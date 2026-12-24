@@ -48,8 +48,9 @@ vi.mock("@/utils/share", async (원래) => ({
 
 import { backtestApi } from "@/api/stocks";
 import 자산배분탭, { 보낼것, 돌릴것 } from "../AllocationTab";
-import { 첫설정, 못돌리는이유 } from "../AllocationForm";
-import 자산배분결과화면, { 낙폭칸 } from "../AllocationResult";
+import { 첫설정, 못돌리는이유 } from "@/components/backtest/allocation/settings";
+import 자산배분결과화면 from "../AllocationResult";
+import { 낙폭칸 } from "@/components/backtest/allocation/Drawdown";
 import { 공유읽기, 공유열쇠 } from "../shareResult";
 import { 진행막대 } from "../ProgressBar";
 
@@ -338,7 +339,7 @@ describe("⑧ 벤치마크 — 기간이 다르면 말하고, 바닥을 빼먹�
                ResponsiveContainer: (p: any) => p.children };
     });
     vi.resetModules();
-    const { 낙폭칸: 새낙폭칸 } = await import("../AllocationResult");
+    const { 낙폭칸: 새낙폭칸 } = await import("../allocation/Drawdown");
     render(<새낙폭칸 r={{
       drawdown: [{ date: "2009-01-02", dd: -10 }, { date: "2009-03-02", dd: -30 }, { date: "2009-06-01", dd: -5 }],
       benchmark: { name: "S&P500", drawdown: [{ date: "2009-01-02", dd: -12 }, { date: "2009-03-09", dd: -55 }] },

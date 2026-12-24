@@ -22,9 +22,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import DividendCalendar, {
-  원천징수, 세율, 회차금액, 한달금액, 달마다, 내몫으로, 배당키, type 보유몫,
-} from "@/components/portfolio/DividendCalendar";
+import DividendCalendar from "@/components/portfolio/DividendCalendar";
+import { 원천징수, 세율, 회차금액, 한달금액, 달마다, 내몫으로, 배당키, type 보유몫 } from "@/components/portfolio/dividend/amounts";
 import { portfolioApi, type 배당줄 } from "@/api/stocks";
 
 vi.mock("@/api/stocks", () => ({ portfolioApi: { getDividends: vi.fn() } }));

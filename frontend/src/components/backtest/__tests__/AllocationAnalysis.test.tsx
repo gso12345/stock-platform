@@ -19,10 +19,11 @@ vi.mock("@/store/settingsStore", async (원래) => {
   return { ...m, useSettingsStore: (고르기: any) => 고르기(설정) };
 });
 
-import 자산배분결과화면, { 맞춰합치기 } from "../AllocationResult";
+import 자산배분결과화면 from "../AllocationResult";
+import { 맞춰합치기 } from "@/components/backtest/allocation/resultText";
 import { 짧은금액, 자산이름, 상관말, 상관짝들, 롤링합치기, 롤링칸, 상관바탕, 짧은심볼 } from "../AllocationAnalysis";
 import { 결과CSV } from "../exportResult";
-import { 대표조합, 조합을자산으로, 대표자산 } from "../AllocationForm";
+import { 대표조합, 조합을자산으로, 대표자산 } from "@/components/backtest/allocation/assets";
 import { PIE_COLORS } from "@/constants/pieColors";
 
 const 롤링1 = { years: 1, series: [{ month: "2016-01", return: 5.5 }, { month: "2016-02", return: -2.1 }],
@@ -723,7 +724,7 @@ describe("롤링 — 언제 샀느냐에 따라", () => {
 describe("해마다 % — 늘 소수 둘째 자리", () => {
   it.each([[23, "+23.00%"], [3.62, "+3.62%"], [-5.2, "-5.20%"], [0, "0.00%"], [-0.004, "0.00%"], [0.004, "0.00%"],
             [0.005, "+0.01%"], [-0.006, "-0.01%"]])("%s → %s", async (v, 기대) => {
-    const { 해글 } = await import("../AllocationResult");
+    const { 해글 } = await import("../allocation/resultText");
     expect(해글(v)).toBe(기대);
   });
 });

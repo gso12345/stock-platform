@@ -17,6 +17,7 @@ vi.mock("@/store/authStore", () => ({
 }));
 
 import { use좋아요 } from "../useLike";
+import { 화면원문 } from "@/test/screenSource";
 
 beforeEach(() => { 로그인함 = true; 이동.mockClear(); });
 afterEach(cleanup);
@@ -170,12 +171,9 @@ describe("로그인하지 않았으면", () => {
 
 describe("쓰는 곳", () => {
   it("네 곳 모두 이 갈고리를 쓴다", async () => {
-    const fs = await import("fs");
-    const path = await import("path");
-    const 뿌리 = path.resolve(__dirname, "../..");
     /* 글 상세는 댓글·답글 두 부품, 댓글 창은 댓글·답글을 한 부품(CommentItem 이 답글도 그린다)으로 쓴다 */
     for (const [rel, 곳] of [["pages/PostDetail.tsx", 2], ["components/community/PostDetailModal.tsx", 1]] as const) {
-      const s = fs.readFileSync(path.join(뿌리, rel), "utf-8");
+      const s = 화면원문(rel);
       expect(s).toContain('from "@/hooks/useLike"');
       expect(s.split("use좋아요(").length - 1).toBe(곳);
       expect(s).not.toContain("setLikeCount");

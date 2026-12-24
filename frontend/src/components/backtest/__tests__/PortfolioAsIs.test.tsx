@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from "vitest";
 
-import { 포트폴리오를자산으로, 최대자산수 } from "../AllocationForm";
+import { 포트폴리오를자산으로, 최대자산수 } from "@/components/backtest/allocation/assets";
 import { 평가금액원화, 매입금액원화, 비중매기기 } from "@/utils/holdings";
 
 /** 시세를 아는 종목만 값을 주는 함수 */

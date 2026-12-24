@@ -6,7 +6,7 @@
  * 배당은 실제로 받아 온다. 그래서 계산이 틀리면 그냥 틀린 숫자다.
  */
 import { describe, it, expect } from "vitest";
-import { 회차주당, 걸리나, 내종목기사, 미리보기_기간 } from "@/hooks/usePortfolioPreview";
+import { 회차주당, 걸리나, 내종목기사, 미리보기_기간 } from "@/hooks/portfolio/usePortfolioPreview";
 import type { 종목배당 } from "@/api/stocks";
 
 const 배당 = (덮: Partial<종목배당> = {}): 종목배당 => ({

@@ -13,8 +13,9 @@ import { render, screen } from "@testing-library/react";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { Toast } from "../../ui/Toast";
+import { 화면원문 } from "@/test/screenSource";
 
-const 원문 = (길: string) => readFileSync(resolve(__dirname, "../../..", 길), "utf-8");
+const 원문 = 화면원문;
 const 위 = 'paddingTop: "env(safe-area-inset-top)"';
 const 아래 = 'paddingBottom: "env(safe-area-inset-bottom)"';
 

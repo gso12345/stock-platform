@@ -32,7 +32,8 @@ vi.mock("@/hooks/useWebSocket", () => ({
   usePricesStream: () => ({ status: "disconnected" }),
 }));
 
-import Dashboard, { 순위코드 } from "../Dashboard";
+import Dashboard from "../Dashboard";
+import { 순위코드 } from "@/components/dashboard/RankingPanel";
 
 function 지금주소() {
   return <p>주소 {useLocation().pathname}</p>;

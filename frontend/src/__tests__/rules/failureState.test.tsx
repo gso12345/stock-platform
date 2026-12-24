@@ -11,15 +11,13 @@
  */
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import fs from "fs";
-import path from "path";
 
 import { 못불러옴 } from "@/components/ui";
+import { 화면원문 } from "@/test/screenSource";
 
 afterEach(cleanup);
 
-const 뿌리 = path.resolve(__dirname, "../..");
-const 소스 = (rel: string) => fs.readFileSync(path.join(뿌리, rel), "utf-8");
+const 소스 = 화면원문;
 /** 주석에 적힌 옛 코드가 검사에 걸리지 않게 걷어낸다 */
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

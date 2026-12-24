@@ -19,6 +19,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { 화면원문 } from "@/test/screenSource";
 
 const 뿌리 = path.resolve(__dirname, "../..");
 
@@ -123,7 +124,7 @@ describe("색은 토큰으로", () => {
   it("공용 부품이 특히 깨끗해야 한다", () => {
     /* 여기가 어긋나면 이걸 쓰는 모든 화면이 함께 어긋난다.
        실제로 25곳이 있었다. */
-    const s = fs.readFileSync(path.join(뿌리, "components/ui/index.tsx"), "utf-8");
+    const s = 화면원문("components/ui/index.tsx");
     expect(s.match(팔레트) ?? []).toEqual([]);
   });
 
@@ -370,7 +371,7 @@ describe("공용 Button", () => {
      한꺼번에 옮기면 '통일' 이 아니라 '대량 변경' 이 된다. 지금 화면을
      눈으로 볼 수 없어서, 모양이 정확히 같은 것만 옮겼다(link 형 7곳).
      나머지는 화면을 보면서 하나씩 확인해야 한다. */
-  const ui = fs.readFileSync(path.join(뿌리, "components/ui/index.tsx"), "utf-8");
+  const ui = 화면원문("components/ui/index.tsx");
 
   it("실제 쓰임에 맞는 모양을 갖췄다", () => {
     for (const v of ["primary", "secondary", "ghost", "danger", "link"]) {
@@ -585,7 +586,7 @@ describe("계열 색 — CSS 토큰과 캔버스(캔들 차트) 값이 같다", 
      이동평균선·보조지표 색이 다른 그래프의 같은 차례 색과 어긋난다 */
   it("다크(:root)·라이트(html.light)의 --chart-1..8 이 StockChart 의 계열값과 같다", async () => {
     const css = fs.readFileSync(path.join(뿌리, "index.css"), "utf8");
-    const { 계열값 } = await import("@/components/chart/StockChart");
+    const { 계열값 } = await import("@/components/chart/stock/seriesData");
     const 블록 = (머리: string) => {
       const i = css.indexOf(머리);
       return css.slice(i, css.indexOf("}", i));

@@ -16,9 +16,8 @@
  * 어긋날 자리가 없다.
  */
 import { describe, it, expect } from "vitest";
-import fs from "fs";
-import path from "path";
 import { 교차비율, 구름시리즈, 구름_기본설정 } from "@/components/chart/CloudSeries";
+import { 화면원문 } from "@/test/screenSource";
 
 describe("교차비율", () => {
   /* 봉 단위로 색을 끊으면 뒤집히는 지점에 계단이 생긴다. 구름을 보는
@@ -82,8 +81,7 @@ describe("구름시리즈", () => {
 });
 
 describe("차트에 붙어 있는가", () => {
-  const 소스 = () => fs.readFileSync(
-    path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("구름을 커스텀 시리즈로 그린다", () => {
     const s = 소스();
@@ -120,8 +118,7 @@ describe("차트에 붙어 있는가", () => {
 });
 
 describe("거래량 뱃지를 값 축에 안 띄운다", () => {
-  const 소스 = () => fs.readFileSync(
-    path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("마지막 값 뱃지를 끈다", () => {
     /* priceFormat 을 줬는데도 '₩402,164' 가 남았다. 거래량은 제

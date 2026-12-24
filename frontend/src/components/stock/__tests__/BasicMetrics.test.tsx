@@ -15,7 +15,9 @@
  *   3) 기본정보에 PER·EPS 칸이 실제로 있다
  */
 import { describe, it, expect } from "vitest";
-import StockDetail원문 from "../../../pages/StockDetail.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const StockDetail원문 = 화면원문("pages/StockDetail.tsx");
 
 /** 어떤 useQuery 블록의 본문.
  *

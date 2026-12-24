@@ -23,7 +23,7 @@ import { backtestApi, type 자산배분결과, type 저장된실험 } from "@/ap
 import { Card, Button } from "@/components/ui";
 import { 요청실패말 } from "@/utils/errors";
 import { 보낼것, 실험을설정으로 } from "./AllocationTab";
-import { 첫설정 } from "./AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
 
 export const 최대비교 = 4;
 

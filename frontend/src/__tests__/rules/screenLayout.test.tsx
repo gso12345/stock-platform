@@ -14,12 +14,14 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import StockDetail원문 from "../../pages/StockDetail.tsx?raw";
-import Portfolio원문 from "../../pages/Portfolio.tsx?raw";
 import 설정저장소원문 from "../../store/settingsStore.ts?raw";
 /* 설정 창은 Layout 에서 SettingsModal 로 빠졌다 — 더보기가 화면으로
    나오면서 설정을 여는 자리가 두 곳이 됐기 때문이다 */
 import 설정창원문 from "../../components/account/SettingsModal.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const StockDetail원문 = 화면원문("pages/StockDetail.tsx");
+const Portfolio원문 = 화면원문("pages/Portfolio.tsx");
 
 const KEY = "portfolio_settings";
 

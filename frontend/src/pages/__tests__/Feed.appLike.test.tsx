@@ -54,8 +54,10 @@ vi.mock("@/api/stocks", async (원본가져오기) => {
   };
 });
 
-import Feed, { 다음쪽, 한줄로, 글고치기, 글빼기, PAGE_SIZE, type FeedPost } from "../Feed";
+import Feed from "../Feed";
+import { 다음쪽, 한줄로, 글고치기, 글빼기, PAGE_SIZE, type FeedPost } from "@/components/community/feed/feedData";
 import { API_BASE } from "@/api/client";
+import { 화면원문 } from "@/test/screenSource";
 
 const 글 = (o: Partial<FeedPost> & { id: number }): FeedPost => ({
   symbol: "005930", market: "KR", name: "삼성전자", user_id: 2, username: "주식고수", avatar_color: 0,
@@ -449,7 +451,7 @@ describe("속도 — 열자마자 보이고, 뒤에서 새로 받을 때는 흐�
   });
 
   it("줄에 넘기는 손잡이가 그릴 때마다 새로 생기지 않는다 — memo 가 헛돌면 글 수십 개가 다시 그려진다", async () => {
-    const 원문 = (await import("../Feed.tsx?raw")).default as string;
+    const 원문 = 화면원문("pages/Feed.tsx");
     const 줄 = 원문.slice(원문.indexOf("<FeedRow"), 원문.indexOf("/>", 원문.indexOf("<FeedRow")));
     expect(줄).not.toMatch(/=\{\s*\(/);      // onLike={(id) => …} 같은 그 자리 함수가 없다
   });

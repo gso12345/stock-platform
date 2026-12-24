@@ -14,9 +14,10 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { 화면원문 } from "@/test/screenSource";
 
 const 뿌리 = path.resolve(__dirname, "../..");
-const 읽기 = (rel: string) => fs.readFileSync(path.join(뿌리, rel), "utf-8");
+const 읽기 = 화면원문;
 
 /** 주석은 뺀다 — 무엇을 왜 바꿨는지 적어 둔 자리다 */
 function 코드만(s: string): string {

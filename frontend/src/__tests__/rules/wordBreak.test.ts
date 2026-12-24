@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { 화면원문 } from "@/test/screenSource";
 
 const 뿌리 = path.resolve(__dirname, "../../..");
 const css = () => fs.readFileSync(path.join(뿌리, "src/index.css"), "utf-8");
@@ -53,8 +54,8 @@ describe("한글 낱말을 중간에서 끊지 않는다", () => {
 
   it("비중·증감 숫자는 좁은 칸에서도 한 줄 — '−12.1 / %', '100.0 / %' 로 갈리지 않는다", () => {
     /* 휴대폰(글자 바탕 14px)에서 w-10 은 35px 라 '100.0%'(41px)가, w-11 은 39px 라 '−12.1%'(41px)가 두 줄이 됐다 */
-    for (const 파일 of ["src/pages/Portfolio.tsx", "src/components/portfolio/PortfolioChart.tsx"]) {
-      const s = fs.readFileSync(path.join(뿌리, 파일), "utf-8");
+    for (const 파일 of ["pages/Portfolio.tsx", "components/portfolio/PortfolioChart.tsx"]) {
+      const s = 화면원문(파일);
       const 칸들 = [...s.matchAll(/className="([^"]*\bfont-semibold\b[^"]*\btext-right\b[^"]*)">\s*\{(?:pct\.toFixed|entry\.value > 0 \? `\$\{pct)/g)];
       expect(칸들, `${파일} 의 비중 칸`).toHaveLength(1);
       expect(칸들[0][1]).toMatch(/\bwhitespace-nowrap\b/);

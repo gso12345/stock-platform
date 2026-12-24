@@ -45,8 +45,10 @@ vi.mock("@/hooks/useWebSocket", () => ({
   usePricesStream: () => ({ status: "disconnected" }),
 }));
 
-import Dashboard, { 순위기준값, 순위기준시각 } from "../Dashboard";
+import Dashboard from "../Dashboard";
+import { 순위기준값, 순위기준시각 } from "@/components/dashboard/RankingPanel";
 import { dashboardApi } from "@/api/stocks";
+import { 화면원문 } from "@/test/screenSource";
 
 function 띄우기() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 60_000 } } });
@@ -154,7 +156,7 @@ describe("순위 카드", () => {
                             원문.indexOf("if (window.location.pathname"));
     expect(선제).toContain('queryKey: ["rankings", "kr", "시가총액"]');
     expect(선제).toContain('dashboardApi.getRankings("kr", "시가총액")');
-    const 카드 = fs.readFileSync(path.resolve(__dirname, "../Dashboard.tsx"), "utf-8");
+    const 카드 = 화면원문("pages/Dashboard.tsx");
     expect(카드).toContain('queryKey: ["rankings", market, category]');
     // 고른 기준은 주소(?rank=)에 담는다 — 없으면 처음 탭(시가총액)이라, 미리 받은 것과 이름표가 같다
     expect(카드).toContain('주소.get("rank"))?.id ?? "시가총액"');

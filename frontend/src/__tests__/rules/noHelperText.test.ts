@@ -6,10 +6,9 @@
  * 보였다. 기능을 알려 주는 짧은 설명(공모주·백테스트·퀀트)만 남긴다.
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { resolve } from "path";
+import { 화면원문 } from "@/test/screenSource";
 
-const 화면 = (f: string) => readFileSync(resolve(__dirname, "../../pages", f), "utf-8");
+const 화면 = (f: string) => 화면원문(`pages/${f}`);
 
 describe("제목 밑 문구", () => {
   it.each([

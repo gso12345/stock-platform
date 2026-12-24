@@ -14,8 +14,6 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import fs from "fs";
-import path from "path";
 
 const 상태 = vi.hoisted(() => ({
   로그인함: true,
@@ -43,12 +41,13 @@ vi.mock("@/hooks/useStockSearch", () => ({
 import Backtest from "@/pages/Backtest";
 import { backtestApi } from "@/api/stocks";
 import { useSettingsStore } from "@/store/settingsStore";
-import { 기간에서날짜 } from "../AllocationForm";
+import { 기간에서날짜 } from "@/components/backtest/settingValues";
 import { 설정판배치 } from "../AllocationTab";
 import 자산배분결과화면 from "../AllocationResult";
 import { 표글자, 표머리 } from "@/components/common/StockTable";
 import { 그래프높이, 달눈금, 끝값 } from "@/utils/chartTheme";
 import { 탭으로, 바깥칸 } from "./backtestTabs";
+import { 화면원문 } from "@/test/screenSource";
 
 const 전략 = {
   id: 5, name: "RSI 반등", version: 1, market: "KR", created_at: "2026-08-01",
@@ -82,8 +81,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("선 그래프는 공통 모양을 쓴다", () => {
-  const 뿌리 = path.resolve(__dirname, "../../..");
-  const 읽기 = (f: string) => fs.readFileSync(path.join(뿌리, f), "utf-8");
+  const 읽기 = 화면원문;
 
   it.each([
     "components/backtest/SingleResult.tsx", "components/backtest/AllocationResult.tsx",

@@ -89,12 +89,11 @@ vi.mock("@/hooks/useStockSearch", () => ({
 
 import 자산배분탭, { 보낼것, 예상초, 단계글, 진행바, 어림비율, 지난말, 새열쇠 }
   from "../AllocationTab";
-import { 눈금글 } from "../AllocationResult";
-import {
-  기간에서날짜, 못돌리는이유, 첫설정, 읽는금액, 금액값들, 빠른기간,
-} from "../AllocationForm";
+import { 눈금글 } from "@/components/backtest/allocation/resultText";
+import { 기간에서날짜, 읽는금액, 금액값들, 빠른기간 } from "@/components/backtest/settingValues";
+import { 못돌리는이유, 첫설정 } from "@/components/backtest/allocation/settings";
 import { 실험을설정으로 } from "../AllocationTab";
-import { 대표자산, 종류들, 담았나, 줄을자산으로, 자산더하기 } from "../AllocationForm";
+import { 대표자산, 종류들, 담았나, 줄을자산으로, 자산더하기 } from "@/components/backtest/allocation/assets";
 import 자산배분결과화면 from "../AllocationResult";
 import { useSettingsStore } from "@/store/settingsStore";
 

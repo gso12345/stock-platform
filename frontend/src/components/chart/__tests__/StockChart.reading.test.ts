@@ -20,8 +20,10 @@
  * 읽는 사람을 속인다.
  */
 import { describe, it, expect } from "vitest";
-import { 봉읽기, 분봉시각글, 눈금글, 본값글 } from "@/components/chart/StockChart";
-import 차트원문 from "@/components/chart/StockChart.tsx?raw";
+import { 봉읽기, 분봉시각글, 눈금글, 본값글 } from "@/components/chart/stock/readout";
+import { 화면원문 } from "@/test/screenSource";
+
+const 차트원문 = 화면원문("components/chart/StockChart.tsx");
 
 const 봉 = (date: string, o: number, h: number, l: number, c: number, v = 1000) =>
   ({ date, time: date, open: o, high: h, low: l, close: c, volume: v });
@@ -117,11 +119,7 @@ describe("봉읽기", () => {
 });
 
 describe("칸끼리 줄이 맞는가", () => {
-  const 소스 = () => {
-    const fs = require("fs") as typeof import("fs");
-    const path = require("path") as typeof import("path");
-    return fs.readFileSync(path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
-  };
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("제일 넓은 축에 나머지를 맞춘다", () => {
     const s = 소스();
@@ -161,11 +159,7 @@ describe("칸끼리 줄이 맞는가", () => {
 });
 
 describe("지표 칸에 돈 표시를 안 붙인다", () => {
-  const 소스 = () => {
-    const fs = require("fs") as typeof import("fs");
-    const path = require("path") as typeof import("path");
-    return fs.readFileSync(path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
-  };
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("본 차트만 통화로 적는다", () => {
     const s = 소스();
@@ -189,11 +183,7 @@ describe("지표 칸에 돈 표시를 안 붙인다", () => {
 
 describe("읽는 줄이 화면에 붙어 있는가", () => {
   /* 함수만 맞고 화면이 안 쓰면 아무 소용이 없다 */
-  const 소스 = () => {
-    const fs = require("fs") as typeof import("fs");
-    const path = require("path") as typeof import("path");
-    return fs.readFileSync(path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
-  };
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("십자선을 따라 읽는다", () => {
     const s = 소스();

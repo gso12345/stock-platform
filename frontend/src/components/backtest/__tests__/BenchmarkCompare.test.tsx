@@ -11,13 +11,10 @@
  */
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import fs from "fs";
-import path from "path";
 import { 견줌툴팁, 그래프범례 } from "../ResultParts";
 import { 견줌색, 툴팁상자 } from "@/utils/chartTheme";
 
-const 뿌리 = path.resolve(__dirname, "../../..");
-const 읽기 = (f: string) => fs.readFileSync(path.join(뿌리, f), "utf-8");
+const 읽기 = 화면원문;
 const 원 = (v: number) => `₩${Math.round(Math.abs(v)).toLocaleString("ko-KR")}`;
 
 describe("견줌툴팁 — 날짜·두 선·차이", () => {
@@ -158,7 +155,8 @@ import userEvent from "@testing-library/user-event";
 import { within } from "@testing-library/react";
 import { 짧은날 } from "../ResultParts";
 import { 배분요약 } from "../AllocationTab";
-import { 첫설정 } from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
+import { 화면원문 } from "@/test/screenSource";
 
 vi.mock("@/store/settingsStore", async (원래) => {
   const m = await (원래() as Promise<any>);

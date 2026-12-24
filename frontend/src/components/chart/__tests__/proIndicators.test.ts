@@ -10,9 +10,8 @@
  * 그냥 그날 자리에 두면 선은 그려지는데 뜻이 없어진다.
  */
 import { describe, it, expect } from "vitest";
-import fs from "fs";
-import path from "path";
 import { calcIchimoku, calcFibonacci, 피보_비율, type OHLCV } from "@/components/chart/indicators";
+import { 화면원문 } from "@/test/screenSource";
 
 const 봉 = (i: number, hi: number, lo: number, close = (hi + lo) / 2): OHLCV =>
   ({ date: `2026-01-${String(i + 1).padStart(2, "0")}`, open: close,
@@ -114,8 +113,7 @@ describe("피보나치 되돌림", () => {
 });
 
 describe("차트에 실제로 붙어 있는가", () => {
-  const 소스 = () => fs.readFileSync(
-    path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("설정에서 켜고 끌 수 있다", () => {
     const s = 소스();
@@ -164,8 +162,7 @@ describe("차트에 실제로 붙어 있는가", () => {
 });
 
 describe("거래량은 돈이 아니다", () => {
-  const 소스 = () => fs.readFileSync(
-    path.resolve(__dirname, "../StockChart.tsx"), "utf-8");
+  const 소스 = () => 화면원문("components/chart/StockChart.tsx");
 
   it("거래량에 제 형식을 준다", () => {
     /* 차트의 값 형식은 그 차트의 모든 시리즈에 걸린다. 본 차트에 얹은

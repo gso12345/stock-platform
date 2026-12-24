@@ -53,7 +53,9 @@ vi.mock("@/api/stocks", () => ({
   },
 }));
 
-import Dashboard, { 방향, 순위시장, 실시간_버림_ms } from "../Dashboard";
+import Dashboard, { 실시간_버림_ms } from "../Dashboard";
+import { 방향 } from "@/components/dashboard/IndexCards";
+import { 순위시장 } from "@/components/dashboard/RankingPanel";
 import { dashboardApi } from "@/api/stocks";
 import { SectionTitle } from "@/components/ui";
 

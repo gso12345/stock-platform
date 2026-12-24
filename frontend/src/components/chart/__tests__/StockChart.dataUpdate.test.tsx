@@ -67,7 +67,8 @@ vi.mock("@/components/chart/indicators", async (원래) => {
   return { ...모듈, calcRSI: vi.fn(모듈.calcRSI) };
 });
 
-import StockChart, { 같은봉들, 보던구간옮김 } from "@/components/chart/StockChart";
+import StockChart from "@/components/chart/StockChart";
+import { 같은봉들, 보던구간옮김 } from "@/components/chart/stock/seriesData";
 import { calcRSI } from "@/components/chart/indicators";
 import { useSettingsStore } from "@/store/settingsStore";
 

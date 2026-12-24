@@ -61,7 +61,7 @@ import { 기간말 } from "../SettingParts";
 import { 시장으로 } from "../StockPicker";
 import { 공유읽기, 공유주소, 공유열쇠 } from "../shareResult";
 import 자산배분결과화면 from "../AllocationResult";
-import { 첫설정 } from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
 import { 탭으로 } from "./backtestTabs";
 
 const 단일 = {

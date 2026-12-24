@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { 공유주소, 공유읽기, 공유열쇠, type 공유할것 } from "../shareResult";
-import { 첫설정, type 설정 } from "../AllocationForm";
+import { 첫설정, type 설정 } from "@/components/backtest/allocation/settings";
 import { 조건최대 } from "../ConditionBuilder";
 
 const 배분설정: 설정 = {

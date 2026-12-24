@@ -13,13 +13,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import fs from "fs";
-import path from "path";
 import Pagination, { 보일쪽들 } from "@/components/ui/Pagination";
 import ModalFooter from "@/components/ui/ModalFooter";
+import { 화면원문 } from "@/test/screenSource";
 
-const 뿌리 = path.resolve(__dirname, "../../..");
-const 읽기 = (rel: string) => fs.readFileSync(path.join(뿌리, rel), "utf-8");
+const 읽기 = 화면원문;
 
 /** 이 화면들이 쪽 넘기기를 갖고 있었다. 피드는 빠졌다 — 앱처럼 끝에 닿으면 다음 글이 저절로 붙는다
  *  (사용자가 고른 10번. 쪽 번호가 남아 있지 않은 것은 Feed.appLike 시험가 본다) */
@@ -155,7 +153,7 @@ describe("화면들이 정말 쓴다", () => {
 
   it("모달 셋이 공용 바닥을 쓴다", () => {
     const 옛 = "flex-1 px-4 py-2 text-sm font-semibold rounded-lg";
-    for (const f of ["components/portfolio/PortfolioModals.tsx",
+    for (const f of ["components/portfolio/HoldingModal.tsx",
                      "components/watchlist/WatchlistModals.tsx"]) {
       expect(읽기(f)).toContain("<ModalFooter");
       expect(읽기(f), `${f} 에 옛 코드가 남았다`).not.toContain(옛);

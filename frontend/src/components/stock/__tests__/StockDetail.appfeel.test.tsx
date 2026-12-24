@@ -14,11 +14,13 @@
  * 못 박는 건 그 구조가 되돌아가지 않게 하는 것이다.
  */
 import { describe, it, expect } from "vitest";
-import StockDetail원문 from "../../../pages/StockDetail.tsx?raw";
-import StockChart원문 from "../../chart/StockChart.tsx?raw";
 /* 차트 탭·가격 머리는 종목 상세에서 나왔다 */
 import ChartTab원문 from "../ChartTab.tsx?raw";
 import 가격머리원문 from "../PriceHeader.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const StockDetail원문 = 화면원문("pages/StockDetail.tsx");
+const StockChart원문 = 화면원문("components/chart/StockChart.tsx");
 
 describe("시세 지표", () => {
   it("차트 아래 '통계' 로 내려간다", () => {

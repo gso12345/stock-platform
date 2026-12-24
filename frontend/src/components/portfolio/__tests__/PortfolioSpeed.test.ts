@@ -23,15 +23,14 @@
  *      못 찾아서 또 받는다 — 서버만 두 배로 두드리고 화면은 그대로 느리다.
  */
 import { describe, it, expect, vi } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import { 시세열쇠, 시세대상, 시세수명 } from "@/constants/portfolioQuery";
 import { 시세꽂기, 보유목록설정, 보유목록열쇠 } from "@/hooks/usePortfolioItems";
 import { portfolioApi } from "@/api/stocks";
-import { 흐름열쇠, 첫기간, 기간들, 올해일수 } from "@/components/portfolio/AssetHistory";
+import { 흐름열쇠, 첫기간, 기간들, 올해일수 } from "@/components/portfolio/historySeries";
 import { 배당열쇠 } from "@/hooks/useDividendCalendar";
 import { 뉴스열쇠 } from "@/components/portfolio/HoldingNews";
+import { 화면원문 } from "@/test/screenSource";
 
 const 보유 = [
   { market: "KR", symbol: "005930", assetClass: "국내주식" },
@@ -150,8 +149,7 @@ describe("② 미리 받는 것과 그리는 것이 같은 서랍을 본다", ()
      * 그리고 그 어긋남은 **화면에 아무 표시가 안 난다.** 값 비교로는
      * 못 잡는다(둘 다 같은 상수를 보면 무엇으로 바꾸든 같이 따라간다).
      * 그래서 글자 자체를 본다. */
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../AssetHistory.tsx"), "utf-8");
+    const 소스 = 화면원문("components/portfolio/AssetHistory.tsx");
     expect(소스).toContain("useState<기간id>(첫기간)");
     /* 되돌아가는 길을 막는다 — 리터럴을 다시 적으면 여기서 걸린다 */
     expect(소스).not.toMatch(/useState<기간id>\("/);
@@ -201,10 +199,10 @@ describe("③ 보유 목록은 정의가 한 벌이어야 한다", () => {
    * 값 비교로는 절대 못 잡는다. 정의가 몇 벌인지를 본다.
    */
   const 화면들 = [
-    "../../../pages/Portfolio.tsx", "../../../pages/Watchlist.tsx",
-    "../../../pages/StockDetail.tsx", "../../../pages/FeedWrite.tsx",
-    "../../../pages/MyPage.tsx", "../../../pages/Quant.tsx",
-    "../../layout/LoadingProgressOverlay.tsx",
+    "pages/Portfolio.tsx", "pages/Watchlist.tsx",
+    "pages/StockDetail.tsx", "pages/FeedWrite.tsx",
+    "pages/MyPage.tsx", "pages/Quant.tsx",
+    "components/layout/LoadingProgressOverlay.tsx",
   ];
 
   it("이 이름표에 fetcher 를 직접 적는 곳이 하나도 없다", () => {
@@ -215,7 +213,7 @@ describe("③ 보유 목록은 정의가 한 벌이어야 한다", () => {
         멀쩡한 화면을 어겼다고 했다.) */
     const 어긴곳: string[] = [];
     for (const f of 화면들) {
-      const 소스 = fs.readFileSync(path.resolve(__dirname, f), "utf-8");
+      const 소스 = 화면원문(f);
       let i = 소스.indexOf('queryKey: ["portfolio-items-all"]');
       while (i !== -1) {
         if (소스.slice(i, i + 200).includes("queryFn")) { 어긴곳.push(f); break; }
@@ -227,7 +225,7 @@ describe("③ 보유 목록은 정의가 한 벌이어야 한다", () => {
 
   it("일곱 곳이 모두 공용 훅을 쓴다", () => {
     for (const f of 화면들) {
-      const 소스 = fs.readFileSync(path.resolve(__dirname, f), "utf-8");
+      const 소스 = 화면원문(f);
       expect(소스, `${f} 가 use보유목록 을 안 쓴다`).toContain("use보유목록");
     }
   });
@@ -267,10 +265,10 @@ describe("③ 시세 이름표도 손으로 적는 곳이 없다", () => {
      맞는데, 한 곳만 바뀌면 보유 목록에 딸려 온 시세가 다른 서랍으로
      들어가 그냥 버려진다 — 화면에는 아무 표시가 안 나고 왕복만 는다. */
   it("시세 조회 이름표는 시세열쇠() 로만 만든다", () => {
-    const 화면들 = ["../../../pages/Portfolio.tsx", "../../../pages/MyPage.tsx",
-                    "../../../pages/FeedWrite.tsx"];
+    const 화면들 = ["pages/Portfolio.tsx", "pages/MyPage.tsx",
+                    "pages/FeedWrite.tsx"];
     const 어긴곳 = 화면들.filter((f) => {
-      const 소스 = fs.readFileSync(path.resolve(__dirname, f), "utf-8");
+      const 소스 = 화면원문(f);
       /* 쉼표가 붙은 것만 본다 — ["portfolio-prices", …] 는 종목 목록으로
          이름표를 **짓는** 것이고, ["portfolio-prices"] 하나짜리는
          invalidateQueries 가 앞부분만 대는 것이라 fetcher 를 안 든다. */
@@ -287,8 +285,7 @@ describe("④ 퀀트 — 같은 종목 묶음이면 순서가 달라도 한 번�
      옮겨 다녀 순서만 바뀌어도 똑같은 점수를 처음부터 다시 계산했다.
      몇 번만 오가면 한도를 태우고 그다음부터는 화면이 아예 안 나온다. */
   it("이름표가 정렬돼 있다", () => {
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/Quant.tsx"), "utf-8");
+    const 소스 = 화면원문("pages/Quant.tsx");
     const 자리 = 소스.indexOf('"quant-compare"');
     expect(자리, "quant-compare 조회를 못 찾았다").toBeGreaterThan(-1);
     const 이름표 = 소스.slice(자리, 자리 + 240);
@@ -299,8 +296,7 @@ describe("④ 퀀트 — 같은 종목 묶음이면 순서가 달라도 한 번�
   it("탭을 옮기는 동안 앞서 본 표를 비우지 않는다", () => {
     /* 비우면 비싼 요청이 끝날 때까지 화면이 빈칸이라, 실제로는
        아무것도 안 느려졌는데 훨씬 느리게 느껴진다 */
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/Quant.tsx"), "utf-8");
+    const 소스 = 화면원문("pages/Quant.tsx");
     const 자리 = 소스.indexOf('"quant-compare"');
     expect(소스.slice(자리, 자리 + 900)).toContain("placeholderData");
   });

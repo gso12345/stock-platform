@@ -33,7 +33,8 @@ vi.mock("lightweight-charts", () => {
 
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import StockChart, { getThemeColors, 차트판 } from "@/components/chart/StockChart";
+import StockChart from "@/components/chart/StockChart";
+import { getThemeColors, 차트판 } from "@/components/chart/stock/seriesData";
 import { useSettingsStore } from "@/store/settingsStore";
 
 const css = readFileSync(resolve(__dirname, "../../../index.css"), "utf8");

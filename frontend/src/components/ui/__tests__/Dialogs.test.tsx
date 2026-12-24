@@ -18,11 +18,11 @@ import fs from "fs";
 import path from "path";
 
 import { use확인, use알림 } from "@/hooks/useDialogs";
+import { 화면원문 } from "@/test/screenSource";
 
 afterEach(cleanup);
 
-const 소스 = (rel: string) =>
-  fs.readFileSync(path.resolve(__dirname, "../../..", rel), "utf-8");
+const 소스 = 화면원문;
 
 /** 주석에 적힌 옛 코드가 검사에 걸리지 않게 걷어낸다 */
 const 코드만 = (s: string) =>

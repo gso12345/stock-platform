@@ -4,10 +4,9 @@
  * 줄들이 실제로 그 훅을 잇고 있는지를 본다.
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { resolve } from "path";
+import { 화면원문 } from "@/test/screenSource";
 
-const 읽기 = (f: string) => readFileSync(resolve(__dirname, "../../..", f), "utf-8");
+const 읽기 = 화면원문;
 
 const 쓰는곳: Array<[string, Array<[string, string]>]> = [
   ["pages/StockDetail.tsx", [["탭줄", "탭줄흐림"], ["배지줄", "배지줄흐림"]]],

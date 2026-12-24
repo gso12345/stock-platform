@@ -12,8 +12,10 @@ vi.mock("@/api/stocks", () => ({ stocksApi: { getAnalyst: 가짜.의견, getFore
 vi.mock("@/api/gurus", async (원본) => ({ ...(await 원본<object>()), gurusApi: { holders: 가짜.대가 } }));
 
 import 투자의견탭묶음 from "../AnalystTabContainer";
-import 본문 from "../../../pages/StockDetail.tsx?raw";
 import { 코드만 } from "./stockDetailSource";
+import { 화면원문 } from "@/test/screenSource";
+
+const 본문 = 화면원문("pages/StockDetail.tsx");
 
 function 그리기(isKR = false, symbol = "AAPL") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
