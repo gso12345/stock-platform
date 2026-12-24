@@ -39,7 +39,7 @@ import {
 } from "@/components/common/StockTable";
 import { 관심별 } from "@/components/watchlist/WatchlistStar";
 import { timeAgo } from "@/utils/formatters";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 // 시험·다른 화면이 이 파일에서 가져다 쓴다
 export { SECTORS, 보낼조건, 스크리닝CSV } from "@/components/screening/screeningDefs";

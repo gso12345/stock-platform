@@ -705,7 +705,7 @@ def _fetch_yf_quotes_authed_sync(symbols: list[str], 칸들: str = _YF_QUOTE_FIE
     yfinance 내부 API에 기대는 코드라 버전이 바뀌면 깨질 수 있다. 그래서
     실패는 전부 None 으로 돌려보내고, 부르는 쪽이 기존 경로로 넘어간다."""
     try:
-        from app.core.느린모듈 import yf
+        from app.core.lazy_modules import yf
         YfData = yf.data.YfData
     except Exception:
         return None
@@ -1046,7 +1046,7 @@ async def fetch_yf_index_quotes(symbols: list[str]) -> dict[str, dict]:
 def _fetch_yf_quote_single_sync(symbol: str) -> dict | None:
     """YF v7 멀티쿼트가 인식하지 못하는(상장 직후/희귀 ETF 등) 종목 대비 폴백 —
     yfinance 패키지(fast_info → history 순)로 단건 조회"""
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
     try:
         fi = yf.Ticker(symbol).fast_info
         price = float(getattr(fi, "last_price", 0) or 0)

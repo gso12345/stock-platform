@@ -18,7 +18,7 @@
  *     (전에는 바닥으로만 가서, 안 읽은 서른 개 중 끝의 몇 개만 보고 앞의 것을 지나쳤다)
  *   · 대화 끝의 내 메시지를 상대가 아직 안 읽었으면 '전송됨'
  *   · 한 화면 넘게 위로 올라가 있으면 오른쪽 아래에 '맨 아래로' 동그라미
- *   · 쓰던 글은 방마다 남는다 — 뒤로 갔다 와도 입력칸에 그대로(utils/대화초안)
+ *   · 쓰던 글은 방마다 남는다 — 뒤로 갔다 와도 입력칸에 그대로(utils/chatDraft)
  *   · 휴대폰은 앱 머리(검색·종)를 숨기고 이 방의 위 띠 하나만 — 두 띠가 쌓여 대화 칸이 좁았다(Layout)
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -31,8 +31,8 @@ import {
 import { dmApi, dm열쇠, type 대화방줄, type 대화상대 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 import Avatar from "@/components/community/Avatar";
-import 글메뉴, { type 메뉴항목 } from "@/components/community/글메뉴";
-import 신고창, { 신고보내기 } from "@/components/community/신고창";
+import 글메뉴, { type 메뉴항목 } from "@/components/community/PostMenu";
+import 신고창, { 신고보내기 } from "@/components/community/ReportModal";
 import { DM_MAX } from "@/constants/community";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { use넓은화면 } from "@/hooks/useWideScreen";
@@ -41,9 +41,9 @@ import { use메시지푸시, 대화알림닫기 } from "@/hooks/useDmPush";
 import { 빈화면, 못불러옴, cn } from "@/components/ui";
 import {
   대화줄들, 메시지합치기, 바뀐것있나, 말풍선시각, 안읽은첫번호, type 대화줄, type 표시메시지,
-} from "@/utils/대화시각";
-import { 초안읽기, 초안쓰기 } from "@/utils/대화초안";
-import { use문서제목 } from "@/hooks/use문서제목";
+} from "@/utils/chatTime";
+import { 초안읽기, 초안쓰기 } from "@/utils/chatDraft";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 /** 새 메시지를 묻는 간격 — 오가는 중이면 자주, 조용하면 차츰 늘린다. 실패하면 더 늘린다 */
 export const 묻기간격 = { 처음: 3_000, 최대: 10_000, 실패최대: 30_000 } as const;
@@ -398,7 +398,7 @@ function 대화방화면({ 방번호 }: { 방번호: number }) {
      여러 줄 글로 열면 그만큼. 입력칸이 새로 생길 때도(차단을 풀었다 등) */
   useLayoutEffect(() => { 크기맞추기(입력칸.current); }, [입력, 방?.can_send]);
 
-  /* 쓰던 글을 방마다 남긴다 — 보내서 비거나 다 지우면 지운다(utils/대화초안) */
+  /* 쓰던 글을 방마다 남긴다 — 보내서 비거나 다 지우면 지운다(utils/chatDraft) */
   useEffect(() => { 초안쓰기(방번호, 입력); }, [방번호, 입력]);
 
   const 입력보내기 = () => {

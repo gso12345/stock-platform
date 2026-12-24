@@ -32,7 +32,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from threading import Lock
 
-from app.core.비밀가리기 import 가리기
+from app.core.redact import 가리기
 
 #: 들고 있을 오류 종류 수 (같은 오류는 한 칸)
 MAX_KINDS = int(os.getenv("ERROR_MAX_KINDS", 200))

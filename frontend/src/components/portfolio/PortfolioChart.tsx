@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import 차트틀 from "@/components/chart/ChartFrame";
-import { 차트빈자리 } from "@/components/chart/차트상태";
+import { 차트빈자리 } from "@/components/chart/ChartState";
 import { 툴팁, 원조각, 원조각접기, 원색, 조각색, 기타색 } from "@/utils/chartTheme";
 import { fmtKRWCompact } from "@/utils/formatters";
 import { Link } from "react-router-dom";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 
 function autoClassifyAsset(market: string, name: string, symbol: string): string {
   const h = `${name} ${symbol}`.toUpperCase();

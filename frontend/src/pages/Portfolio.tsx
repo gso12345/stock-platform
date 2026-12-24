@@ -42,8 +42,8 @@ import {
 import TradeModal from "@/components/portfolio/TradeModal";
 import TradeHistory from "@/components/portfolio/TradeHistory";
 import { SortHead, HoldingCard, HoldingTableRow, type SortField, type 배당몫 } from "@/components/portfolio/HoldingRow";
-import { use문서제목 } from "@/hooks/use문서제목";
-import { 구획고름, 구획안고름 } from "@/utils/디자인모양";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 구획고름, 구획안고름 } from "@/utils/designClasses";
 
 
 /* ── Constants ─────────────────────────────────────────── */

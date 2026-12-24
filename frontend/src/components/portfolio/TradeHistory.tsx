@@ -15,7 +15,7 @@ import { Card, Badge, RowSkeleton, 못불러옴, 빈화면, cn } from "@/compone
 import { portfolioApi, type 매매기록 } from "@/api/stocks";
 import { use확인 } from "@/hooks/useDialogs";
 import { use돈 } from "@/hooks/useMoney";
-import { 남은공제 } from "@/utils/매매";
+import { 남은공제 } from "@/utils/tradeMath";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { useSettingsStore } from "@/store/settingsStore";
 import { fmtShares } from "./HoldingRow";

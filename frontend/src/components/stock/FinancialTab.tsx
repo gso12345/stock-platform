@@ -15,7 +15,7 @@ import React from "react";
  * PER을 누르면 PER이 삭제되고 또 한번 누르면 다시 생기도록 … 다른 곳도 통일해줘"). 막대 밑의 연도도 같다 — 누르면 그
  * 해가 빠지고, 아랫줄에 남은 것을 누르면 다시 들어온다(해토글).
  *
- * 값을 적는 규칙은 종목 상세 한 자리(utils/종목표기)를 따른다 — PER·PBR·PSR·EV/EBITDA 는 어디서나 '12.34배'
+ * 값을 적는 규칙은 종목 상세 한 자리(utils/stockFormat)를 따른다 — PER·PBR·PSR·EV/EBITDA 는 어디서나 '12.34배'
  * (예전엔 통계 '12.34배' · 여기 '12.3배' · 사용자설정 '12.30x' 가 같은 값이었다).
  *
  * 좋다·나쁘다(ROE·영업이익률·부채비율·유동비율)는 good·warn 색이다. 초록·빨강을 쓰면 빨강=오름으로 보는 사람에게
@@ -23,17 +23,17 @@ import React from "react";
  */
 import { fmtKRW, fmtUSD, fmtNum } from "@/utils/formatters";
 import { 격자, 축, 툴팁, 계열, 계열표, 계열색찾기, 막대, 막대묶음, 막대커서, 돈눈금 as 돈눈금글 } from "@/utils/chartTheme";
-import { 배수글 } from "@/utils/종목표기";
-import { 칩바탕 } from "@/utils/칩바탕";
+import { 배수글 } from "@/utils/stockFormat";
+import { 칩바탕 } from "@/utils/chipBackground";
 import { Settings2, X } from "lucide-react";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
-import 해토글, { use뺀해, 보이는해 } from "@/components/chart/해토글";
-import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/SeriesToggle";
+import 해토글, { use뺀해, 보이는해 } from "@/components/chart/YearToggle";
+import { 차트자리, 차트빈자리 } from "@/components/chart/ChartState";
 import { FIN_CUSTOM_OPTS } from "@/constants/finMetrics";
 import { StatCell, PeriodToggle, TransTable } from "@/components/stock/DetailBits";
 import MetricManagerModal from "@/components/stock/MetricManagerModal";
-import 가치위치 from "@/components/stock/가치위치";
+import 가치위치 from "@/components/stock/ValuationPosition";
 import type { Market } from "@/types";
 
 /** 컨센서스 추정 해('2026E')인가 — 표 머리·눈금이 이미 'E' 를 붙여 쓴다 */
@@ -44,7 +44,7 @@ const 추정막대투명도 = 0.4;
 
 /** 좋다·나쁘다 색 — 높을수록 좋은 것(ROE·영업이익률·유동비율). 좋음 이상이면 good, 나쁨 아래면 warn, 사이는 글자색 */
 /** 선행PER 이 어떤 셈인지 — 표 바로 밑 한 줄. 그때의 컨센서스는 무료 자료에 남아 있지 않아, 지난 해는 다음 해에
- *  실제로 나온 EPS 로 셈한다(utils/재무표 지난선행PER). 위 칸과 gap-4 로 떨어지지 않게 -mt-2 */
+ *  실제로 나온 EPS 로 셈한다(utils/financialTable 지난선행PER). 위 칸과 gap-4 로 떨어지지 않게 -mt-2 */
 function 선행PER설명({ 붙임 = true }: { 붙임?: boolean } = {}) {
   return (
     <p data-testid="선행PER설명" className={`${붙임 ? "-mt-2" : "mt-2"} text-2xs leading-relaxed text-text-dim`}>

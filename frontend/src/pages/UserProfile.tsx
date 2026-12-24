@@ -5,7 +5,7 @@ import { AlertCircle, MessageCircle, Ban, UserX } from "lucide-react";
 import { communityApi, portfolioApi, dashboardApi, watchlistApi } from "@/api/stocks";
 import { dmApi, dm열쇠 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
-import 글메뉴 from "@/components/community/글메뉴";
+import 글메뉴 from "@/components/community/PostMenu";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { usePricesStream } from "@/hooks/useWebSocket";
 import { mergeEffectivePrices, indexPricesBySymbol, lookupPrice } from "@/utils/prices";
@@ -14,7 +14,7 @@ import { Modal } from "@/components/ui";
 import { timeAgo } from "@/utils/formatters";
 import { 시세갱신주기 } from "@/hooks/useLivePrices";
 import { 공개시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const AVATAR_COLORS = [
   "bg-accent-blue/20 text-accent-blue border-accent-blue/30",

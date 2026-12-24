@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { csv칸, csv글 } from "../csv";
-import { 결과CSV } from "@/components/backtest/결과내보내기";
+import { 결과CSV } from "@/components/backtest/exportResult";
 import { 스크리닝CSV } from "@/pages/Screening";
 
 /** 아주 작은 CSV 읽개 — 감싼 칸을 제대로 푸는지 보려고 */

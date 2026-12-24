@@ -8,7 +8,7 @@
 pywebpush 를 안 쓰는 까닭 — 그것이 끌고 오는 http-ece 는 **휠이 없는** 꾸러미라 배포할 때마다
 소스로 빌드해야 한다. requirements.txt 의 feedparser 이야기처럼, 빌드 도구가 바뀐 날 코드를 하나도
 안 바꿨는데 배포가 통째로 깨진다. 두 규격은 짧고 cryptography(휠 있음) 하나로 된다. 맞게 짰는지는
-RFC 8291 부록 A 의 예시 값으로 바이트 하나까지 맞춰 본다(test_웹푸시.py).
+RFC 8291 부록 A 의 예시 값으로 바이트 하나까지 맞춰 본다(test_web_push.py).
 """
 from __future__ import annotations
 

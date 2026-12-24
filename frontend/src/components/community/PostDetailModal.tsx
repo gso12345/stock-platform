@@ -4,7 +4,7 @@
  * 피드를 앱처럼 다시 짜면서 글 상세(PostDetail)와 같은 모양으로 맞췄다 —
  *   · 종목은 코드 대신 이름(종목칩), 아바타는 사진까지(공용 Avatar)
  *   · 삭제·신고·링크 복사는 ⋯ 메뉴 하나로(글메뉴). 댓글도 같다
- *   · 공유는 휴대폰 공유 창(utils/공유), 사진은 누르면 크게(사진보기)
+ *   · 공유는 휴대폰 공유 창(utils/share), 사진은 누르면 크게(사진보기)
  *   · 댓글 입력칸 옆 내 아바타는 닉네임·색·사진으로(예전에는 로그인 아이디 첫 글자 'P')
  */
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
@@ -16,21 +16,21 @@ import { useAuthStore } from "@/store/authStore";
 import { useNavigate, Link } from "react-router-dom";
 import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
 import Avatar from "@/components/community/Avatar";
-import 글메뉴, { type 메뉴항목 } from "@/components/community/글메뉴";
-import 종목칩, { 갈수있는태그 } from "@/components/community/종목칩";
-import 사진보기 from "@/components/community/사진보기";
-import 신고창, { 신고보내기 } from "@/components/community/신고창";
+import 글메뉴, { type 메뉴항목 } from "@/components/community/PostMenu";
+import 종목칩, { 갈수있는태그 } from "@/components/community/StockChips";
+import 사진보기 from "@/components/community/PhotoViewer";
+import 신고창, { 신고보내기 } from "@/components/community/ReportModal";
 import { COMMENT_MAX } from "@/constants/community";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
-import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
+import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import { cn } from "@/components/ui";
 
 /* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
    예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
-const 포트폴리오담기 = lazy(() => import("@/components/community/포트폴리오담기"));
+const 포트폴리오담기 = lazy(() => import("@/components/community/SaveSharedPortfolio"));
 
 // ── 공용 타입 ─────────────────────────────────────────────────────
 export interface ModalPost {

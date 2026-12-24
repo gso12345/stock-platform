@@ -16,7 +16,7 @@ import { Bell, CheckCheck, X, Settings } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import NotificationList, { 모두읽음, type NotificationItem } from "@/components/community/NotificationList";
-import { 머리아이콘단추, 머리아이콘, 머리배지자리 } from "@/utils/디자인모양";
+import { 머리아이콘단추, 머리아이콘, 머리배지자리 } from "@/utils/designClasses";
 
 /** 이 폭 미만이면 시트로 연다 — Tailwind의 lg 기준과 맞춘다 */
 const SHEET_BELOW = 1024;

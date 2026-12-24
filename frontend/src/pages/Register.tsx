@@ -2,12 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import Logo from "@/components/layout/Logo";
-import { 비밀번호규칙말, 비밀번호맞나 } from "@/utils/비밀번호";
+import { 비밀번호규칙말, 비밀번호맞나 } from "@/utils/passwordRule";
 import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
 import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import { 요청실패말 } from "@/utils/errors";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 interface RegisterResponse {
   access_token: string;

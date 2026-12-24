@@ -7,7 +7,7 @@
  * 한곳에 모은다.
  *
  * 화면에서 안 쓰는 값(투표 보기 개수 등)도 지우지 않는다 — 서버 시험
- * (backend/tests/test_limits_match_frontend.py)이 이 파일을 읽어 서버 값과 맞춰 본다.
+ * (backend/tests/community/test_limits_match_frontend.py)이 이 파일을 읽어 서버 값과 맞춰 본다.
  */
 export const BODY_MAX = 2000;
 export const TITLE_MAX = 100;

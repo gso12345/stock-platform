@@ -30,7 +30,7 @@ from collections import Counter
 from datetime import date, timedelta
 from typing import NamedTuple, Optional
 
-from app.core.느린모듈 import np
+from app.core.lazy_modules import np
 
 #: 실적이 알려졌다고 볼 때까지(일) — 국내 사업보고서는 회계연도가 끝나고 90일, 분기·반기보고서는 45일 안에 낸다
 #: (미국은 큰 회사 60일·40일)

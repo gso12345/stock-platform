@@ -27,7 +27,7 @@
  */
 import { useMemo, useState } from "react";
 import { CalendarDays, CalendarPlus, ChevronDown } from "lucide-react";
-import { ics만들기, ics받기, type 일정 } from "@/utils/캘린더";
+import { ics만들기, ics받기, type 일정 } from "@/utils/calendarExport";
 import { type 배당줄 } from "@/api/stocks";
 import { use배당달력 } from "@/hooks/useDividendCalendar";
 import { Card, 못불러옴 } from "@/components/ui";

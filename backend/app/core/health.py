@@ -14,7 +14,7 @@ import time
 from collections import OrderedDict
 from threading import Lock
 
-from app.core.비밀가리기 import 가리기
+from app.core.redact import 가리기
 
 _lock = Lock()
 # 이름 -> {ok, fail, 연속실패, last_ok, last_fail, last_error, last_ms}

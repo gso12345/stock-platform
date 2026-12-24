@@ -12,7 +12,7 @@ import { useState } from "react";
 import { CalendarPlus, Check, Copy } from "lucide-react";
 import { 시트, 고른칩 } from "@/components/ui";
 import type { 다가오는공모주 } from "@/api/stocks";
-import { 공모주캘린더주소, 구글구독주소, 구글일정주소, webcal주소 } from "@/utils/캘린더";
+import { 공모주캘린더주소, 구글구독주소, 구글일정주소, webcal주소 } from "@/utils/calendarExport";
 import { 날짜글 } from "./ipoFormat";
 import { 증권사들 } from "./ipoBrokers";
 

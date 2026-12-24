@@ -18,7 +18,7 @@ export type Theme = "light" | "dark" | "system";
 export type Orientation = "system" | "portrait" | "landscape";
 /** 디자인 — 새 디자인(A. 맑음, 2026-12)과 그 전 디자인 가운데 고른다. 사용자: "설정에서 전에 버전이랑 이번버전이랑
  *  설정할 수 있도록 만들어주고". 기능은 같고 겉모습(색·글꼴·모양)만 다르다 — html 에 design-classic 클래스를
- *  붙였다 뗐다 한다(utils/테마.ts 테마적용, index.html 첫 스크립트). 기본은 새 디자인 */
+ *  붙였다 뗐다 한다(utils/appTheme.ts 테마적용, index.html 첫 스크립트). 기본은 새 디자인 */
 export type 디자인 = "new" | "classic";
 
 /* 화면 모양(내 자산·종목상세를 '기본' 과 '앱처럼' 가운데 고르던 것)은 없앴다 — 늘 '앱처럼'

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from app.core.느린모듈 import np, pd
+from app.core.lazy_modules import np, pd
 
 
 #: 기간이 없는 지표 → 표의 열

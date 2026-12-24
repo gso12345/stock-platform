@@ -12,7 +12,7 @@ from app.db.database import get_db
 from app.models.stock import Portfolio, PortfolioItem, PortfolioTrade
 from app.services.portfolio import trades as 매매
 from app.models.user import User
-from app.core import 입력 as 한도
+from app.core import inputs as 한도
 from app.core.deps import require_user
 from app.services.listings.ticker_service import get_display_name
 from app.services.market.cached_prices import 받아둔시세 as _받아둔시세  # noqa: F401 — 예전 이름

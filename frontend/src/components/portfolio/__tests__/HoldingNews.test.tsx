@@ -121,7 +121,7 @@ describe("화면", () => {
 
   it("같은 기사가 두 번 와도 한 번만 — 칩을 오가도 앞 목록의 기사가 안 남는다", async () => {
     /* 겹친 기사는 이름표(key)가 겹쳐, 목록을 바꿀 때 앞 목록의 것이 화면에 남았다(뉴스 탭의 '국내·미국
-       섞임' 과 같은 고장 — utils/뉴스) */
+       섞임' 과 같은 고장 — utils/news) */
     그리기([기사({ lang: "ko", title: "삼성전자 실적 발표" }), 기사({ lang: "ko", title: "삼성전자 실적 발표" }),
             기사({ lang: "en", title: "Nvidia tops estimates", link: "https://n/2" })]);
     expect(screen.getAllByText("삼성전자 실적 발표")).toHaveLength(1);

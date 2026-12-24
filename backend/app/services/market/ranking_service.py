@@ -1366,8 +1366,8 @@ def _해외시총_바로(rows: list[dict]) -> list[dict]:
 def _형제_묶음(rows: list[dict]) -> dict[str, list[str]]:
     """한 회사의 여러 종류 주식(알파벳 GOOGL·GOOG, 버크셔 BRK-A·BRK-B …) → {대표: [대표, 나머지 …]} — 순위에는 거래대금이
     가장 큰 종류 하나만 남긴다. 사용자: "알파벳 A와 C같은 거는 합쳐야되는 거 아닌가?" — 시가총액 순위에 알파벳이 3·4위,
-    버크셔가 13·15위로 두 번씩 섰다. 스크리닝(table._종류_묶기)과 같은 규칙(market/형제주식)"""
-    from app.services.market.형제주식 import 묶기
+    버크셔가 13·15위로 두 번씩 섰다. 스크리닝(table._종류_묶기)과 같은 규칙(market/share_classes)"""
+    from app.services.market.share_classes import 묶기
     try:
         from app.services.listings.ticker_service import get_us_db
         상장 = {t["s"]: t.get("n") for t in get_us_db() if t.get("s")}
@@ -1379,7 +1379,7 @@ def _형제_묶음(rows: list[dict]) -> dict[str, list[str]]:
 def _sort_us(rows: list[dict], category: str, 장거름: bool = True, 묶음: dict | None = None) -> list[dict]:
     """미국 순위 하나. 장거름=False 면 이미 한 장으로 거른 줄을 받은 것이다
     (_미국순위_모두_담기 가 일곱 가지를 만들며 한 번만 거른다). 묶음 — 한 회사의 여러 종류(없으면 여기서 묶는다)"""
-    from app.services.market.형제주식 import 숨길것, 보일이름
+    from app.services.market.share_classes import 숨길것, 보일이름
     if 묶음 is None:
         묶음 = _형제_묶음(rows)
     숨길 = 숨길것(묶음)

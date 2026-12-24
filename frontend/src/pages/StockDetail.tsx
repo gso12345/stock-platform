@@ -22,17 +22,17 @@ import { 관심폴더메뉴 } from "@/components/watchlist/WatchlistStar";
 import { BackButton } from "@/components/ui/BackButton";
 import { 못불러옴 } from "@/components/ui";
 import ChartTab from "@/components/stock/ChartTab";
-import { use차트높이 } from "@/hooks/use차트높이";
-import 가격머리 from "@/components/stock/가격머리";
-import 탭경계 from "@/components/stock/탭경계";
+import { use차트높이 } from "@/hooks/useChartHeight";
+import 가격머리 from "@/components/stock/PriceHeader";
+import 탭경계 from "@/components/stock/TabErrorBoundary";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 읽을수있는오류 } from "@/utils/errors";
 import { usePnlColors } from "@/hooks/usePnlColors";
-import { 유효, 기본지표채우기, 더찾을까 } from "@/utils/기본지표";
+import { 유효, 기본지표채우기, 더찾을까 } from "@/utils/basicMetrics";
 import { 받는중이면재촉, 더올까 } from "@/utils/refetch";
-import { 가격글, 배수글, 전일대비색, 원화인가, 환산값 } from "@/utils/종목표기";
-import { 종목꼴 } from "@/utils/종목주소";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { 가격글, 배수글, 전일대비색, 원화인가, 환산값 } from "@/utils/stockFormat";
+import { 종목꼴 } from "@/utils/stockPath";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 /* 종목 기호의 꼴 — 서버(_공용._SYMBOL_PATTERN)와 같다. 여기서도 내보낸다(예전부터 이 파일에서 가져다 쓰는 곳이 있다) */
 export { 종목꼴 };
@@ -40,15 +40,15 @@ export { 종목꼴 };
 /* ── 탭은 필요할 때 받는다 ──
    종목 상세는 차트 탭으로 열린다. 나머지 탭(재무·투자의견·퀀트·일별·뉴스·수급·커뮤니티·보유비중)과 담기 창까지
    처음부터 같이 받았다(점검: 종목 상세 묶음의 절반 남짓). 누를 때 받고, 받는 동안은 카드 자리를 잡아 둔다 */
-const 재무제표탭 = lazy(() => import("@/components/stock/재무탭묶음"));
-const 투자의견탭 = lazy(() => import("@/components/stock/투자의견탭묶음"));
+const 재무제표탭 = lazy(() => import("@/components/stock/FinancialTabContainer"));
+const 투자의견탭 = lazy(() => import("@/components/stock/AnalystTabContainer"));
 const QuantTab = lazy(() => import("@/components/stock/QuantTab"));
 const DailyTab = lazy(() => import("@/components/stock/DailyTab"));
 const NewsTab = lazy(() => import("@/components/stock/NewsTab"));
 const SupplyDemandTab = lazy(() => import("@/components/stock/SupplyDemandTab"));
 const CommunityTab = lazy(() => import("@/components/community/CommunityTab"));
 const EtfHoldingsTab = lazy(() => import("@/components/stock/EtfHoldingsTab").then((m) => ({ default: m.EtfHoldingsTab })));
-const 이종목대가 = lazy(() => import("@/components/gurus/이종목대가"));
+const 이종목대가 = lazy(() => import("@/components/gurus/StockGuruHolders"));
 const AddToPortfolioModal = lazy(() => import("@/components/watchlist/WatchlistModals").then((m) => ({ default: m.AddToPortfolioModal })));
 
 
@@ -196,7 +196,7 @@ export default function StockDetail() {
 
   /* ── 기본정보(통계)의 PER·EPS — detail → fundamentals → metrics-history 를 차례로 메운다 ──
      앞 칸이 못 준 종목에서만 다음 칸을 부른다(0.15 CPU 서버). ETF 는 PER·EPS 가 원래 없고, 적자 기업은 PER 이 원래
-     없다 — 그 둘은 더 찾지 않는다(utils/기본지표 더찾을까). 0 도 '없음' 이다(유효) */
+     없다 — 그 둘은 더 찾지 않는다(utils/basicMetrics 더찾을까). 0 도 '없음' 이다(유효) */
   const 기본지표가_비었나 = !!detail && 더찾을까({ eps: 유효(detail.eps), per: 유효(detail.per) }, isETF);
   const { data: fundamentalsData, isFetching: 보완받는중, dataUpdatedAt: 보완받은때 } = useQuery({
     queryKey: ["stock-fundamentals", m, sym],
@@ -379,7 +379,7 @@ export default function StockDetail() {
     if (d?.name) addRecentlyViewed(sym, m, d.name);
   }, [sym, m, d?.name]);
 
-  /* 기본정보에 쓸 PER·EPS — 재무제표 탭과 **같은 함수**로 셈한다(utils/기본지표). 한 화면에서 두 숫자가 다르면 어느
+  /* 기본정보에 쓸 PER·EPS — 재무제표 탭과 **같은 함수**로 셈한다(utils/basicMetrics). 한 화면에서 두 숫자가 다르면 어느
      쪽을 믿어야 할지 알 수 없다 */
   const 기본 = useMemo(() => 기본지표채우기(d, fundamentalsData, metricsHistory as any), [d, fundamentalsData, metricsHistory]);
   const 기본PER: number | null = 기본.per ?? null;

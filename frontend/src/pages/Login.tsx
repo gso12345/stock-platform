@@ -8,7 +8,7 @@ import Logo from "@/components/layout/Logo";
 import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import { 탈퇴완료표시 } from "@/components/account/AccountWithdraw";
 import { 요청실패말 } from "@/utils/errors";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 interface LoginResponse {
   access_token: string;

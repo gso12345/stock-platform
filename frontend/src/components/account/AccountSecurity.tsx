@@ -13,7 +13,7 @@ import api, { 토큰교체 } from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
-import { 비밀번호규칙말, 비밀번호맞나 } from "@/utils/비밀번호";
+import { 비밀번호규칙말, 비밀번호맞나 } from "@/utils/passwordRule";
 import { 요청실패말 } from "@/utils/errors";
 
 type 내정보 = { id: number; username: string; oauth_provider?: string | null };

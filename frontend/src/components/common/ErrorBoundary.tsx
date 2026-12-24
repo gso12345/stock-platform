@@ -14,7 +14,7 @@
  * 홈으로(그 화면 자체가 망가졌으면 벗어나야 한다).
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { 오류보내기 } from "@/utils/오류보내기";
+import { 오류보내기 } from "@/utils/reportError";
 
 interface Props {
   children: ReactNode;

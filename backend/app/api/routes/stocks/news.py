@@ -14,7 +14,7 @@ from app.core.cache import cache
 from app.services.fundamentals.dart_service import dart_service
 from app.services.demo_data import DEMO_PRICES
 
-from ._공용 import _run, _SYMBOL_PATTERN, limiter, router_새로, 바깥_허락, 예산_쓰기
+from ._common import _run, _SYMBOL_PATTERN, limiter, router_새로, 바깥_허락, 예산_쓰기
 
 router = router_새로()
 
@@ -34,8 +34,8 @@ async def get_disclosures(request: Request, market: Literal["KR","US","ETF"], sy
     있다 — 공용 _run(15초)이 아닌 넉넉한 시한을 쓴다. 상장 목록에 없는 종목은 바깥에 안 묻는다."""
     if market != "KR":
         return []
-    from app.core.겹침 import 한번만
-    from app.core.외부예산 import 예산다씀
+    from app.core.single_flight import 한번만
+    from app.core.external_budget import 예산다씀
     from app.services.listings.ticker_service import 상장됐나
     코드 = symbol.upper()
     ck = dart_service.공시열쇠(코드)
@@ -427,9 +427,9 @@ def _sort_and_clean_news(items: list, sort: str) -> list:
 
 
 def _사진채우기(items: list) -> list:
-    """그림 없는 기사 — 찾아 둔 사진이 있으면 싣고, 없으면 화면이 물어볼 수 있게 주소를 등록한다(services/뉴스사진).
+    """그림 없는 기사 — 찾아 둔 사진이 있으면 싣고, 없으면 화면이 물어볼 수 있게 주소를 등록한다(services/news_images).
     캐시에서 내줄 때도 부른다 — 등록은 하루 지나면 지워지고, 사진은 뒤늦게 찾아질 수 있다"""
-    from app.services import 뉴스사진
+    from app.services import news_images as 뉴스사진
     채운: list = []
     물을것: list[str] = []
     for a in items or []:
@@ -459,7 +459,7 @@ async def get_news_image(request: Request, response: Response, u: str = Query(..
     서버가 바깥 주소를 대신 받는 일이라, 열어 두면 누구나 서버를 시켜 아무 곳이나 두드리게 된다."""
     from fastapi import HTTPException
 
-    from app.services import 뉴스사진
+    from app.services import news_images as 뉴스사진
     if not 뉴스사진.등록됐나(u):
         raise HTTPException(status_code=404, detail="모르는 기사예요")
     사진 = 뉴스사진.기억(u)
@@ -581,7 +581,7 @@ async def get_stock_news(
             return matched
 
         # US: yfinance 뉴스
-        from app.core.느린모듈 import yf
+        from app.core.lazy_modules import yf
         def _fetch_us():
             try:
                 ticker = yf.Ticker(symbol)

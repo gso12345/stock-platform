@@ -10,8 +10,8 @@ import { ArrowLeft, TrendingUp, TrendingDown, RefreshCw, ChevronDown } from "luc
 import { 캔들카드, 지수봉묶음 } from "@/components/stock/ChartTab";
 import PriceTrend, { 지수기간표, type 흐름원천 } from "@/components/stock/PriceTrend";
 import { use저장된값 } from "@/hooks/useSaved";
-import { use차트높이 } from "@/hooks/use차트높이";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use차트높이 } from "@/hooks/useChartHeight";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const INDEX_INFO: Record<string, { region: string; desc: string; isKR: boolean }> = {
   KOSPI:     { region:"국내", desc:"한국 유가증권시장 전체 시가총액 기준 지수",     isKR:true  },

@@ -15,7 +15,7 @@ from typing import Optional
 
 from app.core.cache import cache
 from app.core.config import settings
-from app.core.상한사전 import 상한사전
+from app.core.bounded_dict import 상한사전
 
 log = logging.getLogger(__name__)
 

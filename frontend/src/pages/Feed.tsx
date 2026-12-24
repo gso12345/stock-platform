@@ -10,7 +10,7 @@
  *   4  종목 — 코드 대신 이름(종목칩)
  *   5  아래 단추 — 아이콘과 숫자만, 누르는 자리는 손가락 크기, 조회수 0 은 숨김, 하트가 톡 튄다
  *   6  ⋯ 메뉴 — 삭제·링크 복사·신고(글메뉴)
- *   7  공유 — 휴대폰은 기기 공유 창(utils/공유)
+ *   7  공유 — 휴대폰은 기기 공유 창(utils/share)
  *   8  포트폴리오 글 — 원 그래프 대신 비중 색 띠(포트폴리오띠)
  *   9  사진 — 누르면 크게(사진보기)
  *   10 쪽 번호 — 끝에 닿으면 다음 글이 저절로 붙는다(useInfiniteQuery)
@@ -29,16 +29,16 @@ import { API_BASE } from "@/api/client";
 import Avatar from "@/components/community/Avatar";
 import { UnderlineTabs, ChipTabs, 칩탭모양, cn, 빈화면, ConfirmDialog, Button, type TabItem } from "@/components/ui";
 import PostDetailModal from "@/components/community/PostDetailModal";
-import 글메뉴, { type 메뉴항목 } from "@/components/community/글메뉴";
-import 종목칩, { 종목이름, 갈수있는태그 } from "@/components/community/종목칩";
-import 포트폴리오띠 from "@/components/community/포트폴리오띠";
-import 사진보기 from "@/components/community/사진보기";
-import 신고창, { 신고보내기 } from "@/components/community/신고창";
+import 글메뉴, { type 메뉴항목 } from "@/components/community/PostMenu";
+import 종목칩, { 종목이름, 갈수있는태그 } from "@/components/community/StockChips";
+import 포트폴리오띠 from "@/components/community/PortfolioStrip";
+import 사진보기 from "@/components/community/PhotoViewer";
+import 신고창, { 신고보내기 } from "@/components/community/ReportModal";
 import { use알림 } from "@/hooks/useDialogs";
 import { use넓은화면 } from "@/hooks/useWideScreen";
-import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/공유";
+import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import { timeAgo } from "@/utils/formatters";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 type SortType = "latest" | "likes";
 type MarketFilter = "ALL" | "KR" | "US" | "ETF";

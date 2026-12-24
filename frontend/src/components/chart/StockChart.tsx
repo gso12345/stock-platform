@@ -11,7 +11,7 @@ import {
 import { 구름시리즈 } from "./CloudSeries";
 import type { ChartType } from "./candles";
 import { useSettingsStore, type ColorScheme } from "@/store/settingsStore";
-import { use밝은테마, use예전디자인 } from "@/hooks/use밝은테마";
+import { use밝은테마, use예전디자인 } from "@/hooks/useIsLightTheme";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 
 /* ── 내보내기 ───────────────────────────────────────────
@@ -114,7 +114,7 @@ function hexToRgba(hex: string, alpha: number) {
 }
 
 /** 캔버스 차트의 판 색 — 캔버스는 CSS 변수를 못 써서 index.css 의 카드·테두리·버금 글자 값을 여기 옮겨 적는다
- *  (같은지는 StockChart.테마 시험이 index.css 와 맞대 본다). 다크는 두 디자인이 다르다 — 새 디자인 먹색 · 예전 남색 */
+ *  (같은지는 StockChart.theme 시험이 index.css 와 맞대 본다). 다크는 두 디자인이 다르다 — 새 디자인 먹색 · 예전 남색 */
 export const 차트판 = {
   light:   { card: "#ffffff", border: "#cbd5e1", text: "#475569" },
   dark:    { card: "#1b1d22", border: "#2a2c32", text: "#aab0ba" },

@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { API미리연결 } from "./src/utils/apiPreconnect";
-import { robots글, sitemap글, 사이트주소, 주소넣기 } from "./src/utils/사이트주소";
+import { robots글, sitemap글, 사이트주소, 주소넣기 } from "./src/utils/siteUrl";
 
 function api미리연결플러그인(mode: string): Plugin {
   return {

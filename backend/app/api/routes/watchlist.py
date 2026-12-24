@@ -12,7 +12,7 @@ from app.models.user import User
 import logging
 import os
 import re
-from app.core import 입력 as 한도
+from app.core import inputs as 한도
 from app.core.backoff import 쉼표
 from app.core.deps import get_current_user, require_user
 from app.services.listings.ticker_service import get_display_name

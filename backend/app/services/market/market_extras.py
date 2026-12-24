@@ -10,7 +10,7 @@ import threading
 import logging
 import httpx
 from app.core.http import SSL
-from app.core.느린모듈 import pd, yf
+from app.core.lazy_modules import pd, yf
 from concurrent.futures import ThreadPoolExecutor as _ThreadPool
 from app.core.config import settings
 from app.core.cache import cache

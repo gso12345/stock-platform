@@ -145,7 +145,7 @@ export const 툴팁 = {
   labelStyle: { color: "var(--text-muted)" },
 } as const;
 
-/** 툴팁 상자 그 자체 — recharts 의 기본 툴팁 말고 직접 그리는 툴팁(결과부품 견줌툴팁)이 같은 상자를 쓰게 */
+/** 툴팁 상자 그 자체 — recharts 의 기본 툴팁 말고 직접 그리는 툴팁(ResultParts 의 견줌툴팁)이 같은 상자를 쓰게 */
 export const 툴팁상자 = 툴팁.contentStyle;
 
 /** 견주는 두 선 — 내 것은 파랑, 견줄 것(벤치마크·그냥 들고 있기)은 주황. **둘 다 실선**이다.

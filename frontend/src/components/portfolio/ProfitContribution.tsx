@@ -21,7 +21,7 @@ import type { EnrichedItem } from "@/types/portfolio";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { useSettingsStore } from "@/store/settingsStore";
 import { use돈 } from "@/hooks/useMoney";
-import { 구획고름, 구획안고름 } from "@/utils/디자인모양";
+import { 구획고름, 구획안고름 } from "@/utils/designClasses";
 
 type 기간 = "오늘" | "총";
 

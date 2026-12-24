@@ -24,11 +24,11 @@ import { portfolioApi, type 보유뉴스응답, type 보유뉴스항목 } from "
 import { Card, 못불러옴 } from "@/components/ui";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime } from "@/utils/formatters";
-import { 같은기사빼기, 기사열쇠, 한국기사인가 } from "@/utils/뉴스";
+import { 같은기사빼기, 기사열쇠, 한국기사인가 } from "@/utils/news";
 import { 하루수명, 재촉주기 } from "@/constants/portfolioQuery";
 
 /**
- * 이 기사는 한국 기사인가 — utils/뉴스 로 옮겼다(해외 종목 뉴스 탭도 같이 쓴다).
+ * 이 기사는 한국 기사인가 — utils/news 로 옮겼다(해외 종목 뉴스 탭도 같이 쓴다).
  *
  * 서버가 lang 을 적어 준다("ko" 한국 매체 / "en" 해외 매체). 그 값이 있으면 그대로 믿는다. 없을 때가 문제다 —
  * 이 칸이 생기기 전에 담긴 캐시가 서버에 남아 있는 동안 화면은 lang 없는 기사를 받는다. 그때 전부 '해외' 로 몰면
@@ -96,7 +96,7 @@ export default function 보유뉴스({ portfolioId, 미리보기 }: {
      사람에게는 절반이 그냥 지나가는 줄이었고, 반대로 원문을 보려는
      사람은 한국 기사 사이에서 영어 기사를 찾아야 했다. */
   const [칸, set칸] = useState<뉴스칸>("전체");
-  /* 같은 기사가 두 번 오면 하나만 — 겹친 이름표(key)가 칩을 바꿀 때 앞 목록의 기사를 화면에 남긴다(utils/뉴스) */
+  /* 같은 기사가 두 번 오면 하나만 — 겹친 이름표(key)가 칩을 바꿀 때 앞 목록의 기사를 화면에 남긴다(utils/news) */
   const 전체기사 = useMemo(() => 같은기사빼기(data?.items), [data?.items]);
   const 칸별수 = useMemo(() => ({
     전체: 전체기사.length,

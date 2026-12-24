@@ -165,9 +165,9 @@ describe("실제로 붙어 있는가", () => {
 
   it("재무제표·투자지표·실적·투자의견은 서버가 받는 중이라고 하면 다시 묻는다", () => {
     const 붙은수 = (길: string) => (소스(길).match(/refetchInterval: 받는중이면재촉/g) ?? []).length;
-    expect(붙은수("components/stock/재무탭묶음.tsx")).toBe(2);       // 재무제표 · 투자지표
-    expect(붙은수("components/stock/실적발표.tsx")).toBe(1);
-    expect(붙은수("components/stock/투자의견탭묶음.tsx")).toBe(1);
+    expect(붙은수("components/stock/FinancialTabContainer.tsx")).toBe(2);       // 재무제표 · 투자지표
+    expect(붙은수("components/stock/EarningsCard.tsx")).toBe(1);
+    expect(붙은수("components/stock/AnalystTabContainer.tsx")).toBe(1);
     expect(붙은수("pages/StockDetail.tsx")).toBe(2);                  // 기본정보의 PER·EPS · 머리의 투자의견
   });
 

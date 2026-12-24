@@ -27,7 +27,7 @@
 """
 import threading
 
-from app.core.상한사전 import 상한사전
+from app.core.bounded_dict import 상한사전
 
 #: 이름(종목·피드·코드)마다 한 칸이다. 배당 쉼표는 종목마다 한 칸이라, 형식만 맞는 가짜 종목을 줄줄이 물으면
 #: 칸이 끝없이 늘었다(점검) — 넉넉한 상한을 두고 넘치면 가장 오래전에 쓴 칸부터 버린다(버린 칸은 처음 보는

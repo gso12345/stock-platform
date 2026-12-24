@@ -17,7 +17,7 @@ import CacheTab from "@/components/admin/CacheTab";
 import ReportsTab from "@/components/admin/ReportsTab";
 import AdminLogTab from "@/components/admin/AdminLogTab";
 import UpdateLogTab from "@/components/admin/UpdateLogTab";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const 탭들 = ["dashboard", "users", "community", "banner", "cache", "reports", "system", "logs", "updates"] as const;
 type Tab = typeof 탭들[number];

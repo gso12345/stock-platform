@@ -11,13 +11,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.deps import require_user
-from app.core.제한열쇠 import 제한열쇠
+from app.core.rate_limit_key import 제한열쇠
 from app.db.database import get_db
 from app.models.stock import GuruFollow
 from app.services.market import gurus as guru_service
 
 router = APIRouter(prefix="/gurus", tags=["투자 대가"])
-# 열쇠 범위는 '길(함수)' 단위 — 주소 속 값(대가 id·종목)만 바꿔 한도를 새로 시작하지 못하게(core/제한열쇠 참고)
+# 열쇠 범위는 '길(함수)' 단위 — 주소 속 값(대가 id·종목)만 바꿔 한도를 새로 시작하지 못하게(core/rate_limit_key 참고)
 limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 

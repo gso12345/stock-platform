@@ -1,5 +1,5 @@
 # 0.137 부터는 include_router 가 길을 앱에 펼쳐 넣지 않고 묶음째 단다. 그러면 slowapi 가 길을 못 찾아 기본 요청 횟수
-# 제한이 조용히 풀린다(확인함) — 올릴 때는 tests/test_요청제한_기본.py 가 통과하는지 본다
+# 제한이 조용히 풀린다(확인함) — 올릴 때는 tests/server/test_default_rate_limit.py 가 통과하는지 본다
 fastapi==0.136.3
 # fastapi 는 1.x 를 어느 것이나 받는다 — 배포할 때마다 달라지지 않게 여기서 붙든다
 starlette==1.6.0
@@ -30,7 +30,7 @@ requests==2.34.2
 slowapi==0.1.9
 psycopg2-binary==2.9.10
 beautifulsoup4==4.12.3
-# bs4 가 HTML 을 읽을 때 쓴다(ipo_service). XML 은 표준 라이브러리로 읽는다(core/받은파일)
+# bs4 가 HTML 을 읽을 때 쓴다(ipo_service). XML 은 표준 라이브러리로 읽는다(core/untrusted_files)
 lxml==6.2.1
 # 로그인 토큰의 서명을 맡는다 — 늘 최신으로 둔다. 여기서는 열쇠 하나로 HS256 만 쓴다
 PyJWT==2.15.1

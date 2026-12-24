@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import Path, Query, Request, Response
 
-from app.core import fetchcache, 겹침
+from app.core import fetchcache, single_flight as 겹침
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.demo_data import get_demo_ohlcv
@@ -20,7 +20,7 @@ from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service
 
-from ._공용 import (_run, _SYMBOL_PATTERN, get_kr_price, get_us_price, limiter, router_새로,
+from ._common import (_run, _SYMBOL_PATTERN, get_kr_price, get_us_price, limiter, router_새로,
                    바깥_허락, 예산_쓰기, 네이버_상세, 네이버_받는중인가)
 
 router = router_새로()
@@ -40,7 +40,7 @@ async def get_stock_price(request: Request, market: Literal["KR","US","ETF"], sy
 # ── 차트(OHLCV) ───────────────────────────────────────────────
 # period·interval 이 아무 글자나 받았다(점검). 받은 글자가 그대로 캐시 열쇠가 되어 — 'period=aaaa…' 를 줄줄이
 # 바꿔 부르면 칸이 끝없이 늘었고 — 야후에도 그대로 갔다. 화면이 실제로 보내는 값만 받는다(나머지는 422).
-# 화면이 보내는 값과 이 목록이 어긋나면 tests/test_종목상세_성능.py 의 '화면이 보내는 차트 값' 이 잡는다.
+# 화면이 보내는 값과 이 목록이 어긋나면 tests/stocks/test_detail_performance.py 의 '화면이 보내는 차트 값' 이 잡는다.
 봉기간 = Literal["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "3y", "5y", "10y", "max", "60d", "1m", "3m", "6m"]
 봉간격 = Literal["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "3d", "5d", "10d", "30d", "60d",
               "1wk", "1mo", "3mo", "1y"]
@@ -656,7 +656,7 @@ async def get_financials(request: Request, market: Literal["KR","US","ETF"], sym
     """재무제표 (손익·현금흐름·재무상태) — DB 캐시 우선.
 
     해외 미스 한 번에 FMP 4번(무료 하루 250회)이다(점검).
-    상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/외부예산), 못 받은 것도 10분 기억한다."""
+    상장 목록에 없는 종목은 빈 표, 바깥 조회는 주소마다 분당 10번(core/external_budget), 못 받은 것도 10분 기억한다."""
     from app.services.fundamentals.fundamentals_service import get_financials as _svc
     답 = await _svc(symbol, market, 바깥허락=바깥_허락(request, "financials"))
     return fetchcache.받는중_표시(재무열쇠(symbol, market), 답)

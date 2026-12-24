@@ -15,7 +15,7 @@ import { fmtKRW, fmtUSD, fmtVolume } from "@/utils/formatters";
 import { 못불러옴 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors } from "@/hooks/usePnlColors";
-import { 가격글, 전일대비색, 환산값, 원화인가, type 돈표기 } from "@/utils/종목표기";
+import { 가격글, 전일대비색, 환산값, 원화인가, type 돈표기 } from "@/utils/stockFormat";
 import type { OHLCV } from "@/types";
 
 /** 받을 기간 사다리 — 보여 줄 개월 수를 덮는 가장 짧은 기간을 받는다. 첫 칸(3개월)은 흐름 차트·종목 상세 미리받기와

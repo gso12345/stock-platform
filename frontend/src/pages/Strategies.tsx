@@ -8,8 +8,8 @@ import 실험비교 from "@/components/backtest/ExperimentCompare";
 import {
   LogIn, TrendingUp, Plus, Trash2, BarChart2, PieChart,
 } from "lucide-react";
-import { use문서제목 } from "@/hooks/use문서제목";
-import 배분비중 from "@/components/backtest/배분비중";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
+import 배분비중 from "@/components/backtest/AllocationWeights";
 
 type MarketFilter = "전체" | "KR" | "US";
 

@@ -143,7 +143,7 @@ def 회원지우기(db: Session, user: User) -> dict:
 
 
 #: 이 파일이 치우는 (표, 칸). 사용자를 가리키는 표가 새로 생겼는데 여기
-#  없으면 검사가 잡는다(tests/test_admin_safety.py). 아래 목록들을 그대로
+#  없으면 검사가 잡는다(tests/admin/test_admin_safety.py). 아래 목록들을 그대로
 #  모은 것이라, 목록에서 빼면 여기서도 빠진다.
 치우는_칸 = set(내가한것) | {(표, "user_id") for 표 in 개인표} | {
     ("stock_comments", "user_id"), ("stock_posts", "user_id"),

@@ -12,11 +12,11 @@ import { useIndicesStream } from "@/hooks/useWebSocket";
 import { isUsdKrwRow } from "@/hooks/useExchangeRate";
 import { use고른열 } from "@/hooks/useBalancedColumns";
 import { safeExternalUrl } from "@/utils/url";
-import { 같은기사빼기, 기사열쇠 } from "@/utils/뉴스";
+import { 같은기사빼기, 기사열쇠 } from "@/utils/news";
 import { TrendingUp, TrendingDown, Minus, Newspaper, Globe, Flag, ExternalLink, ChevronRight, RefreshCw, Trophy } from "lucide-react";
 import { fmtNewsDateTime, fmtKRWFull, fmtUSDFull, fmtKRW, fmtUSD, fmtVolume } from "@/utils/formatters";
-import { 한가할때, 아껴쓰는중 } from "@/utils/한가할때";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { 한가할때, 아껴쓰는중 } from "@/utils/whenIdle";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 /* ── 넓은 화면 배치 ─────────────────────────────────────────
    휴대폰에 맞춰 짠 화면이라 PC 에서 세 가지가 어색했다.
@@ -223,7 +223,7 @@ const NewsPanel = memo(function NewsPanel({
   }, []);
 
   // 정렬은 서버가 처리한다 — 인기도 점수는 내부 계산값이라 응답에 실리지 않는다.
-  // 같은 기사가 두 번 오면 하나만 — 겹친 이름표(key)가 국내·해외를 오갈 때 앞 목록의 기사를 남겼다(utils/뉴스)
+  // 같은 기사가 두 번 오면 하나만 — 겹친 이름표(key)가 국내·해외를 오갈 때 앞 목록의 기사를 남겼다(utils/news)
   // 사진 있는 기사만 — 단 사진 있는 기사가 하나도 없으면 서버가 일부러 글만 있는 기사를 보낸다(빈 화면은 고장으로
   // 보인다, dashboard._news_tab). 예전엔 화면이 그것까지 버려 머리에 '15건', 본문에 '표시할 뉴스가 없어요' 였다(점검)
   const 사진있음 = useMemo(() => news.some((a: any) => a?.image), [news]);

@@ -1,7 +1,7 @@
 /** 업데이트 내역 탭 — 언제 무엇이 바뀌었는지.
  *
  *  관리 기록이 '관리자가 한 일' 이라면 이것은 '사이트가 바뀐 일' 이다.
- *  자료는 constants/업데이트내역.ts 에 있고 배포와 함께 올라간다 — 서버에
+ *  자료는 constants/updateLog.ts 에 있고 배포와 함께 올라간다 — 서버에
  *  묻지 않으므로 실패할 일도, 기다릴 일도 없다.
  */
 import { useMemo, useState } from "react";
@@ -9,7 +9,7 @@ import { ChevronDown } from "lucide-react";
 import { Tabs } from "@/components/ui";
 import {
   업데이트내역, 업데이트종류들, type 업데이트, type 업데이트종류,
-} from "@/constants/업데이트내역";
+} from "@/constants/updateLog";
 
 /** 종류마다 점 색 하나 — 같은 종류는 어느 날짜에서나 같은 색.
  *  글자는 글자색으로 두고 색은 점에만 — 하늘색·주황 글자를 밝은 화면의 옅은 바탕에 얹으면 대비가 2:1 남짓이라

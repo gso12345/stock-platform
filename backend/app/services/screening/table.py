@@ -20,9 +20,9 @@ import math
 import re
 import time
 
-from app.core.느린모듈 import np, pd
+from app.core.lazy_modules import np, pd
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.market import foreign_cap, 주식수, 형제주식
+from app.services.market import foreign_cap, share_counts as 주식수, share_classes as 형제주식
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.market.yf_service import 스크리닝_숫자키, _SECTOR_KO, _도메인
 from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 산업_이름
@@ -346,7 +346,7 @@ def _순이익_단위(순이익: pd.Series, eps: pd.Series, 매출: pd.Series | 
 #: 시세 ÷ 장부 EPS 가 시가총액 ÷ 순이익과 이만큼(배) 넘게 어긋나면 그 EPS 는 시세 1주의 것이 아니다
 EPS_어긋남 = 3.0
 
-# 회사 이름·형제 티커 — 대시보드 순위와 같은 규칙이라 한 곳(market/형제주식)에 둔다
+# 회사 이름·형제 티커 — 대시보드 순위와 같은 규칙이라 한 곳(market/share_classes)에 둔다
 _회사이름 = 형제주식.회사이름
 _형제티커인가 = 형제주식.형제티커인가
 
@@ -524,7 +524,7 @@ def _나라(기: pd.DataFrame, 풍: pd.DataFrame, idx: pd.Index) -> pd.Series:
 def _주식수_맞추기(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 풍: pd.DataFrame, 기: pd.DataFrame,
               원천: dict) -> tuple[pd.Series, dict[str, str], dict[str, float]]:
     """미국 표 — 기초 줄의 시가총액(나스닥 목록의 주식 수 × 시세)을 네이버 목록의 주식 수와 맞대어 고친다(까닭과 규칙은
-    market/주식수). 종목별 야후 줄이 시가총액을 준 종목은 그대로 둔다. → (시가총액, {고친 종목: 까닭}, {고친 종목: 주식 수})"""
+    market/share_counts). 종목별 야후 줄이 시가총액을 준 종목은 그대로 둔다. → (시가총액, {고친 종목: 까닭}, {고친 종목: 주식 수})"""
     네이버 = _수(원천.get("us_nv"), "shares", idx)
     if 네이버 is None:
         return 시총, {}, {}

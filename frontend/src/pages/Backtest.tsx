@@ -14,23 +14,23 @@ import { useAuthStore } from "@/store/authStore";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { use알림 } from "@/hooks/useDialogs";
 import { 읽을수있는오류, 요청실패말 } from "@/utils/errors";
-import { 글공유, 공유알림 } from "@/utils/공유";
+import { 글공유, 공유알림 } from "@/utils/share";
 import { csv내려받기 } from "@/utils/csv";
 import 자산배분탭, { 설정판배치 } from "@/components/backtest/AllocationTab";
-import 팩터탭 from "@/components/backtest/팩터탭";
+import 팩터탭 from "@/components/backtest/FactorTab";
 import type { 설정 } from "@/components/backtest/AllocationForm";
-import { 기간에서날짜, 읽는금액 } from "@/components/backtest/설정값";
+import { 기간에서날짜, 읽는금액 } from "@/components/backtest/settingValues";
 import { 칸제목, 기간칸, 금액칸, 고급설정, 실행줄, 설정요약, 설정접기줄, use결과로, 기간말, 부드럽게가기,
-         type 설정항목 } from "@/components/backtest/설정부품";
-import 불러오기창 from "@/components/backtest/불러오기창";
-import 종목고르기, { 기본종목, type 고른종목 } from "@/components/backtest/종목고르기";
-import { 공유열쇠, 공유읽기, 공유주소, type 단일설정, type 유니버스설정 } from "@/components/backtest/결과공유";
-import { 진행막대, 서버아래말, 새열쇠, 깨우는초 } from "@/components/backtest/진행막대";
-import 단일결과화면 from "@/components/backtest/단일결과화면";
-import 유니버스결과화면 from "@/components/backtest/유니버스결과화면";
-import { 단일결과CSV } from "@/components/backtest/결과내보내기";
-import { 돌린설정읽기 } from "@/components/backtest/분석";
-import { use문서제목 } from "@/hooks/use문서제목";
+         type 설정항목 } from "@/components/backtest/SettingParts";
+import 불러오기창 from "@/components/backtest/LoadSavedModal";
+import 종목고르기, { 기본종목, type 고른종목 } from "@/components/backtest/StockPicker";
+import { 공유열쇠, 공유읽기, 공유주소, type 단일설정, type 유니버스설정 } from "@/components/backtest/shareResult";
+import { 진행막대, 서버아래말, 새열쇠, 깨우는초 } from "@/components/backtest/ProgressBar";
+import 단일결과화면 from "@/components/backtest/SingleResult";
+import 유니버스결과화면 from "@/components/backtest/UniverseResult";
+import { 단일결과CSV } from "@/components/backtest/exportResult";
+import { 돌린설정읽기 } from "@/components/backtest/resultAnalysis";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const DEFAULT_ENTRY: ConditionGroup = {
   logic: "AND",

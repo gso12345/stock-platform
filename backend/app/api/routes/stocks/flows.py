@@ -11,7 +11,7 @@ from app.core.cache import cache
 from app.services.listings.krx_listing import KRX로그인필요
 from app.services.listings.ticker_service import get_display_name
 
-from ._공용 import _run, _SYMBOL_PATTERN, limiter, log, router_새로
+from ._common import _run, _SYMBOL_PATTERN, limiter, log, router_새로
 
 router = router_새로()
 
@@ -68,7 +68,7 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
     def _fetch():
         """미국 ETF — yfinance funds_data(상위 종목 + 섹터 비중). 국내 ETF 는 여기로 오지 않는다"""
         try:
-            from app.core.느린모듈 import yf
+            from app.core.lazy_modules import yf
             ticker = yf.Ticker(symbol)
             result: dict = {"holdings": [], "sector_weights": []}
 

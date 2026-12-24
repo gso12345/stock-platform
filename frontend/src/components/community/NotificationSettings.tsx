@@ -11,7 +11,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellRing, ChevronDown } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { KIND_META, NOTIFICATION_KINDS, type NotificationKind } from "@/constants/notifications";
-import { 꺼진스위치 } from "@/utils/디자인모양";
+import { 꺼진스위치 } from "@/utils/designClasses";
 
 type Settings = Record<NotificationKind, boolean>;
 

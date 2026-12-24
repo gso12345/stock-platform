@@ -181,7 +181,7 @@ export default {
       },
     },
   },
-  /* classic: — 설정에서 '예전 디자인' 을 고른 사람에게만 먹는 클래스(html 에 design-classic 이 붙는다, utils/테마.ts).
+  /* classic: — 설정에서 '예전 디자인' 을 고른 사람에게만 먹는 클래스(html 에 design-classic 이 붙는다, utils/appTheme.ts).
      새 디자인에서 모양을 바꾼 자리마다 예전 모양을 classic: 으로 같이 적어 둔다 — 예) "bg-bg-hover classic:bg-accent-blue".
      :where() 로 감싸 우선순위를 보통 클래스와 같게 둔다. 그래야 classic: 이 (뒤에 나오므로) 같은 성질의 보통 클래스는
      이기고, hover: 처럼 상태가 붙은 클래스에는 진다 — 예전에도 같던 hover 는 다시 안 적어도 된다 */

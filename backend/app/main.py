@@ -14,8 +14,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
-from app.core.제한열쇠 import 제한열쇠
-from app.core.본문제한 import 본문크기제한
+from app.core.rate_limit_key import 제한열쇠
+from app.core.body_limit import 본문크기제한
 from slowapi.errors import RateLimitExceeded
 from app.core.config import settings
 from app.db.database import Base, engine
@@ -40,8 +40,8 @@ from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 �
 from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 사용 통계 테이블 생성 보장
 from app.models.push import PushSubscription, PushKey  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
 from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
-from app.api.길붙이기 import 길_붙이기
-from app.core.비밀가리기 import 로그에_걸기
+from app.api.fast_include import 길_붙이기
+from app.core.redact import 로그에_걸기
 from app.api.websocket.price_stream import stream_prices, stream_indices, MAX_STREAM_SYMBOLS
 from app.services.scheduler import start_background_tasks
 
@@ -85,7 +85,7 @@ if _db_url.startswith("sqlite"):
 # key_style=endpoint — 기본(url)은 주소마다 따로 세어, 종목 기호만 바꿔 가며 부르면 길마다 300번이 종목마다 300번이
 # 됐다(점검). 이제 길(함수) 단위로 센다. 대신 한 사람(IP)이 모든 길을 합쳐 1분에 600번을 넘기면 막는다
 # (application_limits — 종목 20개를 넘겨 보며 탭·차트·폴링을 다 열어도 300번 남짓이다). 이 600은 IP 단위라,
-# 제한열쇠가 진짜 손님 주소(True-Client-IP)를 잡는 것이 전제다(운영 12/6 확인 — core/제한열쇠).
+# 제한열쇠가 진짜 손님 주소(True-Client-IP)를 잡는 것이 전제다(운영 12/6 확인 — core/rate_limit_key).
 limiter = Limiter(key_func=제한열쇠, key_style="endpoint", default_limits=["300/minute"],
                   application_limits=["600/minute"])
 
@@ -95,7 +95,7 @@ _is_prod = settings.APP_ENV == "production"
 def _표_준비() -> list[str]:
     """DB 의 표·칸·인덱스를 지금 코드에 맞춘다. 못 한 것들을 돌려준다(없으면 모두 됐다).
 
-    뜰 때마다 하지 않는다 — 표 모양이 지난번과 같으면(app/db/도장.py) 건너뛴다."""
+    뜰 때마다 하지 않는다 — 표 모양이 지난번과 같으면(app/db/schema_stamp.py) 건너뛴다."""
     from sqlalchemy import inspect, text
     import re as _re
     못한것: list[str] = []
@@ -524,8 +524,8 @@ def _서명키_준비(담긴키: "str | None") -> None:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # 뜰 때 DB 에서 필요한 것은 두 칸뿐이다 — 서명 키와, 표가 지금 코드와 맞는다는 도장(app/db/도장.py)
-    from app.db import 도장 as _도장
+    # 뜰 때 DB 에서 필요한 것은 두 칸뿐이다 — 서명 키와, 표가 지금 코드와 맞는다는 도장(app/db/schema_stamp.py)
+    from app.db import schema_stamp as _도장
     뜰때값 = _도장.읽기(engine, ("jwt_secret", _도장.칸))
     이번도장 = _도장.지금()
     표맞음 = _도장.맞나(뜰때값.get(_도장.칸), 이번도장)
@@ -761,7 +761,7 @@ app.add_middleware(
     # (요청이 오지도 않는다), 화면은 낙관 갱신으로 먼저 바꿔 놓고
     # 실패를 받아 되돌리므로 '눌러도 아무 일이 없다' 로만 보인다.
     #
-    # tests/test_cors.py 가 라우터를 훑어 빠진 메서드를 잡는다.
+    # tests/server/test_cors.py 가 라우터를 훑어 빠진 메서드를 잡는다.
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
     # 브라우저가 사전 확인(preflight) 답을 기억하는 시간. 기본 600초(10분).
@@ -770,7 +770,7 @@ app.add_middleware(
     # 크롬이 받아 주는 최대가 2시간이라 그만큼 기억하게 한다.
     max_age=7200,
 )
-# 맨 바깥 — 너무 큰 본문은 다른 무엇보다 먼저, 앱이 읽기 전에 거른다(app/core/본문제한.py)
+# 맨 바깥 — 너무 큰 본문은 다른 무엇보다 먼저, 앱이 읽기 전에 거른다(app/core/body_limit.py)
 app.add_middleware(본문크기제한)
 
 길_붙이기(app.router, auth.router, prefix="/api/v1")
@@ -847,5 +847,5 @@ def root():
 @app.get("/health")
 def health():
     # 야후 요약(실적 예상치·ETF 배당)이 되는지 밖에서 본다 — 서버 안에서만 보이던 막힘이라 배포 뒤 확인할 길이 없었다
-    from app.services.market import 야후열쇠
+    from app.services.market import yahoo_crumb as 야후열쇠
     return {"status": "healthy", "yahoo": 야후열쇠.상태()}

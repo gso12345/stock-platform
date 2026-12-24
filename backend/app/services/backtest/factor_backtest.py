@@ -30,7 +30,7 @@ from __future__ import annotations
 import math
 from typing import NamedTuple, Optional
 
-from app.core.느린모듈 import np
+from app.core.lazy_modules import np
 from app.services.market.bars import 종가정리
 
 #: 1년(거래일) — 변동성·52주 고점을 재는 길이

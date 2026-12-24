@@ -29,9 +29,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { stocksApi } from "@/api/stocks";
-import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
+import { 차트자리, 차트빈자리 } from "@/components/chart/ChartState";
 import { 그래프글자, 기준점선, 면투명 } from "@/utils/chartTheme";
-import { 선줄이기, 흐름점상한 } from "@/utils/선줄이기";
+import { 선줄이기, 흐름점상한 } from "@/utils/downsampleLine";
 import { use저장된값 } from "@/hooks/useSaved";
 import { 못불러옴 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";

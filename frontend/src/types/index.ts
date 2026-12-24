@@ -266,7 +266,7 @@ export interface 실적응답 {
   pending?: boolean;
 }
 
-/** 재무제표(/financials) — 해(분기)마다 한 줄. 줄의 칸은 화면이 이름으로 꺼낸다(utils/재무표) */
+/** 재무제표(/financials) — 해(분기)마다 한 줄. 줄의 칸은 화면이 이름으로 꺼낸다(utils/financialTable) */
 export interface 재무제표응답 {
   annual: any[];
   quarterly: any[];

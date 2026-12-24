@@ -8,13 +8,13 @@ from types import SimpleNamespace
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, field_validator, model_validator, Field, ConfigDict
 from slowapi import Limiter
-from app.core.제한열쇠 import 제한열쇠
+from app.core.rate_limit_key import 제한열쇠
 from typing import Literal, Optional
 from app.db.database import get_db, engine
 from fastapi import Body
 from app.models.community import StockPost, StockPostLike, StockComment, StockCommentLike, UserProfile, UserFollow, StockPostPollVote, Report, Notification
 from app.models.user import User
-from app.core import 입력 as 한도
+from app.core import inputs as 한도
 from app.core.deps import get_current_user, require_user, require_community_active
 from app.core.cache import cache
 
