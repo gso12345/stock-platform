@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사이트의 색(frontend/src/index.css 의 밝은 화면)과 같게. 어두운 쪽은 values-night -->
+<resources>
+    <color name="page">#F2F4F7</color>
+    <color name="accent">#2563EB</color>
+    <color name="ink">#1B2129</color>
+    <color name="dim">#626C7B</color>
+
+    <color name="widget_card">#FFFFFF</color>
+    <color name="rise_red">#D62834</color>
+    <color name="fall_blue">#2563EB</color>
+    <color name="rise_green">#08804F</color>
+
+    <color name="logo_from">#2563EB</color>
+    <color name="logo_to">#7C3AED</color>
+</resources>

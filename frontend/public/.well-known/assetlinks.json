@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "kr.stockplatform.app",
+      "sha256_cert_fingerprints": [
+        "68:3B:42:B5:E6:C2:F1:F4:2F:A7:64:A8:1F:E2:02:D7:6F:EE:2F:76:44:59:CF:1C:31:CB:E2:50:78:8E:DC:30"
+      ]
+    }
+  }
+]

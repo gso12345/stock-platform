@@ -20,6 +20,17 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# 안드로이드 앱(android/) — 서명 열쇠는 절대 올리지 않는다
+.gradle/
+.kotlin/
+/android/build/
+/android/app/build/
+local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+
 # 운영체제·편집기
 .DS_Store
 Thumbs.db

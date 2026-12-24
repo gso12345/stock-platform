@@ -1,0 +1,56 @@
+## 안드로이드 앱(android/)을 만든다. 손으로 누를 때만 돈다 — 사이트를 고쳤을 때는 앱을 다시 만들 일이 없다(docs/android.md).
+##
+## 서명
+##   열쇠는 저장소에 두지 않는다. 저장소 비밀값 네 개를 넣어 두면 그것으로 서명한 파일이 나오고, 없으면 서명하지 않은 채 나온다.
+##   ANDROID_KEYSTORE_BASE64 (base64 -w0 my.jks) · ANDROID_KEYSTORE_PASSWORD · ANDROID_KEY_ALIAS · ANDROID_KEY_PASSWORD
+name: 안드로이드 앱
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 만들기
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: 시험과 검사
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+
+      - name: 만들기
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/store.jks"
+            printf %s "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+            export ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" ANDROID_KEY_ALIAS="$KEY_ALIAS" ANDROID_KEY_PASSWORD="$KEY_PASSWORD"
+          fi
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          rm -f "$RUNNER_TEMP/store.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 14

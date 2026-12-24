@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 안드로이드 12 부터는 기기가 시작 그림(가운데 앱 아이콘)을 띄운다 — 바탕색만 맞춘다 -->
+    <style name="AppTheme" parent="AppTheme.Base">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowSplashScreenBackground">@color/page</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <!-- 앱 설정에서 고른 테마가 휴대폰과 다르면 다음에 열 때 이 바탕으로 띄운다(MainActivity.막대색) -->
+    <style name="Start.Light" parent="AppTheme">
+        <item name="android:windowSplashScreenBackground">#F2F4F7</item>
+    </style>
+    <style name="Start.Dark" parent="AppTheme">
+        <item name="android:windowSplashScreenBackground">#101114</item>
+    </style>
+</resources>

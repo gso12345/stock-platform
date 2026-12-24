@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="34dp"
+    android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="16dp">
+
+    <TextView
+        android:id="@+id/name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/ink"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/price"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:textColor="@color/ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <!-- 등락률 — 색마다 한 칸이고, 넷 가운데 하나만 보인다(QuoteWidget.줄그림) -->
+    <TextView
+        android:id="@+id/rate_red"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/rise_red" />
+
+    <TextView
+        android:id="@+id/rate_green"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/rise_green" />
+
+    <TextView
+        android:id="@+id/rate_blue"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/fall_blue" />
+
+    <TextView
+        android:id="@+id/rate_dim"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/dim" />
+</LinearLayout>

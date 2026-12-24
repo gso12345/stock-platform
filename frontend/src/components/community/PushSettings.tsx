@@ -18,6 +18,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { ipoApi } from "@/api/stocks";
 import { InlineSpinner, 고른칩 } from "@/components/ui";
 import { 알림증권사칩 } from "@/components/ipo/ipoBrokers";
+import { 앱안인가 } from "@/utils/nativeApp";
 
 const 단추 = "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50";
 
@@ -79,7 +80,7 @@ export default function PushSettings({ className }: { className?: string } = {})
   const [시험결과, set시험결과] = useState<string | null>(null);
 
   const 안내: Record<string, string> = {
-    안됨: "이 브라우저는 휴대폰 알림을 받을 수 없어요. 크롬·삼성 인터넷·엣지에서 열어 주세요.",
+    안됨: `${앱안인가() ? "앱에서는 아직" : "이 브라우저는"} 휴대폰 알림을 받을 수 없어요. 크롬·삼성 인터넷·엣지에서 열어 주세요.`,
     설치필요: "아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요. 사파리 아래 공유 단추 › '홈 화면에 추가' 를 누른 뒤, 추가된 앱에서 다시 켜 주세요.",
     막힘: "이 사이트의 알림을 막아 두셨어요. 브라우저(휴대폰) 설정에서 알림을 허용한 뒤 다시 열어 주세요.",
   };
