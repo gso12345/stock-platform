@@ -25,6 +25,7 @@ import {
 import {
   겹치는종목칸, 공시뒤수익률칸, 기호꼴, 대가비중칸, 분기흐름칸, 원화어림글, 팔로우단추, use내해외보유,
 } from "@/components/gurus/GuruExtras";
+import { 응답코드 } from "@/utils/errors";
 
 /* 담기 창(관심종목·내 포트폴리오)은 누를 때만 쓰인다 — 피드 글의 포트폴리오 담기처럼 따로 받는다 */
 const 대가담기 = lazy(() => import("@/components/gurus/SaveGuruPortfolio"));
@@ -45,7 +46,7 @@ const 순서들: { id: 순서; label: string }[] = [
 ];
 
 function 없는사람인가(e: unknown): boolean {
-  return (e as { response?: { status?: number } } | null)?.response?.status === 404;
+  return 응답코드(e) === 404;
 }
 
 /** 많이 늘린 순의 열쇠 — 신규가 맨 위, 그다음 늘린 몫이 큰 것, 유지, 줄인 몫이 작은 것 */

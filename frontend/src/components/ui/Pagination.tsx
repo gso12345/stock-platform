@@ -14,7 +14,7 @@
  * 가운데 모양은 그대로 둔다(numbered). 지금 화면을 말없이 바꾸는 것과
  * 코드를 합치는 것은 다른 일이라, 여기서는 뒤엣것만 한다.
  */
-import { cn } from "@/components/ui";
+import { cn } from "./classNames";
 
 /** 이전·다음 버튼 — 다섯 곳이 쓰던 것과 같은 모양 */
 const 넘김단추 =

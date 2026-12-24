@@ -12,7 +12,7 @@
  */
 import { Fragment, useMemo, useState } from "react";
 import { Bookmark, Download, Share2 } from "lucide-react";
-import { Card, ChangeBadge, ChipTabs, formatNumber, 고른칩, cn } from "@/components/ui";
+import { Card, ChangeBadge, ChipTabs, 고른칩, cn } from "@/components/ui";
 import 차트틀 from "@/components/chart/ChartFrame";
 import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색, 선커서, 면투명 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -25,6 +25,7 @@ import { 해마다칸 } from "@/components/backtest/allocation/YearlyReturns";
 import { 눈금글 } from "@/components/backtest/allocation/resultText";
 import { 달마다표, 거래분석칸 } from "./AnalysisParts";
 import { 숫자, 큰지표, 작은지표, 머리단추, 그래프범례, 견줌툴팁 } from "./ResultParts";
+import { formatNumber } from "@/utils/formatters";
 
 /* 결과 부품은 자산배분과 같이 쓰려고 ResultParts.tsx 로 옮겼다 — 예전 이름으로 부르던 곳을 위해 그대로 내보낸다 */
 export { 숫자, 머리단추 };

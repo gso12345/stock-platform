@@ -12,18 +12,16 @@
 
 지금은 뜻만 남겼다. 이 파일은 그게 되살아나지 않게 지킨다.
 
-프런트엔드 소스를 읽는 두 번째 테스트다(첫 번째는 test_limits_match_frontend).
+화면 쪽 글을 직접 읽는다(helpers.화면글).
 언어가 달라 타입으로 묶을 수 없고, 어긋나도 오류가 나지 않아 사람이
 알아채기 어려운 종류라서 여기서 걸리게 한다.
 """
 import re
-from pathlib import Path
 
 import pytest
+from helpers import 화면글
 
 from app.services.quant.quant_score import SECTOR_RELATIVE_METRICS
-
-_TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "constants" / "terms.ts"
 
 # 서버 지표 키 → 화면에 그려지는 이름들
 _화면이름 = {
@@ -46,9 +44,7 @@ _단정 = re.compile(r"[0-9]+\s*(?:배|%)\s*(?:아래|위|이상|이하)면\s*(?
 
 @pytest.fixture(scope="module")
 def 사전본문() -> str:
-    if not _TS.exists():
-        pytest.skip(f"화면 상수 파일이 없다: {_TS}")
-    src = _TS.read_text(encoding="utf-8")
+    src = 화면글("constants/terms.ts")
     # 파일 머리말 주석에는 옛 문구가 '이러면 안 된다'는 예로 적혀 있다.
     # 사전 본문만 본다.
     return src[src.index("export const 용어사전"):]

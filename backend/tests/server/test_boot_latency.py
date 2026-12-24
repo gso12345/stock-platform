@@ -28,7 +28,7 @@ import inspect
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import 한몸
+from helpers import 한몸, 화면글
 
 from app.api.routes import dashboard as D
 from app.main import app
@@ -215,9 +215,7 @@ class Test화면도_두_번_안_부른다:
     """서버에서 빼도 화면이 계속 보내면 응답만 가벼워질 뿐이다."""
 
     def test_getKR_getUS_가_category_를_안_보낸다(self):
-        from pathlib import Path
-        소스 = Path(__file__).resolve().parents[3] / "frontend" / "src" / "api" / "dashboard.ts"
-        글 = 소스.read_text(encoding="utf-8")
+        글 = 화면글("api/dashboard.ts")
         시작 = 글.index("getKR:")
         끝 = 글.index("getRankings:")
         토막 = 글[시작:끝]

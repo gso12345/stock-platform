@@ -11,7 +11,7 @@ import inspect
 import pytest
 from helpers import 한몸
 
-from app.api.routes.admin.system import get_runtime
+from app.api.routes.admin.system import _사람글크기, get_db_stats, get_runtime
 from app.services.market import watched
 
 scheduler = 한몸("app.services.scheduler")
@@ -178,3 +178,17 @@ class Test진단_정보:
         from app.services import news_service
         src = _i.getsource(news_service._fetch_all_feeds)
         assert 'health.record_fail(f"뉴스:{source}"' in src
+
+
+class TestDB_크기:
+    def test_개발용_DB_에서도_보여준다(self):
+        """PostgreSQL 함수만 부르던 때는 sqlite 로 띄운 서버에서 관리자 화면이 늘 오류부터 띄웠다"""
+        r = get_db_stats(_=None)
+        assert r["total_bytes"] > 0 and r["total_pretty"]
+        assert len(r["tables"]) <= 8
+        assert [t["bytes"] for t in r["tables"]] == sorted((t["bytes"] for t in r["tables"]), reverse=True)
+        assert all(t["name"] and t["pretty"] for t in r["tables"])
+
+    @pytest.mark.parametrize("바이트, 글", [(900, "900 bytes"), (4096, "4 kB"), (5 * 1024 ** 2, "5120 kB"), (48 * 1024 ** 2, "48 MB")])
+    def test_크기를_PostgreSQL_과_같은_글로(self, 바이트, 글):
+        assert _사람글크기(바이트) == 글

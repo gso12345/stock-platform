@@ -23,6 +23,7 @@ import asyncio
 import inspect
 
 import pytest
+from helpers import 화면글
 
 from app.api.routes import watchlist as W
 from app.core.cache import cache
@@ -260,9 +261,8 @@ class Test화면도_같이_고쳤다:
 
     @staticmethod
     def _포트폴리오():
-        from pathlib import Path
-        p = Path(__file__).resolve().parents[3] / "frontend" / "src" / "pages" / "Portfolio.tsx"
-        return p.read_text(encoding="utf-8")
+        """내 자산 — 시세·배당을 받는 일은 hooks/portfolio 에 있다"""
+        return 화면글("pages/Portfolio.tsx", "hooks/portfolio")
 
     def test_못_받은_종목이_남으면_다시_물어본다(self):
         본문 = self._포트폴리오()

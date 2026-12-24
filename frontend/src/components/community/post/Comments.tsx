@@ -11,12 +11,7 @@ import { COMMENT_MAX } from "@/constants/community";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
-
-export interface Comment {
-  id: number; parent_id: number | null; user_id: number; username: string;
-  avatar_color: number; avatar_url?: string | null; content: string;
-  like_count: number; liked: boolean; created_at: string; is_mine: boolean; replies: Comment[];
-}
+import type { 댓글자료 } from "../types";
 
 /** 서버가 답하기 전에 얹어 두는 내 댓글의 모습 — 닉네임·색·사진으로(로그인 아이디가 아니라) */
 type 내모습 = { displayName: string; avatarColor: number; avatarUrl: string | null };
@@ -31,7 +26,7 @@ function 댓글메뉴항목(내것: boolean, 로그인: boolean, 고치기: () =
 }
 
 function ReplyItem({ reply, uid, isLoggedIn, queryKey }: {
-  reply: Comment; postId: number; uid?: number; isLoggedIn: boolean; queryKey: any[];
+  reply: 댓글자료; postId: number; uid?: number; isLoggedIn: boolean; queryKey: any[];
 }) {
   const { 묻기, 화면: 확인화면 } = use확인();
   const { 보이기, 화면: 알림화면 } = use알림();
@@ -63,7 +58,7 @@ function ReplyItem({ reply, uid, isLoggedIn, queryKey }: {
     setSaving(true);
     try {
       await communityApi.updateComment(reply.id, txt);
-      qc.setQueryData<Comment[]>(queryKey, (prev) =>
+      qc.setQueryData<댓글자료[]>(queryKey, (prev) =>
         (prev ?? []).map(c => ({
           ...c,
           replies: c.replies.map(r => r.id === reply.id ? { ...r, content: txt } : r),
@@ -129,7 +124,7 @@ function ReplyItem({ reply, uid, isLoggedIn, queryKey }: {
 }
 
 export function CommentItem({ comment, postId, uid, isLoggedIn, queryKey, 나 }: {
-  comment: Comment; postId: number; uid?: number; isLoggedIn: boolean; queryKey: any[]; 나: 내모습;
+  comment: 댓글자료; postId: number; uid?: number; isLoggedIn: boolean; queryKey: any[]; 나: 내모습;
 }) {
   const { 묻기, 화면: 확인화면 } = use확인();
   const { 보이기, 화면: 알림화면 } = use알림();
@@ -164,7 +159,7 @@ export function CommentItem({ comment, postId, uid, isLoggedIn, queryKey, 나 }:
     setSavingEdit(true);
     try {
       await communityApi.updateComment(comment.id, txt);
-      qc.setQueryData<Comment[]>(queryKey, (prev) =>
+      qc.setQueryData<댓글자료[]>(queryKey, (prev) =>
         (prev ?? []).map(c => c.id === comment.id ? { ...c, content: txt } : c)
       );
       setIsEditing(false);
@@ -178,7 +173,7 @@ export function CommentItem({ comment, postId, uid, isLoggedIn, queryKey, 나 }:
     setReplyText("");
     setShowReply(false);
     const tempId = -Date.now();
-    qc.setQueryData<Comment[]>(queryKey, (prev) =>
+    qc.setQueryData<댓글자료[]>(queryKey, (prev) =>
       (prev ?? []).map(c => c.id === comment.id
         ? { ...c, replies: [...c.replies, {
             id: tempId, post_id: postId, parent_id: comment.id,
@@ -193,7 +188,7 @@ export function CommentItem({ comment, postId, uid, isLoggedIn, queryKey, 나 }:
       await communityApi.createComment(postId, txt, comment.id);
       qc.invalidateQueries({ queryKey });
     } catch {
-      qc.setQueryData<Comment[]>(queryKey, (prev) =>
+      qc.setQueryData<댓글자료[]>(queryKey, (prev) =>
         (prev ?? []).map(c => c.id === comment.id
           ? { ...c, replies: c.replies.filter(r => r.id !== tempId) }
           : c

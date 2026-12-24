@@ -83,7 +83,7 @@ describe("함께 쓰는 것은 따로 뺐다", () => {
     /* 묶음 제목(SectionTitle)은 대시보드도 같은 모양을 쓰게 되어 앱 공용 부품(ui)으로 옮겼다 — 여기서는 다시
        내보내기만 한다(종목 상세 탭들이 들여오던 자리는 그대로) */
     expect(s).toContain('export { SectionTitle } from "@/components/ui";');
-    expect(소스("components/ui/index.tsx")).toContain("export function SectionTitle(");
+    expect(소스("components/ui/Card.tsx")).toContain("export function SectionTitle(");
   });
 
   it("지표 목록도 공용 자리에 있다", () => {

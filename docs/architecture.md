@@ -115,14 +115,18 @@ JWT 토큰 하나를 씁니다. 서명 키는 처음 뜰 때 만들어 DB(`syste
 src/
   main.tsx             시작점 — 주소와 화면을 잇는다
   routes/pages.ts      화면을 나눠 받기(lazy). 메뉴에 손을 대면 미리 받는다
-  pages/               화면 하나에 파일 하나
+  pages/               화면 하나에 파일 하나 — 조각을 자리에 놓고 잇는 일만 한다
   components/
     layout/            틀 — 옆 메뉴, 아래 탭, 검색, 시작 화면
-    ui/  common/       어디서나 쓰는 조각 — 카드·단추·창·표
-    chart/             캔들 차트와 지표, 원그래프
-    stock/ portfolio/ screening/ backtest/ community/ ipo/ gurus/ watchlist/ admin/ quant/ dm/ account/
+    ui/                어디서나 쓰는 부품 — 카드·단추·탭·창(부품마다 한 파일, 가져올 때는 @/components/ui)
+    common/            여러 화면이 쓰는 조각 — 종목 표, 끌어서 순서 바꾸는 목록, 오류 화면
+    chart/             캔들 차트(stock/)와 지표, 원그래프, 막대그래프 틀
+    dashboard/ stock/ portfolio/ screening/ backtest/ quant/ gurus/ ipo/ watchlist/ community/ dm/ admin/ account/
+                       화면별 조각. 큰 화면은 주제별 폴더로 한 번 더 나눈다
+                       (stock/financial, backtest/signal·allocation, community/feed·post·write, admin/system …)
   api/                 서버 부르기 — 분야마다 파일 하나. 화면은 api/stocks 에서 모두 가져온다
-  hooks/  utils/       같이 쓰는 동작, 셈·글자 다루기
+  hooks/               같이 쓰는 동작. 한 화면만 쓰는 것은 hooks/<화면>/ (portfolio, watchlist, stock, chat …)
+  utils/               셈·글자 다루기(화면 없이도 도는 함수)
   store/               로그인 상태, 설정, 실시간 연결 상태(zustand)
   constants/           탭·색·약관·업데이트 내역 같은 고정값
 ```

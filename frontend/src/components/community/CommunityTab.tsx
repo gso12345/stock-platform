@@ -1,21 +1,16 @@
+/** 종목 상세의 '종목 토론' — 글쓰기 칸과 글 목록(정렬·쪽 넘기기). */
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import {
-  Send, LogIn, MessageSquare, AlertCircle, RefreshCw, ArrowUpDown, Image as ImageIcon, BarChart2, Hash,
-  X as XIcon,
-} from "lucide-react";
+import { MessageSquare, AlertCircle, RefreshCw, ArrowUpDown } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import api from "@/api/client";
 import { 빈화면, ConfirmDialog, Button } from "@/components/ui";
-import { compressImage } from "@/utils/image";
-import { useMyProfile } from "@/hooks/useMyProfile";
-import { BODY_MAX, TITLE_MAX, POLL_OPTION_MAX } from "@/constants/community";
 import Pagination from "@/components/ui/Pagination";
-import { Avatar, PostCard, type Post, type StockTag } from "./PostCard";
+import { PostCard } from "./PostCard";
+import type { 글자료 } from "./types";
+import { 종목글쓰기 } from "./write/StockPostForm";
 
-// ── 메인 컴포넌트 ─────────────────────────────────────────────────
 export default function CommunityTab({ market, symbol }: { market: string; symbol: string }) {
   const { isLoggedIn, userId } = useAuthStore();
   const navigate = useNavigate();
@@ -26,30 +21,9 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
   const [지울글, set지울글] = useState<any>(null);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<"latest" | "likes">("latest");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [postError, setPostError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const 글칸 = useRef<HTMLTextAreaElement>(null);
 
-  // 사진/투표/태그 상태
-  const [image, setImage] = useState("");
-  const [showPoll, setShowPoll] = useState(false);
-  const [pollQuestion, setPollQuestion] = useState("");
-  const [pollOptions, setPollOptions] = useState(["", ""]);
-  const [showTagSearch, setShowTagSearch] = useState(false);
-  const [tagQuery, setTagQuery] = useState("");
-  const [tagResults, setTagResults] = useState<StockTag[]>([]);
-  const [tags, setTags] = useState<StockTag[]>([{ symbol, market }]);
-  const tagSearchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { displayName: myName, avatarColor: myAvatarColor, avatarUrl: myAvatarUrl } = useMyProfile();
-
-  useEffect(() => {
-    setPage(1);
-    setTags([{ symbol, market }]);
-  }, [symbol, market]);
+  useEffect(() => { setPage(1); }, [symbol, market]);
 
   useEffect(() => {
     const postId = searchParams.get("post");
@@ -68,7 +42,7 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
     placeholderData: keepPreviousData,
   });
 
-  const posts: Post[] = data?.items ?? [];
+  const posts: 글자료[] = data?.items ?? [];
   const total: number = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
 
@@ -83,7 +57,7 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
       if (prev) {
         qc.setQueryData(key, {
           ...prev,
-          items: prev.items.map((p: Post) =>
+          items: prev.items.map((p: 글자료) =>
             p.id === postId
               ? { ...p, liked: !p.liked, like_count: p.liked ? p.like_count - 1 : p.like_count + 1 }
               : p
@@ -105,7 +79,7 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
         if (!prev) return prev;
         return {
           ...prev,
-          items: prev.items.map((p: Post) =>
+          items: prev.items.map((p: 글자료) =>
             p.id === postId && p.poll
               ? { ...p, poll: { ...p.poll, counts: data.counts, total: data.total, my_vote: data.my_vote } }
               : p
@@ -119,149 +93,6 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
     mutationFn: (postId: number) => communityApi.deletePost(market, symbol, postId),
     onSuccess: invalidate,
   });
-
-  const autoResize = () => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  };
-
-  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setImage(await compressImage(file));
-      setPostError(null);
-    } catch (err) {
-      // 예전에는 조용히 무시해서, 잘못된 파일을 골라도 아무 반응이 없었다
-      setPostError(err instanceof Error ? err.message : "이미지를 첨부할 수 없습니다");
-    }
-    e.target.value = "";
-  };
-
-  const handleTagSearch = (q: string) => {
-    setTagQuery(q);
-    if (tagSearchTimeoutRef.current) clearTimeout(tagSearchTimeoutRef.current);
-    if (!q.trim()) { setTagResults([]); return; }
-    tagSearchTimeoutRef.current = setTimeout(async () => {
-      try {
-        const res = await api.get("/search", { params: { q: q.trim(), limit: 10 } });
-        setTagResults(res.data?.results ?? res.data ?? []);
-      } catch {
-        setTagResults([]);
-      }
-    }, 300);
-  };
-
-  const addTag = (tag: StockTag) => {
-    if (tags.length >= 5) return;
-    if (!tags.find((t) => t.symbol === tag.symbol && t.market === tag.market)) {
-      setTags((prev) => [...prev, { symbol: tag.symbol, market: tag.market, name: tag.name }]);
-    }
-    setTagQuery("");
-    setTagResults([]);
-  };
-
-  const removeTag = (symbol: string) => setTags((prev) => prev.filter((t) => t.symbol !== symbol));
-
-  const resetForm = () => {
-    setTitle("");
-    setBody("");
-    setImage("");
-    setShowPoll(false);
-    setPollQuestion("");
-    setPollOptions(["", ""]);
-    setShowTagSearch(false);
-    setTagQuery("");
-    setTags([{ symbol, market }]);
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
-  };
-
-  const handleSubmit = async () => {
-    const b = body.trim();
-    if (!b || submitting) return;
-    setPostError(null);
-    setSubmitting(true);
-
-    const pollData = showPoll && pollQuestion.trim() && pollOptions.filter((o) => o.trim()).length >= 2
-      ? { question: pollQuestion.trim(), options: pollOptions.filter((o) => o.trim()) }
-      : null;
-
-    const doPost = async () => {
-      return communityApi.createPost(market, symbol, title.trim(), b, image, pollData, tags);
-    };
-
-    // Render 무료 플랜은 15분 비활성 후 슬립 → POST가 502/CORS 오류로 실패함.
-    // 전략: GET ping으로 먼저 서버를 깨우고, 충분히 기다린 뒤 POST 재시도.
-    const wakeAndPost = async (): Promise<void> => {
-      try {
-        await doPost();
-        return;
-      } catch (firstErr: any) {
-        if (firstErr?.response) throw firstErr; // 실제 HTTP 오류(401/422/500)는 재시도 안 함
-      }
-
-      // 네트워크 오류 → 서버 슬립 가능성.
-      // Authorization 헤더 없는 단순 GET → CORS preflight 없이 슬립 서버에 바로 전달됨.
-      setPostError("서버를 깨우는 중...");
-      {
-        const apiRoot = import.meta.env.VITE_API_URL || "";
-        fetch(`${apiRoot}/api/v1/dashboard/indices`).catch(() => {});
-      }
-
-      // Render가 깨어나는 데 보통 15~45초 소요. 3단계로 재시도.
-      const waits = [20, 20, 20]; // 각 대기 초
-      for (let i = 0; i < waits.length; i++) {
-        const wait = waits[i];
-        const elapsed = waits.slice(0, i).reduce((a, b) => a + b, 0) + wait;
-        setPostError(`서버 연결 중... (${elapsed}초 후 재시도)`);
-        await new Promise((r) => setTimeout(r, wait * 1000));
-        setPostError(null);
-        try {
-          await doPost();
-          return;
-        } catch (retryErr: any) {
-          if (retryErr?.response) throw retryErr;
-          {
-            const apiRoot = import.meta.env.VITE_API_URL || "";
-            fetch(`${apiRoot}/api/v1/dashboard/indices`).catch(() => {});
-          }
-        }
-      }
-      throw new Error("network");
-    };
-
-    try {
-      await wakeAndPost();
-      resetForm();
-      setPage(1);
-      invalidate();
-      setSuccessMsg(true);
-      setTimeout(() => setSuccessMsg(false), 2500);
-    } catch (e: any) {
-      console.error("[community post error]", e?.response?.status, e?.response?.data, e?.message, e);
-      const status = e?.response?.status;
-      const detail = e?.response?.data?.detail;
-      if (status === 401) {
-        setPostError("로그인이 필요합니다. 다시 로그인해 주세요.");
-      } else if (status === 422) {
-        const txt = Array.isArray(detail) ? detail[0]?.msg : detail;
-        setPostError(typeof txt === "string" ? txt : "내용을 입력해 주세요.");
-      } else if (status === 429) {
-        setPostError("잠시 후 다시 시도해 주세요. (요청 제한)");
-      } else if (status && detail) {
-        setPostError(typeof detail === "string" ? detail : `오류 ${status}: 잠시 후 다시 시도해 주세요.`);
-      } else if (status) {
-        setPostError(`서버 오류 (${status}). 잠시 후 다시 시도해 주세요.`);
-      } else {
-        setPostError(`서버에 연결할 수 없습니다. (${e?.message || "네트워크 오류"}) — 잠시 후 다시 시도해 주세요.`);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
 
   return (
     <div className="flex flex-col gap-3">
@@ -298,217 +129,7 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
         </div>
       </div>
 
-      {/* 글쓰기 */}
-      <div className="bg-bg-card border border-border rounded-2xl overflow-hidden">
-        {isLoggedIn ? (
-          <div className="p-4 flex flex-col gap-2.5">
-            <div className="flex gap-3">
-              <Avatar username={myName} colorIndex={myAvatarColor} avatarUrl={myAvatarUrl} size="md" userId={userId ?? undefined} isMine />
-              <div className="flex-1 flex flex-col gap-2">
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="제목 (선택)"
-                  maxLength={TITLE_MAX}
-                  className="w-full px-0 py-0 bg-transparent border-none text-sm font-semibold text-text-primary placeholder:text-text-dim focus:outline-none"
-                />
-                <div className="h-px bg-border/50" />
-                <textarea
-                  ref={textareaRef}
-                  value={body}
-                  onChange={(e) => {
-                    setBody(e.target.value);
-                    autoResize();
-                    setPostError(null);
-                  }}
-                  onFocus={() => {
-                    // 사용자가 타이핑 시작 시 서버 미리 깨움 — 인증 헤더 없는 단순 GET으로 preflight 없이 바로 도달
-                    const apiRoot = import.meta.env.VITE_API_URL || "";
-                    fetch(`${apiRoot}/api/v1/dashboard/indices`).catch(() => {});
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) handleSubmit();
-                  }}
-                  placeholder="이 종목에 대한 의견을 자유롭게 남겨보세요"
-                  maxLength={BODY_MAX}
-                  rows={2}
-                  className="w-full px-0 py-0 bg-transparent border-none text-sm text-text-primary placeholder:text-text-dim resize-none focus:outline-none leading-relaxed"
-                  style={{ minHeight: "2.5rem" }}
-                />
-
-                {/* 사진 미리보기 */}
-                {image && (
-                  <div className="relative w-full">
-                    <img src={image} alt="미리보기" className="w-full max-h-40 object-cover rounded-xl" />
-                    <button aria-label="첨부 이미지 지우기"
-                      onClick={() => setImage("")}
-                      className="absolute top-1 right-1 p-1 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
-                    >
-                      <XIcon size={13} />
-                    </button>
-                  </div>
-                )}
-
-                {/* 투표 UI */}
-                {showPoll && (
-                  <div className="bg-bg-elevated rounded-xl p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-text-primary">투표 만들기</span>
-                      <button aria-label="투표 없애기" onClick={() => setShowPoll(false)} className="text-text-dim hover:text-accent-red transition-colors">
-                        <XIcon size={13} />
-                      </button>
-                    </div>
-                    <input
-                      value={pollQuestion}
-                      onChange={(e) => setPollQuestion(e.target.value)}
-                      placeholder="투표 질문을 입력하세요"
-                      maxLength={TITLE_MAX}
-                      className="w-full px-2.5 py-1.5 bg-bg-card border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50"
-                    />
-                    {pollOptions.map((opt, i) => (
-                      <div key={i} className="flex gap-1.5">
-                        <input
-                          value={opt}
-                          onChange={(e) => {
-                            const next = [...pollOptions];
-                            next[i] = e.target.value;
-                            setPollOptions(next);
-                          }}
-                          placeholder={`선택지 ${i + 1}`}
-                          maxLength={POLL_OPTION_MAX}
-                          className="flex-1 px-2.5 py-1.5 bg-bg-card border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50"
-                        />
-                        {pollOptions.length > 2 && (
-                          <button aria-label="선택지 지우기"
-                            onClick={() => setPollOptions((prev) => prev.filter((_, j) => j !== i))}
-                            className="text-text-dim hover:text-accent-red transition-colors"
-                          >
-                            <XIcon size={13} />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    {pollOptions.length < 4 && (
-                      <Button
-                        onClick={() => setPollOptions((prev) => [...prev, ""])}
-                        variant="link" className="text-xs text-left"
-                      >
-                        + 옵션 추가
-                      </Button>
-                    )}
-                  </div>
-                )}
-
-                {/* 태그 검색 UI */}
-                {showTagSearch && (
-                  <div className="bg-bg-elevated rounded-xl p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-text-primary">종목 태그</span>
-                      <button aria-label="검색어 지우기" onClick={() => { setShowTagSearch(false); setTagQuery(""); setTagResults([]); }} className="text-text-dim hover:text-accent-red transition-colors">
-                        <XIcon size={13} />
-                      </button>
-                    </div>
-                    {tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {tags.map((t) => (
-                          <span key={t.symbol} className="flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue">
-                            #{t.market === "KR" && t.name ? t.name : t.symbol}
-                            <button aria-label="태그 빼기" onClick={() => removeTag(t.symbol)}>
-                              <XIcon size={11} />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {tags.length < 5 && (
-                      <div className="relative">
-                        <input
-                          value={tagQuery}
-                          onChange={(e) => handleTagSearch(e.target.value)}
-                          placeholder="종목명 또는 심볼 검색..."
-                          className="w-full px-2.5 py-1.5 bg-bg-card border border-border rounded-lg text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50"
-                        />
-                        {tagResults.length > 0 && (
-                          <div className="absolute z-10 w-full mt-1 bg-bg-card border border-border rounded-xl shadow-float max-h-36 overflow-y-auto">
-                            {tagResults.map((r: any, idx) => (
-                              <button
-                                key={idx}
-                                onClick={() => addTag({ symbol: r.symbol, market: r.market })}
-                                className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-bg-elevated transition-colors text-left"
-                              >
-                                <span className="font-semibold text-text-primary">{r.symbol}</span>
-                                <span className="text-text-dim">{r.name || r.market}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {postError && (
-                  <div className="flex items-center gap-1.5 text-xs text-accent-red">
-                    <AlertCircle size={13} />
-                    {postError}
-                  </div>
-                )}
-                {successMsg && (
-                  <p className="text-xs text-accent-green">의견이 등록됐습니다!</p>
-                )}
-              </div>
-            </div>
-
-            {/* 툴바 + 제출 */}
-            <div className="flex items-center justify-between pt-1 border-t border-border/50">
-              <div className="flex items-center gap-1">
-                {/* 사진 버튼 */}
-                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImagePick} />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  title="사진 첨부"
-                  className={`p-1.5 rounded-lg transition-all ${image ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}
-                >
-                  <ImageIcon size={14} />
-                </button>
-                {/* 투표 버튼 */}
-                <button
-                  onClick={() => setShowPoll((v) => !v)}
-                  title="투표 만들기"
-                  className={`p-1.5 rounded-lg transition-all ${showPoll ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}
-                >
-                  <BarChart2 size={14} />
-                </button>
-                {/* 태그 버튼 */}
-                <button
-                  onClick={() => setShowTagSearch((v) => !v)}
-                  title="종목 태그"
-                  className={`p-1.5 rounded-lg transition-all ${(showTagSearch || tags.length > 0) ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}
-                >
-                  <Hash size={14} />
-                </button>
-                <span className="text-2xs text-text-dim ml-1">{body.length}/{BODY_MAX}</span>
-              </div>
-              <button
-                onClick={handleSubmit}
-                disabled={!body.trim() || submitting}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-blue text-white text-xs font-semibold hover:bg-accent-blue/90 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-              >
-                <Send size={13} />
-                {submitting ? "등록 중..." : "의견 남기기"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            onClick={() => navigate("/login")}
-            className="w-full flex items-center justify-center gap-2.5 py-5 text-sm text-text-muted hover:text-accent-blue hover:bg-accent-blue/5 transition-all"
-          >
-            <LogIn size={14} />
-            로그인하고 의견 남기기
-          </button>
-        )}
-      </div>
+      <종목글쓰기 market={market} symbol={symbol} 글칸={글칸} 올렸다={() => { setPage(1); invalidate(); }} />
 
       {/* 에러 */}
       {isError && (
@@ -550,8 +171,8 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
                할 일이 남지 않는다 */
             label: "첫 의견 남기기",
             onClick: () => {
-              textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-              textareaRef.current?.focus();
+              글칸.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              글칸.current?.focus();
             },
           }}
         />

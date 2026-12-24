@@ -110,3 +110,8 @@ export function 요청실패말(err: unknown, 기본: string): string {
   }
   return 기본;
 }
+
+/** 서버가 돌려준 상태 코드(404·429…). 답이 아예 안 왔으면 undefined */
+export function 응답코드(e: unknown): number | undefined {
+  return (e as { response?: { status?: number } } | null)?.response?.status;
+}

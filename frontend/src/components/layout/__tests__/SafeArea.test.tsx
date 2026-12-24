@@ -58,7 +58,7 @@ describe("그만큼 띄운다", () => {
   });
 
   it("휴대폰 아래 시트는 홈 막대만큼 띄운다 — 자판이 올라오면 그 위로 올라가니 그땐 필요 없다", () => {
-    const 창 = 원문("components/ui/index.tsx");
+    const 창 = 원문("components/ui/Modal.tsx");
     const 시트 = 창.slice(창.indexOf("data-sheet"), 창.indexOf("손잡이 — 아래에서 올라온 시트"));
     expect(시트).toContain('paddingBottom: 자판 ? undefined : "env(safe-area-inset-bottom)"');
     expect(시트).toContain("env(safe-area-inset-top)");     // 위로 너무 올라와 시계를 덮지 않게

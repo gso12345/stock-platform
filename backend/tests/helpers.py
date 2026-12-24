@@ -1,4 +1,4 @@
-"""시험끼리 같이 쓰는 작은 도구 — 여러 파일로 나눈 꾸러미(폴더)를 한 덩어리로 다루기.
+"""시험끼리 같이 쓰는 작은 도구 — 여러 파일로 나눈 꾸러미(폴더)를 한 덩어리로 다루기, 화면 쪽 글 읽기.
 
 큰 파일은 주제별 조각으로 나눠 폴더에 담아 둔다(routes/stocks · routes/community …). 시험이 거기서 하는 일은 둘이다.
 
@@ -8,6 +8,8 @@
 
   한몸(길)   꾸러미를 한 모듈처럼. 이름을 찾을 때는 조각들을 훑고, 바꿔 끼울 때(monkeypatch.setattr)는 그 이름을 가진
             조각 **모두**에 끼운다. 조각 하나에만 끼우면, 그 이름을 들여다 쓰는 다른 조각은 진짜를 계속 부른다.
+
+  화면글(길…) 화면(frontend/src)의 파일이나 폴더를 이어 붙인 글. 서버와 화면이 서로 맞는지 볼 때 쓴다.
 """
 import importlib
 import pathlib
@@ -22,6 +24,18 @@ def 원문(길: str) -> str:
     조각들 = sorted(자리.rglob("*.py")) if 자리.is_dir() else [자리.with_suffix(".py")]
     assert 조각들, f"파일을 못 찾았다: {자리}"
     return "\n".join(p.read_text(encoding="utf-8") for p in 조각들)
+
+
+def 화면글(*길들: str) -> str:
+    """화면글("hooks/portfolio", "pages/Portfolio.tsx") — 폴더면 그 안의 .ts·.tsx 모두(시험은 뺀다)."""
+    뿌리 = _앱.parent / "frontend" / "src"
+    글 = []
+    for 길 in 길들:
+        자리 = 뿌리 / 길
+        조각들 = sorted(p for p in 자리.rglob("*.ts*") if "__tests__" not in p.parts) if 자리.is_dir() else [자리]
+        assert 조각들, f"화면 파일을 못 찾았다: {자리}"
+        글 += [p.read_text(encoding="utf-8") for p in 조각들]
+    return "\n".join(글)
 
 
 class 한몸:

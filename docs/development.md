@@ -91,6 +91,7 @@ pandas·numpy·yfinance·feedparser 는 `from app.core.lazy_modules import np, p
 - `tests/conftest.py` 가 시험마다 캐시·요청 제한·쉬는 표시를 지웁니다.
 - 폴더로 나눈 것을 시험할 때는 `tests/helpers.py` 의 `한몸("app.services.ipo_service")` 으로 바꿔 끼웁니다. 그 이름을 가진 조각 모두에 끼워 줍니다.
 - 소스 글을 직접 보는 시험이 있습니다(예: "라우터에서 스레드풀을 만들지 않는다"). 파일을 옮기면 같이 고칩니다.
+- 서버와 화면이 같은 값을 쓰는지 보는 서버 시험은 `tests/helpers.py` 의 `화면글("constants/community.ts")` 로 화면 파일을 읽습니다. 파일이 없으면 건너뛰지 않고 실패합니다.
 - 화면의 약속은 `frontend/src/__tests__/rules/` 에 모았습니다. 글자 크기, 휴대폰에서 넘침, 색, 낱말 끊김 같은 것입니다.
 - `src/__tests__/bundle.test.ts` 는 `dist/` 의 크기를 봅니다. `npm run build` 를 먼저 해야 뜻이 있습니다.
 

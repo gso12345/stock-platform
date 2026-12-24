@@ -12,8 +12,20 @@ const 뿌리 = path.resolve(__dirname, "..");
 /** 화면 → 나눠 둔 조각(파일이나 폴더). 화면을 더 나누면 여기에도 적는다. src/__tests__/rules/screenSource.test.ts 가
  *  조각이 정말 있는지, 화면이 정말 쓰는지 본다 */
 export const 조각들: Record<string, string[]> = {
+  "pages/Backtest.tsx": ["components/backtest/signal", "hooks/backtest"],
+  "pages/ChatRoom.tsx": [
+    "components/dm/ChatHeader.tsx", "components/dm/MessageList.tsx", "components/dm/ChatBubble.tsx",
+    "components/dm/ChatComposer.tsx",
+    "hooks/chat",
+  ],
   "pages/Dashboard.tsx": ["components/dashboard"],
   "pages/Feed.tsx": ["components/community/feed"],
+  "pages/FeedWrite.tsx": [
+    "components/community/write/DraftNotice.tsx", "components/community/write/StockPicker.tsx",
+    "components/community/write/PortfolioFields.tsx", "components/community/write/PollFields.tsx",
+    "components/community/write/TagFields.tsx", "components/community/write/WriteToolbar.tsx",
+    "hooks/community",
+  ],
   "pages/Portfolio.tsx": [
     "components/portfolio/PortfolioBar.tsx", "components/portfolio/PortfolioHeader.tsx",
     "components/portfolio/SummaryCard.tsx", "components/portfolio/WeightsTab.tsx",
@@ -43,10 +55,14 @@ export const 조각들: Record<string, string[]> = {
     "components/backtest/allocation/ResultMetrics.tsx", "components/backtest/allocation/ResultNotes.tsx",
   ],
   "components/chart/StockChart.tsx": ["components/chart/stock"],
-  "components/community/CommunityTab.tsx": ["components/community/PostCard.tsx"],
+  "components/community/CommunityTab.tsx": [
+    "components/community/PostCard.tsx",
+    "components/community/write/StockPostForm.tsx", "components/community/write/wakeServer.ts",
+    "components/community/write/PollFields.tsx", "components/community/write/TagFields.tsx",
+  ],
   "components/portfolio/AssetHistory.tsx": ["components/portfolio/historySeries.ts"],
   "components/portfolio/DividendCalendar.tsx": ["components/portfolio/dividend"],
-  "components/stock/FinancialTab.tsx": ["components/stock/FinancialBars.tsx"],
+  "components/stock/FinancialTab.tsx": ["components/stock/financial"],
 };
 
 /** 조각 하나가 가리키는 파일들(src/ 기준) — 폴더면 그 안의 .ts·.tsx 모두 */

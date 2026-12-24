@@ -18,7 +18,7 @@
  * 보고 정작 사용자는 회색 브라우저 창을 보고 있었다 — 글·댓글 삭제처럼
  * 되돌릴 수 없는 일이 사용자 쪽에 더 많은데도.
  */
-import { Modal } from "./index";
+import { Modal } from "./Modal";
 import { AlertTriangle } from "lucide-react";
 
 export default function ConfirmDialog({

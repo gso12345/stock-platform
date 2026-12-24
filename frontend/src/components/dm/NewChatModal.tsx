@@ -16,6 +16,7 @@ import { dmApi } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 import Avatar from "@/components/community/Avatar";
 import { Modal, 못불러옴, RowSkeleton, cn } from "@/components/ui";
+import { 응답코드 } from "@/utils/errors";
 
 /** 서버의 팔로워·팔로잉 한 줄(routes/community/profiles.py get_followers·get_following) */
 export interface 팔로우사람 {
@@ -88,7 +89,7 @@ export default function 새대화창({ 닫기 }: { 닫기: () => void }) {
       닫기();
       navigate(`/messages/${id}`);
     } catch (e) {
-      const 코드 = (e as { response?: { status?: number } } | null)?.response?.status;
+      const 코드 = 응답코드(e);
       set오류(코드 === 403 ? "커뮤니티 이용이 제한된 계정은 메시지를 보낼 수 없어요"
         : 코드 === 429 ? "대화를 너무 자주 열고 있어요. 잠시 뒤 다시 해 주세요"
         : 코드 === 404 ? "탈퇴했거나 찾을 수 없는 사용자예요"

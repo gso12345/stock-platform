@@ -27,59 +27,14 @@ import { timeAgo } from "@/utils/formatters";
 import { use좋아요 } from "@/hooks/useLike";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import { cn } from "@/components/ui";
+import type { 글자료, 댓글자료 } from "./types";
 
 /* 담기 단추·창은 포트폴리오를 붙인 글에서만 쓴다 — 미리 넣으면 피드가 처음 받는 양에 창·폴더 고르기까지 딸려 와
    예산(500KB)을 넘었다(511KB). 그 글을 열 때 따로 받는다 */
 const 포트폴리오담기 = lazy(() => import("@/components/community/SaveSharedPortfolio"));
 
-// ── 공용 타입 ─────────────────────────────────────────────────────
-export interface ModalPost {
-  id: number;
-  symbol: string;
-  market: string;
-  name?: string | null;
-  user_id: number;
-  username: string;
-  avatar_color: number;
-  avatar_url?: string | null;
-  title: string;
-  body: string;
-  image: string;
-  has_image?: boolean;
-  poll: {
-    question: string;
-    options: string[];
-    counts: number[];
-    total: number;
-    my_vote: number | null;
-  } | null;
-  tags: { symbol: string; market: string; name?: string }[];
-  portfolio?: { symbol: string; market: string; name: string; shares: number; avg_price: number; currency?: string; input_exchange_rate?: number | null }[] | null;
-  like_count: number;
-  comment_count: number;
-  view_count?: number;
-  liked: boolean;
-  created_at: string;
-  is_mine: boolean;
-}
-
-interface Comment {
-  id: number;
-  parent_id: number | null;
-  user_id: number;
-  username: string;
-  avatar_color: number;
-  avatar_url?: string | null;
-  content: string;
-  like_count: number;
-  liked: boolean;
-  created_at: string;
-  is_mine: boolean;
-  replies: Comment[];
-}
-
 export interface PostDetailModalProps {
-  post: ModalPost;
+  post: 글자료;
   onClose: () => void;
   onLikeToggled?: (postId: number, liked: boolean, likeCount: number) => void;
   onVoteUpdated?: (postId: number, counts: number[], total: number, myVote: number) => void;
@@ -97,7 +52,7 @@ export function 댓글모두(목록: { replies?: unknown[] }[] | undefined): num
 function CommentItem({
   comment, postId, uid, isLoggedIn, onReplyAdded, 답글 = false,
 }: {
-  comment: Comment; postId: number; uid?: number; isLoggedIn: boolean; onReplyAdded: () => void; 답글?: boolean;
+  comment: 댓글자료; postId: number; uid?: number; isLoggedIn: boolean; onReplyAdded: () => void; 답글?: boolean;
 }) {
   const { 묻기, 화면: 확인화면 } = use확인();
   const { 보이기, 화면: 알림화면 } = use알림();
@@ -245,7 +200,7 @@ export default function PostDetailModal({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose, 크게볼사진]);
 
-  const { data: comments, isLoading: commentsLoading, refetch: refetchComments } = useQuery<Comment[]>({
+  const { data: comments, isLoading: commentsLoading, refetch: refetchComments } = useQuery<댓글자료[]>({
     queryKey: ["modal-comments", post.id],
     queryFn: () => communityApi.getComments(post.id),
     staleTime: 30_000,
