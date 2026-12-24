@@ -2,11 +2,21 @@
 
 시장 사진(yf_service._사진_남기기)과 같은 표(screening_snapshots)에 열쇠만 달리 남긴다:
 
+통째로 받는 것 — {"at": 받은 때, "rows": {종목: {칸: 값}}}
   KR_KRX    국내 전 종목 지표·업종·기간 수익률(KRX)
-  KR_NAVER  국내 예상 PER·EPS·52주 고저(네이버, 종목마다 돌아가며)
+  KR_GIT    국내 산업·누리집·1/3개월 수익률(GitHub 에 올라오는 KRX 표)
   KR_DART   국내 매출·영업이익·순이익·자산·부채·자본(DART — 키가 있을 때)
   US_SEC    미국 매출·순이익·영업이익·EPS·주당배당·현금흐름·자본·부채(SEC)
   US_KO     미국 종목 한글 이름 · 주식 수 · 1년 주당 배당(네이버)
+  US_FX     해외 회사 장부 돈의 환율
+
+종목마다 돌아가며 받는 것 — {"at", "idx": [종목 …], "cols": {칸: [값 …]}}(칸별로). 줄마다 칸 이름을 되풀이하지 않아 몇 배 작다.
+예전 꼴("rows")로 남은 것도 읽는다
+  KR_NAVER  국내 예상 PER·EPS·52주 고저·연간 실적(네이버)
+  KR_PX · US_PX · ETF_PX   1년 시세의 지표와 베타
+  KR_FIN · US_FIN          야후 연간 재무
+  US_Q      해외 예상 EPS·최근 1년 EPS·배당(야후 묶음 호가)
+  ETF_INFO  ETF 의 PER·총보수·분배금
 """
 from __future__ import annotations
 
@@ -15,7 +25,26 @@ import math
 import time
 from datetime import datetime
 
+from app.core.lazy_modules import pd
+
 log = logging.getLogger(__name__)
+
+
+def 칸별로(df: pd.DataFrame) -> dict:
+    """표 → {"idx": [종목 …], "cols": {칸: [값 …]}} — 모르는 값은 None, 다 모르는 칸은 뺀다. 딱 떨어지는 수는 정수로(글자가 짧다)"""
+    칸들 = {}
+    for 칸 in df.columns:
+        값들 = [None if v is None or v != v or v in (math.inf, -math.inf)
+              else int(v) if isinstance(v, float) and v.is_integer() and abs(v) < 2 ** 53 else v
+              for v in df[칸].tolist()]
+        if any(v is not None for v in 값들):
+            칸들[칸] = 값들
+    return {"idx": [str(s) for s in df.index], "cols": 칸들}
+
+
+def 표로(값: dict) -> pd.DataFrame:
+    """칸별로 의 거꾸로"""
+    return pd.DataFrame(값["cols"], index=pd.Index(값["idx"], dtype=object))
 
 
 def _깨끗이(v):

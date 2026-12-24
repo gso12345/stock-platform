@@ -79,6 +79,7 @@ class Test읽기:
         assert r["fin_year"] == _해 - 1 and r["revenue"] == 3_336_059 * 1e8
         assert r["eps_hist"] == [2131, 4950, 6564] and r["debt_ratio"] == 29.94
         assert r["op_income_prev"] == 327_260 * 1e8
+        assert (r["net_income"], r["net_income_prev"]) == (442_610 * 1e8, 336_214 * 1e8), "지배주주의 몫"
 
 
 # ── 라우트 — 네이버가 같은 해의 야후 값보다 앞선다 ───────────────────────

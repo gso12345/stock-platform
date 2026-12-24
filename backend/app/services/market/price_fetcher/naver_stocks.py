@@ -1,6 +1,7 @@
 """국내 종목 시세 — 네이버 금융 모바일 API(무료, 실시간)."""
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -203,3 +204,41 @@ async def fetch_naver_stocks(codes: list[str]) -> dict[str, dict]:
         if isinstance(r, dict) and r:
             out[code] = r
     return out
+
+
+#: 종목 하나의 종가 차트 — 단위는 day·month
+_차트길 = "https://api.stock.naver.com/chart/domestic/item/{코드}/{단위}"
+
+
+def 네이버차트_읽기(j) -> list[tuple[int, float]]:
+    """[{"localDate": "20261224", "closePrice": 1234}] → [(그날 0시(UTC)의 유닉스 초, 종가)] 오래된 날부터.
+    종가가 없는 날은 뺀다"""
+    out = []
+    for x in j if isinstance(j, list) else []:
+        날, 값 = (str(x.get("localDate") or ""), _safe(x.get("closePrice"))) if isinstance(x, dict) else ("", None)
+        if len(날) == 8 and 날.isdigit() and 값 and 값 > 0:
+            out.append((int(datetime.strptime(날, "%Y%m%d").replace(tzinfo=timezone.utc).timestamp()), 값))
+    return sorted(out)
+
+
+async def fetch_naver_closes(codes: list[str], 단위: str = "day", 며칠: int = 380,
+                             concurrency: int = 4) -> dict[str, list[tuple[int, float]]]:
+    """국내 종목의 종가 → {코드: [(유닉스 초, 종가)]}. 종목마다 한 번씩 묻는다 — 야후 묶음 시세에 없는 종목(코넥스 일부, 새
+    꼴의 종목 코드)에만 쓴다"""
+    if not codes:
+        return {}
+    끝 = datetime.now(timezone(timedelta(hours=9)))
+    값들 = {"startDateTime": f"{끝 - timedelta(days=며칠):%Y%m%d}0000", "endDateTime": f"{끝:%Y%m%d}2359"}
+    sem = asyncio.Semaphore(concurrency)
+
+    async def 하나(cl, 코드: str) -> list[tuple[int, float]]:
+        async with sem:
+            try:
+                r = await cl.get(_차트길.format(코드=코드, 단위=단위), params=값들)
+                return 네이버차트_읽기(r.json()) if r.status_code == 200 else []
+            except (httpx.HTTPError, ValueError):
+                return []
+
+    async with httpx.AsyncClient(timeout=10, headers=NAVER_HEADERS, verify=SSL) as cl:
+        받음 = await asyncio.gather(*(하나(cl, c) for c in codes))
+    return {c: v for c, v in zip(codes, 받음) if v}

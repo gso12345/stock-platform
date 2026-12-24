@@ -148,14 +148,14 @@ describe("관심종목 — 넓은 화면", () => {
 
   it("적자라 PER 이 없는 종목은 '—'(모름) 대신 '적자' — 스크리닝 표와 같게(인텔처럼)", async () => {
     상태.답 = () => Promise.resolve({ rows: {
-      "KR:005930.KS": { market_cap: 425e12, earnings: -1e12 },
-      "US:NVDA": { market_cap: 4.4e12, eps: 0 },
+      "KR:005930.KS": { market_cap: 425e12, return_1m: 3.5, why: { per: "적자", dividend_yield: "자료 없음" } },
+      "US:NVDA": { market_cap: 4.4e12 },
     } });
     그리기();
     await screen.findByText("엔비디아");
-    await waitFor(() => expect(지표글(줄찾기("삼성전자"))[1]).toBe("적자"));
-    expect(줄찾기("삼성전자").querySelector("[title*='PER 을 셀 수 없다']")).toBeTruthy();
-    expect(지표글(줄찾기("엔비디아"))[1]).toBe("—");   // EPS 0 은 적자가 아니다 — 모름
+    await waitFor(() => expect(지표글(줄찾기("삼성전자"))).toEqual(["425조", "적자", "자료 없음", "—", "▲ 오름 3.50%"]));
+    expect(줄찾기("삼성전자").querySelector("[title*='셀 수 없어요']")).toBeTruthy();
+    expect(지표글(줄찾기("엔비디아"))[1], "서버가 까닭을 안 준 칸은 아직 모르는 값").toBe("—");
   });
 
   it("포트폴리오의 현금·금 같은 자산은 묻지 않는다 — 하나 때문에 예전엔 요청 전체가 실패해 칸이 다 '—' 였다", async () => {

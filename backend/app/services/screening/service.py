@@ -29,7 +29,16 @@ from app.core.lazy_modules import pd
 from app.services.listings.us_listing import _버릴이름인가
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.screening import sources, store
-from app.services.screening.table import 만들기, 스크리닝표, 원천표, 재무있음, 주식수_고침, 주식수_채움
+from app.services.screening.table import (
+    덮어쓴표,
+    만들기,
+    보통주,
+    스크리닝표,
+    원천표,
+    재무있음,
+    주식수_고침,
+    주식수_채움,
+)
 
 log = logging.getLogger(__name__)
 
@@ -44,20 +53,26 @@ log = logging.getLogger(__name__)
 네이버_한번 = int(os.getenv("SCREEN_NAVER_PER_RUN", 120))
 네이버_간격 = int(os.getenv("SCREEN_NAVER_EVERY_SEC", 180))
 네이버_수명 = 20 * 3600
-#: 1년 시세(야후 spark — 52주 고저·수익률·RSI)는 주요 종목(야후 줄) 밖의 종목만, 시장마다 한 번에 이만큼씩
+#: 1년 시세(야후 spark — 52주 고저·수익률·RSI)와 베타는 시장마다 한 번에 이만큼씩
 시세_한번 = int(os.getenv("SCREEN_PX_PER_RUN", 300))
 시세_간격 = int(os.getenv("SCREEN_PX_EVERY_SEC", 600))
 시세_수명 = 20 * 3600
-#: 재무(야후 — 종목마다 요청 하나). SEC 에 없는 회사(국제회계기준으로 적는 SAP·소니 … 와 막 상장한 곳)는 다, 있는 회사는
-#: 시가총액 큰 이만큼만 — SEC 묶음 자료는 지난 회계연도 것이라 최근 1년 실적·최근 분기 자본을 얹는다. 큰 것부터 다섯 시간이면
-#: 찬다. 석 달에 한 번 바뀌는 값이라 이레마다 다시 본다
+#: 베타(다섯 해 월별 시세)는 한 달에 한 달치만 바뀐다 — 1년 시세를 다시 받을 때 이보다 묵었으면 같이 다시 센다
+베타_수명 = 25 * 86400
+#: 재무(야후 — 종목마다 요청 하나). 해외는 시가총액 이만큼까지 — SEC 묶음 자료는 지난 회계연도 것이라 최근 1년 실적·최근 분기
+#: 자본을 얹고, 거기 없는 칸(순부채·유동비율·EBITDA)을 채운다. 그 밖은 SEC 에 없는 회사(국제회계기준으로 적는 SAP·소니 …)만
+#: 묻는다. 큰 것부터 물어 해외는 열 시간, 국내는 다섯 시간이면 찬다. 석 달에 한 번 바뀌는 값이라 이레마다 다시 본다
 재무_한번 = int(os.getenv("SCREEN_FIN_PER_RUN", 100))
 재무_간격 = int(os.getenv("SCREEN_FIN_EVERY_SEC", 600))
-재무_상위 = int(os.getenv("SCREEN_FIN_TOP", 3000))
+재무_상위 = int(os.getenv("SCREEN_FIN_TOP", 10000))
 재무_수명 = 7 * 86400
+#: 예상 EPS·배당(야후 묶음 호가 — 60종목에 요청 하나). 시세로 나누는 값이라 날마다 다시 볼 까닭은 예상치뿐이다
+호가_한번, 호가_간격, 호가_수명 = 300, 600, 20 * 3600
+#: ETF 의 PER·총보수·분배금 — 거의 안 바뀐다
+정보_한번, 정보_간격, 정보_수명 = 300, 600, 7 * 86400
 #: 돌아가며 받는 원천이 어느 종목만 못 받았을 때 그 종목을 다시 묻기까지 — 없으면 수명만큼. 이레에 한 번 묻는 재무를 한 번
 #: 못 받았다고 이레를 비워 두지 않는다
-_다시묻기 = {"us_fin": 6 * 3600}
+_다시묻기 = {"us_fin": 6 * 3600, "kr_fin": 6 * 3600, "etf_info": 86400}
 #: 돌아가며 받은 것을 DB 에 남기는 때 — 새로 받은 것이 이만큼 쌓였거나 이만큼 지났으면
 _남길수, _남길때 = 400, 3600
 
@@ -67,25 +82,29 @@ _남길수, _남길때 = 400, 3600
     "kr_git": ("KR_GIT", 12 * 3600, 3600, "KR"),
     "kr_naver": ("KR_NAVER", 0, 네이버_간격, "KR"),
     "kr_px": ("KR_PX", 0, 시세_간격, "KR"),
+    "kr_fin": ("KR_FIN", 0, 재무_간격, "KR"),
     "kr_dart": ("KR_DART", 7 * 86400, 6 * 3600, "KR"),
     "us_sec": ("US_SEC", 7 * 86400, 6 * 3600, "US"),
     #: 한글 이름은 거의 안 바뀌지만 같은 목록의 주식 수는 주식을 쪼갠 날 바뀐다 — 하루 두 번
     "us_ko": ("US_KO", 12 * 3600, 3600, "US"),
     "us_fx": ("US_FX", 12 * 3600, 3600, "US"),
+    "us_q": ("US_Q", 0, 호가_간격, "US"),
     "us_fin": ("US_FIN", 0, 재무_간격, "US"),
     "us_px": ("US_PX", 0, 시세_간격, "US"),
-    #: ETF 의 1년 시세(52주 고저·수익률·RSI) — 종목별 야후 줄이 있는 주요 ETF 밖의 전 ETF(미국·국내)
+    #: ETF 의 1년 시세(52주 고저·수익률·RSI)와 베타, PER·총보수·분배금 — 미국·국내 전 ETF
     "etf_px": ("ETF_PX", 0, 시세_간격, "ETF"),
+    "etf_info": ("ETF_INFO", 0, 정보_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
 _원천판들 = {"us_sec": sources.SEC_판, "us_ko": sources.네이버목록_판}
 _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판,
-        "us_fin": sources.야후재무_판}
+        "us_fin": sources.야후재무_판, "kr_fin": sources.야후재무_판, "us_q": sources.호가_판, "etf_info": sources.ETF정보_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
 돌아가며 = {"kr_naver": ("KR", "네이버_한번", "네이버_수명"), "kr_px": ("KR", "시세_한번", "시세_수명"),
            "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명"),
-           "us_fin": ("US", "재무_한번", "재무_수명")}
-#: 1년 시세 원천 — 종목별 야후 줄이 이미 RSI 를 주는 주요 종목은 건너뛴다(그 줄이 52주 고저·수익률도 준다)
+           "us_fin": ("US", "재무_한번", "재무_수명"), "kr_fin": ("KR", "재무_한번", "재무_수명"),
+           "us_q": ("US", "호가_한번", "호가_수명"), "etf_info": ("ETF", "정보_한번", "정보_수명")}
+#: 1년 시세 원천 — 베타도 같이 받는다
 _시세원천 = ("kr_px", "us_px", "etf_px")
 #: 네이버 해외 목록에서 이름 말고 읽는 것 — 주식 수, 1년 주당 배당
 _네이버칸 = ("shares", "dps")
@@ -94,7 +113,7 @@ KRX_로그인_쉼 = 12 * 3600
 #: 검사에서는 바깥 원천을 받지 않는다(conftest 가 끈다)
 원천_받기 = True
 #: 표의 종목으로 묻는 원천 — 표가 생기기 전에 맡기면 빈손으로 끝나 쉼(3분·6시간)에 걸린다
-_표가_필요 = frozenset({"kr_naver", "kr_px", "kr_dart", "us_px", "etf_px", "us_fin"})
+_표가_필요 = frozenset({"kr_dart", *돌아가며})
 
 _표: dict[str, 스크리닝표] = {}
 _표판: dict[str, tuple] = {}
@@ -251,9 +270,12 @@ def _넣기(칸: str, 값: dict, 때: float) -> None:
         _원천["us_nv"] = pd.DataFrame({k: pd.Series(값.get(k) or {}, dtype=float) for k in _네이버칸})
         from app.services.listings.ticker_service import set_ko_names
         set_ko_names(_원천[칸])            # 관심종목·검색·종목 상세·투자 대가도 같은 한글 이름을 쓴다
+    elif 칸 in 돌아가며:
+        # 이번에 받은 줄만 온다 — 들고 있던 표에 갈아 끼운다(DB 에서 읽을 때는 통째로)
+        새 = store.표로(값) if "cols" in 값 else 원천표(칸, 줄들)
+        if 새 is not None:
+            _원천[칸] = 덮어쓴표(_원천.get(칸), 새)
     else:
-        if 칸 in 돌아가며:
-            _원천[f"{칸}_rows"] = dict(줄들)
         _원천[칸] = 원천표(칸, 줄들)
     _원천때[칸] = 때
     _원천판[0] += 1
@@ -281,8 +303,7 @@ def _원천_불러오기() -> None:
 
 
 def _원천_모음() -> dict:
-    return {k: _원천.get(k) for k in ("kr_krx", "kr_git", "kr_naver", "kr_px", "kr_dart", "us_sec", "us_fin", "us_px",
-                                       "us_fx", "us_nv", "etf_px")}
+    return {k: _원천.get(k) for k in ("us_nv", *(칸 for 칸 in 원천들 if 칸 != "us_ko"))}
 
 
 def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
@@ -296,65 +317,134 @@ def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
             | {s for s, 이름 in 이름들.items() if isinstance(이름, str) and _버릴이름인가(이름)})
 
 
-def _재무_받기(심볼들: list[str]) -> dict[str, dict]:
-    """SEC 에 있는 회사의 줄은 가장 최근 값만 남긴다"""
+def _재무_받기(심볼들: list[str], 표: 스크리닝표) -> dict[str, dict]:
+    """미국 종목들의 야후 재무. SEC 에 있는 회사의 줄은 가장 최근 값과 네 해 흐름만 남긴다(흐름은 SEC 것이 덜 찬 회사에 쓴다 —
+    table.원천_흐름). 나스닥 목록에 업종이 없는 종목은 업종도 같이 묻는다"""
     sec = _원천.get("us_sec")
     있는 = set(재무있음(sec)) if sec is not None else set()
-    return {s: {**sources.최근값만(줄), "at": 줄["at"]} if s in 있는 else 줄
-            for s, 줄 in sources.야후_연간재무(심볼들).items()}
+    받음 = {s: {**sources.최근값만(줄), **{k: 줄[k] for k in ("fin_years", "rev_hist", "ni_hist") if k in 줄},
+                "at": 줄["at"]} if s in 있는 else 줄
+          for s, 줄 in sources.야후_연간재무(심볼들).items()}
+    # 한 번 물어 안 것은 그대로 둔다 — 표의 업종이 여기서 온 것이라, 안 이으면 다음에 받을 때 도로 빈다
+    있던 = _원천.get("us_fin")
+    안것 = ({} if 있던 is None or "sector" not in 있던.columns else
+          있던.loc[있던["sector"].notna(), [k for k in ("sector", "industry") if k in 있던.columns]].to_dict("index"))
+    업종 = 표.df["sector"].reindex(list(받음)) if "sector" in 표.df.columns else {}
+    새것 = sources.미국_업종([s for s in 받음 if s not in 안것 and not isinstance(업종.get(s), str)])
+    for s in 받음:
+        if v := 새것.get(s) or 안것.get(s):
+            받음[s] = {**받음[s], **{k: x for k, x in v.items() if isinstance(x, str)}}
+    return 받음
+
+
+def _베타_잇기(받음: dict[str, dict], 있던: pd.DataFrame | None, 묻기) -> None:
+    """1년 시세로 받은 줄들에 베타를 붙인다 — 받은 지 베타_수명이 안 된 것은 있던 값을 그대로, 나머지는 묻는다(묻기: {종목} →
+    {종목: {beta, months}}). 못 받으면 있던 값을 두고 다음에 다시 묻는다"""
+    지금 = time.time()
+    옛 = {}
+    if 있던 is not None and "beta_at" in 있던.columns:
+        칸들 = [k for k in ("beta", "months", "beta_at") if k in 있던.columns]
+        옛 = {s: {k: v for k, v in 줄.items() if v == v}
+             for s, 줄 in 있던.loc[있던.index.isin(list(받음)), 칸들].to_dict("index").items()}
+    물을 = [s for s in 받음 if 지금 - 옛.get(s, {}).get("beta_at", 0.0) > 베타_수명]
+    새것 = 묻기(물을) if 물을 else {}
+    for s in 받음:
+        받음[s] = {**받음[s], **({**새것[s], "beta_at": 지금} if s in 새것 else 옛.get(s, {}))}
+
+
+def _시세_받기(칸: str, 고를: list[str], 표: 스크리닝표) -> dict[str, dict]:
+    """1년 시세의 지표와 베타 — 국내는 야후 종목(005930.KS·247540.KQ)으로 묻는다. ETF 표는 미국·국내가 섞여 있다(국내 ETF 는
+    코스피에 상장돼 있다)"""
+    if 칸 == "us_px":
+        국내 = {}
+    elif 칸 == "etf_px":
+        시장칸 = 표.df["market"].astype(str).to_dict() if "market" in 표.df.columns else {}
+        국내 = {c: "KOSPI" for c in 고를 if 시장칸.get(c) == "KR"}
+    else:
+        거래소 = 표.df["exchange"].to_dict()
+        국내 = {c: 거래소[c] for c in 고를}
+    해외 = [c for c in 고를 if c not in 국내]
+    받음 = {**(sources.국내_시세흐름(국내) if 국내 else {}), **(sources.미국_시세흐름(해외) if 해외 else {})}
+
+    def 묻기(심볼들: list[str]) -> dict[str, dict]:
+        국 = {c: 국내[c] for c in 심볼들 if c in 국내}
+        해 = [c for c in 심볼들 if c not in 국내]
+        return {**(sources.국내_베타(국) if 국 else {}), **(sources.미국_베타(해) if 해 else {})}
+    if 받음:
+        _베타_잇기(받음, _원천.get(칸), 묻기)
+    return 받음
+
+
+def _종목들_받기(칸: str, 고를: list[str], 표: 스크리닝표) -> dict[str, dict]:
+    if 칸 in _시세원천:
+        return _시세_받기(칸, 고를, 표)
+    if 칸 == "kr_naver":
+        return sources.국내_네이버(고를)
+    if 칸 == "kr_fin":
+        거래소 = 표.df["exchange"].to_dict()
+        return sources.국내_연간재무({c: 거래소[c] for c in 고를})
+    if 칸 == "us_q":
+        return sources.미국_묶음호가(고를)
+    if 칸 == "etf_info":
+        시장칸 = 표.df["market"].astype(str).to_dict() if "market" in 표.df.columns else {}
+        국내 = [c for c in 고를 if 시장칸.get(c) == "KR"]
+        해외 = [c for c in 고를 if 시장칸.get(c) != "KR"]
+        return {**(sources.국내_ETF정보(국내) if 국내 else {}), **(sources.미국_ETF정보(해외) if 해외 else {})}
+    return _재무_받기(고를, 표)
+
+
+def _안물을것(칸: str, 표: 스크리닝표, 있던: dict) -> set:
+    """그 원천에 묻지 않을 종목 — 이미 다른 데서 오거나 거기 없는 것"""
+    df = 표.df
+    if 칸 == "us_fin":
+        return _재무_안물을곳(표, 있던)
+    if 칸 == "us_px":
+        # 종목별 야후 줄(주요 종목)이 RSI 와 베타를 둘 다 주면 1년 시세를 따로 묻지 않는다(그 줄이 52주 고저·수익률도 준다)
+        if not {"rsi", "beta"} <= set(df.columns):
+            return set()
+        찬것 = df["rsi"].notna() & df["beta"].notna()
+        return {s for s in df.index[찬것] if s not in 있던}
+    if 칸 in ("kr_px", "kr_fin"):
+        # 거래소를 모르는 종목은 야후 이름을 못 짓는다. 우선주의 재무는 보통주 줄에서 온다(table)
+        거래소 = df["exchange"].to_dict() if "exchange" in df.columns else {}
+        return {c for c in df.index if 거래소.get(c) not in sources.야후꼬리
+                or (칸 == "kr_fin" and 보통주(c) in df.index)}
+    return set()
 
 
 def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
-    """표에서 시가총액 큰 것부터, 받은 지 오래된 것 몇 곳씩. 1년 시세는 주요 종목(_시세원천)을 건너뛰고, 국내는
-    야후에 있는 코스피·코스닥만(코넥스는 없다). 빈것만 — 묵은 것은 두고, 한 번도 안 물었거나 옛 받는 법으로 받은 것만"""
+    """표에서 시가총액 큰 것부터, 받은 지 오래된 것 몇 곳씩 → 이번에 받은 줄만. 물었는데 안 온 종목은 있던 값 그대로 때만 새로 적는다.
+    빈것만 — 묵은 것은 두고, 한 번도 안 물었거나 옛 받는 법으로 받은 것만"""
     시장, 한번, 수명 = 돌아가며[칸]
     한번, 수명 = globals()[한번], globals()[수명]
     표 = _표.get(시장)
     if 표 is None or not len(표):
         return None
-    있던 = dict(_원천.get(f"{칸}_rows") or {})
+    있던표 = _원천.get(칸)
+    있던, 판들 = ({} if 있던표 is None or k not in 있던표.columns else 있던표[k].to_dict() for k in ("at", "v"))
     지금 = time.time()
-    안물음: set = set()
-    if 칸 == "us_fin":
-        안물음 = _재무_안물을곳(표, 있던)
-    elif 칸 in _시세원천 and "rsi" in 표.df.columns:
-        안물음 = {s for s, v in zip(표.df.index, 표.df["rsi"]) if s not in 있던 and v == v}
-    # 국내 1년 시세는 야후 종목(005930.KS·247540.KQ)으로 묻는다 — 거래소를 모르는 종목·코넥스는 야후에 없다
-    거래소 = (표.df["exchange"].to_dict() if "exchange" in 표.df.columns else {}) if 칸 == "kr_px" else None
-    판 = _줄판들.get(칸)
+    안물음, 판 = _안물을것(칸, 표, 있던), _줄판들.get(칸)
 
-    def 받을까(줄: dict | None) -> bool:
+    def 받을까(c: str) -> bool:
         # 받은 지 오래된 것 — 또는 옛 받는 법으로 받은 줄(판이 다르다: 네이버 연간 실적이 없는 줄)
-        return (not 줄 or (판 is not None and 줄.get("v") != 판)
-                or (not 빈것만 and 지금 - float(줄.get("at") or 0) > 수명))
-    고를 = [c for c in 표.df.index
-            if c not in 안물음 and (거래소 is None or 거래소.get(c) in sources.야후꼬리) and 받을까(있던.get(c))][:한번]
+        return (c not in 있던 or (판 is not None and 판들.get(c) != 판)
+                or (not 빈것만 and 지금 - float(있던[c] or 0) > 수명))
+    고를 = [c for c in 표.df.index if c not in 안물음 and 받을까(c)][:한번]
     if not 고를:
         return None
-    if 칸 == "etf_px":
-        # 국내 ETF 는 코스피에 상장돼 있다(야후 .KS), 미국 ETF 는 그대로
-        시장칸 = 표.df["market"].astype(str).to_dict() if "market" in 표.df.columns else {}
-        국내 = [c for c in 고를 if 시장칸.get(c) == "KR"]
-        받음 = {**sources.국내_시세흐름({c: "KOSPI" for c in 국내}),
-               **sources.미국_시세흐름([c for c in 고를 if 시장칸.get(c) != "KR"])}
-    else:
-        받음 = (sources.국내_네이버(고를) if 칸 == "kr_naver" else
-               sources.국내_시세흐름({c: 거래소[c] for c in 고를}) if 칸 == "kr_px" else
-               _재무_받기(고를) if 칸 == "us_fin" else sources.미국_시세흐름(고를))
+    받음 = _종목들_받기(칸, 고를, 표)
     if not 받음:
         return None
     # 물었는데 안 온 종목도 받은 때를 남긴다(있던 값은 둔다) — 안 남기면 그 종목은 늘 '오래된 것' 이라 차례마다
     # 맨 앞에 다시 뽑힌다. 그런 종목(네이버·야후가 모르는 종목)이 한 번에 묻는 수만큼 쌓이면 돌아가며 받기가 멈춘다
-    for c in 고를:
-        if c not in 받음:
-            # 판도 남긴다 — 안 남기면 옛 판 줄로 남아 차례마다 맨 앞에 다시 뽑힌다(멈춤)
-            있던[c] = {**(있던.get(c) or {}), "at": 지금 - 수명 + _다시묻기.get(칸, 수명),
-                    **({"v": 판} if 판 is not None else {})}
-        elif 판 is not None:
-            받음[c] = {**받음[c], "v": 판}
-    있던.update(받음)
+    못받음 = [c for c in 고를 if c not in 받음]
+    옛줄 = ({} if 있던표 is None else
+           {c: {k: v for k, v in 줄.items() if v is not None and v == v}
+            for c, 줄 in 있던표.loc[있던표.index.isin(못받음)].to_dict("index").items()})
+    판칸 = {} if 판 is None else {"v": 판}          # 판도 남긴다 — 안 남기면 옛 판 줄로 남아 맨 앞에 다시 뽑힌다(멈춤)
     _쌓임.setdefault(칸, [0, 0.0])[0] += len(받음)
-    return {"at": 지금, "rows": 있던}
+    return {"at": 지금, "rows": {**{c: {**옛줄.get(c, {}), "at": 지금 - 수명 + _다시묻기.get(칸, 수명), **판칸} for c in 못받음},
+                               **{c: {**줄, **판칸} for c, 줄 in 받음.items()}}}
 
 
 def _네이버_잇기(새: dict | None) -> dict | None:
@@ -396,6 +486,9 @@ def _남기기(칸: str, 값: dict) -> None:
         if 쌓임[0] < _남길수 and 지금 - 쌓임[1] < _남길때:
             return
         쌓임[:] = [0, 지금]
+        if (표 := _원천.get(칸)) is not None:
+            store.남기기(열쇠, {"at": 값.get("at") or 지금, **store.칸별로(표)})
+        return
     store.남기기(열쇠, 값)
 
 
@@ -691,7 +784,7 @@ def 표_짓게(시장: str) -> None:
 
 
 def 표가_있나(시장: str) -> bool:
-    """그 시장의 표를 들고 있나 — 없으면 뒤에서 짓는 중이다(한종목·표 가 맡긴다)"""
+    """그 시장의 표를 들고 있나 — 없으면 뒤에서 짓는 중이다(_찾을표·표 가 맡긴다)"""
     return 시장 in _표
 
 
@@ -708,7 +801,7 @@ def 지금_표인가(시장: str, 표: 스크리닝표) -> bool:
 
 
 def _묵었나(시장: str, 표: 스크리닝표) -> bool:
-    """한종목 이 보는 표가 낡았나 — 원천이 새로 왔거나(원천판), 전 종목 목록이 이제 왔거나, 오래됐다(표_수명)"""
+    """한 종목을 찾을 표(_찾을표)가 낡았나 — 원천이 새로 왔거나(원천판), 전 종목 목록이 이제 왔거나, 오래됐다(표_수명)"""
     판 = _표판.get(시장)
     return ((판 is not None and 판[2] != _원천판[0]) or _이제_찼나(시장)
             or time.time() - 표.만든때 > 표_수명)
@@ -722,20 +815,28 @@ def _그사이_왔나(시장: str, 표: 스크리닝표) -> bool:
     return 판 is None or 판[2] != _원천판[0] or _이제_찼나(시장)
 
 
-def 한종목(시장: str, 종목: str) -> dict | None:
-    """그 종목의 표 한 줄(원천을 합친 값 + 전년 대비 성장률) — 퀀트가 비는 품질·성장 지표를 여기서 채운다.
-    표가 아직 없으면 그 자리에서 만들지 않는다(퀀트 요청을 붙잡지 않게) — 뒤에서 만들게 맡기고 None.
-    표가 낡았으면 있던 줄로 곧바로 답하고 뒤에서 새로 — 스크리닝 화면을 아무도 안 열어도 관심종목·종목 상세가
+def _찾을표(시장: str) -> 스크리닝표 | None:
+    """한 종목을 찾을 표. 표가 아직 없으면 그 자리에서 만들지 않는다(퀀트 요청을 붙잡지 않게) — 뒤에서 만들게 맡기고 None.
+    표가 낡았으면 있던 표로 곧바로 답하고 뒤에서 새로 — 스크리닝 화면을 아무도 안 열어도 관심종목·종목 상세가
     새로 온 원천(SEC·KRX…)을 보게"""
     if 시장 not in ("KR", "US", "ETF"):
         return None
     있음 = _표.get(시장)
-    if 있음 is None or _묵었나(시장, 있음):
-        if 원천_받기:
-            _뒤에서_새로(시장)
-        if 있음 is None:
-            return None
-    return 있음.한줄(종목.split(".")[0] if 시장 == "KR" else 종목)
+    if (있음 is None or _묵었나(시장, 있음)) and 원천_받기:
+        _뒤에서_새로(시장)
+    return 있음
+
+
+def 한종목(시장: str, 종목: str) -> dict | None:
+    """그 종목의 표 한 줄(원천을 합친 값 + 전년 대비 성장률) — 퀀트가 비는 품질·성장 지표를 여기서 채운다"""
+    표 = _찾을표(시장)
+    return None if 표 is None else 표.한줄(종목.split(".")[0] if 시장 == "KR" else 종목)
+
+
+def 보일종목(시장: str, 종목: str) -> dict | None:
+    """그 종목의 줄을 스크리닝 화면에 보이는 꼴로(0 이하인 배수는 빼고, 빈 칸의 까닭 why 를 붙여) — 관심종목 표가 쓴다"""
+    표 = _찾을표(시장)
+    return None if 표 is None else 표.보일줄(종목.split(".")[0] if 시장 == "KR" else 종목)
 
 
 def _표_꺼내기(시장: str) -> 스크리닝표:

@@ -385,12 +385,23 @@ _표에서 = {
 }
 
 
-def 표로_채운_지표(지표: dict, 줄: dict | None) -> dict:
-    """투자지표의 빈 칸만 스크리닝 표의 한 줄로 채운 새 dict"""
+def 국내_표의_지표(줄: dict) -> dict:
+    """국내 종목에서 야후 것 대신 스크리닝 표의 것을 쓰는 지표. 야후는 국내 종목의 베타도 미국 지수와 견주고(표는 코스피), PEG 는 지난
+    회계연도 EPS 로 낸다 — 삼성에스디에스가 626배였다. 그래서 PEG 는 표에 없으면(이익이 줄었다) 비워 둔다"""
+    return {"peg": 줄.get("peg_ratio"), **({"beta": 줄["beta"]} if 줄.get("beta") is not None else {})}
+
+
+def 표로_채운_지표(지표: dict, 줄: dict | None, market: str = "") -> dict:
+    """투자지표의 빈 칸만 스크리닝 표의 한 줄로 채운 새 dict. 적자 회사의 0 이하인 배수는 채우지 않는다(퀀트는 표를 따로 본다).
+    국내 종목의 베타·PEG 는 표의 것(국내_표의_지표)"""
     if not 줄:
         return 지표
-    빈것 = {k: 줄[칸] for k, 칸 in _표에서.items() if 지표.get(k) is None and 줄.get(칸) is not None}
-    return {**지표, **빈것} if 빈것 else 지표
+    from app.services.screening.table import 배수_가림
+    줄 = 배수_가림(줄)
+    if market == "KR":
+        지표 = {**지표, **국내_표의_지표(줄)}
+    채울것 = {k: 줄[칸] for k, 칸 in _표에서.items() if 줄.get(칸) is not None and 지표.get(k) is None}
+    return {**지표, **채울것} if 채울것 else 지표
 
 
 def 일괄_재무(시장: str, 줄: dict | None) -> dict:
@@ -501,7 +512,7 @@ async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" =
     표줄 = await _스크리닝(스크리닝.한종목, market, symbol)
     if not 지표 and not 표줄:
         지표 = await _마저_기다리기(지표열쇠(symbol, market), 기다림) or 지표
-    return 표로_채운_지표(지표, 표줄)
+    return 표로_채운_지표(지표, 표줄, market)
 
 
 async def get_financials(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:

@@ -46,7 +46,7 @@ vi.mock("@/store/authStore", () => ({
 }));
 
 import Screening, { SECTORS, 보낼조건 } from "../Screening";
-import { 조건글, 같은조건, 칸들, 처음칸 } from "@/components/screening/screeningDefs";
+import { 조건글, 같은조건, 칸들, 처음칸, 쓰는칸인가 } from "@/components/screening/screeningDefs";
 
 const 줄 = (o: Record<string, any>) => ({ market: "US", currency: "USD", price: 10, ...o });
 
@@ -77,6 +77,12 @@ function 그리기() {
 }
 
 const 마지막 = () => run.mock.calls[run.mock.calls.length - 1][0];
+/** 해외 주식 탭에 처음 보이는 칸 수 — 총보수는 ETF 에만 있다 */
+const 처음수 = 처음칸.filter((k) => 쓰는칸인가(k, "US")).length;
+/** 그 종목 줄의 칸 */
+const 표칸 = (이름: string, 제목: string) =>
+  screen.getByText(이름).closest("tr")!
+    .querySelectorAll("td")[screen.getAllByRole("columnheader").map((h) => h.textContent).indexOf(제목)];
 
 beforeEach(() => {
   상태.로그인 = false;
@@ -180,6 +186,42 @@ describe("시장", () => {
     fireEvent.click(screen.getByRole("button", { name: "조건" }));
     expect(screen.getByRole("spinbutton", { name: "배당수익률 (%) 최소" })).toBeTruthy();
     expect(screen.queryByRole("spinbutton", { name: "매출 (억달러) 최소" })).toBeNull();
+  });
+
+  it("총보수는 ETF 에만 — 처음부터 보이고, 작은 값도 서로 갈리게 넷째 자리까지", async () => {
+    run.mockResolvedValue(응답([
+      줄({ symbol: "SPY", market: "ETF", name: "SPDR S&P 500", expense_ratio: 0.0945 }),
+      줄({ symbol: "VOO", market: "ETF", name: "Vanguard S&P 500", expense_ratio: 0.03 }),
+      줄({ symbol: "NEW", market: "ETF", name: "Brand New Fund", why: { expense_ratio: "자료 없음" } }),
+    ]));
+    그리기();
+    await screen.findByText("SPDR S&P 500");
+    expect(screen.queryByRole("columnheader", { name: "총보수" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "조건" }));
+    expect(screen.queryByRole("spinbutton", { name: "총보수 (%) 최대" }), "주식에 총보수 조건을 걸면 0곳이다").toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "ETF" }));
+    expect(await screen.findByRole("columnheader", { name: "총보수" })).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: "총보수 (%) 최대" })).toBeTruthy();
+    expect(표칸("SPDR S&P 500", "총보수").textContent).toBe("0.0945%");
+    expect(표칸("Vanguard S&P 500", "총보수").textContent).toBe("0.03%");
+    expect(표칸("Brand New Fund", "총보수").textContent).toBe("자료 없음");
+  });
+
+  it("국내 ETF 는 PER 을 알려 주는 곳이 없다 — 칸도 조건도 없고, PER 순으로 보던 것은 시가총액 순으로", async () => {
+    그리기();
+    await screen.findByText("NVIDIA Corporation");
+    fireEvent.click(screen.getByRole("tab", { name: "ETF" }));
+    fireEvent.click(await screen.findByRole("button", { name: "PER" }));
+    await waitFor(() => expect(마지막()).toMatchObject({ market: "ETF", sort_by: "per" }));
+    fireEvent.click(screen.getByRole("tab", { name: "국내 ETF" }));
+    await waitFor(() => expect(마지막()).toMatchObject({ filters: { country: { eq: "대한민국" } }, sort_by: "market_cap" }));
+    expect(screen.getByText("순자산 높은 순")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: "PER" })).toBeNull());
+    expect(screen.getByRole("columnheader", { name: "배당수익률" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "조건" }));
+    expect(screen.queryByRole("spinbutton", { name: "PER 최대" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "해외 ETF" }));
+    expect(await screen.findByRole("columnheader", { name: "PER" })).toBeTruthy();
   });
 });
 
@@ -407,8 +449,8 @@ describe("칸 고르기", () => {
   it("끈 칸은 표에서 빠지고, 다시 열어도 그대로다", async () => {
     const { unmount } = 그리기();
     await screen.findByText("NVIDIA Corporation");
-    fireEvent.click(screen.getByRole("button", { name: `칸 ${처음칸.length}` }));
-    expect(screen.getByText(`${처음칸.length}/${칸들.length}`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: `칸 ${처음수}` }));
+    expect(screen.getByText(`${처음수}/${칸들.filter((c) => 쓰는칸인가(c.key, "US")).length}`)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "PER" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "ROE" }));
     expect(screen.queryByRole("columnheader", { name: "PER" })).toBeNull();
@@ -425,10 +467,30 @@ describe("칸 고르기", () => {
   });
 
   it.each([["{망가짐"], ["[]"], ['["없는칸"]']])("남겨 둔 값이 %s 이면 처음 칸으로 연다", async (값) => {
-    localStorage.setItem("screening_cols_v2", 값);
+    localStorage.setItem("screening_cols_v3", 값);
     그리기();
     await screen.findByText("NVIDIA Corporation");
-    expect(screen.getByRole("button", { name: `칸 ${처음칸.length}` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `칸 ${처음수}` })).toBeTruthy();
+  });
+
+  it("총보수 칸이 생기기 전에 고른 칸은 그대로 두고 총보수만 보탠다 — 끄면 다시 안 붙는다", async () => {
+    localStorage.setItem("screening_cols_v2", JSON.stringify(["price", "volume"]));
+    const { unmount } = 그리기();
+    await screen.findByText("NVIDIA Corporation");
+    const 제목들 = () => screen.getAllByRole("columnheader").map((h) => h.textContent).slice(1, -1);
+    expect(제목들()).toEqual(["현재가", "거래량"]);
+    fireEvent.click(screen.getByRole("tab", { name: "ETF" }));
+    await waitFor(() => expect(제목들()).toEqual(["현재가", "총보수", "거래량"]));
+    fireEvent.click(screen.getByRole("button", { name: "칸 3" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "총보수" }));
+    expect(제목들()).toEqual(["현재가", "거래량"]);
+    unmount();
+    그리기();
+    await screen.findByText("NVIDIA Corporation");
+    fireEvent.click(screen.getByRole("tab", { name: "ETF" }));
+    await waitFor(() => expect(마지막().market).toBe("ETF"));
+    await screen.findByText("NVIDIA Corporation");
+    expect(제목들()).toEqual(["현재가", "거래량"]);
   });
 });
 
@@ -511,33 +573,29 @@ describe("표의 칸", () => {
       .not.toContain("어림");
   });
 
-  it("적자라 PER 이 없는 칸은 '—'(모름) 대신 '적자' — 사용자: \"스크리닝에 지표가 안나오는 종목이 있어(… 인텔 …)\"", async () => {
+  it("값이 없는 칸은 '—' 대신 서버가 적은 까닭 — 사용자: \"스크리닝에 안나오는 지표 없도록 해줘\"", async () => {
     run.mockResolvedValue(응답([
-      줄({ symbol: "INTC", name: "Intel Corporation", earnings: -18.7e9, eps: -4.38, forward_eps: 1.2, forward_per: 25.1 }),
-      줄({ symbol: "LOSE", name: "Loses Next Year", earnings: 5e9, eps: 1.1, forward_eps: -0.5 }),
-      줄({ symbol: "EPSO", name: "Eps Only Negative", eps: -0.2 }),
-      줄({ symbol: "ERNO", name: "Earnings Only Negative", earnings: -3e8 }),
-      줄({ symbol: "ZERO", name: "Zero Earnings", earnings: 0, eps: 0, forward_eps: 0 }),
+      줄({ symbol: "INTC", name: "Intel Corporation", forward_per: 25.1, rev_hist: [null, null], fin_years: [2024, 2025],
+           why: { per: "적자", forward_eps_growth: "흑자 예상", rev_hist: "매출 없음", eps_hist: "첫 공시 전" } }),
       줄({ symbol: "NONE", name: "No Numbers" }),
     ]));
     그리기();
     await screen.findByText("Intel Corporation");
-    const 제목들 = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    const 칸 = (이름: string, 제목: string) =>
-      screen.getByText(이름).closest("tr")!.querySelectorAll("td")[제목들.indexOf(제목)];
-    expect(칸("Intel Corporation", "PER").textContent).toBe("적자");
-    expect(칸("Intel Corporation", "PER").querySelector("span")?.getAttribute("title")).toContain("PER 을 셀 수 없다");
-    expect(칸("Intel Corporation", "예상 PER").textContent).toBe("25.10");
-    expect(칸("Intel Corporation", "매출(1년)").textContent).toBe("—");
-    expect(칸("Intel Corporation", "예상 EPS 성장률").textContent, "PER 칸 밖은 적자여도 '—'(모름)").toBe("—");
-    expect(칸("Earnings Only Negative", "PER").textContent).toBe("적자");
-    expect(칸("Loses Next Year", "PER").textContent).toBe("—");
-    expect(칸("Loses Next Year", "예상 PER").textContent).toBe("적자");
-    expect(칸("Eps Only Negative", "PER").textContent).toBe("적자");
-    expect(칸("Zero Earnings", "PER").textContent).toBe("—");
-    expect(칸("Zero Earnings", "예상 PER").textContent).toBe("—");
-    expect(칸("No Numbers", "PER").textContent).toBe("—");
-    expect(칸("No Numbers", "예상 PER").textContent).toBe("—");
+    expect(표칸("Intel Corporation", "PER").textContent).toBe("적자");
+    expect(표칸("Intel Corporation", "PER").querySelector("span")?.getAttribute("title")).toContain("셀 수 없어요");
+    expect(표칸("Intel Corporation", "예상 PER").textContent, "값이 있으면 값").toBe("25.10");
+    expect(표칸("Intel Corporation", "예상 EPS 성장률").textContent).toBe("흑자 예상");
+    expect(표칸("Intel Corporation", "매출 흐름").textContent, "흐름 칸도 — 빈 해만 있는 것은 없는 것이다").toBe("매출 없음");
+    expect(표칸("Intel Corporation", "EPS 흐름").textContent).toBe("첫 공시 전");
+    expect(표칸("Intel Corporation", "매출(1년)").textContent, "서버가 아직 안 물어본 칸은 까닭이 없다").toBe("—");
+    expect(표칸("No Numbers", "PER").textContent).toBe("—");
+  });
+
+  it("원화로 바꿔 봐도 까닭은 그대로, CSV 에는 숫자 칸을 비워 둔다", async () => {
+    const { 원화로, 스크리닝CSV } = await import("@/components/screening/screeningDefs");
+    const 적자줄 = 줄({ symbol: "INTC", name: "Intel Corporation", why: { per: "적자" } });
+    expect(원화로(적자줄, 1400).why).toEqual({ per: "적자" });
+    expect(스크리닝CSV([적자줄], new Set(["price", "per"]))[1]).toEqual([1, "INTC", "Intel Corporation", "US", 10, undefined]);
   });
 
   it("달러로 바꾼 흐름은 원화 보기에서 원화로 — 예전엔 대만 달러라 그대로 남았다", async () => {

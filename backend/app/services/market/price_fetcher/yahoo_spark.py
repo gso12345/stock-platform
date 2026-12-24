@@ -189,10 +189,10 @@ def 날짜종가들_읽기(j) -> dict[str, list[tuple[int, float]]]:
     return out
 
 
-async def fetch_yf_closes(symbols: list[str], 기간: str = "1y", 읽기=종가들_읽기) -> dict:
-    """여러 종목의 일별 종가(spark — crumb 없이 되는 길). 스크리닝이 주요 종목 밖의 전 종목에 52주 고저·
-    기간 수익률·RSI 를 내려고 부른다. spark 가 막혀 쉬는 중이면(_spark_막힌때) 묻지 않는다.
-    읽기: 응답을 읽는 함수 — 날까지 남기려면 날짜종가들_읽기"""
+async def fetch_yf_closes(symbols: list[str], 기간: str = "1y", 읽기=종가들_읽기, 간격: str = "1d") -> dict:
+    """여러 종목의 종가(spark — crumb 없이 되는 길). 스크리닝이 주요 종목 밖의 전 종목에 52주 고저·
+    기간 수익률·RSI(1년 일별)와 베타(다섯 해 월별)를 내려고 부른다. spark 가 막혀 쉬는 중이면(_spark_막힌때) 묻지 않는다.
+    읽기: 응답을 읽는 함수 — 날까지 남기려면 날짜종가들_읽기. 간격: "1d" 는 일별, "1mo" 는 월별"""
     global _spark_막힌때, _spark_판
     if not symbols or time.time() - _spark_막힌때 < SPARK_REST_SEC:
         return {}
@@ -203,7 +203,7 @@ async def fetch_yf_closes(symbols: list[str], 기간: str = "1y", 읽기=종가�
             for 판 in (_spark_판, "v8" if _spark_판 == "v7" else "v7"):
                 try:
                     r = await cl.get(f"https://{_yf_base()}.finance.yahoo.com/{판}/finance/spark",
-                                     params={"symbols": ",".join(묶음), "range": 기간, "interval": "1d"})
+                                     params={"symbols": ",".join(묶음), "range": 기간, "interval": 간격})
                 except Exception as e:
                     log.debug("YF spark 종가(%s) 실패: %s", 판, type(e).__name__)
                     continue

@@ -26,6 +26,8 @@ from .ratios import _배당수익률, _연배당금, _퍼센트, 바로잡은_�
     "revenue", "earnings", "fcf", "net_debt", "forward_eps_growth",
     # 연간 재무 흐름에서 낸다(연간흐름) — 받기 전인 종목은 값이 없다
     "rev_cagr_3y", "eps_cagr_3y",
+    # ETF 의 총보수(%)
+    "expense_ratio",
 })
 #: 거래소(코스피·코스닥·코넥스, 나스닥·NYSE …)는 상장된 모든 종목을 담으면서 생긴 칸이다
 스크리닝_글자키 = frozenset({"sector", "country", "industry", "exchange"})

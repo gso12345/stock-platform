@@ -488,16 +488,24 @@ class Test표_미국_빈칸_채우기:
 
 # ── 서비스 — 돌아가며 받기 ─────────────────────────────────────────
 
-def test_미국_1년_시세는_야후_줄이_RSI_를_주는_종목은_건너뛰고_시가총액_큰_것부터(monkeypatch):
+@pytest.fixture(autouse=True)
+def _베타는_가짜로(monkeypatch):
+    """1년 시세를 받을 때 베타도 같이 묻는다 — 안 바꾸면 검사가 바깥(야후)에 나간다"""
+    monkeypatch.setattr(sources, "미국_베타", lambda 심볼들: {s: {"beta": 1.2, "months": 60} for s in 심볼들})
+    monkeypatch.setattr(sources, "국내_베타", lambda 거래소: {c: {"beta": 0.8, "months": 60} for c in 거래소})
+
+
+def test_미국_1년_시세는_야후_줄이_RSI_와_베타를_주는_종목은_건너뛰고_시가총액_큰_것부터(monkeypatch):
     물음: list = []
     monkeypatch.setattr(sources, "미국_시세흐름", lambda 심볼들: 물음.append(list(심볼들)) or {
         s: {"rsi": 50.0, "at": time.time()} for s in 심볼들})
     monkeypatch.setattr(S, "시세_한번", 2)
     기초 = [{"symbol": s, "price": 1.0, "market_cap": m} for s, m in (("AAA", 4.0), ("BBB", 3.0), ("CCC", 2.0), ("DDD", 1.0))]
-    S._표["US"] = 만들기("US", 기초, [{"symbol": "AAA", "rsi": 60.0}])
+    S._표["US"] = 만들기("US", 기초, [{"symbol": "AAA", "rsi": 60.0, "beta": 1.5}])
     try:
         값 = S._돌아가며_받기("us_px")
         assert 물음 == [["BBB", "CCC"]] and set(값["rows"]) == {"BBB", "CCC"}
+        assert 값["rows"]["BBB"]["beta"] == 1.2 and 값["rows"]["BBB"]["beta_at"] > 0
         S._넣기("us_px", 값, time.time())
         S._돌아가며_받기("us_px")
         assert 물음[-1] == ["DDD"], "받은 것은 건너뛰고 다음 차례"
@@ -529,32 +537,40 @@ def test_돌아가며_받기는_못_받은_종목도_받은_때를_남겨_차례
         S.비우기()
 
 
-def test_국내_1년_시세는_코스피_코스닥만_야후_종목으로_묻고_코드로_돌려받는다(monkeypatch):
+def test_국내_1년_시세는_야후_종목으로_묻고_야후에_없으면_네이버로_코드로_돌려받는다(monkeypatch):
     P = 한몸("app.services.market.price_fetcher")
     물음: list = []
 
     async def 종가(심볼들, 기간="1y"):
         물음.append(sorted(심볼들))
-        return {s: [100.0 + i for i in range(260)] for s in 심볼들 if s != "000660.KS"}
+        return {s: [100.0 + i for i in range(260)] for s in 심볼들 if s not in ("000660.KS", "123456.KQ")}
+
+    async def 네이버(코드들, 단위="day", 며칠=380, concurrency=4):
+        물음.append((단위, sorted(코드들)))
+        return {"123456": [(86400 * i, 50.0 + i) for i in range(30)]}
     monkeypatch.setattr(P, "fetch_yf_closes", 종가)
-    받음 = sources.국내_시세흐름({"005930": "KOSPI", "247540": "KOSDAQ", "000660": "KOSPI", "123456": "KONEX"})
-    assert 물음 == [["000660.KS", "005930.KS", "247540.KQ"]]
-    assert set(받음) == {"005930", "247540"} and 받음["005930"]["return_1y"] == round((359 / 107 - 1) * 100, 2)
-    assert sources.국내_시세흐름({"123456": "KONEX"}) == {} and len(물음) == 1, "물을 것이 없으면 묻지 않는다"
+    monkeypatch.setattr(P, "fetch_naver_closes", 네이버)
+    받음 = sources.국내_시세흐름({"005930": "KOSPI", "247540": "KOSDAQ GLOBAL", "000660": "KOSPI", "123456": "KONEX"})
+    assert 물음 == [["000660.KS", "005930.KS", "123456.KQ", "247540.KQ"], ("day", ["000660", "123456"])]
+    assert set(받음) == {"005930", "247540", "123456"} and 받음["005930"]["return_1y"] == round((359 / 107 - 1) * 100, 2)
+    assert 받음["123456"]["days"] == 30 and 받음["123456"]["high_52w"] == 79.0, "코넥스 — 야후에 없으면 네이버 차트로"
+    assert sources.국내_시세흐름({"900000": "OTC"}) == {} and len(물음) == 2, "물을 것이 없으면 묻지 않는다"
 
 
-def test_국내_1년_시세_돌아가며_받기는_코넥스와_야후_줄이_있는_종목을_건너뛴다(monkeypatch):
+def test_국내_1년_시세는_주요_종목도_코넥스도_묻는다(monkeypatch):
     물음: list = []
     monkeypatch.setattr(sources, "국내_시세흐름", lambda 거래소: 물음.append(dict(거래소)) or {
         c: {"rsi": 50.0, "at": time.time()} for c in 거래소})
     기초 = [{"symbol": c, "price": 1.0, "market_cap": m, "exchange": x}
             for c, m, x in (("005930", 4.0, "KOSPI"), ("111110", 3.0, "KONEX"), ("247540", 2.0, "KOSDAQ"),
                             ("000660", 1.0, "KOSPI"))]
-    S._표["KR"] = 만들기("KR", 기초, [{"symbol": "005930", "rsi": 61.0}])
+    기초.append({"symbol": "900000", "price": 1.0, "market_cap": 9.0})
+    S._표["KR"] = 만들기("KR", 기초, [{"symbol": "005930", "rsi": 61.0, "beta": 2.0}])
     try:
         값 = S._돌아가며_받기("kr_px")
-        assert 물음 == [{"247540": "KOSDAQ", "000660": "KOSPI"}], "야후 줄이 RSI 를 주는 종목·코넥스는 묻지 않는다"
-        assert set(값["rows"]) == {"247540", "000660"}
+        assert 물음 == [{"005930": "KOSPI", "111110": "KONEX", "247540": "KOSDAQ", "000660": "KOSPI"}], \
+            "야후 줄의 국내 베타는 미국 지수에 견준 값이라 주요 종목도 묻는다. 거래소를 모르면 야후 이름을 못 짓는다"
+        assert 값["rows"]["005930"]["beta"] == 0.8
         S._넣기("kr_px", 값, time.time())
         assert S._돌아가며_받기("kr_px") is None and len(물음) == 1, "물을 종목이 없으면 원천을 부르지도 않는다"
     finally:
@@ -570,7 +586,7 @@ def test_미국_1년_시세로_RSI_가_찬_종목도_하루가_지나면_다시_
     받았던 = {"BBB": {"rsi": 40.0, "at": 오래전}}
     S._넣기("us_px", {"at": 오래전, "rows": 받았던}, 오래전)
     기초 = [{"symbol": "AAA", "price": 1.0, "market_cap": 2.0}, {"symbol": "BBB", "price": 1.0, "market_cap": 1.0}]
-    S._표["US"] = 만들기("US", 기초, [{"symbol": "AAA", "rsi": 60.0}], {"us_px": 원천표("us_px", 받았던)})
+    S._표["US"] = 만들기("US", 기초, [{"symbol": "AAA", "rsi": 60.0, "beta": 1.5}], {"us_px": 원천표("us_px", 받았던)})
     try:
         assert S._표["US"].df.loc["BBB", "rsi"] == 40.0
         S._돌아가며_받기("us_px")
@@ -799,7 +815,7 @@ def test_관심종목_표_찾는_사이_표가_다_지어져도_짓는중이라_
         S._표[시장] = _미국표()
         return None
 
-    monkeypatch.setattr(S, "한종목", 찾는사이_다지음)
+    monkeypatch.setattr(S, "보일종목", 찾는사이_다지음)
     try:
         r = TestClient(app).post("/api/v1/screening/rows", json={"items": [{"symbol": "QZQ", "market": "US"}]}).json()
         assert r == {"rows": {}, "building": True}

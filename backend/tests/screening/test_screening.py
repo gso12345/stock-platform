@@ -123,7 +123,7 @@ def test_조건_묶음과_ETF_칸도_서버가_아는_키다():
     정렬키 = set(re.findall(r'정렬: \["(\w+)"', 블록))
     assert len(조건키) >= 5 and not 조건키 - 스크리닝_숫자키
     assert len(정렬키) >= 5 and not 정렬키 - 스크리닝_숫자키
-    etf = set(re.findall(r'"(\w+)"', _블록("export const ETF칸", "]);")))
+    etf = set(re.findall(r'"(\w+)"', _블록("const ETF칸", "]);")))
     assert len(etf) >= 8 and not etf - 스크리닝_숫자키
 
 
@@ -131,8 +131,8 @@ def test_조건_묶음과_ETF_칸도_서버가_아는_키다():
 
 def test_정보가_다_있으면_서버가_아는_키마다_값이_있다():
     줄 = 스크리닝줄("TEST", "US", 꽉찬정보, _시세(), 연간흐름(_연간표()))
-    # 거래소는 종목 목록(상장 전 종목의 기초 줄)이 준다 — 야후 줄에는 없다(test_screening_all_stocks)
-    비었음 = {k for k in 스크리닝_숫자키 | 스크리닝_글자키 - {"exchange"} if 줄.get(k) is None}
+    # 거래소는 종목 목록(상장 전 종목의 기초 줄)이, 총보수는 ETF 정보 원천이 준다 — 야후 줄에는 없다(test_screening_all_stocks)
+    비었음 = {k for k in (스크리닝_숫자키 | 스크리닝_글자키) - {"exchange", "expense_ratio"} if 줄.get(k) is None}
     assert not 비었음, f"값을 안 만드는 키: {비었음}"
 
 

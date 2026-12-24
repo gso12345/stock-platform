@@ -5,13 +5,14 @@ import math
 
 from app.core.lazy_modules import np, pd
 
-from .cells import _글자, _나눔, _목록, _수
+from .cells import _글자, _목록, _수
 from .columns import 흐름해수
 
 #: 원천 줄의 흐름 목록(해들·값들) → 해마다 숫자 칸('rev@2024') — (해들 칸, 값들 칸, 숫자 칸 머리)
 _흐름목록 = {
     "us_sec": (("fin_years", "rev_hist", "rev"), ("fin_years", "eps_hist", "eps"), ("fin_years", "ni_hist", "ni")),
     "us_fin": (("fin_years", "rev_hist", "rev"), ("fin_years", "ni_hist", "ni")),
+    "kr_fin": (("fin_years", "rev_hist", "rev"), ("fin_years", "ni_hist", "ni")),
     "kr_dart": (("rev_years", "rev_hist", "rev"),),
     "kr_krx": (("eps_years", "eps_hist", "eps"),),
     # 네이버 연간 실적 — DART 키가 없고 KRX 가 로그인을 요구하는 동안 국내 흐름은 여기서 온다
@@ -44,28 +45,31 @@ def 원천표(칸: str, 줄들: dict) -> pd.DataFrame | None:
     return pd.DataFrame.from_dict(줄들, orient="index")
 
 
+def 덮어쓴표(옛: pd.DataFrame | None, 새: pd.DataFrame) -> pd.DataFrame:
+    """돌아가며 받는 원천 — 이번에 받은 줄(새)로 갈아 끼운 표. 새 표에 없는 종목은 옛 줄 그대로, 칸은 둘을 합친 것.
+    칸마다 배열로 잇는다(줄마다 dict 를 들고 있으면 3천 종목에 14~30MB 다 — 표로 들면 1~2MB)"""
+    if 옛 is None or not len(옛):
+        return 새
+    남은 = 옛.loc[~옛.index.isin(새.index)]
+
+    def 배열(df: pd.DataFrame, 칸: str, 글자: bool) -> np.ndarray:
+        if 칸 not in df.columns:
+            return np.full(len(df), None if 글자 else np.nan, dtype=object if 글자 else float)
+        return df[칸].to_numpy(dtype=object) if 글자 else pd.to_numeric(df[칸], errors="coerce").to_numpy(dtype=float)
+    칸들 = {}
+    for 칸 in dict.fromkeys([*옛.columns, *새.columns]):
+        글자 = any(칸 in df.columns and df[칸].dtype == object and df[칸].map(lambda v: isinstance(v, str)).any()
+                 for df in (남은, 새))
+        칸들[칸] = np.concatenate([배열(남은, 칸, 글자), 배열(새, 칸, 글자)])
+    return pd.DataFrame(칸들, index=pd.Index([*남은.index, *새.index], dtype=object))
+
+
 def _해마다(df: pd.DataFrame | None, 머리: str, idx: pd.Index) -> dict[int, np.ndarray]:
     """원천 표의 해마다 숫자 칸 → {해: 값 배열(idx 차례, 모르면 NaN)}"""
     if df is None:
         return {}
     return {int(c.split("@", 1)[1]): pd.to_numeric(df[c], errors="coerce").reindex(idx).to_numpy(dtype=float)
             for c in df.columns if isinstance(c, str) and c.startswith(머리 + "@")}
-
-
-def _국내재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series, 비율칸: bool = False) -> dict:
-    """국내 재무 원천 한 벌(DART · 네이버 연간 실적) → 칸들. 네이버는 ROE·부채비율을 낸 값으로 준다(비율칸)"""
-    if df is None:
-        return {}
-    매출, 순이익, 자본 = _수(df, "revenue", idx), _수(df, "net_income", idx), _수(df, "equity", idx)
-    return {
-        "revenue": 매출, "earnings": 순이익,
-        "operating_margin": _나눔(_수(df, "op_income", idx), 매출, 100),
-        "profit_margin": _나눔(순이익, 매출, 100),
-        "roe": _수(df, "roe", idx) if 비율칸 else _나눔(순이익, 자본, 100),
-        "roa": None if 비율칸 else _나눔(순이익, _수(df, "assets", idx), 100),
-        "debt_ratio": _수(df, "debt_ratio", idx) if 비율칸 else _나눔(_수(df, "liabilities", idx), 자본, 100),
-        "ps_ratio": _나눔(시총, 매출),
-    }
 
 
 def _해마다_합침(원천: dict, 원들: tuple[str, ...], 머리: str, idx: pd.Index) -> dict[int, np.ndarray]:
@@ -77,37 +81,123 @@ def _해마다_합침(원천: dict, 원들: tuple[str, ...], 머리: str, idx: p
     return 합
 
 
-def 원천_흐름(시장: str, idx: pd.Index, 원천: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """원천에서 낸 4년 흐름 → (끝해[줄], 매출[줄, 4], EPS[줄, 4], 순이익[줄, 4]). 네 해는 끝해(그 종목에 매출이나
-    EPS 가 있는 마지막 해)에서 거슬러 이어진 해이고 오래된 해부터, 모르면 NaN. 값이 하나도 없는 종목은 끝해가 NaN
-      미국  SEC — 매출·EPS·순이익 모두 frames 의 네 해(순이익은 EPS 가 없는 회사의 EPS 흐름을 어림하는 데만)
-      국내  DART — 사업보고서의 당기·전기·전전기 매출, KRX — 해마다 같은 날 지표의 EPS"""
-    n = len(idx)
-    빈 = (np.full(n, np.nan), np.full((n, 흐름해수), np.nan), np.full((n, 흐름해수), np.nan),
-         np.full((n, 흐름해수), np.nan))
-    if 시장 not in _흐름원천:
-        return 빈
-    매출원들, eps원들 = _흐름원천[시장]
-    매출, eps = _해마다_합침(원천, 매출원들, "rev", idx), _해마다_합침(원천, eps원들, "eps", idx)
-    순익 = _해마다_합침(원천, ("us_sec",), "ni", idx) if 시장 == "US" else {}
-    if not 매출 and not eps:
-        return 빈
+def _네해(매출: dict, eps: dict, 순익: dict, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """해마다의 배열들({해: 값}) → (끝해[줄], 매출[줄, 4], EPS[줄, 4], 순이익[줄, 4]). 네 해는 끝해(그 종목에 매출·EPS·순이익 가운데
+    하나라도 있는 마지막 해)에서 거슬러 이어진 해이고 오래된 해부터, 모르면 NaN. 값이 하나도 없는 종목은 끝해가 NaN"""
+    모든해 = {*매출, *eps, *순익}
+    if not 모든해:
+        return (np.full(n, np.nan), *(np.full((n, 흐름해수), np.nan) for _ in range(3)))
     # 앞에 빈 해를 붙여 둔다 — 어느 종목이든 끝해에서 거슬러 네 칸이 늘 들어간다
-    해들 = list(range(min([*매출, *eps]) - 흐름해수 + 1, max([*매출, *eps]) + 1))
-    M, E, N = (np.full((n, len(해들)), np.nan) for _ in range(3))
-    for j, y in enumerate(해들):
-        if y in 매출:
-            M[:, j] = 매출[y]
-        if y in eps:
-            E[:, j] = eps[y]
-        if y in 순익:
-            N[:, j] = 순익[y]
-    있음 = ~(np.isnan(M) & np.isnan(E))
+    해들 = list(range(min(모든해) - 흐름해수 + 1, max(모든해) + 1))
+    판들 = []
+    for 값들 in (매출, eps, 순익):
+        판 = np.full((n, len(해들)), np.nan)
+        for j, y in enumerate(해들):
+            if y in 값들:
+                판[:, j] = 값들[y]
+        판들.append(판)
+    있음 = ~np.isnan(판들[0]) | ~np.isnan(판들[1]) | ~np.isnan(판들[2])
     마지막 = len(해들) - 1 - np.argmax(있음[:, ::-1], axis=1)
     창 = 마지막[:, None] + np.arange(1 - 흐름해수, 1)[None, :]
     끝해 = np.where(있음.any(axis=1), np.asarray(해들, dtype=float)[마지막], np.nan)
-    return (끝해, np.take_along_axis(M, 창, axis=1), np.take_along_axis(E, 창, axis=1),
-            np.take_along_axis(N, 창, axis=1))
+    return (끝해, *(np.take_along_axis(판, 창, axis=1) for 판 in 판들))
+
+
+def _더찬것(앞: tuple, 뒤: tuple) -> tuple:
+    """두 벌의 네 해 흐름 → 종목마다 더 찬 한 벌(같으면 앞의 것). 매출과 이익(EPS, 없으면 순이익)의 빈칸을 센다. 칸마다 섞지
+    않는다 — 두 곳의 해가 다르게 매겨져 있다(SEC 는 달력의 해, 야후는 회계연도가 끝난 해)"""
+    def 찬수(벌: tuple) -> np.ndarray:
+        _끝, 매출, eps, 순익 = 벌
+        return (~np.isnan(매출)).sum(axis=1) + np.maximum((~np.isnan(eps)).sum(axis=1), (~np.isnan(순익)).sum(axis=1))
+    뒤씀 = 찬수(뒤) > 찬수(앞)
+    return tuple(np.where(뒤씀 if a.ndim == 1 else 뒤씀[:, None], b, a) for a, b in zip(앞, 뒤))
+
+
+#: 두 곳의 매출이 이 안에서 맞으면 같은 정의로 센 것이다(증권·보험은 네이버와 야후의 '매출' 이 다르다)
+_매출_맞음 = 0.03
+
+
+def _반년결산(야후: pd.DataFrame | None, idx: pd.Index) -> np.ndarray:
+    """반년마다 결산하는 회사인가(리츠) — 네이버는 반년치를 한 해라고 준다"""
+    반년 = _수(야후, "half", idx)
+    return np.zeros(len(idx), dtype=bool) if 반년 is None else 반년.notna().to_numpy()
+
+
+def _매출_맞대기(매출: dict, 야매출: dict, 반년: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """네이버(DART)와 야후의 해마다 매출을 견준다 → (빈 해만 야후 것으로 이을 줄, 야후 것만 쓸 줄). 겹치는 해가 다 맞으면(_매출_맞음)
+    잇는다. 안 맞으면 정의가 다른 것이라 섞지 않는다 — 야후가 더 여러 해면 야후 것만, 아니면 네이버 것만"""
+    n = len(반년)
+
+    def 수(값들: dict) -> np.ndarray:
+        return sum(((~np.isnan(a)).astype(int) for a in 값들.values()), np.zeros(n, dtype=int))
+    겹침, 맞음 = np.zeros(n, dtype=bool), np.ones(n, dtype=bool)
+    with np.errstate(invalid="ignore"):
+        for y in 매출.keys() & 야매출.keys():
+            둘 = ~np.isnan(매출[y]) & ~np.isnan(야매출[y])
+            겹침 |= 둘
+            맞음 &= ~둘 | (np.abs(야매출[y] - 매출[y]) <= _매출_맞음 * np.abs(매출[y]))
+    있던수, 야후수 = 수(매출), 수(야매출)
+    이음 = ((있던수 == 0) | (겹침 & 맞음)) & ~반년
+    return 이음, (~이음 & (야후수 > 있던수)) | (반년 & (야후수 > 0))
+
+
+def 야후매출만(원천: dict, idx: pd.Index) -> np.ndarray:
+    """국내에서 매출 흐름을 야후 것만 쓰는 종목인가 — 표의 매출·이익률·PSR 도 같은 곳의 것이라야 막대와 맞는다(LS증권: 네이버 2조
+    2,953억은 판 돈 전부, 야후 1,969억은 번 돈이다)"""
+    야후 = 원천.get("kr_fin")
+    return _매출_맞대기(_해마다_합침(원천, _흐름원천["KR"][0], "rev", idx), _해마다(야후, "rev", idx), _반년결산(야후, idx))[1]
+
+
+def _국내흐름_잇기(매출: dict, eps: dict, 야후: pd.DataFrame | None, idx: pd.Index) -> tuple[dict, dict]:
+    """네이버 연간 실적은 지난 세 해뿐이라 3년 성장률(네 해)이 안 나온다 — 야후 재무의 네 해로 채운다 → (매출, EPS).
+
+      매출  겹치는 해가 맞는 회사는 빈 해만, 정의가 다르거나 반년마다 결산하는 회사는 통째로(_매출_맞대기)
+      EPS   야후는 EPS 를 안 준다. 겹치는 해의 순이익 ÷ EPS 가 그때의 주식 수다 — 빈 해의 순이익을 그것으로 나눈다. EPS 가 한 해도
+            없는 종목은 원천_흐름 이 지금 주식 수로 어림한다"""
+    야매출, 야순익 = _해마다(야후, "rev", idx), _해마다(야후, "ni", idx)
+    if not 야매출 and not 야순익:
+        return 매출, eps
+    빈, 반년 = np.full(len(idx), np.nan), _반년결산(야후, idx)
+    이음, 바꿈 = _매출_맞대기(매출, 야매출, 반년)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        새매출 = {y: np.where(바꿈 | (이음 & np.isnan(매출.get(y, 빈))), 야매출.get(y, 빈), 매출.get(y, 빈))
+                for y in 매출.keys() | 야매출.keys()}
+
+        새eps = {y: np.where(반년, np.nan, a) for y, a in eps.items()}
+        주수들 = {y: 야순익[y] / a for y, a in 새eps.items() if y in 야순익}
+        for y, 순익 in 야순익.items():
+            낸 = 새eps.get(y, 빈)
+            for z in sorted(주수들, key=lambda z: abs(z - y)):
+                낸 = np.where(np.isnan(낸) & (주수들[z] > 0) & np.isfinite(주수들[z]), 순익 / 주수들[z], 낸)
+            새eps[y] = 낸
+    return 새매출, 새eps
+
+
+def 원천_흐름(시장: str, idx: pd.Index, 원천: dict,
+          주식수: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """원천에서 낸 4년 흐름 → (끝해[줄], 매출[줄, 4], EPS[줄, 4], EPS 를 순이익 ÷ 지금 주식 수로 어림한 줄[줄]).
+      미국  SEC 의 네 해. SEC 의 것이 덜 찬 회사(막 상장했거나 매출 이름표를 바꾼 곳)는 야후 재무의 네 해
+      국내  DART·네이버의 매출, KRX·네이버의 EPS 를 야후 재무로 이어 네 해(_국내흐름_잇기)
+    EPS 가 한 해도 없는 회사는 해마다 순이익 ÷ 지금 주식 수(시가총액 ÷ 시세)로 어림한다 — EPS 를 주식 종류별로만 적는 곳(알파벳
+    A·B·C — SEC frames 에 없다), 야후 재무로 채운 곳(야후는 EPS 를 안 준다). 마지막 해는 표의 EPS(순이익 × 시세 ÷ 시가총액)와 같다"""
+    n = len(idx)
+    if 시장 not in _흐름원천:
+        return (*_네해({}, {}, {}, n)[:3], np.zeros(n, dtype=bool))
+    매출원들, eps원들 = _흐름원천[시장]
+    매출, eps = _해마다_합침(원천, 매출원들, "rev", idx), _해마다_합침(원천, eps원들, "eps", idx)
+    야후 = 원천.get("kr_fin" if 시장 == "KR" else "us_fin")
+    if 시장 == "KR":
+        매출, eps = _국내흐름_잇기(매출, eps, 야후, idx)
+        벌 = _네해(매출, eps, _해마다(야후, "ni", idx), n)
+    else:
+        벌 = _네해(매출, eps, _해마다_합침(원천, ("us_sec",), "ni", idx), n)
+        if 야후 is not None:
+            벌 = _더찬것(벌, _네해(_해마다(야후, "rev", idx), {}, _해마다(야후, "ni", idx), n))
+    끝해, 매출4, eps4, 순익4 = 벌
+    어림 = np.isnan(eps4).all(axis=1) & ~np.isnan(순익4).all(axis=1) & np.isfinite(주식수)
+    if 어림.any():
+        eps4 = np.where(어림[:, None], 순익4 / np.where(어림, 주식수, 1.0)[:, None], eps4)
+    return 끝해, 매출4, eps4, 어림
 
 
 def _연평균(값: np.ndarray) -> np.ndarray:
