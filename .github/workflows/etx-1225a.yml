@@ -1,0 +1,38 @@
+name: ETF 총보수 받을 곳 찾기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/etx-1225a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import http.cookiejar, json, re, time, urllib.request, urllib.error
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          병 = http.cookiejar.CookieJar(); 열 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(병))
+          def 받기(u, 글=False, 머리=None):
+              q = urllib.request.Request(u, headers={"User-Agent": UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9", **(머리 or {})})
+              try:
+                  with 열.open(q, timeout=30) as r: b = r.read(); return b.decode("utf-8", "replace") if 글 else json.loads(b)
+              except urllib.error.HTTPError as e: return f"HTTP {e.code}" if 글 else {"_": e.code}
+              except Exception as e: return type(e).__name__ if 글 else {"_": type(e).__name__}
+          목록 = ["SPY", "QQQ", "DIA", "SCHD", "VOO", "IVV", "VTI", "JEPI", "TQQQ", "SOXL", "GLD", "TLT", "ARKK", "IWM", "MDY", "GDX", "BITO", "IBIT"]
+          받기("https://fc.yahoo.com", True); 열쇠 = 받기("https://query1.finance.yahoo.com/v1/test/getcrumb", True); print("@@ 열쇠", len(열쇠) < 20)
+          j = 받기("https://query1.finance.yahoo.com/v7/finance/quote?symbols=" + ",".join(목록) + "&crumb=" + urllib.request.quote(열쇠))
+          for q in (j.get("quoteResponse") or {}).get("result") or []:
+              print("@@ 야후", q.get("symbol"), {k: q.get(k) for k in ("netExpenseRatio", "trailingPE", "dividendYield", "trailingAnnualDividendYield", "netAssets", "beta", "quoteType", "longName")})
+          if not (j.get("quoteResponse") or {}).get("result"): print("@@ 야후 실패", str(j)[:200])
+          for s in ("SPY", "QQQ", "SCHD", "DIA"):
+              j = 받기(f"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{s}?modules=fundProfile,summaryDetail,defaultKeyStatistics&crumb=" + urllib.request.quote(열쇠))
+              r = ((j.get("quoteSummary") or {}).get("result") or [{}])[0]; f = r.get("fundProfile") or {}
+              print("@@ 요약", s, {k: (v or {}).get("raw") if isinstance(v, dict) and "raw" in v else None for k, v in (f.get("feesExpensesInvestment") or {}).items()}, (r.get("defaultKeyStatistics") or {}).get("annualReportExpenseRatio"), str(j)[:120] if not f else "")
+          for s in 목록[:12]:
+              j = 받기(f"https://api.nasdaq.com/api/quote/{s}/summary?assetclass=etf"); d = ((j.get("data") or {}).get("summaryData") or {})
+              print("@@ 나스닥", s, {k: (v or {}).get("value") for k, v in d.items() if k in ("ExpenseRatio", "AUM", "Beta", "Yield", "AnnualizedDividend", "MarketCap", "PERatio")}, j.get("_") or "", flush=True); time.sleep(.5)
+          for u in ("https://api.nasdaq.com/api/screener/etf?tableonly=true&limit=25&offset=0&download=true", "https://stockanalysis.com/etf/spy/", "https://etfdb.com/etf/SPY/", "https://api.stock.naver.com/stock/SPY/etfAnalysis", "https://api.stock.naver.com/etf/SPY/basic", "https://api.stock.naver.com/etf/SPY/integration", "https://api.stock.naver.com/stock/SPY/basic", "https://api.stock.naver.com/etf/SPY.K/basic"):
+              글 = 받기(u, True); m = re.findall(r".{60}xpense.{0,20}[Rr]atio.{90}|.{60}(?:totalFee|총보수|운용보수).{90}", 글); print("@@ 그밖", u, len(글), 글[:160].replace("\n", " ") if not m else m[:3], flush=True)
+          PY
