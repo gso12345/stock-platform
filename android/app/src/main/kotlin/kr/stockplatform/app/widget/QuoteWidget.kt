@@ -114,14 +114,14 @@ internal object Draw {
         RemoteViews(c.packageName, if (좁다) R.layout.widget_row_narrow else R.layout.widget_row).apply {
             setTextViewText(R.id.name, 줄.이름)
             setTextViewText(R.id.price, 줄.값)
-            setTextViewText(R.id.rate, 줄.등락)
-            val 색 = when (줄.방향) {
-                1 -> if (미국색) R.color.rise_green else R.color.rise_red
-                -1 -> if (미국색) R.color.rise_red else R.color.fall_blue
-                else -> R.color.dim
+            val 칸 = when (줄.방향) {
+                1 -> if (미국색) R.id.rate_green else R.id.rate_red
+                -1 -> if (미국색) R.id.rate_red else R.id.rate_blue
+                else -> R.id.rate_dim
             }
-            // 안드로이드 12 부터는 색의 이름을 넘길 수 있다 — 밝은·어두운 화면이 바뀌면 홈 화면이 알아서 바꾼다
-            if (Build.VERSION.SDK_INT >= 31) setColor(R.id.rate, "setTextColor", 색) else setTextColor(R.id.rate, c.getColor(색))
+            // 색을 여기서 칠하면 안드로이드 11 까지는 밝은·어두운 화면이 바뀌어도 그 색이 남는다. 칸마다 색을 정해 두면 홈 화면이 바꾼다
+            for (하나 in intArrayOf(R.id.rate_red, R.id.rate_green, R.id.rate_blue, R.id.rate_dim)) setViewVisibility(하나, if (하나 == 칸) View.VISIBLE else View.GONE)
+            setTextViewText(칸, 줄.등락)
             setOnClickFillInIntent(R.id.row, Intent().setData(Uri.parse(BuildConfig.SITE + 줄.길)))
         }
 

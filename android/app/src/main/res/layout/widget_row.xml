@@ -29,15 +29,28 @@
         android:textSize="14sp"
         android:textStyle="bold" />
 
+    <!-- 등락률 — 색마다 한 칸이고, 넷 가운데 하나만 보인다(QuoteWidget.줄그림) -->
     <TextView
-        android:id="@+id/rate"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFeatureSettings="tnum"
-        android:gravity="end"
-        android:maxLines="1"
+        android:id="@+id/rate_red"
+        style="@style/Rate"
         android:minWidth="64dp"
-        android:textColor="@color/dim"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:textColor="@color/rise_red" />
+
+    <TextView
+        android:id="@+id/rate_green"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/rise_green" />
+
+    <TextView
+        android:id="@+id/rate_blue"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/fall_blue" />
+
+    <TextView
+        android:id="@+id/rate_dim"
+        style="@style/Rate"
+        android:minWidth="64dp"
+        android:textColor="@color/dim" />
 </LinearLayout>
