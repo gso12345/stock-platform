@@ -505,10 +505,11 @@ class Test해외코드:
     def test_나스닥은_O_를_먼저(self):
         assert 보유.해외코드후보("QQQ", "NASDAQ") == ["QQQ.O", "QQQ", "QQQ.K"]
 
-    def test_뉴욕_아카는_꼬리_없이_다음은_K(self):
+    def test_뉴욕_아카는_세_글자까지_꼬리가_없고_네_글자부터_K(self):
         """SCHD·ARKK 는 네이버 코드가 'SCHD.K'·'ARKK.K' 다 — 예전에는 '.O' 만 더 물어서 404 였다"""
         assert 보유.해외코드후보("SPY", "NYSE ARCA") == ["SPY", "SPY.K", "SPY.O"]
         assert 보유.해외코드후보("voo", "") == ["VOO", "VOO.K", "VOO.O"]
+        assert 보유.해외코드후보("ARKK", "NYSE ARCA") == ["ARKK.K", "ARKK", "ARKK.O"]
 
     def test_네이버가_알려_준_코드를_맨_앞에_겹치지_않게(self):
         assert 보유.해외코드후보("SCHD", "NYSE ARCA", "SCHD.K") == ["SCHD.K", "SCHD", "SCHD.O"]
@@ -603,7 +604,7 @@ class Test네이버_해외:
             if req.url.host == "ac.stock.naver.com":
                 return httpx.Response(200, json=_자동완성())        # 자동완성이 모르면 꼴로 짐작한다
             받은.append(str(req.url))
-            if req.url.path.endswith("/SOXL/composition"):
+            if req.url.path.endswith("/SOXL.K/composition"):
                 # 없는 코드 — 몸에 뭐가 실려 와도 200 이 아니면 읽지 않는다
                 return httpx.Response(404, json={"holdings": [{"stockName": "가짜", "weight": 1.0}]})
             assert req.headers["Referer"] == "https://stock.naver.com/"
@@ -611,8 +612,8 @@ class Test네이버_해외:
                                                            "weight": "8.0%"}]})
 
         out = 보유.네이버_해외("SOXL", client=_가짜(처리))
-        assert 받은 == ["https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/SOXL/composition",
-                      "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/SOXL.K/composition"]
+        assert 받은 == ["https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/SOXL.K/composition",
+                      "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/SOXL/composition"]
         assert out["source"] == "네이버 증권" and out["holdings"][0]["name"] == "엔비디아"
         assert "as_of" not in out, "기준일이 없으면 넣지 않는다"
 

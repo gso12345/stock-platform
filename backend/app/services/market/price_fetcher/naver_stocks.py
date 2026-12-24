@@ -120,6 +120,8 @@ async def _fetch_naver_one(cl: httpx.AsyncClient, code6: str) -> dict | None:
             "forward_eps":    num("cnsEps") or None,
             "bps":            num("bps") or None,
             "dividend_yield": pct("dividendYieldRatio"),
+            #: 지난 1년 주당 배당(특별 배당까지) — 위 배당수익률의 분자
+            "dps":            num("dividend") or None,
             "week52_high":    num("highPriceOf52Weeks") or None,
             "week52_low":     num("lowPriceOf52Weeks") or None,
             "foreign_rate":   pct("foreignRate"),

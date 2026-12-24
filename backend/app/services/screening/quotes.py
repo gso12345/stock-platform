@@ -4,6 +4,9 @@
 종목마다 야후 상세(quoteSummary)를 묻는 것은 주요 종목 몇백 곳뿐이라, 나머지는 예상 PER 이 아예 없었다(운영: 시가총액
 500위 밖 해외 종목의 90~100%). 묶음 호가는 같은 값을 요청 하나로 60곳씩 준다 — 대신 야후 열쇠(yahoo_crumb)가 있어야 한다.
 
+야후는 우리 서버에 그 열쇠를 몇 시간씩 안 준다(운영: 인텔·쉘·노바티스의 예상 PER 과 해외 ETF 의 총보수가 비었다). 그래서 열쇠가
+필요 없는 곳에도 묻는다 — 예상 PER 은 핀허브(종목 상세가 먼저 쓰는 값이라 두 화면이 같아진다), 해외 ETF 총보수는 네이버.
+
 부르는 쪽(service)은 sources 를 거쳐 부른다."""
 from __future__ import annotations
 
@@ -18,11 +21,13 @@ log = logging.getLogger(__name__)
 
 이름_호가 = "스크리닝 · 해외 예상 EPS·배당(야후 묶음 호가)"
 이름_ETF정보 = "스크리닝 · 해외 ETF PER·총보수(야후 묶음 호가)"
+이름_예상PER = "스크리닝 · 해외 예상 PER(핀허브)"
+이름_ETF보수 = "스크리닝 · 해외 ETF 총보수(네이버)"
 이름_국내ETF정보 = "스크리닝 · 국내 ETF 총보수·분배금(네이버)"
 이름_업종 = "스크리닝 · 해외 업종(야후 검색)"
 
 #: 받는 법의 판(줄마다의 'v')
-호가_판, ETF정보_판 = 1, 1
+호가_판, ETF정보_판, 예상PER_판, ETF보수_판 = 1, 1, 1, 1
 _묶음 = 60
 _주식칸 = ("epsForward,epsTrailingTwelveMonths,dividendYield,trailingAnnualDividendRate,trailingAnnualDividendYield,"
         "regularMarketPrice")
@@ -35,20 +40,25 @@ def _재기(시작: float) -> float:
     return (time.time() - 시작) * 1000
 
 
-def _묶음호가(심볼들: list[str], 칸들: str, 이름: str) -> list[dict]:
-    """야후 묶음 호가의 줄들. 열쇠가 막혔으면 거기서 그친다"""
+class 덜받음(dict):
+    """묻다가 막혀 그만둔 것 — 여기 없는 종목은 '값이 없다' 가 아니라 '못 물어봤다'(service 가 물은 것으로 안 친다)"""
+
+
+def _묶음호가(심볼들: list[str], 칸들: str, 이름: str, 읽기) -> dict[str, dict]:
+    """야후 묶음 호가 → {종목: {읽기(줄) …, "at"}}. 열쇠가 막혔으면 거기서 그친다"""
     from app.services.market.price_fetcher.yahoo_quotes import _fetch_yf_quotes_authed_sync
-    시작, 줄들 = time.time(), []
+    시작, out = time.time(), {}
     for i in range(0, len(심볼들), _묶음):
         받음 = _fetch_yf_quotes_authed_sync(심볼들[i:i + _묶음], 칸들)
         if 받음 is None:
+            out = 덜받음(out)
             break
-        줄들 += [q for q in 받음 if isinstance(q, dict) and q.get("symbol")]
-    if 줄들:
-        health.record_ok(이름, _재기(시작), f"{len(줄들)}/{len(심볼들)}종목")
+        out.update({q["symbol"]: {**읽기(q), "at": 시작} for q in 받음 if isinstance(q, dict) and q.get("symbol")})
+    if out:
+        health.record_ok(이름, _재기(시작), f"{len(out)}/{len(심볼들)}종목")
     elif 심볼들:
         health.record_fail(이름, f"{len(심볼들)}종목 중 하나도 못 받음(야후 열쇠가 막혔거나 쉬는 중)")
-    return 줄들
+    return out
 
 
 def _배당률(q: dict) -> float:
@@ -74,8 +84,25 @@ def 호가_읽기(q: dict) -> dict:
 
 def 미국_묶음호가(심볼들: list[str]) -> dict[str, dict]:
     """미국 종목들 → {종목: {forward_eps(내년 예상), eps(최근 1년), dividend_yield, "at"}} — 받은 것만"""
-    지금 = time.time()
-    return {q["symbol"]: {**호가_읽기(q), "at": 지금} for q in _묶음호가(심볼들, _주식칸, 이름_호가)}
+    return _묶음호가(심볼들, _주식칸, 이름_호가, 호가_읽기)
+
+
+def 미국_예상PER(시세들: dict[str, float]) -> dict[str, dict]:
+    """미국 종목들 {종목: 시세} → {종목: {forward_eps(시세 ÷ 핀허브의 예상 PER), "at"}} — 추정이 없는 종목은 "at" 만. 시세가
+    움직이면 PER 도 따라가게 EPS 로 바꿔 든다. 종목마다 한 번 묻는데 한도(분당 60번)를 종목 상세와 나눠 쓴다 — 걸리면 그친다"""
+    from app.services.market.finnhub_service import finnhub_service
+    시작, out = time.time(), {}
+    for s, 시세 in 시세들.items():
+        물음, 배수 = finnhub_service.예상PER(s)
+        if not 물음:
+            out = 덜받음(out)
+            break
+        out[s] = {"at": 시작, **({"forward_eps": round(시세 / 배수, 4)} if 배수 and abs(배수) >= 1 / EPS_상한배 else {})}
+    if out:
+        health.record_ok(이름_예상PER, _재기(시작), f"{sum('forward_eps' in v for v in out.values())}/{len(시세들)}종목")
+    elif 시세들:
+        health.record_fail(이름_예상PER, f"{len(시세들)}종목 중 하나도 못 받음(분당 한도에 걸렸거나 안 닿음)")
+    return out
 
 
 def ETF호가_읽기(q: dict) -> dict:
@@ -89,8 +116,59 @@ def ETF호가_읽기(q: dict) -> dict:
 
 
 def 미국_ETF정보(심볼들: list[str]) -> dict[str, dict]:
-    지금 = time.time()
-    return {q["symbol"]: {**ETF호가_읽기(q), "at": 지금} for q in _묶음호가(심볼들, _ETF칸, 이름_ETF정보)}
+    return _묶음호가(심볼들, _ETF칸, 이름_ETF정보, ETF호가_읽기)
+
+
+NAVER_ETF운용 = "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{코드}/operation"
+
+
+def ETF보수_읽기(j) -> dict:
+    """네이버 해외 ETF 운용 정보 → {expense_ratio(%)}. 0 은 아직 모르는 것이다(막 상장한 곳의 4할이 0으로 온다)"""
+    v = _수(j.get("grossExpenseRatio")) if isinstance(j, dict) else None
+    return {"expense_ratio": round(v, 4)} if v and v > 0 else {}
+
+
+async def _ETF보수_여럿(거래소들: dict[str, str], 동시: int) -> dict[str, dict | None]:
+    """{종목: 읽은 것 — 모르면 빈 것, 못 물어봤으면 None}"""
+    import httpx
+
+    from app.core.http import SSL
+    from app.services.market.etf_holdings import _해외머리, 해외코드후보
+    sem = asyncio.Semaphore(동시)
+
+    async def 하나(cl, 종목: str, 거래소: str) -> dict | None:
+        async with sem:
+            for 코드 in 해외코드후보(종목, 거래소):
+                try:
+                    r = await cl.get(NAVER_ETF운용.format(코드=코드))
+                    if r.status_code == 200:
+                        return ETF보수_읽기(r.json())
+                except (httpx.HTTPError, ValueError):
+                    return None
+                if r.status_code != 404:
+                    return None
+            return {}
+
+    async with httpx.AsyncClient(timeout=10, headers=_해외머리, verify=SSL) as cl:
+        return dict(zip(거래소들, await asyncio.gather(*(하나(cl, s, x) for s, x in 거래소들.items()))))
+
+
+def 미국_ETF보수(거래소들: dict[str, str], 동시: int = 4) -> dict[str, dict]:
+    """미국 ETF 들 {종목: 거래소} → {종목: {expense_ratio, "at"}} — 종목마다 한 번씩(200곳에 24초). 네이버도 모르는 곳은 "at" 만"""
+    if not 거래소들:
+        return {}
+    시작 = time.time()
+    try:
+        받음 = asyncio.run(_ETF보수_여럿(거래소들, 동시))
+    except Exception as e:
+        health.record_fail(이름_ETF보수, f"{type(e).__name__}")
+        return {}
+    out = {s: {**v, "at": 시작} for s, v in 받음.items() if v is not None}
+    if out:
+        health.record_ok(이름_ETF보수, _재기(시작), f"{sum('expense_ratio' in v for v in out.values())}/{len(거래소들)}종목")
+    else:
+        health.record_fail(이름_ETF보수, f"{len(거래소들)}종목 중 하나도 못 받음")
+    return out if len(out) == len(거래소들) else 덜받음(out)
 
 
 NAVER_종합 = "https://m.stock.naver.com/api/stock/{코드}/integration"

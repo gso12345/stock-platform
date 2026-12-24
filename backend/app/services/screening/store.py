@@ -16,7 +16,9 @@
   KR_PX · US_PX · ETF_PX   1년 시세의 지표와 베타
   KR_FIN · US_FIN          야후 연간 재무
   US_Q      해외 예상 EPS·최근 1년 EPS·배당(야후 묶음 호가)
+  US_FH     해외 예상 EPS(핀허브 — 야후가 안 준 종목)
   ETF_INFO  ETF 의 PER·총보수·분배금
+  ETF_FEE   해외 ETF 의 총보수(네이버 — 야후가 안 준 종목)
 """
 from __future__ import annotations
 

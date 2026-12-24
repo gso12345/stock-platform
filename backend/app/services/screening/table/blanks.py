@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from .columns import 물은예상, 물은재무, 물은정보, 물음칸
+from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 물음칸
 
 적자, 적자예상, 흑자예상, 추정없음 = "적자", "적자 예상", "흑자 예상", "추정 없음"
 흑자전환, 적자전환, 적자지속, 역성장 = "흑자 전환", "적자 전환", "적자 지속", "역성장"
@@ -149,6 +149,9 @@ class _형편:
             return None
         return 자료없음 if self.종가수 == 0 else 낱말 if self.종가수 < 날수 else None
 
+    def 총보수(self) -> str | None:
+        return 자료없음 if self.물음 & 물은보수 else None
+
     def ETF_per(self) -> str | None:
         """채권·원자재 ETF 는 이익이 없어 PER 도 없다"""
         return None if not self.물음 & 물은정보 else 자료없음 if self.갓상장 else 해당없음
@@ -165,7 +168,7 @@ _주식 = {
     "beta": _형편.beta, "market_cap": _형편.그밖, "dividend_yield": _형편.그밖, "sector": _형편.그밖, "industry": _형편.그밖,
 }
 _상장지수펀드 = {"per": _형편.ETF_per, "beta": _형편.beta, "market_cap": _형편.그밖, "dividend_yield": _형편.그밖,
-            "expense_ratio": _형편.그밖}
+            "expense_ratio": _형편.총보수}
 
 
 def _비었나(값) -> bool:

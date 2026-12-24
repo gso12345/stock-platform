@@ -27,6 +27,7 @@ from app.core.cache import cache
 from app.core.cpu import 낮은_우선순위
 from app.core.lazy_modules import pd
 from app.services.listings.us_listing import _버릴이름인가
+from app.services.market import yahoo_crumb
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.screening import sources, store
 from app.services.screening.table import (
@@ -68,8 +69,12 @@ log = logging.getLogger(__name__)
 재무_수명 = 7 * 86400
 #: 예상 EPS·배당(야후 묶음 호가 — 60종목에 요청 하나). 시세로 나누는 값이라 날마다 다시 볼 까닭은 예상치뿐이다
 호가_한번, 호가_간격, 호가_수명 = 300, 600, 20 * 3600
+#: 야후가 예상 EPS 를 안 준 해외 종목(핀허브) — 종목마다 요청 하나. 분당 60번 한도를 종목 상세(한 번 열 때 세 번)와 나눠 쓴다
+예상_한번, 예상_간격, 예상_수명 = 20, 50, 3 * 86400
 #: ETF 의 PER·총보수·분배금 — 거의 안 바뀐다
 정보_한번, 정보_간격, 정보_수명 = 300, 600, 7 * 86400
+#: 야후가 총보수를 안 준 해외 ETF(네이버) — 종목마다 요청 하나. 5천9백 곳이 두 시간 반이면 찬다
+보수_한번, 보수_간격, 보수_수명 = 200, 300, 14 * 86400
 #: 돌아가며 받는 원천이 어느 종목만 못 받았을 때 그 종목을 다시 묻기까지 — 없으면 수명만큼. 이레에 한 번 묻는 재무를 한 번
 #: 못 받았다고 이레를 비워 두지 않는다
 _다시묻기 = {"us_fin": 6 * 3600, "kr_fin": 6 * 3600, "etf_info": 86400}
@@ -89,21 +94,25 @@ _남길수, _남길때 = 400, 3600
     "us_ko": ("US_KO", 12 * 3600, 3600, "US"),
     "us_fx": ("US_FX", 12 * 3600, 3600, "US"),
     "us_q": ("US_Q", 0, 호가_간격, "US"),
+    "us_fh": ("US_FH", 0, 예상_간격, "US"),
     "us_fin": ("US_FIN", 0, 재무_간격, "US"),
     "us_px": ("US_PX", 0, 시세_간격, "US"),
     #: ETF 의 1년 시세(52주 고저·수익률·RSI)와 베타, PER·총보수·분배금 — 미국·국내 전 ETF
     "etf_px": ("ETF_PX", 0, 시세_간격, "ETF"),
     "etf_info": ("ETF_INFO", 0, 정보_간격, "ETF"),
+    "etf_fee": ("ETF_FEE", 0, 보수_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
 _원천판들 = {"us_sec": sources.SEC_판, "us_ko": sources.네이버목록_판}
 _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판,
-        "us_fin": sources.야후재무_판, "kr_fin": sources.야후재무_판, "us_q": sources.호가_판, "etf_info": sources.ETF정보_판}
+        "us_fin": sources.야후재무_판, "kr_fin": sources.야후재무_판, "us_q": sources.호가_판, "us_fh": sources.예상PER_판,
+        "etf_info": sources.ETF정보_판, "etf_fee": sources.ETF보수_판}
 #: 종목마다 조금씩 돌아가며 받는 원천 — 칸 → (시장, 한 번에 몇 곳, 받은 지 이만큼 지난 것부터 다시)
 돌아가며 = {"kr_naver": ("KR", "네이버_한번", "네이버_수명"), "kr_px": ("KR", "시세_한번", "시세_수명"),
            "us_px": ("US", "시세_한번", "시세_수명"), "etf_px": ("ETF", "시세_한번", "시세_수명"),
            "us_fin": ("US", "재무_한번", "재무_수명"), "kr_fin": ("KR", "재무_한번", "재무_수명"),
-           "us_q": ("US", "호가_한번", "호가_수명"), "etf_info": ("ETF", "정보_한번", "정보_수명")}
+           "us_q": ("US", "호가_한번", "호가_수명"), "us_fh": ("US", "예상_한번", "예상_수명"),
+           "etf_info": ("ETF", "정보_한번", "정보_수명"), "etf_fee": ("ETF", "보수_한번", "보수_수명")}
 #: 1년 시세 원천 — 베타도 같이 받는다
 _시세원천 = ("kr_px", "us_px", "etf_px")
 #: 네이버 해외 목록에서 이름 말고 읽는 것 — 주식 수, 1년 주당 배당
@@ -311,10 +320,21 @@ def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
     (제가 받아 채운 것은 수명이 지나면 다시 묻는다), 국내 원주로 채우는 ADR, 주식이 아닌 것(우선주·워런트 — 회사의 재무가 그
     종목의 값이 아니다)"""
     sec = _원천.get("us_sec")
-    이름들 = 표.df["name_en"] if "name_en" in 표.df.columns else {}
     찬곳 = set(재무있음(sec) if sec is not None else ()) | {s for s in 재무있음(표.df) if s not in 있던}
-    return (set(국내_ADR) | (찬곳 - set(표.df.index[:재무_상위]))         # 표는 시가총액 큰 차례다
-            | {s for s, 이름 in 이름들.items() if isinstance(이름, str) and _버릴이름인가(이름)})
+    return set(국내_ADR) | (찬곳 - set(표.df.index[:재무_상위])) | _주식아님(표)         # 표는 시가총액 큰 차례다
+
+
+def _주식아님(표: 스크리닝표) -> set:
+    이름들 = 표.df["name_en"] if "name_en" in 표.df.columns else {}
+    return {s for s, 이름 in 이름들.items() if isinstance(이름, str) and _버릴이름인가(이름)}
+
+
+def _야후가_준곳(칸: str, 원: str, 표: 스크리닝표, 있던: dict) -> set:
+    """그 칸을 야후에서 이미 받은 종목 — 대신 묻는 원천(핀허브 예상 PER·네이버 총보수)은 여기 없는 곳만 묻는다. 있던 — 대신 묻는
+    원천이 물어본 종목(표의 값이 야후 것이 아니라 제가 채운 것일 수 있다)"""
+    def 아는곳(df) -> set:
+        return set(df.index[df[칸].notna()]) if df is not None and 칸 in df.columns else set()
+    return (아는곳(표.df) - set(있던)) | 아는곳(_원천.get(원))
 
 
 def _재무_받기(심볼들: list[str], 표: 스크리닝표) -> dict[str, dict]:
@@ -385,12 +405,21 @@ def _종목들_받기(칸: str, 고를: list[str], 표: 스크리닝표) -> dict
         return sources.국내_연간재무({c: 거래소[c] for c in 고를})
     if 칸 == "us_q":
         return sources.미국_묶음호가(고를)
+    if 칸 == "us_fh":
+        return sources.미국_예상PER(표.df["price"].reindex(고를).dropna().to_dict())
     if 칸 == "etf_info":
-        시장칸 = 표.df["market"].astype(str).to_dict() if "market" in 표.df.columns else {}
-        국내 = [c for c in 고를 if 시장칸.get(c) == "KR"]
-        해외 = [c for c in 고를 if 시장칸.get(c) != "KR"]
-        return {**(sources.국내_ETF정보(국내) if 국내 else {}), **(sources.미국_ETF정보(해외) if 해외 else {})}
+        국내것 = _국내ETF들(표)
+        국내, 해외 = [c for c in 고를 if c in 국내것], [c for c in 고를 if c not in 국내것]
+        해외받음 = sources.미국_ETF정보(해외) if 해외 else {}
+        return type(해외받음)({**(sources.국내_ETF정보(국내) if 국내 else {}), **해외받음})
+    if 칸 == "etf_fee":
+        거래소 = 표.df["exchange"].to_dict() if "exchange" in 표.df.columns else {}
+        return sources.미국_ETF보수({c: x if isinstance(x := 거래소.get(c), str) else "" for c in 고를})
     return _재무_받기(고를, 표)
+
+
+def _국내ETF들(표: 스크리닝표) -> set:
+    return set(표.df.index[표.df["market"] == "KR"]) if "market" in 표.df.columns else set()
 
 
 def _안물을것(칸: str, 표: 스크리닝표, 있던: dict) -> set:
@@ -398,6 +427,13 @@ def _안물을것(칸: str, 표: 스크리닝표, 있던: dict) -> set:
     df = 표.df
     if 칸 == "us_fin":
         return _재무_안물을곳(표, 있던)
+    if 칸 == "us_fh":
+        return _야후가_준곳("forward_eps", "us_q", 표, 있던) | _주식아님(표)
+    if 칸 == "etf_fee":
+        return _야후가_준곳("expense_ratio", "etf_info", 표, 있던) | _국내ETF들(표)
+    if 칸 == "etf_info":
+        # 야후 열쇠가 쉬는 동안에는 국내 ETF(네이버)만 — 안 그러면 앞의 해외 ETF 가 차례마다 뽑혀 국내 것이 뒤에서 기다린다
+        return set(df.index) - _국내ETF들(표) if yahoo_crumb.쉬는중인가() else set()
     if 칸 == "us_px":
         # 종목별 야후 줄(주요 종목)이 RSI 와 베타를 둘 다 주면 1년 시세를 따로 묻지 않는다(그 줄이 52주 고저·수익률도 준다)
         if not {"rsi", "beta"} <= set(df.columns):
@@ -436,8 +472,9 @@ def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
     if not 받음:
         return None
     # 물었는데 안 온 종목도 받은 때를 남긴다(있던 값은 둔다) — 안 남기면 그 종목은 늘 '오래된 것' 이라 차례마다
-    # 맨 앞에 다시 뽑힌다. 그런 종목(네이버·야후가 모르는 종목)이 한 번에 묻는 수만큼 쌓이면 돌아가며 받기가 멈춘다
-    못받음 = [c for c in 고를 if c not in 받음]
+    # 맨 앞에 다시 뽑힌다. 그런 종목(네이버·야후가 모르는 종목)이 한 번에 묻는 수만큼 쌓이면 돌아가며 받기가 멈춘다.
+    # 묻다가 막혔으면(덜받음) 남기지 않는다 — 못 물어본 종목이 '자료 없음' 으로 보이고 하루씩 뒤로 밀린다
+    못받음 = [] if isinstance(받음, sources.덜받음) else [c for c in 고를 if c not in 받음]
     옛줄 = ({} if 있던표 is None else
            {c: {k: v for k, v in 줄.items() if v is not None and v == v}
             for c, 줄 in 있던표.loc[있던표.index.isin(못받음)].to_dict("index").items()})
@@ -569,6 +606,8 @@ def _원천_챙기기(시장: str, 빈것만: bool = False) -> None:
             continue
         if 칸 == "kr_dart" and not settings.DART_API_KEY:
             _DART_키없음_알리기()
+            continue
+        if 칸 == "us_fh" and not settings.FINNHUB_API_KEY:
             continue
         if 칸 in _표가_필요 and _표.get(그시장) is None:
             continue

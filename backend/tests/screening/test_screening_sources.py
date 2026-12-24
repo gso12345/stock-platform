@@ -188,6 +188,10 @@ class Test묶음_호가:
         받음 = quotes.미국_묶음호가([f"S{i}" for i in range(150)])
         assert 부름 == [60, 60] and len(받음) == 60, "60종목에 요청 하나, 막히면 그만 묻는다"
         assert 받음["S0"]["forward_eps"] == 1.0 and 받음["S0"]["at"] > 0
+        assert isinstance(받음, quotes.덜받음), "나머지는 못 물어본 것이다"
+        부름[:] = [0] * 5
+        monkeypatch.setattr("app.services.market.price_fetcher.yahoo_quotes._fetch_yf_quotes_authed_sync", lambda 심볼들, 칸들: [])
+        assert not isinstance(quotes.미국_묶음호가(["S1"]), quotes.덜받음), "답은 왔는데 그 종목이 없는 것이다"
 
     def test_ETF_의_PER_총보수_순자산(self):
         q = {"symbol": "SPY", "trailingPE": 27.123, "netExpenseRatio": 0.0945, "netAssets": 6.7e11, "dividendYield": 1.12}
@@ -205,6 +209,90 @@ class Test묶음_호가:
         j = {"quotes": [{"symbol": "ABCD", "sector": "Energy"}, {"symbol": "ABC", "sector": "Technology", "industry": "Semiconductors"}]}
         assert quotes.업종_읽기(j, "ABC") == {"sector": "Technology", "industry": "Semiconductors"}
         assert quotes.업종_읽기(j, "ABCE") == {} == quotes.업종_읽기({"quotes": [{"symbol": "ABC"}]}, "ABC")
+
+
+class Test핀허브_예상PER:
+    @pytest.fixture
+    def 핀허브(self, monkeypatch):
+        from app.core.cache import cache
+        from app.core.config import settings
+        from app.services.market.finnhub_service import FinnhubService
+        답들, 물음 = {}, []
+
+        def 가짜(self, 길, params=None):
+            물음.append((길, params["symbol"]))
+            답 = 답들.get(params["symbol"], (200, {"metric": {}}))
+            return 답 if isinstance(답, tuple) else (200, {"metric": {"forwardPE": 답}})
+        cache.clear()
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "시험키")
+        monkeypatch.setattr(FinnhubService, "_get_상태", 가짜)
+        yield 답들, 물음
+        cache.clear()
+
+    def test_예상_PER_을_시세로_나눠_예상_EPS_로(self, 핀허브):
+        """EPS 로 들고 있어야 시세가 움직일 때 PER 도 따라간다"""
+        답들, 물음 = 핀허브
+        답들.update(INTC=36.93, NEWCO=-12.0, ODD=0.01)
+        받음 = quotes.미국_예상PER({"INTC": 57.07, "NEWCO": 24.0, "ODD": 9.0, "NOBODY": 5.0})
+        assert (받음["INTC"]["forward_eps"], 받음["NEWCO"]["forward_eps"]) == (1.5454, -2.0)
+        assert "forward_eps" not in 받음["ODD"], "한 주 이익이 주가의 100배일 수는 없다"
+        assert 받음["NOBODY"].keys() == {"at"}, "추정이 없다는 것도 답이다 — 다시 안 묻게 적어 둔다"
+        assert len(물음) == 4 and not isinstance(받음, quotes.덜받음)
+
+    @pytest.mark.parametrize("답", [(429, {"error": "API limit reached."}), (0, {}), (200, {"error": "x"}), (200, [])])
+    def test_한도에_걸리면_그치고_나머지는_못_물은_것으로(self, 핀허브, 답):
+        답들, 물음 = 핀허브
+        답들.update(A1=10.0, A2=답)
+        받음 = quotes.미국_예상PER({"A1": 20.0, "A2": 20.0, "A3": 20.0})
+        assert list(받음) == ["A1"] and [s for _길, s in 물음] == ["A1", "A2"]
+        assert isinstance(받음, quotes.덜받음)
+
+    def test_종목_상세가_방금_받아_둔_것은_다시_안_묻는다(self, 핀허브):
+        from app.core.cache import cache
+        cache.set("fh:metrics:AAPL", {"forward_per": 32.0}, 3600)
+        assert quotes.미국_예상PER({"AAPL": 320.0})["AAPL"]["forward_eps"] == 10.0 and 핀허브[1] == []
+
+    def test_키가_없으면_안_묻는다(self, 핀허브, monkeypatch):
+        from app.core.config import settings
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "")
+        assert quotes.미국_예상PER({"AAPL": 320.0}) == {} and 핀허브[1] == []
+
+
+class Test해외_ETF_총보수:
+    @pytest.fixture
+    def 네이버(self, monkeypatch):
+        import httpx
+        답들, 받은 = {}, []
+
+        def 처리(req):
+            코드 = req.url.path.rsplit("/", 2)[-2]
+            받은.append(코드)
+            assert req.url.path.endswith("/operation") and req.headers["Referer"] == "https://stock.naver.com/"
+            return 답들.get(코드) or httpx.Response(404, json={})
+        진짜 = httpx.AsyncClient
+        monkeypatch.setattr(httpx, "AsyncClient", lambda **k: 진짜(transport=httpx.MockTransport(처리), headers=k["headers"]))
+        return 답들, 받은
+
+    def test_코드의_꼬리를_짐작해_묻는다(self, 네이버):
+        import httpx
+        답들, 받은 = 네이버
+        답들.update({"SPY": httpx.Response(200, json={"grossExpenseRatio": "0.089999900"}),
+                   "QQQ.O": httpx.Response(200, json={"grossExpenseRatio": "0.186743700"}),
+                   "SCHD.K": httpx.Response(200, json={"grossExpenseRatio": "0.059835600"}),
+                   "ZNEW.K": httpx.Response(200, json={"grossExpenseRatio": "0.000000000"})})
+        받음 = quotes.미국_ETF보수({"SPY": "NYSE ARCA", "QQQ": "NASDAQ", "SCHD": "NYSE ARCA", "ZNEW": "", "GONE": ""})
+        assert {s: v.get("expense_ratio") for s, v in 받음.items()} == {
+            "SPY": 0.09, "QQQ": 0.1867, "SCHD": 0.0598, "ZNEW": None, "GONE": None}, "0 은 아직 모르는 것이다"
+        assert sorted(받은) == ["GONE", "GONE.K", "GONE.O", "QQQ.O", "SCHD.K", "SPY", "ZNEW.K"]
+        assert not isinstance(받음, quotes.덜받음)
+
+    def test_막히면_못_물은_것으로(self, 네이버):
+        import httpx
+        답들, _ = 네이버
+        답들.update({"SPY": httpx.Response(200, json={"grossExpenseRatio": "0.09"}), "SCHD.K": httpx.Response(429)})
+        받음 = quotes.미국_ETF보수({"SPY": "", "SCHD": ""})
+        assert list(받음) == ["SPY"] and isinstance(받음, quotes.덜받음)
+        assert quotes.미국_ETF보수({}) == {}
 
 
 class Test남기는_꼴:
@@ -266,6 +354,64 @@ class Test무엇을_물을까:
         받음 = S._종목들_받기("etf_info", ["SPY", "069500"], 표)
         assert 물음 == {"국내": ["069500"], "해외": ["SPY"]}
         assert (받음["SPY"]["expense_ratio"], 받음["069500"]["expense_ratio"]) == (0.2, 0.1)
+        monkeypatch.setattr(S.sources, "미국_ETF정보", lambda c: S.sources.덜받음())
+        assert isinstance(S._종목들_받기("etf_info", ["SPY", "069500"], 표), S.sources.덜받음)
+
+    def test_야후_열쇠가_쉬는_동안_ETF_정보는_국내_것만(self, monkeypatch):
+        """안 그러면 못 받는 해외 ETF 가 차례마다 앞에 뽑혀 국내 ETF 의 총보수가 뒤에서 기다린다"""
+        표 = 만들기("ETF", [{"symbol": "SPY", "price": 600.0, "market": "ETF"}, {"symbol": "069500", "price": 4e4, "market": "KR"}], [], {})
+        assert S._안물을것("etf_info", 표, {}) == set()
+        monkeypatch.setattr(S.yahoo_crumb, "쉬는중인가", lambda: True)
+        assert S._안물을것("etf_info", 표, {}) == {"SPY"}
+
+    def test_대신_묻는_원천은_야후가_안_준_곳만(self):
+        """핀허브 예상 PER·네이버 총보수 — 종목마다 요청 하나라 야후가 이미 준 곳에는 안 묻는다. 제가 채운 것은 수명이 지나면 다시"""
+        S.비우기()
+        try:
+            표 = 만들기("US", [{"symbol": s, "price": 10.0, "market_cap": 9.0, "name_en": 이름} for s, 이름 in (
+                ("YHOO", "Yahoo Row"), ("QUOT", "Quote Row"), ("MINE", "Mine"), ("NONE", "None"), ("PRD", "Abc Corp 6.5% Preferred Stock"))],
+                [{"symbol": "YHOO", "forward_eps": 1.0}], {"us_fh": 원천표("us_fh", {"MINE": {"forward_eps": 2.0}})})
+            S._원천["us_q"] = 원천표("us_q", {"QUOT": {"forward_eps": 3.0}, "NONE": {"eps": 1.0}})
+            assert S._안물을것("us_fh", 표, {"MINE": 1.0}) == {"YHOO", "QUOT", "PRD"}
+            표 = 만들기("ETF", [{"symbol": "SPY", "price": 600.0, "market": "ETF"}, {"symbol": "VOO", "price": 600.0, "market": "ETF"},
+                              {"symbol": "069500", "price": 4e4, "market": "KR"}], [],
+                     {"etf_info": 원천표("etf_info", {"SPY": {"expense_ratio": 0.0945}})})
+            assert S._안물을것("etf_fee", 표, {}) == {"SPY", "069500"}
+        finally:
+            S.비우기()
+
+    def test_예상_PER_은_표의_시세로_총보수는_거래소로_묻는다(self, monkeypatch):
+        물음: list = []
+        monkeypatch.setattr(S.sources, "미국_예상PER", lambda 시세들: 물음.append(시세들) or {})
+        monkeypatch.setattr(S.sources, "미국_ETF보수", lambda 거래소들: 물음.append(거래소들) or {})
+        S._종목들_받기("us_fh", ["AAA"], 만들기("US", [{"symbol": "AAA", "price": 12.5, "market_cap": 9.0}], [], {}))
+        S._종목들_받기("etf_fee", ["QQQ", "XYZ"], 만들기("ETF", [{"symbol": "QQQ", "price": 6.0, "market": "ETF", "exchange": "NASDAQ"},
+                                                             {"symbol": "XYZ", "price": 6.0, "market": "ETF"}], [], {}))
+        assert 물음 == [{"AAA": 12.5}, {"QQQ": "NASDAQ", "XYZ": ""}]
+
+    def test_묻다가_막히면_못_물은_종목을_물은_것으로_안_친다(self, monkeypatch):
+        """예전엔 야후 열쇠가 중간에 막히면 남은 종목까지 '물었는데 없다' 로 적혀, 하루 동안 '자료 없음' 이라 보이고 다시 안 물었다"""
+        S.비우기()
+        try:
+            S._표["US"] = 만들기("US", [{"symbol": s, "price": 1.0, "market_cap": 9.0} for s in ("AAA", "BBB")], [], {})
+            온것 = {"AAA": {"forward_eps": 1.0, "at": time.time()}}
+            monkeypatch.setattr(S.sources, "미국_묶음호가", lambda 심볼들: S.sources.덜받음(온것))
+            assert set(S._돌아가며_받기("us_q")["rows"]) == {"AAA"}
+            monkeypatch.setattr(S.sources, "미국_묶음호가", lambda 심볼들: dict(온것))
+            assert set(S._돌아가며_받기("us_q")["rows"]) == {"AAA", "BBB"}, "답은 왔는데 없는 종목은 물은 것이다"
+        finally:
+            S.비우기()
+
+    @pytest.mark.parametrize("키, 묻나", [("", False), ("시험키", True)])
+    def test_핀허브_키가_없으면_예상_PER_원천을_안_맡긴다(self, monkeypatch, 키, 묻나):
+        from app.core.config import settings
+        맡김: list = []
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", 키)
+        monkeypatch.setattr(S, "원천_받기", True)
+        monkeypatch.setattr(S, "_일_맡기기", lambda 칸, 빈것만=False: 맡김.append(칸))
+        monkeypatch.setitem(S._표, "US", 만들기("US", [{"symbol": "AAA", "price": 1.0}], [], {}))
+        S._원천_챙기기("US")
+        assert ("us_fh" in 맡김) is 묻나 and "us_q" in 맡김
 
     def test_재무를_한_번_못_받은_종목은_이레가_아니라_여섯_시간_뒤에_다시(self, monkeypatch):
         """이레에 한 번 묻는 원천이다 — 한 번 못 받았다고 이레를 비워 두면 그 칸이 까닭도 없이 '—' 로 남는다"""

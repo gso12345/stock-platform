@@ -157,6 +157,8 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
         "ev_ebitda": 고침["ev_ebitda"] if 고침 else _safe(info.get("enterpriseToEbitda")),
         "ps_ratio": 고침["psr"] if 고침 else _safe(info.get("priceToSalesTrailing12Months")),
         "dividend_yield": 배당,
+        #: ETF 만 준다(이미 %)
+        "expense_ratio": _safe(info.get("netExpenseRatio")) or None,
         "rsi": _rsi14(closes),
         "pct_from_52w_high": round((curr / 고점 - 1) * 100, 2) if 고점 else None,
         "pct_from_52w_low": round((curr / 저점 - 1) * 100, 2) if 저점 else None,

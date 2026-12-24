@@ -8,7 +8,7 @@ from collections.abc import Callable
 from app.core.lazy_modules import np, pd
 
 from .cells import _나눔, _먼저, _수
-from .columns import 물은예상, 물은재무, 물은정보, 시세만칸
+from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 시세만칸
 from .corrections import _시세주_EPS, _순이익_단위, _주당_주식수, 배당_한도
 from .history import 야후매출만
 
@@ -139,9 +139,11 @@ def _국내야후(원천: dict, idx: pd.Index, 시총: pd.Series) -> tuple[dict,
 def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, 둠: _둠) -> None:
     krx, 네이버, dart, 깃헙, 야후 = (원천.get(k) for k in ("kr_krx", "kr_naver", "kr_dart", "kr_git", "kr_fin"))
     야후칸, 야후먼저 = _국내야후(원천, idx, 시총)
-    eps = _먼저(idx, _수(krx, "eps", idx), _수(네이버, "eps", idx))
-    bps = _먼저(idx, _수(krx, "bps", idx), _수(네이버, "bps", idx))
-    dps = _수(krx, "dps", idx)
+    # 주당 값은 네이버(최근 1년 이익 · 최근 분기 자본 · 지난 1년 배당 — 종목 상세가 쓰는 값)가 먼저다. KRX 것은 지난 회계연도의
+    # 것이라 이익이 크게 바뀐 해에는 딴 회사처럼 보인다: 삼성전자 PER 27.84배(네이버 5.78배), 배당 0.91%(3.27%)
+    eps, bps = (_먼저(idx, _수(네이버, 칸, idx), _수(krx, 칸, idx)) for 칸 in ("eps", "bps"))
+    네이버률 = _먼저(idx, _나눔(_수(네이버, "dps", idx), 가격, 100, 양수만=False), _수(네이버, "dividend_yield", idx))
+    dps = _먼저(idx, _수(네이버, "dps", idx), (네이버률 * 가격 / 100).round(0), _수(krx, "dps", idx))
     선행eps = _수(네이버, "forward_eps", idx)
     # DART 의 순이익·자본으로 낸 PER·PBR 은 뒤쪽 갈래 — 비지배지분까지 든 값이라 어림이다. 야후 것은 네이버가 주당 값을 안 주는
     # 종목(코넥스 · 막 상장한 곳 · 해외 회사)
@@ -149,11 +151,17 @@ def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
     주식수 = (시총 / 가격.where(가격 > 0)).where(시총 > 0)
     야후순익 = 야후칸.get("earnings")
     둠("eps", eps, None if 야후순익 is None else (야후순익 / 주식수).round(0))
-    둠("per", _나눔(가격, eps), _수(krx, "per", idx), _수(네이버, "per", idx), _나눔(시총, 순이익d), 야후칸.get("per"))
-    둠("pbr", _나눔(가격, bps), _수(krx, "pbr", idx), _수(네이버, "pbr", idx), _나눔(시총, 자본d), 야후칸.get("pbr"))
+
+    def 모르면(배수: pd.Series | None, 주당: pd.Series) -> pd.Series | None:
+        """남이 낸 배수는 주당 값을 모르는 종목에만 — 아는데 0 이하(적자·자본잠식)면 배수가 없는 것이다"""
+        return None if 배수 is None else 배수.where(주당.isna())
+    둠("per", _나눔(가격, eps), *(모르면(v, eps) for v in (_수(네이버, "per", idx), _수(krx, "per", idx), _나눔(시총, 순이익d),
+                                                야후칸.get("per"))))
+    둠("pbr", _나눔(가격, bps), *(모르면(v, bps) for v in (_수(네이버, "pbr", idx), _수(krx, "pbr", idx), _나눔(시총, 자본d),
+                                                야후칸.get("pbr"))))
     둠("dividend_rate", dps)
-    둠("dividend_yield", _나눔(dps, 가격, 100, 양수만=False) if dps is not None else None,
-       _수(krx, "dividend_yield", idx), _수(네이버, "dividend_yield", idx), 야후칸.get("dividend_yield"), _배당_없음(야후, idx))
+    둠("dividend_yield", 네이버률, _나눔(_수(krx, "dps", idx), 가격, 100, 양수만=False), _수(krx, "dividend_yield", idx),
+       야후칸.get("dividend_yield"), _배당_없음(야후, idx))
     둠("forward_eps", 선행eps)
     둠("forward_per", _나눔(가격, 선행eps), _수(네이버, "forward_per", idx))
     둠("forward_eps_growth", _이익성장(선행eps, eps))
@@ -209,11 +217,11 @@ def _미국(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
     둠("eps", 시세eps, 호가eps)
     둠("per", _나눔(가격, 시세eps), _나눔(가격, 호가eps))
     둠("dividend_yield", 배당률, 호가배당, _배당_없음(원천.get("us_fin"), idx))
-    # 내년 예상 — 야후 묶음 호가. 예상이 적자면 배수도 음수로 둔다(종목별 야후 줄도 그렇다)
-    선행eps = _수(호가, "forward_eps", idx)
+    # 내년 예상 — 야후 묶음 호가 → 핀허브(열쇠가 막혀 야후가 못 준 종목). 예상이 적자면 배수도 음수로 둔다(종목별 야후 줄도 그렇다)
+    선행eps = _먼저(idx, _수(호가, "forward_eps", idx), _수(원천.get("us_fh"), "forward_eps", idx))
     둠("forward_eps", 선행eps)
     둠("forward_per", _나눔(가격, 선행eps, 양수만=False))
-    둠("forward_eps_growth", _이익성장(선행eps, 호가eps))
+    둠("forward_eps_growth", _이익성장(선행eps, _먼저(idx, 호가eps, 시세eps)))
     _시세칸(둠, idx, 가격, 원천.get("us_px"))
 
 
@@ -227,7 +235,7 @@ def _ETF(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, 둠:
     낸것 = None if dps is None else _나눔(dps, 가격, 100, 양수만=False)
     둠("dividend_yield", None if 낸것 is None else 낸것.where(낸것 > 0), 분배율, 낸것)
     둠("per", _수(정보, "per", idx))
-    둠("expense_ratio", _수(정보, "expense_ratio", idx))
+    둠("expense_ratio", _수(정보, "expense_ratio", idx), _수(원천.get("etf_fee"), "expense_ratio", idx))
     _시세칸(둠, idx, 가격, 원천.get("etf_px"))
 
 
@@ -239,15 +247,22 @@ def PEG(칸들: dict, idx: pd.Index) -> pd.Series:
         _나눔(per.where(per > 0), 칸들.get(칸)) if per is not None else None for 칸 in ("eps_cagr_3y", "forward_eps_growth")))
 
 
+#: 시장 → (무엇을 물었나, 어느 원천에, 종목별 야후 줄의 요약(info)도 물은 것으로 치나). 요약이 왔어도 총보수는 안 들었을 수 있다
+_물은곳 = {"KR": ((물은재무, ("kr_fin",), True), (물은예상, ("kr_naver",), True)),
+        "US": ((물은재무, ("us_fin",), True), (물은예상, ("us_q", "us_fh"), True)),
+        "ETF": ((물은정보, ("etf_info",), True), (물은보수, ("etf_info", "etf_fee"), False))}
+
+
 def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict) -> pd.Series:
-    """종목마다 무엇을 물어봤나(물은재무·물은예상·물은정보를 더한 수) — 빈 칸이 '자료 없음' 인지 '아직 안 물음' 인지 가른다(blanks).
-    종목별 야후 줄은 요약(info)이 온 것만 물은 것으로 친다"""
+    """종목마다 무엇을 물어봤나(물은재무·물은예상·물은정보·물은보수를 더한 수) — 빈 칸이 '자료 없음' 인지 '아직 안 물음' 인지 가른다
+    (blanks). 종목별 야후 줄은 요약(info)이 온 것만 물은 것으로 친다"""
     요약 = _수(풍, "info_at", idx)
     요약 = np.zeros(len(idx), dtype=bool) if 요약 is None else 요약.notna().to_numpy()
     합 = np.zeros(len(idx))
-    for 무엇, 원 in {"KR": ((물은재무, "kr_fin"), (물은예상, "kr_naver")), "US": ((물은재무, "us_fin"), (물은예상, "us_q")),
-                  "ETF": ((물은정보, "etf_info"),)}.get(시장, ()):
-        df = 원천.get(원)
-        물음 = 요약 if df is None else 요약 | idx.isin(df.index)
+    for 무엇, 원들, 요약도 in _물은곳.get(시장, ()):
+        물음 = 요약 if 요약도 else np.zeros(len(idx), dtype=bool)
+        for 원 in 원들:
+            if (df := 원천.get(원)) is not None:
+                물음 = 물음 | idx.isin(df.index)
         합 = 합 + np.where(물음, float(무엇), 0.0)
     return pd.Series(합, index=idx)
