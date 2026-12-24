@@ -53,3 +53,22 @@ it("맡긴 곳을 연락처와 함께 적는다", () => {
   const t = 글(<Privacy />);
   for (const 말 of ["Render Services, Inc.", "Supabase, Inc.", "Vercel Inc.", "싱가포르", "거부하는 방법"]) expect(t).toContain(말);
 });
+
+it("바뀌기 7일 전에 알린다고 적은 대로, 시행일은 알린 날보다 7일 넘게 뒤다", () => {
+  for (const t of [글(<Privacy />), 글(<Terms />)]) {
+    expect(t).toMatch(/7일 전에 (안내|공지)/);
+    const 날 = [...t.matchAll(/(\d{4})년 (\d+)월 (\d+)일/g)].slice(0, 2).map((m) => Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    expect(t).toMatch(/알린 날 .+ · 시행일 /);
+    expect((날[1] - 날[0]) / 86_400_000).toBeGreaterThanOrEqual(7);
+  }
+});
+
+it("올리면 안 되는 글을 약관이 정하고 금지한다 — 스토어가 사용자 글이 있는 앱에 요구한다", () => {
+  const t = 글(<Terms />);
+  for (const 말 of ["욕설, 혐오 표현", "음란·폭력적", "제7조 제3항에 해당하는 게시물을 올리거나", "괴롭히거나 협박하는 행위"]) expect(t).toContain(말);
+});
+
+it("화면 오류를 보낸다는 것도 적는다", () => {
+  expect(글(<Privacy />)).toContain("화면에 오류가 났을 때의 오류 내용");
+  expect(서버원문("app/core/errors")).not.toContain("SessionLocal");     // 메모리에만 둔다고 적은 대로
+});
