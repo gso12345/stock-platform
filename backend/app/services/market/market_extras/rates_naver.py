@@ -1,10 +1,13 @@
 """네이버에서 받는 금리 — 목록 API, 지표 API, 시장지표 페이지(HTML)."""
 import os
-import httpx
-from app.core.http import SSL
 from concurrent.futures import ThreadPoolExecutor as _ThreadPool
+
+import httpx
+
 from app.core.backoff import 쉼표
-from .diagnosis import 금리쉼표, _응답_남기기
+from app.core.http import SSL
+
+from .diagnosis import _응답_남기기, 금리쉼표
 
 
 def _fetch_kr_rates_naver() -> "tuple[list, dict | None]":

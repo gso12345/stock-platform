@@ -9,14 +9,14 @@
 from datetime import datetime, timezone
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.main  # noqa: F401  — 모든 표를 Base 에 올린다
 from app.db.database import Base
-from app.models.user import User
 from app.models.stock import Portfolio, PortfolioItem, Watchlist, WatchlistItem
-from helpers import 한몸
+from app.models.user import User
 
 A = 한몸("app.api.routes.admin")
 
@@ -120,7 +120,7 @@ class Test보유종목:
         assert 결과[0] == ("T00", 12)
 
     def test_이름이_비어_있으면_종목_목록에서_채운다(self, db, monkeypatch):
-        monkeypatch.setattr("app.services.listings.ticker_service.get_kr_db",
+        monkeypatch.setattr(한몸("app.services.listings.ticker_service"), "get_kr_db",
                             lambda: [{"s": "005930.KS", "c": "005930", "n": "삼성전자"}])
         보유(db, 사람(db, "가"), [("기본", "005930", "KR", "")])
         assert A.get_popular_stocks(basis="portfolio", db=db, _=None)[0]["name"] == "삼성전자"

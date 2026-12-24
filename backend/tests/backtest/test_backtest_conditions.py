@@ -20,9 +20,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-
-from app.services.backtest.backtest_engine import BacktestEngine, backtest_engine as E, 조건문제, 지표열
 from helpers import 한몸
+
+from app.services.backtest.backtest_engine import BacktestEngine, 조건문제, 지표열
+from app.services.backtest.backtest_engine import backtest_engine as E
 
 
 def 봉(닫는값들, 시=None, 고=None, 저=None, 시작=date(2024, 1, 2), 주말빼기=True):

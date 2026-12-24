@@ -9,10 +9,12 @@
 import inspect
 
 import pytest
+from helpers import 한몸
 
 from app.api.routes.admin.system import get_runtime
-from app.services import scheduler
 from app.services.market import watched
+
+scheduler = 한몸("app.services.scheduler")
 
 
 @pytest.fixture
@@ -66,7 +68,7 @@ class Test백그라운드_상태:
     def test_구현이_실제_태스크_목록을_읽는다(self):
         # 고정값을 돌려주면 화면은 늘 정상으로 보인다
         src = inspect.getsource(get_runtime)
-        assert "scheduler._tasks" in src
+        assert "백그라운드._tasks" in src
 
 
 class Test운영_판단에_필요한_값:
@@ -172,6 +174,7 @@ class Test진단_정보:
     def test_뉴스는_언론사별로_실패를_기록한다(self):
         # '아시아경제만 나온다'를 화면에서 바로 확인할 수 있어야 한다
         import inspect as _i
+
         from app.services import news_service
         src = _i.getsource(news_service._fetch_all_feeds)
         assert 'health.record_fail(f"뉴스:{source}"' in src

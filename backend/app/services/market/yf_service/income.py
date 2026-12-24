@@ -1,10 +1,11 @@
 """손익계산서 읽기 — 야후가 줄 이름을 바꾸거나 뺀 것을 메우고, 매출·EPS 의 연간 흐름을 낸다."""
 from __future__ import annotations
+
 import math
 from typing import Optional
-from app.core.utils import safe_float as _safe
-from app.core.lazy_modules import pd
 
+from app.core.lazy_modules import pd
+from app.core.utils import safe_float as _safe
 
 #: 연간 재무 흐름(4년 매출·EPS 막대와 3년 성장률)이 줄에 붙는 칸. fin_at 은 받은 때
 흐름_칸 = ("fin_years", "rev_hist", "eps_hist", "rev_cagr_3y", "eps_cagr_3y", "eps_basis", "fin_at", "fin_v")

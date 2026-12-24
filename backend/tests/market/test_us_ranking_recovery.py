@@ -17,11 +17,12 @@ import time
 from datetime import date
 
 import pytest
+from helpers import 한몸
 
 from app.core import health
 from app.core.cache import cache
-from app.services.market import price_fetcher as pf
-from helpers import 한몸
+
+pf = 한몸("app.services.market.price_fetcher")
 
 rs = 한몸("app.services.market.ranking_service")
 
@@ -250,7 +251,7 @@ class Test알던_시가총액을_지킨다:
         cache.delete("price:ZZTEST")
 
     def test_인기_SP500_갱신도_지킨다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         monkeypatch.setattr(settings, "FINNHUB_API_KEY", "", raising=False)
         cache.set("price:AAPL", {"symbol": "AAPL", "price": 200.0, "market_cap": 3 * 10**12}, 60)
@@ -304,7 +305,7 @@ class Test관리자_화면에_남긴다:
 
     def test_메모리가_모자라_건너뛰면_그것도_남긴다(self, monkeypatch):
         """여유가 늘 모자라면 해외 순위가 영영 안 서는데, 로그에만 남았다"""
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         health.reset()
         불림: list = []
 
@@ -336,6 +337,7 @@ class Test거래량을_모르면_거래_순위에서_뺀다:
 def 사진DB(tmp_path, monkeypatch):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
     from app.db import database
     from app.models.stock import RankingSnapshot
     엔진 = create_engine(f"sqlite:///{tmp_path}/사진.db")
@@ -378,6 +380,7 @@ def _지난순위() -> dict:
 
 def _읽기(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, "US")
@@ -434,7 +437,7 @@ class Test마지막_순위를_남긴다:
     def test_장중_재시작이면_인기_SP500_갱신도_남긴_순위부터_깐다(self, 사진DB, monkeypatch):
         """장중에 다시 뜨면 시작 갱신은 인기·S&P500 쪽이다(refresh_us_stocks).
         그쪽도 표를 쌓기 전에 남긴 순위를 깔아야 시가총액이 지켜진다"""
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         rs._순위사진_쓰기("US", _지난순위())
         새값 = {"NVDA": 190.0, "AAPL": 220.0, "MSFT": 460.0,
@@ -760,7 +763,7 @@ class Test나스닥_챙기기:
 
     def test_장중_시작_경로도_전종목을_챙긴다(self, 나스닥새로, monkeypatch):
         """장중에 다시 뜨면 인기·S&P500 갱신이 먼저 돈다 — 거기서도 챙겨야 첫 화면부터 선다"""
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         물음: list = []
         monkeypatch.setattr(rs.httpx, "get", lambda url, **k: 물음.append(url) or _나스닥응답(200, _나스닥()))
@@ -883,8 +886,10 @@ class Test첫_바퀴:
         assert {r["symbol"] for r in cache.get(rs.US_ROWS_CK)} == set(있는것) and rs.전종목_채움()
 
     def test_덜_찼으면_장이_닫혀도_10분마다_훑는다(self):
-        import ast, inspect, textwrap
-        from app.services import scheduler as S
+        import ast
+        import inspect
+        import textwrap
+        S = 한몸("app.services.scheduler")
         본문 = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(S.periodic_refresh))))
         자리 = 본문[본문.index("미국닫힘 ="):본문.index("_미국순위표_돌리기()")]
         assert "전종목_채움()" in 자리 and "(not 미국닫힘 or 덜참) and counter % 60 == 30" in 자리
@@ -918,6 +923,7 @@ def _전종목_다시뜸(monkeypatch) -> None:
 
 def _남은_전종목(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
@@ -1146,6 +1152,7 @@ class Test전종목_표를_남긴다:
         """옛 판의 '다 찼다' 는 훑던 자리가 목록 끝에 닿았다는 뜻이라, 앞쪽에서 빠진 종목이 있어도 그렇게 적혀 있다"""
         self._남기고_다시_뜨기(monkeypatch, _전종목())
         from sqlalchemy.orm import Session
+
         from app.models.stock import RankingSnapshot
         with Session(전종목새로) as db:
             줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
@@ -1156,7 +1163,7 @@ class Test전종목_표를_남긴다:
         assert not rs.전종목_채움() and len(rs._확인한것) == 400, "있는 종목은 다시 안 묻고 빠진 것만 채운다"
 
     def test_인기_SP500_갱신도_표를_쌓기_전에_깐다(self, 전종목새로, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         self._남기고_다시_뜨기(monkeypatch, _전종목())
         monkeypatch.setattr(settings, "FINNHUB_API_KEY", "", raising=False)
@@ -1206,7 +1213,7 @@ class Test이벤트_루프를_안_붙잡는다:
 
     def test_장중_갱신(self, 사진DB, monkeypatch):
         import threading
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         새값 = [f"ZE{i}" for i in range(rs.US_MIN_ROWS)]
         monkeypatch.setattr(rs, "us_universe", lambda: 새값)
@@ -1232,7 +1239,8 @@ class Test이벤트_루프를_안_붙잡는다:
     def test_둘이_같이_쌓아도_서로_지우지_않는다(self, 사진DB, monkeypatch):
         """워커 스레드로 옮겼으니 나스닥 목록을 쌓는 쪽과 시세를 쌓는 쪽이 겹칠 수 있다 — 둘 다 읽고 나서 따로 담으면
         뒤에 담은 쪽만 남는다"""
-        import threading, time
+        import threading
+        import time
         monkeypatch.setattr(rs, "us_universe", lambda: ["NVDA", "AAPL", "MSFT", "TSLA"])
         cache.set("price:NVDA", {"symbol": "NVDA", "name": "NVIDIA", "price": 190.0, "regular_time": T1}, 60)
         읽었다, 진짜쌓기 = threading.Event(), rs._표에_쌓기

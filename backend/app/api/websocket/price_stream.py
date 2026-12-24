@@ -1,6 +1,6 @@
 """
 WebSocket — 캐시에서만 읽음 (네트워크 호출 없음)
-데이터 갱신은 scheduler.py가 담당
+데이터 갱신은 services/scheduler/ 가 담당
 
 연결이 열려 있는 동안 그 종목을 watched 레지스트리에 등록한다. 스케줄러는
 그 목록만 빠르게 갱신하므로, 여기서 등록을 빠뜨리면 해당 종목은 실시간이
@@ -12,11 +12,13 @@ import ipaddress
 import json
 import logging
 import time
+
 from fastapi import WebSocket, WebSocketDisconnect
+
 from app.core.cache import cache
 from app.core.rate_limit_key import 제한열쇠
-from app.services.market.yf_service.symbols import INDEX_NAMES
 from app.services.market import watched
+from app.services.market.yf_service.symbols import INDEX_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -168,6 +170,7 @@ def 구독할_짝들(심볼들: list, 시장들: list) -> list[tuple[str, str]]:
     다 받은 상장 목록에 없는 종목은 뺀다(상장됐나 가 False — 목록이 덜 찼거나 ETF 면 모르니 둔다). 이 목록이 곧
     스케줄러가 바깥(네이버·야후)에 묻는 '갱신 대상'(watched)이 된다. 시장이 모자라면 US 로 본다(예전 그대로)."""
     import re
+
     from app.api.routes.stocks._common import _SYMBOL_PATTERN
     from app.services.listings.ticker_service import 상장됐나
     꼴 = re.compile(_SYMBOL_PATTERN)

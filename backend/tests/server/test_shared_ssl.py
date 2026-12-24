@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers import 한몸
 
 APP = Path(__file__).resolve().parents[2] / "app"
 #: 클라이언트를 만드는 것들 — httpx.get 등도 속으로 하나 만든다
@@ -72,9 +73,9 @@ def 짓기세기(monkeypatch):
 
 def test_실제_호출에서_인증서를_다시_읽지_않는다(짓기세기):
     from app.core.http import SSL  # noqa: F401 — 미리 지어 둔다
-    from app.services.market import price_fetcher as pf
-    from app.services import news_service as ns
+    pf = 한몸("app.services.market.price_fetcher")
     from app.api.routes import search
+    from app.services import news_service as ns
 
     짓기세기["n"] = 0
 

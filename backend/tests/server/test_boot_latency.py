@@ -25,11 +25,13 @@
 """
 import asyncio
 import inspect
+
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
-from app.main import app
 from app.api.routes import dashboard as D
+from app.main import app
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +126,7 @@ class Test놀다_깨면_바로_갱신한다:
 
     @staticmethod
     def _루프소스() -> str:
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         return inspect.getsource(scheduler.periodic_refresh)
 
     def test_쉬는중_표시를_남긴다(self):

@@ -2,11 +2,13 @@
 import logging
 import threading
 import time
-from app.core.cache import cache
+
 from app.core import memory
+from app.core.cache import cache
+
 from . import us_state
-from .common import ALLOWED_CATEGORIES, _DB_다시읽기_초, US_SNAPSHOT_EVERY, _순위사진_쓰기
-from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금, _확인한것, 전종목_채움, US_SORTED_TTL
+from .common import _DB_다시읽기_초, ALLOWED_CATEGORIES, US_SNAPSHOT_EVERY, _순위사진_쓰기
+from .us_state import US_ROWS_CK, US_ROWS_TTL, US_SORTED_TTL, _표_잠금, _확인한것, 전종목_채움
 from .us_table import _표에_쌓기
 
 log = logging.getLogger(__name__)
@@ -190,6 +192,7 @@ def _전종목_남기기(rows: list[dict]) -> bool:
           "v": 전종목_판}
     try:
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import RankingSnapshot
         db = SessionLocal()

@@ -7,7 +7,7 @@
 서버 쪽에서는 더 나쁘다 — 주소가 있으니 '사진 있는 기사' 로 세어
 필터를 통과시키는데 화면에서는 안 보인다. 세는 것과 보이는 것이 어긋난다.
 """
-from app.services.news_service import _이미지주소, _safe_url
+from app.services.news_service import _safe_url, _이미지주소
 
 
 class Test이미지주소:
@@ -47,6 +47,7 @@ class Test이미지주소:
 class Test기사에_붙는_주소:
     def test_기사_이미지가_https로_들어온다(self, monkeypatch):
         import httpx
+
         import app.services.news_service as ns
 
         monkeypatch.setattr(ns, "_extract_thumbnail",

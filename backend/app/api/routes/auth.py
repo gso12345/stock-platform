@@ -23,12 +23,7 @@ from app.core.cache import cache
 from app.core.config import settings
 from app.core.deps import require_user
 from app.core.oauth import PROVIDERS, make_username, parse_userinfo
-from app.core.security import (
-    create_access_token,
-    decode_token,
-    hash_password,
-    verify_password,
-)
+from app.core.security import create_access_token, decode_token, hash_password, verify_password
 from app.db.database import get_db
 from app.models.user import User
 

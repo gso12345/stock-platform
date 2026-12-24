@@ -19,6 +19,7 @@ def _fetch_kr_bonds_pykrx() -> "tuple[list, dict | None, list]":
     """
     try:
         import datetime
+
         from app.core import pykrx_light
         krx_bond = pykrx_light.bond()
 

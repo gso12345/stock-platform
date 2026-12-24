@@ -25,9 +25,10 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
-from app.main import app
 from app.core.cache import cache
+from app.main import app
 
 
 class _요청:
@@ -56,7 +57,9 @@ class _빈종목:
 class Test제한_범위:
     def test_모든_제한기가_길_단위로_센다(self):
         import sys
+
         from slowapi import Limiter
+
         import app.api.routes.stocks  # noqa: F401  — 종목 길을 다 올린다
         제한기들 = {}
         for 이름, 모듈 in list(sys.modules.items()):
@@ -223,9 +226,9 @@ class Test차트_값:
 # ── 4) 시장이 들어간 열쇠 ─────────────────────────────────────
 class Test시장_열쇠:
     def test_열쇠마다_시장이_다르면_다르다(self):
-        from app.services.fundamentals.fundamentals_service import 지표열쇠, 재무열쇠
         from app.api.routes.stocks.analyst import 실적열쇠, 투자의견열쇠
         from app.api.routes.stocks.metrics import 지표추이열쇠, 컨센서스열쇠
+        from app.services.fundamentals.fundamentals_service import 재무열쇠, 지표열쇠
         for f in (지표열쇠, 재무열쇠, 실적열쇠, 투자의견열쇠, 지표추이열쇠, 컨센서스열쇠):
             assert f("AAPL", "US") != f("AAPL", "KR"), f.__name__
             assert "US" in f("AAPL", "US"), f.__name__
@@ -240,7 +243,7 @@ class Test시장_열쇠:
         """예전엔 뒤에서 못 받아도 '지난 값과 합친 것(= 지난 값)' 을 지금 시각으로 DB 에 다시 써, 30일 된 값이
         '24시간 안의 신선한 값' 으로 둔갑했다"""
         import app.main as M
-        from app.db.database import SessionLocal, Base, engine
+        from app.db.database import Base, SessionLocal, engine
         from app.models.stock import ForecastsCache
         Base.metadata.create_all(engine)
         옛때 = datetime.utcnow() - timedelta(days=3)
@@ -268,7 +271,7 @@ class Test시장_열쇠:
 class Test상장_확인:
     @pytest.fixture
     def 목록(self, monkeypatch):
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(T, "상장_확인", True)
         monkeypatch.setattr(T, "_kr_db", [{"s": f"{i:06d}.KS", "c": f"{i:06d}"} for i in range(1, 1201)]
                             + [{"s": "0193W0.KQ", "c": "0193W0"}])
@@ -324,8 +327,8 @@ class Test상장_확인:
 class Test실시간_구독:
     @pytest.fixture(autouse=True)
     def _비우기(self):
-        from app.services.market import watched
         from app.api.websocket import price_stream as PS
+        from app.services.market import watched
         watched.비우기(); PS._ip_구독수.clear()
         yield
         watched.비우기(); PS._ip_구독수.clear()
@@ -362,15 +365,16 @@ class Test실시간_구독:
 
     def test_구독할_짝을_거른다(self, monkeypatch):
         from app.api.websocket.price_stream import 구독할_짝들
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(T, "상장됐나", lambda s, m: False if s == "GONE" else None)
         짝 = 구독할_짝들(["AAPL", "AAPL", "..", "-X", "005930", "SPY", "BRK.B", "GONE", "현금", "MSFT"],
                        ["US", "US", "US", "US", "kr", "ETF", "US", "US", "KR", "JP"])
         assert 짝 == [("AAPL", "US"), ("005930", "KR"), ("SPY", "ETF"), ("BRK.B", "US")]
 
     def test_연결을_넘겨도_구독_상한에_걸리면_닫는다(self, client, monkeypatch):
-        from app.api.websocket import price_stream as PS
         from starlette.websockets import WebSocketDisconnect
+
+        from app.api.websocket import price_stream as PS
         PS._ip_구독수["testclient"] = PS.MAX_SUBS_PER_IP
         monkeypatch.setattr(PS, "_접속주소", lambda ws: "testclient")
         with pytest.raises(WebSocketDisconnect) as e:
@@ -385,9 +389,11 @@ def 알림DB(monkeypatch):
     """진짜 SQL(메모리 SQLite)로 알림 표 — 사람마다 고르게 고르는 것은 대역으로 못 본다"""
     import importlib
     import pkgutil
+
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
+
     import app.db.database as D
     import app.models as 모델들
     from app.db.database import Base
@@ -417,6 +423,7 @@ class Test알림_상한:
 
     def test_꺼진_것을_다시_켤_때도_상한(self, 알림DB):
         from fastapi import HTTPException
+
         from app.api.routes import alerts as R
         from app.models.stock import PriceAlert
         _알림들(알림DB, 7, R.최대_알림수)
@@ -444,6 +451,7 @@ class Test알림_상한:
     def test_꺼진_것이_많이_쌓여도_켜진_것을_다_센다(self, 알림DB):
         """예전엔 순서 없이 120줄만 꺼내 그 안에서 셌다 — 꺼진 것이 앞을 채우면 상한을 넘겨 걸 수 있었다"""
         from fastapi import HTTPException
+
         from app.api.routes import alerts as R
         _알림들(알림DB, 7, 200, 켜짐=False)
         _알림들(알림DB, 7, R.최대_알림수, 시작=500)
@@ -468,8 +476,8 @@ class Test알림_상한:
 
 class Test알림_고르게:
     def test_한_사람이_회차를_채우지_못한다(self, 알림DB, monkeypatch):
-        from app.services import alert_checker as A
         from app.models.stock import PriceAlert
+        from app.services import alert_checker as A
         monkeypatch.setattr(A, "한회차_최대", 31)
         _알림들(알림DB, 1, 100)                       # 예전 빈틈으로 100개를 켜 둔 사람
         _알림들(알림DB, 2, 1)
@@ -504,7 +512,7 @@ class Test알림_고르게:
         assert ("Z2S0", "US") in A.켜진_알림종목()
 
     def test_값이_안_온_종목은_10분_쉰다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         S._알림시세_쉼[("해외", "GONE")] = time.time()
         _, 해외 = S._알림_받을종목([("GONE", "US"), ("AAPL", "US")], True, True, lambda k: None)
         assert 해외 == ["AAPL"]
@@ -513,7 +521,7 @@ class Test알림_고르게:
         assert 해외 == ["GONE"]
 
     def test_받았는데_값이_없으면_쉬게_한다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.services import alert_checker as A
         monkeypatch.setattr(S.market_hours, "kr_session", lambda *a: "closed")
         monkeypatch.setattr(S.market_hours, "us_session", lambda *a: "regular")
@@ -563,8 +571,8 @@ class Test상한사전:
         assert list(d) == ["d", "b", "e"]
 
     def test_끝없이_늘던_사전들(self):
-        from app.core.bounded_dict import 상한사전
         from app.core import backoff
+        from app.core.bounded_dict import 상한사전
         from app.services.fundamentals import kr_quarterly
         assert isinstance(kr_quarterly.못쓴까닭, 상한사전) and kr_quarterly.못쓴까닭.최대 <= 5000
         b = backoff.쉼표()
@@ -589,6 +597,7 @@ class Test종목_꼴:
 
     def test_종목_길도_알림도_같은_꼴(self, client):
         from pydantic import ValidationError
+
         from app.api.routes import alerts as R
         assert client.get("/api/v1/stocks/US/-X/disclosures").status_code == 422
         assert client.get("/api/v1/stocks/US/BRK.B/disclosures").status_code == 200
@@ -620,7 +629,7 @@ class Test서명_키:
             security.SECRET_KEY = 원래키
 
     def test_환경변수로_넣었나(self, monkeypatch):
-        from app.core.config import settings, _PLACEHOLDER
+        from app.core.config import _PLACEHOLDER, settings
         monkeypatch.setattr(settings, "SECRET_KEY", _PLACEHOLDER)
         assert settings.secret_key_from_env() is False
         monkeypatch.setattr(settings, "SECRET_KEY", "진짜-비밀")

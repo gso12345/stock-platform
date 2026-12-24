@@ -4,7 +4,6 @@
 """
 import random
 
-
 DEMO_PRICES = {
     # 미국 — 2026-05-30 기준 근사값
     "AAPL":  {"symbol":"AAPL", "name":"Apple Inc.",           "price":211.45,"change":1.23,  "change_rate":0.59,  "volume":52341000,"market_cap":3190000000000,"currency":"USD","high":212.10,"low":209.80,"open":210.50,"prev_close":210.22},

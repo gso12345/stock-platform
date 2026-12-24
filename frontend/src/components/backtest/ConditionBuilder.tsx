@@ -133,7 +133,7 @@ interface Props {
   onChange: (g: ConditionGroup) => void;
 }
 
-/** 한 묶음에 담을 수 있는 조건 수 — 서버(backtest.py 조건최대)와 같다. 넘으면 서버가 422 로 막는다 */
+/** 한 묶음에 담을 수 있는 조건 수 — 서버(routes/backtest/schemas.py 조건최대)와 같다. 넘으면 서버가 422 로 막는다 */
 export const 조건최대 = 20;
 
 export function ConditionBuilder({ label, color = "blue", group, onChange }: Props) {

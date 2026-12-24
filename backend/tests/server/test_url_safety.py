@@ -10,9 +10,9 @@
 import pytest
 from fastapi import HTTPException
 
-from app.services.news_service import _safe_url
 from app.api.routes.admin.banners import _safe_link_url
 from app.api.routes.community._common import _validate_uploaded_image
+from app.services.news_service import _safe_url
 
 
 # ── 뉴스 링크·이미지 (외부 RSS) ────────────────────────────────

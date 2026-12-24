@@ -343,7 +343,8 @@ class Test유니버스가_시한_안에_끝난다:
     def test_10년치_한_종목이_충분히_빠르다(self):
         """316종목 ÷ 동시 5 = 63묶음. 한 종목이 0.3초를 넘으면 계산만으로
         19초가 넘어가고, 시세 받는 시간을 더하면 시한을 넘는다."""
-        import time, random
+        import random
+        import time
         random.seed(5)
         값, v = [], 100.0
         for _ in range(2520):

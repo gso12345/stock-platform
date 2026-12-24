@@ -35,6 +35,7 @@ S 상위 5% · A 20% · B 50% · C 80% · D 95% · F 그 아래. 예전처럼 �
 않는다(grade_note). 분포가 아직 없으면(서버가 처음 뜬 직후) 점수 구간으로 매긴다.
 """
 from __future__ import annotations
+
 import base64
 import bisect
 import math
@@ -612,7 +613,8 @@ async def collect_quant_metrics(symbol: str, market: str, fetch_ohlcv: bool = Tr
 
     밑줄로 시작하는 칸 — _v(지표판), _sector(업종), _자본잠식(자본 0 이하)."""
     import asyncio
-    from app.services.fundamentals.fundamentals_service import get_fundamentals, get_financials
+
+    from app.services.fundamentals.fundamentals_service import get_financials, get_fundamentals
     from app.services.market.yf_service import yf_service
 
     loop = asyncio.get_running_loop()

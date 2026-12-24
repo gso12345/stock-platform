@@ -5,7 +5,6 @@ from typing import Optional
 
 from app.core.lazy_modules import np, pd
 
-
 #: 기간이 없는 지표 → 표의 열
 _고정열 = {
     "MACD": "macd", "MACD_SIGNAL": "macd_signal", "MACD_HIST": "macd_hist",
@@ -107,7 +106,7 @@ class BacktestEngine:
         """거래비용 — 0.001 이면 0.1%. 살 때도 팔 때도 뗀다.
 
         금액자리 — 자산 곡선 값을 반올림할 소수 자리(기본 0, 원 단위). None 이면 자르지 않는다. 미국 종목을 달러로
-        돌려 그날 환율로 원화로 바꿀 때(routes/backtest._원화로) 1달러 단위로 자르면 1달러(약 1,400원) 안쪽이 틀어져,
+        돌려 그날 환율로 원화로 바꿀 때(routes/backtest/prices.py _원화로) 1달러 단위로 자르면 1달러(약 1,400원) 안쪽이 틀어져,
         넣은 1,000만 원이 첫날 9,999,502원으로 적혔다(시험).
 
         평가시작 — 'YYYY-MM-DD'. **지표는 받은 자료 전부로 만들고, 매매와

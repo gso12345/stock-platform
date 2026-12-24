@@ -12,7 +12,9 @@ import pytest
 from app.services.market import yahoo_financials as 야후재무
 from app.services.screening import service as S
 from app.services.screening import sources
-from app.services.screening.table import 만들기, 원천표, 요약_묵음, 최근칸
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.columns import 요약_묵음, 최근칸
+from app.services.screening.table.history import 원천표
 
 환율표 = {"EUR": 1.2, "DKK": 0.15, "JPY": 0.0065, "TWD": 0.03, "INR": 0.011}
 
@@ -256,6 +258,7 @@ class Test_표:
     def test_장부를_어느_돈으로_쓰나(self, monkeypatch):
         """예상치가 어느 돈인지 안 적혀 오면 이것으로 가린다 — 카바처럼 종목별 야후 줄이 없는 달러 회사의 예상치가 비었다"""
         import asyncio
+
         from app.services.fundamentals import fundamentals_service as FS
         sec = 원천표("us_sec", {"SAP": {"revenue": 50e9, "earnings": 10e9}, "AAPL": {"revenue": 1.0}})
         def 줄(칸):

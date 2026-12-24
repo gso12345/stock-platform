@@ -1,8 +1,10 @@
 """해외 순위표에 쌓기 — 대상 종목, 시세를 표의 줄로, 알던 값 지키기."""
 import logging
+
 from app.core.cache import cache
 from app.services.market.yf_service.symbols import SP500_SYMBOLS
-from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금, US_MIN_ROWS, _주식수로_시총
+
+from .us_state import US_MIN_ROWS, US_ROWS_CK, US_ROWS_TTL, _주식수로_시총, _표_잠금
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +29,7 @@ def us_universe() -> list[str]:
     목록을 못 받았으면(내장 182개로 떨어진 상태) 예전처럼 335개로 돈다 —
     적은 목록으로 도는 것과 아예 안 나오는 것 중에는 전자가 낫다.
     """
-    from app.services.scheduler import POPULAR_US
+    from app.services.scheduler.stocks import POPULAR_US
 
     """대표 ETF 를 앞줄에 함께 둔다.
 

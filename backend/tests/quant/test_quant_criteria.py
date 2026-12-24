@@ -23,8 +23,7 @@ import pytest
 from app.services.quant import quant_percentile_service as QP
 from app.services.quant import quant_score as QS
 from app.services.screening import service as S
-from app.services.screening.table import 스크리닝표
-
+from app.services.screening.table.table import 스크리닝표
 
 # ── 가짜 스크리닝 표 ─────────────────────────────────────────────
 
@@ -449,7 +448,7 @@ class Test성장은_3년_연평균도:
 @pytest.fixture
 def 빈_분포():
     from app.core.cache import cache
-    from app.db.database import SessionLocal, Base, engine
+    from app.db.database import Base, SessionLocal, engine
     from app.models.stock import QuantPercentileCache
     Base.metadata.create_all(engine)
 
@@ -521,9 +520,10 @@ class Test라우트:
 
     def test_종목_퀀트_점수가_순위_기준_충분도를_낸다(self, 분포, monkeypatch):
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.core.cache import cache
+
         from app.api.routes.stocks import _common as C
+        from app.core.cache import cache
+        from app.main import app
 
         async def 모으기(symbol, market, fetch_ohlcv=True):
             return {"_v": QS.지표판, "_sector": "기술", "per": 12.0, "pbr": 1.5, "roe": 25.0, "roa": 10.0,
@@ -700,7 +700,8 @@ class Test시세_지표는_표에서:
         assert 줄["return_6m"] == round((종가.iloc[-1] / 여섯달전 - 1) * 100, 2)
 
     def test_표가_1년_시세_줄의_새_칸을_싣는다(self):
-        from app.services.screening.table import 만들기, 원천표
+        from app.services.screening.table.build import 만들기
+        from app.services.screening.table.history import 원천표
         시세 = 원천표("us_px", {"AAA": {"return_6m": 12.0, "ma200_dev": 3.5, "volatility": 28.0, "at": 1.0}})
         r = 만들기("US", [{"symbol": "AAA", "price": 90.0, "market_cap": 2.0}], [], {"us_px": 시세}).한줄("AAA")
         assert (r["return_6m"], r["ma200_dev"], r["volatility"]) == (12.0, 3.5, 28.0)
@@ -712,7 +713,7 @@ class Test시세_지표는_표에서:
     def test_옛_판_1년_시세_줄은_먼저_다시_받는다(self, monkeypatch):
         """새 칸이 없는 줄 — 받은 지 20시간이 안 됐어도 먼저 다시 받는다(안 그러면 배포 뒤 하루 가까이 국내 1년 수익률이 빈다)"""
         from app.services.screening import sources
-        from app.services.screening.table import 만들기
+        from app.services.screening.table.build import 만들기
         물음 = []
         monkeypatch.setattr(sources, "미국_시세흐름", lambda 심볼들: 물음.append(list(심볼들)) or {
             s: {"rsi": 50.0, "at": time.time()} for s in 심볼들})
@@ -767,8 +768,8 @@ class Test배포_직후_반쪽:
           "revenue_growth": 6.0, "mom_6_1": 9.0, "ma200_dev": 5.0, "volatility": 25.0}
 
     def _준비(self, monkeypatch, 새것, 남긴것):
-        from app.core.cache import cache
         from app.api.routes.stocks import _common as C
+        from app.core.cache import cache
         from app.services.quant import quant_store
         남김 = []
 
@@ -789,10 +790,11 @@ class Test배포_직후_반쪽:
         그것으로 곧바로 답하고(가치가 빈 반쪽으로 매기지 않는다), 새 값은 뒤에서 받는다. 메모리에도 지난 값으로
         두어, 뒤에서 받은 것이 반쪽이면 그것으로 빈칸을 채운다(비교 시험과 같다)"""
         from fastapi.testclient import TestClient
-        from app.core.cache import cache
-        from app.main import app
+
         from app.api.routes.stocks import quant as R
         from app.api.routes.stocks._common import 퀀트지표_담기
+        from app.core.cache import cache
+        from app.main import app
         남김 = self._준비(monkeypatch, self.반쪽, self.다_모은것)
         미룸 = []
         monkeypatch.setattr(R, "_퀀트지표_뒤로미루기", lambda s, m, ck: 미룸.append(ck))
@@ -807,6 +809,7 @@ class Test배포_직후_반쪽:
 
     def test_한_종목_다_모은_것은_남기고_메모리에_둔다(self, monkeypatch):
         from fastapi.testclient import TestClient
+
         from app.core.cache import cache
         from app.main import app
         남김 = self._준비(monkeypatch, self.다_모은것, None)
@@ -817,6 +820,7 @@ class Test배포_직후_반쪽:
 
     def test_한_종목_남긴_것도_없으면_반쪽_그대로(self, monkeypatch):
         from fastapi.testclient import TestClient
+
         from app.main import app
         self._준비(monkeypatch, self.반쪽, None)
         d = TestClient(app).get("/api/v1/stocks/US/QZB/quant-score").json()
@@ -824,16 +828,17 @@ class Test배포_직후_반쪽:
 
     def test_비교_DB_의_묵은_값은_메모리에도_두어_뒤에서_받은_반쪽이_채운다(self, monkeypatch):
         from fastapi.testclient import TestClient
-        from app.core.cache import cache
-        from app.main import app
+
         from app.api.routes.stocks import quant as R
         from app.api.routes.stocks._common import 퀀트지표_담기
+        from app.core.cache import cache
+        from app.main import app
         self._준비(monkeypatch, self.반쪽, self.다_모은것)
         미룸 = []
         monkeypatch.setattr(R, "_퀀트지표_뒤로미루기", lambda s, m, ck: 미룸.append(ck))
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
         from app.core.security import create_access_token
+        from app.db.database import Base, SessionLocal, engine
+        from app.models.user import User
         Base.metadata.create_all(engine)
         db = SessionLocal()
         me = db.query(User).filter(User.email == "퀀트기준2@test").first()

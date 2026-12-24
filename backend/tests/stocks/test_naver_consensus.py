@@ -97,14 +97,15 @@ class _표:
 @pytest.fixture
 def 손님(monkeypatch):
     from fastapi.testclient import TestClient
-    from app.main import app
+
+    import app.core.http as H
     import app.main as M
+    from app.api.routes.stocks import metrics as R
     from app.core import fetchcache
     from app.core.cache import cache
-    from app.db.database import SessionLocal, Base, engine
+    from app.db.database import Base, SessionLocal, engine
+    from app.main import app
     from app.models.stock import ForecastsCache
-    from app.api.routes.stocks import metrics as R
-    import app.core.http as H
 
     Base.metadata.create_all(engine)
     종목들 = ("NV0001", "NV0002", "NVUS1")
@@ -191,8 +192,8 @@ class Test라우트:
         assert 올해["eps_90d_ago"] == 777.0, "이번에 안 온 칸은 옛 판으로 메운다"
         # 새 판으로 담겼다 — 다음 요청은 다시 받지 않는다
         n = len(불림["네이버"])
-        from app.core.cache import cache
         from app.api.routes.stocks.metrics import 컨센서스열쇠
+        from app.core.cache import cache
         cache.delete(컨센서스열쇠("NV0002", "KR"))
         assert c.get("/api/v1/stocks/KR/NV0002/forecasts").json()["_판"] == 2
         assert len(불림["네이버"]) == n

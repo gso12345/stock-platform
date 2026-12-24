@@ -1,6 +1,8 @@
 """비율 — 배당수익률, 장부 돈과 시세 돈이 다른 회사(TSMC·토요타 …)의 PBR·PSR·기업가치 배수 바로잡기."""
 from __future__ import annotations
+
 from typing import Optional
+
 from app.core.utils import safe_float as _safe
 
 

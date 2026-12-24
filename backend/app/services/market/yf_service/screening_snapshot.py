@@ -1,13 +1,15 @@
 """스크리닝 사진 — 시장마다 마지막으로 찍은 줄들. 서버가 다시 떠도 쓰게 DB(ScreeningSnapshot)에도 남긴다."""
 from __future__ import annotations
+
 import math
 import os
 import threading
 import time
+
 from app.services.market.yahoo_crumb import 되는중인가 as 요약_되는중인가
+
 from .income import 흐름_칸
 from .screening_row import 스크리닝줄_판
-
 
 # ── 스크리닝 사진 (YFinanceService.스크리닝_전체 참고) ──────────
 #: 시장 → (줄들, 찍은 시각)
@@ -62,6 +64,7 @@ def _사진_읽기(market: str) -> "tuple[list, float] | None":
     """DB 에 남겨 둔 사진. 없거나 너무 오래됐거나 못 읽으면 None."""
     try:
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import ScreeningSnapshot
         db = SessionLocal()
@@ -85,6 +88,7 @@ def _사진_남기기(market: str, 줄들: list) -> None:
         return
     try:
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import ScreeningSnapshot
         깨끗 = [{k: (None if isinstance(v, float) and not math.isfinite(v) else v) for k, v in r.items()}

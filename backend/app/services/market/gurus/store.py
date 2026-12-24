@@ -3,9 +3,11 @@
 여기 값(_자료·_티커표·_분할증거·_수익률)은 통째로 바꿔 끼운다. 다른 파일은 들여오지 말고 store._자료 처럼 거쳐 읽는다 —
 들여오면(from .store import _자료) 바꿔 끼우기 전의 옛것을 계속 본다."""
 from __future__ import annotations
+
 import logging
 import threading
 from datetime import datetime
+
 from .people import _대가
 
 log = logging.getLogger(__name__)

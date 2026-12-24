@@ -48,9 +48,10 @@ class Test계정삭제:
         실험 표가 빠져 탈퇴한 사람의 데이터가 남았다. 표가 새로 생겨도 여기서
         걸린다."""
         assert "회원지우기(db, user)" in _코드만(_함수("delete_user"))
-        from app.services.account_delete import 치우는_칸
+        import app.models.community
+        import app.models.stock  # noqa: F401
         from app.db.database import Base
-        import app.models.stock, app.models.community, app.models.user  # noqa: F401
+        from app.services.account_delete import 치우는_칸
         안지움 = []
         for t in Base.metadata.sorted_tables:
             for c in t.columns:

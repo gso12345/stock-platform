@@ -1,10 +1,11 @@
 """두 분기 견주기와 주식 분할 — 주식 수가 딱 N배면 더 산 것이 아니라 분할한 것이다."""
 from __future__ import annotations
+
 import math
 import statistics
+
 from . import store
 from .tickers import 이름열쇠
-
 
 #: 이만큼 안 바뀐 주식 수는 '유지'(반올림·소수점 주식)
 유지폭 = 0.005

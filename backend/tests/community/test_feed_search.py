@@ -224,6 +224,7 @@ def 임시DB(tmp_path):
     """글 몇 개만 든 진짜 DB. 채워넣기는 소스를 읽는 것으로는 못 지킨다."""
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
     from app.db.database import Base
     from app.models.community import StockPost
 
@@ -261,6 +262,7 @@ def 임시DB(tmp_path):
 @pytest.fixture
 def 앱():
     from fastapi.testclient import TestClient
+
     from app.main import app
     return TestClient(app)
 

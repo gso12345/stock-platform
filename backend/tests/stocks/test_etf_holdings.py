@@ -29,9 +29,9 @@ import re
 import httpx
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.services.market import etf_holdings as 보유
-from helpers import 한몸
 
 # 구조 검사는 모듈로 import 하지 않고 파일로 읽는다
 _소스 = (pathlib.Path(__file__).resolve().parents[2]
@@ -225,7 +225,7 @@ class Test국내_섹터_읽기:
 
     def test_앱의_업종_이름과_같은_말을_쓴다(self):
         """스크리닝·투자 대가의 업종 이름(나스닥업종_한글)과 같은 말 — 화면마다 다르면 다른 것으로 읽힌다"""
-        from app.services.screening.table import 나스닥업종_한글
+        from app.services.screening.table.columns import 나스닥업종_한글
         assert set(보유.국내섹터_한글.values()) - {"분류 없음"} <= set(나스닥업종_한글.values())
 
     def test_모르는_코드는_그대로_같은_이름은_더한다(self):
@@ -695,13 +695,13 @@ class Test잇기:
             ("NVDA", "US"), ("AAPL", "US"), ("", None), ("", None)]
 
     def test_DB_를_못_읽어도_죽지_않는다(self, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_us_db", lambda: 1 / 0)
         assert 보유._아는종목() == (set(), set())
 
     def test_종목_DB_를_새로_받지_않는다(self, monkeypatch):
         """get_kr_db() 는 비어 있으면 바깥에서 받아 온다 — 보유비중 한 번 보려고 그러면 안 된다"""
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_kr_db", lambda: pytest.fail("국내 종목 DB 를 새로 받으려 했다"))
         monkeypatch.setattr(ts, "_kr_db", [{"c": "005930", "s": "005930.KS", "m": "KR"}])
         monkeypatch.setattr(ts, "get_us_db", lambda: [{"s": "NVDA", "m": "US"}, {"s": "SPY", "m": "ETF"},
@@ -714,6 +714,7 @@ class Test잇기:
 @pytest.fixture
 def client(monkeypatch):
     from fastapi.testclient import TestClient
+
     from app.api.routes.stocks import _common as _공용
     from app.core.cache import cache
     from app.main import app

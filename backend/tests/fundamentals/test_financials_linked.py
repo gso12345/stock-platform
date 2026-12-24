@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from app.services.fundamentals import fundamentals_service as FS
 from app.services.screening import service as S
-from app.services.screening.table import 만들기, 원천표
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.history import 원천표
 
 #: 미국 SEC 일괄 원천의 한 줄 — 네 해 매출·두 해 EPS, 그해·지난해 이익, 그해 현금흐름·재무상태
 _SEC = {"revenue": 120.0, "earnings": 12.0, "earnings_prev": 10.0, "op_income": 18.0, "op_income_prev": 12.0,

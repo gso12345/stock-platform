@@ -1,13 +1,15 @@
 """표 → 분류별 해외 순위."""
 import logging
 import threading
+
 from app.core.cache import cache
+
 from . import us_state
 from .common import ALLOWED_CATEGORIES
-from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금, US_MIN_ROWS, US_SORTED_TTL
-from .us_table import _us_rows_from_cache, _build_us_rows, _표에_쌓기
 from .us_nasdaq import 나스닥_분류
 from .us_saved import US_SNAPSHOT_MIN_ROWS, _순위사진_남기기, 해외순위_사진_불러오기
+from .us_state import US_MIN_ROWS, US_ROWS_CK, US_ROWS_TTL, US_SORTED_TTL, _표_잠금
+from .us_table import _build_us_rows, _us_rows_from_cache, _표에_쌓기
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,7 @@ def _미국_하루시작(t: int) -> int:
     바꾸지 않고 '하루의 시작' 하나와 견준다 — 6천 줄을 매번 변환하면 0.15
     CPU 에서 그것만으로 눈에 띄게 걸린다."""
     from datetime import datetime, timezone
+
     from app.services.market.market_hours import _et_now
     뉴욕 = _et_now(datetime.fromtimestamp(t, timezone.utc))
     return int(뉴욕.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
@@ -103,7 +106,7 @@ def _형제_묶음(rows: list[dict]) -> dict[str, list[str]]:
 def _sort_us(rows: list[dict], category: str, 장거름: bool = True, 묶음: dict | None = None) -> list[dict]:
     """미국 순위 하나. 장거름=False 면 이미 한 장으로 거른 줄을 받은 것이다
     (_미국순위_모두_담기 가 일곱 가지를 만들며 한 번만 거른다). 묶음 — 한 회사의 여러 종류(없으면 여기서 묶는다)"""
-    from app.services.market.share_classes import 숨길것, 보일이름
+    from app.services.market.share_classes import 보일이름, 숨길것
     if 묶음 is None:
         묶음 = _형제_묶음(rows)
     숨길 = 숨길것(묶음)

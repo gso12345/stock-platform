@@ -1,11 +1,12 @@
 """네 목록의 표 읽기 — 수요예측 결과·일정, 공모주 청약, 신규상장."""
 from __future__ import annotations
+
 import re
 import time
 from datetime import timedelta
-from .values import 새규칙_시작, _수, _경쟁률, _퍼센트, _범위, _날짜, _기간, _iso, _d
-from .source import 쪽_쉼, _경로받기
 
+from .source import _경로받기, 쪽_쉼
+from .values import _d, _iso, _경쟁률, _기간, _날짜, _범위, _수, _퍼센트, 새규칙_시작
 
 #: 수요예측은 두 쪽이다 — 결과(o=r1: 기관경쟁률·의무보유확약)와 일정(o=r: 수요예측일·
 #: 밴드·확정공모가·공모금액). 처음에는 o=r 을 결과로 알고 읽었는데, 배포해 보니 그

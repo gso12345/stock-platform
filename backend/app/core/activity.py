@@ -40,7 +40,7 @@ import hashlib
 import os
 import re
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 
 ONLINE_WINDOW = 5 * 60  # 5분
@@ -83,8 +83,9 @@ def _today() -> str:
 def _load_db_base() -> None:
     """모듈 로드 시 DB에서 최근 방문자 기준값 로드 — 재시작 후 오늘 수치 보존"""
     try:
-        from app.db.database import engine
         from sqlalchemy import text
+
+        from app.db.database import engine
         with engine.connect() as conn:
             rows = conn.execute(
                 text("SELECT key, value FROM system_settings WHERE key LIKE 'visitors_%'")
@@ -249,8 +250,9 @@ def get_visitor_trend(days: int = 30) -> list[dict]:
 
     if to_flush:
         try:
-            from app.db.database import engine
             from sqlalchemy import text
+
+            from app.db.database import engine
             with engine.connect() as conn:
                 for date_str, count in to_flush.items():
                     conn.execute(
@@ -273,8 +275,9 @@ def get_visitor_trend(days: int = 30) -> list[dict]:
     # DB에서 전체 날짜 데이터 읽기
     db_data: dict[str, int] = {}
     try:
-        from app.db.database import engine
         from sqlalchemy import text
+
+        from app.db.database import engine
         with engine.connect() as conn:
             rows = conn.execute(
                 text("SELECT key, value FROM system_settings WHERE key LIKE 'visitors_%'")

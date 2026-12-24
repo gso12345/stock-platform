@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine, text
 
 import app.main as M
@@ -211,8 +212,25 @@ class Test길_붙이기:
         """주소·차례·꼬리표·문서가 하나라도 다르면 안 된다."""
         from fastapi import APIRouter, FastAPI
         from fastapi.routing import APIRoute
-        from app.api.routes import (admin, alerts, auth, backtest, clienterr, community, dashboard, dm, gurus, ipo,
-                                    portfolio, push, screening, search, stocks, watchlist)
+
+        from app.api.routes import (
+            admin,
+            alerts,
+            auth,
+            backtest,
+            clienterr,
+            community,
+            dashboard,
+            dm,
+            gurus,
+            ipo,
+            portfolio,
+            push,
+            screening,
+            search,
+            stocks,
+            watchlist,
+        )
         종목 = APIRouter(prefix="/stocks", tags=["종목"])
         for 조각 in (stocks.price, stocks.quant, stocks.metrics, stocks.news, stocks.analyst, stocks.flows, stocks.valuation):
             종목.include_router(조각.router)
@@ -237,6 +255,7 @@ class Test길_붙이기:
     def test_시험에서_의존성을_바꿔_끼울_수_있다(self):
         """dependency_overrides 는 앱에 묶인다 — 베낀 길도 이 앱의 것을 봐야 한다."""
         from fastapi.testclient import TestClient
+
         from app.core.deps import get_current_user
         M.app.dependency_overrides[get_current_user] = lambda: (_ for _ in ()).throw(RuntimeError("바꿔낀것"))
         try:
@@ -295,6 +314,7 @@ class Test깨어있기:
 class Test쓰레기_청소:
     def test_뜰_때_읽은_것은_다시_훑지_않는다(self):
         import gc
+
         from app.core import memory
         try:
             assert memory.얼리기() > 50_000
@@ -304,6 +324,6 @@ class Test쓰레기_청소:
 
     def test_시작_프리페치가_라이브러리를_읽은_뒤에_얼린다(self):
         import inspect
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         글 = inspect.getsource(scheduler.run_startup_prefetch)
         assert 글.index("refresh_us_indices()") < 글.index("memory.얼리기") < 글.index("startup_jobs = []")

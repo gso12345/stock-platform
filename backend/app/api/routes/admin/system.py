@@ -151,8 +151,8 @@ def get_rates_diagnosis(_: User = Depends(require_admin)):
         은 대부분의 통계가 막혀 있다 — ecos.bok.or.kr 에서 무료로 받는다.
     """
     from app.core.config import settings as _s
-    from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.market.market_extras.diagnosis import 금리진단
+    from app.services.market.market_extras.kr_rates import get_kr_rates
     지금값 = get_kr_rates()
     키 = getattr(_s, "BOK_API_KEY", "sample") or "sample"
     return {
@@ -201,16 +201,19 @@ def get_runtime(_: User = Depends(require_admin)):
     Render 알림 메일이나 사용자 제보로 뒤늦게 알았다. 지금 무엇이 돌고 있고
     자원을 얼마나 쓰는지 한 화면에서 보이게 한다."""
     from app.core import activity, cpu, health, libmem, memory
-    from app.services import news_service, scheduler
+    from app.services import news_service
     from app.services.listings import ticker_service
     from app.services.market import market_hours, watched
+    from app.services.scheduler import periodic as 주기갱신
+    from app.services.scheduler import prefetch as 선제캐싱
+    from app.services.scheduler import tasks as 백그라운드
 
     used_mb = memory.rss_mb()
     limit_mb = memory.MEMORY_LIMIT_MB
     cache_stats = cache.stats()
 
     tasks = []
-    for t in scheduler._tasks:
+    for t in 백그라운드._tasks:
         err = None
         if t.done() and not t.cancelled():
             e = t.exception()
@@ -262,11 +265,11 @@ def get_runtime(_: User = Depends(require_admin)):
         "watched": watched_stats,
         "idle": {
             "seconds":   round(idle_sec),
-            "paused":    idle_sec > scheduler.IDLE_PAUSE_SEC,
-            "pause_after_sec": scheduler.IDLE_PAUSE_SEC,
+            "paused":    idle_sec > 주기갱신.IDLE_PAUSE_SEC,
+            "pause_after_sec": 주기갱신.IDLE_PAUSE_SEC,
         },
         "news": _news_status(),
-        "heavy_prefetch": scheduler.HEAVY_PREFETCH,
+        "heavy_prefetch": 선제캐싱.HEAVY_PREFETCH,
         # 최근 성공/실패 이력 — '언제 마지막으로 성공했는지'가 없어서
         # 문제를 찾는 데 매번 오래 걸렸다
         "health": health.snapshot(),

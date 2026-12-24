@@ -12,6 +12,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from sqlalchemy import event
 
 from app.core.cache import cache
@@ -20,7 +21,6 @@ from app.db.database import SessionLocal, engine
 from app.main import app
 from app.models.community import StockComment, StockPost, StockPostPollVote, UserProfile
 from app.models.user import User
-from helpers import 한몸
 
 C = 한몸("app.api.routes.community")
 
@@ -183,14 +183,14 @@ class Test나오는_값은_그대로:
 class Test이름표는_기다리지_않는다:
     def test_읽는_중이면_내장_목록으로(self, monkeypatch):
         """재시작 직후 상장 목록을 아직 못 읽었으면, 피드가 그 자리에서 DB·KRX 를 읽던 것을 안 한다"""
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "_kr_db", [])
         monkeypatch.setattr(ts, "ensure_kr_loaded", lambda: pytest.fail("피드가 상장 목록 읽기를 기다렸다"))
         monkeypatch.setattr(C, "_kr_이름표", None)
         assert C._kr_name("005930") == "삼성전자"       # 내장 목록에 있다
 
     def test_다_읽으면_그_목록으로(self, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "_kr_db", [{"s": "123450.KQ", "n": "새 종목", "c": "123450"}])
         monkeypatch.setattr(C, "_kr_이름표", None)
         assert C._kr_name("123450") == "새 종목"

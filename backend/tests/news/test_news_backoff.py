@@ -12,10 +12,9 @@
 from concurrent.futures import Future
 
 import pytest
-
+from helpers import 한몸
 
 from app.services import news_service as ns
-from helpers import 한몸
 
 
 def _fastapi있나() -> bool:

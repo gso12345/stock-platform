@@ -1,51 +1,86 @@
 # 맨 앞이어야 한다 — 힙 나눔 상한은 이미 만들어진 힙에는 소급되지 않는다.
 # 아래 import 들이 스레드 풀과 커넥션 풀을 만들기 시작하면 늦는다.
 from app.core.memory import 힙나눔_제한
+
 힙나눔_제한()
 
-from contextlib import asynccontextmanager  # noqa: E402
-import asyncio  # noqa: E402
-from fastapi import FastAPI, WebSocket, Query, Request
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Query, Request, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.middleware import SlowAPIMiddleware
-from app.core.rate_limit_key import 제한열쇠
-from app.core.body_limit import 본문크기제한
 from slowapi.errors import RateLimitExceeded
-from app.core.config import settings
-from app.db.database import Base, engine
-from app.api.routes import dashboard, stocks, screening, backtest, watchlist, search, auth, portfolio, admin as admin_routes
-from app.api.routes import community
-from app.api.routes import clienterr
-from app.api.routes import alerts
-from app.api.routes import ipo as ipo_routes
-from app.api.routes import gurus as guru_routes
-from app.api.routes import push as push_routes
-from app.api.routes import dm as dm_routes
-from app.models.user import User  # noqa: F401  — Base.metadata가 users 테이블을 인식하도록
-from app.models.stock import (  # noqa: F401  — 테이블 생성 보장
-    Portfolio, PortfolioItem, FundamentalsCache, FinancialsCache,
-    AnalystCache, ForecastsCache, DisclosuresCache, DartCorpMapCache,
-    QuantScoreWeight, QuantPercentileCache, KrTicker, UsTicker,
-    MetricsHistoryCache, PriceAlert, PortfolioSnapshot, PortfolioTrade,
-    EarningsCache,
-)
-from app.models.community import StockPost, StockPostLike, StockComment, StockCommentLike, UserProfile, UserFollow, StockPostPollVote, SitePopup, Report  # noqa: F401
-from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 기록 테이블 생성 보장
-from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 사용 통계 테이블 생성 보장
-from app.models.push import PushSubscription, PushKey  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
-from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
+from slowapi.middleware import SlowAPIMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+
 from app.api.fast_include import 길_붙이기
+from app.api.routes import admin as admin_routes
+from app.api.routes import (
+    alerts,
+    auth,
+    backtest,
+    clienterr,
+    community,
+    dashboard,
+    portfolio,
+    screening,
+    search,
+    stocks,
+    watchlist,
+)
+from app.api.routes import dm as dm_routes
+from app.api.routes import gurus as guru_routes
+from app.api.routes import ipo as ipo_routes
+from app.api.routes import push as push_routes
+from app.api.websocket.price_stream import MAX_STREAM_SYMBOLS, stream_indices, stream_prices
+from app.core.body_limit import 본문크기제한
+from app.core.config import settings
+from app.core.rate_limit_key import 제한열쇠
 from app.core.redact import 로그에_걸기
-from app.api.websocket.price_stream import stream_prices, stream_indices, MAX_STREAM_SYMBOLS
+from app.db.database import Base, engine
+from app.models.admin_log import AdminLog  # noqa: F401  — 관리자 행위 기록 테이블 생성 보장
+from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
+from app.models.community import (  # noqa: F401
+    Report,
+    SitePopup,
+    StockComment,
+    StockCommentLike,
+    StockPost,
+    StockPostLike,
+    StockPostPollVote,
+    UserFollow,
+    UserProfile,
+)
+from app.models.push import PushKey, PushSubscription  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
+from app.models.stock import (  # noqa: F401  — 테이블 생성 보장
+    AnalystCache,
+    DartCorpMapCache,
+    DisclosuresCache,
+    EarningsCache,
+    FinancialsCache,
+    ForecastsCache,
+    FundamentalsCache,
+    KrTicker,
+    MetricsHistoryCache,
+    Portfolio,
+    PortfolioItem,
+    PortfolioSnapshot,
+    PortfolioTrade,
+    PriceAlert,
+    QuantPercentileCache,
+    QuantScoreWeight,
+    UsTicker,
+)
+from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 사용 통계 테이블 생성 보장
+from app.models.user import User  # noqa: F401  — Base.metadata가 users 테이블을 인식하도록
 from app.services.scheduler import start_background_tasks
 
-import logging
 logging.basicConfig(level=logging.INFO)
 # 바깥에 보낸 요청의 주소를 통째로 적는다 — 주소에는 인증키가 들어 있는 곳이 있다. 실패는 부른 쪽이 따로 적는다
 for _이름 in ("httpx", "httpcore"):
@@ -96,8 +131,9 @@ def _표_준비() -> list[str]:
     """DB 의 표·칸·인덱스를 지금 코드에 맞춘다. 못 한 것들을 돌려준다(없으면 모두 됐다).
 
     뜰 때마다 하지 않는다 — 표 모양이 지난번과 같으면(app/db/schema_stamp.py) 건너뛴다."""
-    from sqlalchemy import inspect, text
     import re as _re
+
+    from sqlalchemy import inspect, text
     못한것: list[str] = []
 
     def _못함(글: str) -> None:
@@ -436,7 +472,8 @@ def _뒤늦은_손질() -> None:
     # 1) 기존 portfolio_items 중 portfolio_id가 없는(=다중 포트폴리오 도입 이전) 항목을
     #    사용자별 "기본 포트폴리오"로 일괄 편입
     from app.db.database import SessionLocal
-    from app.models.stock import Portfolio as _Portfolio, PortfolioItem as _PortfolioItem
+    from app.models.stock import Portfolio as _Portfolio
+    from app.models.stock import PortfolioItem as _PortfolioItem
     mdb = SessionLocal()
     try:
         orphan_user_ids = [
@@ -487,6 +524,7 @@ def _서명키_준비(담긴키: "str | None") -> None:
     from app.core import security as _security
     try:
         import secrets as _secrets
+
         from sqlalchemy import text as _text
         if 담긴키:
             _security.SECRET_KEY = 담긴키
@@ -637,7 +675,8 @@ async def _오류_남기고_500(request: Request, exc: Exception):
 
 def _DB연결문제(exc: BaseException) -> bool:
     """연결이 끊겼거나 못 잡은 것인가 — 쿼리가 틀린 것(ProgrammingError 등)과 가른다."""
-    from sqlalchemy.exc import OperationalError, TimeoutError as 풀시간초과, DBAPIError
+    from sqlalchemy.exc import DBAPIError, OperationalError
+    from sqlalchemy.exc import TimeoutError as 풀시간초과
     if isinstance(exc, (OperationalError, 풀시간초과)):
         return True
     return isinstance(exc, DBAPIError) and bool(getattr(exc, "connection_invalidated", False))
@@ -685,7 +724,7 @@ class ActivityMiddleware(BaseHTTPMiddleware):
         # 헬스체크는 사람의 사용이 아니다 — 이걸로 '사용 중'을 판단하면
         # 아무도 안 보는데도 백그라운드 갱신이 계속 돈다
         if request.url.path not in ("/health", "/"):
-            from app.core.activity import touch_request, mark_visit
+            from app.core.activity import mark_visit, touch_request
             touch_request()
 
             누구 = None

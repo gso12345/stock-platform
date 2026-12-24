@@ -10,7 +10,7 @@ def _종목이름들(심볼들: list[str], 시장: str) -> dict[str, str]:
     try:
         from app.services.listings import ticker_service as ts
         if 시장 == "KR":
-            표 = {str(r.get("c") or "").upper(): r.get("n") for r in (ts._kr_db or ts.KR_TICKERS_BUILTIN)}
+            표 = {str(r.get("c") or "").upper(): r.get("n") for r in ts.들고있는_국내()}
             return {s: 표.get(s.split(".")[0].upper()) or s for s in 심볼들}
         표 = {str(r.get("s") or "").upper(): r.get("n") for r in ts.get_us_db()}
         #: 한국어 별칭(애플·엔비디아…)이 있으면 그걸로 — 앱의 다른 화면과 같은 이름

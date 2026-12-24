@@ -1,8 +1,8 @@
 """일봉 — 기간 이름, 더 긴 일봉에서 잘라 쓰기, 표(DataFrame)를 화면이 쓰는 목록으로."""
 from __future__ import annotations
+
 from app.core.cache import cache
 from app.core.lazy_modules import pd
-
 
 #: 야후 기간 이름에 없어 시작 날짜로 받는 기간 — 이름 → 오늘부터 거슬러 갈 날수(get_ohlcv)
 날짜로받는기간 = {"15y": 5479}

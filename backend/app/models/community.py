@@ -1,6 +1,18 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, UniqueConstraint, Index, LargeBinary
-from sqlalchemy.orm import relationship, backref, deferred
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import backref, deferred, relationship
 from sqlalchemy.sql import func
+
 from app.db.database import Base
 
 

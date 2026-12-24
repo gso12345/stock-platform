@@ -108,8 +108,10 @@ NAVER_연간 = "https://m.stock.naver.com/api/stock/{코드}/finance/annual"
 
 async def _네이버_여럿(코드들: list[str], 동시: int) -> dict[str, dict]:
     import httpx
+
     from app.core.http import SSL
-    from app.services.market.price_fetcher import NAVER_HEADERS, _fetch_naver_one
+    from app.services.market.price_fetcher import NAVER_HEADERS
+    from app.services.market.price_fetcher.naver_stocks import _fetch_naver_one
     sem = asyncio.Semaphore(동시)
     out: dict[str, dict] = {}
     async with httpx.AsyncClient(timeout=10, headers=NAVER_HEADERS, verify=SSL) as cl:
@@ -303,6 +305,7 @@ def 시세흐름_지표(종가들: list[float]) -> dict:
     if len(종가들) < 15:
         return {}
     import pandas as pd
+
     from app.services.market.yf_service.screening_row import _rsi14
     from app.services.quant.quant_score import compute_momentum_volatility
     끝 = 종가들[-1]
@@ -395,7 +398,9 @@ def 국내_ETF() -> dict[str, dict] | None:
     """국내 상장 ETF 전부 — 사용자: "스크리닝에 안나오는 종목들 나오도록 해줘". 스크리닝 ETF 탭이 손으로 적은 23곳뿐
     이었다(국내는 KODEX 200 등 넷). 못 받으면 None"""
     import json
+
     import httpx
+
     from app.core.http import SSL
     시작 = time.time()
     try:

@@ -14,7 +14,6 @@ import pytest
 
 from app.services.listings import us_listing as ul
 
-
 # ── 실제 파일 모양 ────────────────────────────────────────────
 # NASDAQ Trader 심볼 디렉터리. 파이프 구분, 머리글 한 줄,
 # 마지막에 컬럼 수가 안 맞는 'File Creation Time' 꼬리줄이 붙는다.

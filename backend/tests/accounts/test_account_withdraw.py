@@ -9,16 +9,16 @@
 """
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from sqlalchemy import event
 
-from app.main import app
-from app.db.database import Base, engine, SessionLocal
 from app.core.security import create_access_token, hash_password
-from app.models.user import User
-from app.models import stock as S
+from app.db.database import Base, SessionLocal, engine
+from app.main import app
 from app.models import community as C
+from app.models import stock as S
+from app.models.user import User
 from app.services.account_delete import 회원지우기
-from helpers import 한몸
 
 이름들 = ["wd_me_x", "wd_other_x", "wd_social_x", "wd_admin_x"]
 
@@ -305,5 +305,6 @@ def test_이미_배포된_users_표에도_탈퇴일_칸을_붙인다():
     """create_all 은 기존 표의 칸을 안 건드린다. 안 붙이면 배포 직후 users 를
     읽는 모든 요청(로그인 포함)이 'no such column' 으로 깨진다."""
     import inspect as 검사
+
     from app import main as M
     assert '_add_col_if_missing("users", "withdrawn_at"' in 검사.getsource(M)

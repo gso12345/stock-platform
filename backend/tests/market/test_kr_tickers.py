@@ -24,9 +24,11 @@ import logging
 import sys
 
 import pytest
+from helpers import 한몸
 
 from app.core import pykrx_light
-from app.services.listings import ticker_service as ts
+
+ts = 한몸("app.services.listings.ticker_service")
 
 
 def _새프로세스에서(본문: str) -> str:
@@ -308,7 +310,7 @@ class TestDB_저장:
         불린것 = []
         monkeypatch.setattr(ts, "_load_kr_from_db", lambda: (불린것.append("db"), True)[1])
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        monkeypatch.setitem(ts.__dict__, "_db_rows_at", None)
+        monkeypatch.setattr(ts, "_db_rows_at", None)
         ts._load_kr_from_pykrx()
         assert 불린것[0] == "db"
 
@@ -317,7 +319,7 @@ class TestDB_저장:
         불린것 = []
         monkeypatch.setattr(ts, "_load_kr_from_db", lambda: (불린것.append("db"), True)[1])
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=60))
         ts._load_kr_from_pykrx()
         assert 불린것 == ["db"], "신선한 DB 가 있는데 외부를 불렀다"
 
@@ -326,7 +328,7 @@ class TestDB_저장:
         불린것 = []
         monkeypatch.setattr(ts, "_load_kr_from_db", lambda: (불린것.append("db"), True)[1])
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60))
         ts._load_kr_from_pykrx()
         assert "직접" in 불린것
 
@@ -340,7 +342,7 @@ class TestDB_저장:
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
         from app.core import memory
         monkeypatch.setattr(memory, "usage_ratio", lambda: 0.99)
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60))
         ts._load_kr_from_pykrx()
         assert 불린것 == ["직접"]
 
@@ -413,7 +415,7 @@ class Test폴백_순서:
         for 이름 in ("_load_kr_from_pykrx_only", "_load_kr_from_fdr"):
             monkeypatch.setattr(ts, 이름,
                                 (lambda n: lambda: (불린것.append(n), True)[1])(이름))
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60))
         ts._load_kr_from_pykrx()
         assert 불린것 == ["직접"], \
             f"갱신에 무거운 경로를 썼다: {불린것} — 12시간마다 120MB 스파이크가 난다"
@@ -531,6 +533,7 @@ class Test컬럼_확장_마이그레이션:
         """create_all 은 없는 테이블만 만든다. 이미 VARCHAR(10) 으로 배포된
         컬럼은 ALTER 로 늘려야 한다 — 그게 없으면 배포해도 계속 실패한다."""
         import inspect as _i
+
         from app.main import _표_준비
         src = _i.getsource(_표_준비)
         assert "_widen_col" in src, "컬럼 확장 마이그레이션이 없다"
@@ -553,7 +556,7 @@ class Test주기_갱신:
         불린것 = []
         monkeypatch.setattr(ts, "_kr_loaded", True)
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=60))
         assert ts.refresh_kr_tickers_if_stale() is False
         assert 불린것 == [], "신선한데도 밖으로 나갔다"
 
@@ -562,7 +565,7 @@ class Test주기_갱신:
         불린것 = []
         monkeypatch.setattr(ts, "_kr_loaded", True)
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(seconds=ts.KR_TICKER_TTL_SEC + 60))
         assert ts.refresh_kr_tickers_if_stale() is True
         assert 불린것 == ["직접"]
 
@@ -571,13 +574,14 @@ class Test주기_갱신:
         불린것 = []
         monkeypatch.setattr(ts, "_kr_loaded", False)
         monkeypatch.setattr(ts, "_load_kr_direct", lambda: (불린것.append("직접"), True)[1])
-        ts.__dict__["_db_rows_at"] = None
+        monkeypatch.setattr(ts, "_db_rows_at", None)
         assert ts.refresh_kr_tickers_if_stale() is False
         assert 불린것 == []
 
     def test_가벼운_경로만_쓴다(self, monkeypatch):
         """지난 목록이 이미 있는데 120MB 짜리 라이브러리를 부를 이유가 없다."""
-        import ast, inspect as _i
+        import ast
+        import inspect as _i
         tree = ast.parse(_i.getsource(ts.refresh_kr_tickers_if_stale))
         불린것 = {n.func.id for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
@@ -588,7 +592,7 @@ class Test주기_갱신:
         """_apply 가 데이터 나이를 갱신하지 않으면, 방금 받아왔는데도
         계속 '묵었다'고 판단해 매 주기마다 밖으로 나간다."""
         from datetime import datetime, timedelta
-        ts.__dict__["_db_rows_at"] = datetime.now() - timedelta(days=3)
+        monkeypatch.setattr(ts, "_db_rows_at", datetime.now() - timedelta(days=3))
         원래 = ts._kr_db, ts._kr_source
         try:
             ts._apply([{"s": "005930.KS", "n": "삼성전자", "x": "KOSPI", "m": "KR", "c": "005930"}],
@@ -599,14 +603,15 @@ class Test주기_갱신:
 
     def test_스케줄러가_주기적으로_부른다(self):
         import inspect as _i
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         src = _i.getsource(scheduler.periodic_refresh)
         assert "refresh_kr_tickers_if_stale" in src, "주기 작업에 붙어 있지 않다"
 
     def test_확인_주기가_TTL보다_촘촘하다(self):
         """확인 주기가 TTL 보다 길면 그만큼 늦게 갱신된다."""
-        import inspect as _i, re
-        from app.services import scheduler
+        import inspect as _i
+        import re
+        scheduler = 한몸("app.services.scheduler")
         src = _i.getsource(scheduler.periodic_refresh)
         블록 = src[:src.index("refresh_kr_tickers_if_stale")]
         n = int(re.findall(r"counter % (\d+) == 0", 블록)[-1])

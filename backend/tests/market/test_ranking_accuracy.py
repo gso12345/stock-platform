@@ -27,9 +27,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
-from helpers import 한몸
 
 rs = 한몸("app.services.market.ranking_service")
 
@@ -300,6 +300,7 @@ class Test장_시작_전:
 def 사진DB(tmp_path, monkeypatch):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
     from app.db import database
     from app.models.stock import RankingSnapshot
     엔진 = create_engine(f"sqlite:///{tmp_path}/사진.db")
@@ -332,6 +333,7 @@ def _다시_뜬_서버():
 
 def _남은것(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, "KR")
@@ -583,21 +585,21 @@ class Test해외는_한_장끼리만:
 
 class Test야후_체결시각:
     def test_마지막_체결_시각을_받아_온다(self):
-        from app.services.market import price_fetcher as P
+        P = 한몸("app.services.market.price_fetcher")
         assert "regularMarketTime" in P._YF_QUOTE_FIELDS
         out = P._parse_yf_quotes([{"symbol": "AAPL", "regularMarketPrice": 230.0,
                                    "regularMarketTime": 1_791_000_000}])
         assert out["AAPL"]["regular_time"] == 1_791_000_000
 
     def test_없으면_0(self):
-        from app.services.market import price_fetcher as P
+        P = 한몸("app.services.market.price_fetcher")
         out = P._parse_yf_quotes([{"symbol": "AAPL", "regularMarketPrice": 230.0}])
         assert out["AAPL"]["regular_time"] == 0
 
 
 class Test장중에도_표를_채운다:
     def test_인기_S_P500_갱신이_곧바로_표에_쌓인다(self, monkeypatch):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         from app.core.config import settings
         monkeypatch.setattr(settings, "FINNHUB_API_KEY", "", raising=False)
         cache.set("rank:us:상승률", [{"symbol": "OLD"}], 900)
@@ -620,7 +622,7 @@ class Test장중에도_표를_채운다:
         import ast
         import inspect
         import textwrap
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         본문 = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(S.periodic_refresh))))
         자리 = 본문[본문.index("미국닫힘 ="):본문.index("_미국순위표_돌리기()")]
         assert "not 미국닫힘" in 자리, "장중에 훑는 자리가 없다"

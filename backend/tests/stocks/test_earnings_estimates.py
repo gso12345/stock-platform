@@ -384,6 +384,7 @@ class Test네이버_해외목표가:
 
     def _묻기(self, 기호, 자동완성, 의견):
         import httpx
+
         from app.services.market import foreign_targets as 해외목표가
         self.물음 = []
 

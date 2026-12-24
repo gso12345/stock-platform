@@ -7,12 +7,12 @@ import asyncio
 
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.api.routes.stocks import metrics
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
 from app.services.market import yahoo_financials as 야후재무
-from helpers import 한몸
 
 Y = 한몸("app.services.market.yf_service")
 
@@ -113,6 +113,7 @@ class Test화면:
 
     def test_지표_추이의_매출과_이익률도(self, monkeypatch):
         from fastapi.testclient import TestClient
+
         from app.main import app
 
         def 받기(주소, 값들):

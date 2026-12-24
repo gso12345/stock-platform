@@ -35,6 +35,7 @@ import logging
 from datetime import date, timedelta
 
 import httpx
+
 from app.core.http import SSL
 
 log = logging.getLogger(__name__)

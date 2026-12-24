@@ -26,10 +26,10 @@ from numbers import Real
 from app.core.cache import cache
 from app.core.cpu import 낮은_우선순위
 from app.core.lazy_modules import pd
-from app.services.screening import sources, store
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.screening.table import (국내_ADR, 만들기, 스크리닝표, 원천표, 재무있음, 주식수_고침,
-                                           주식수_채움)
+from app.services.market.foreign_cap import 국내_ADR
+from app.services.screening import sources, store
+from app.services.screening.table import 만들기, 스크리닝표, 원천표, 재무있음, 주식수_고침, 주식수_채움
 
 log = logging.getLogger(__name__)
 

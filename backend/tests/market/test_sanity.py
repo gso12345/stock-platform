@@ -18,9 +18,9 @@
   · 값을 고치려 들지 않는가 (고칠 수 있으면 이상한 게 아니다)
 """
 import pytest
-
-from app.core import health, sanity  # noqa: E402
 from helpers import 한몸
+
+from app.core import health, sanity
 
 
 @pytest.fixture(autouse=True)
@@ -221,7 +221,7 @@ class Test화면에_붙어_있는가:
 
     def test_지수도_검사를_지난다(self):
         import inspect
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         본문 = inspect.getsource(S.refresh_kr_indices)
         assert "지수_확인" in 본문
 

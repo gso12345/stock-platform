@@ -10,12 +10,12 @@ import signal
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.websocket import price_stream as P
 from app.core.cache import cache
 from app.main import app
-from helpers import 한몸
 
 
 @pytest.fixture
@@ -386,7 +386,8 @@ class Test서버_오류:
             cache.delete("news:kr")
 
     def test_미국_순위는_한_번에_하나만_세운다(self, monkeypatch):
-        import threading, time as _t
+        import threading
+        import time as _t
         rs = 한몸("app.services.market.ranking_service")
         세움 = []
 
@@ -456,7 +457,7 @@ class Test서버_오류:
 
     def test_미국_순위_줄에_ETF_를_적는다(self, monkeypatch):
         """예전엔 순위에서 QQQ 를 누르면 /stocks/US/QQQ 로 열려 종목 상세가 ETF 를 못 알아봤다(재무제표 탭을 그렸다)"""
-        from app.services.listings import ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         rs = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(TS, "get_us_db", lambda: [{"s": "QQQ", "m": "ETF"}, {"s": "AAPL", "m": "Q"}])
         monkeypatch.setattr(rs, "us_universe", lambda: ["QQQ", "AAPL"])
@@ -551,6 +552,7 @@ class Test차트_원천:
         전체를 잃었다(점검)"""
         import numpy as np
         import pandas as pd
+
         from app.core.cache import cache
         Y = 한몸("app.services.market.yf_service")
 
@@ -576,6 +578,7 @@ class Test차트_원천:
     def _가짜_krx(monkeypatch, 이름표: dict, 목록: list):
         import numpy as np
         import pandas as pd
+
         from app.core import pykrx_light
         물음 = []
 
@@ -598,7 +601,7 @@ class Test차트_원천:
         return 물음
 
     def test_코스피100_은_아는_코드를_이름으로_맞춰_보고_바로_쓴다(self, monkeypatch):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         물음 = self._가짜_krx(monkeypatch, {"1034": "코스피 100"}, ["1001", "1028", "1034"])
         봉 = PF.fetch_pykrx_index_ohlcv("KOSPI100", "1mo")
         assert [b["close"] for b in 봉] == [10.5, 20.5]
@@ -608,21 +611,21 @@ class Test차트_원천:
 
     def test_코드의_이름이_다르면_목록에서_이름으로_찾는다(self, monkeypatch):
         """코드가 다른 지수를 가리키면(표가 바뀌었다면) 그 지수의 그래프가 나간다 — 이름이 맞을 때만 코드를 쓴다"""
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         물음 = self._가짜_krx(monkeypatch, {"1034": "코스피 50", "1099": "코스피100"}, ["1001", "1034", "1099"])
         PF.fetch_pykrx_index_ohlcv("KOSPI100", "1mo")
         assert ("봉", "1099") in 물음 and ("봉", "1034") not in 물음
 
     def test_띄어쓰기가_달라도_같은_이름(self, monkeypatch):
         """KRX 는 '코스피 200' 처럼 띄어 쓰기도 한다 — 예전엔 일봉을 이름으로만 찾아 띄어쓰기 하나로 못 찾았다"""
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         물음 = self._가짜_krx(monkeypatch, {"1028": "코스피 200"}, ["1001", "1028"])
         봉 = PF.fetch_pykrx_index_ohlcv("KOSPI200", "1mo")
         assert 봉 and ("봉", "1028") in 물음
         assert not any(q[0] == "목록" for q in 물음)
 
     def test_못_찾으면_빈_목록(self, monkeypatch):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         물음 = self._가짜_krx(monkeypatch, {}, ["1001"])
         assert PF.fetch_pykrx_index_ohlcv("KOSPI100", "1mo") == []
         assert not any(q[0] == "봉" for q in 물음)
@@ -632,7 +635,7 @@ class Test네이버_지수_일봉:
     """api.stock.naver.com 의 지수 일봉(확인: 코스피100 2014-11-17 부터 한 번에) — 읽기와 주소"""
 
     def test_읽기(self):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         줄들 = [
             {"localDate": "20261209", "closePrice": 6296.72, "openPrice": 6288.14, "highPrice": 6367.29,
              "lowPrice": 6269.89, "accumulatedTradingVolume": 55909, "foreignRetentionRate": 0.0},
@@ -650,7 +653,7 @@ class Test네이버_지수_일봉:
 
     def test_주소와_기간(self, monkeypatch):
         import datetime as dt
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         물음: list = []
 
         class 가짜응답:
@@ -680,7 +683,7 @@ class Test네이버_지수_일봉:
         assert PF.fetch_naver_index_ohlcv("SP500", "1y") == [], "국내 지수만"
 
     def test_못_받으면_빈손(self, monkeypatch):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
 
         class 막힘:
             def __init__(self, **k): pass

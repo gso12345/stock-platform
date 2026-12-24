@@ -16,9 +16,9 @@
 import inspect
 
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
-from helpers import 한몸
 
 community = 한몸("app.api.routes.community")
 
@@ -43,9 +43,16 @@ def 진짜DB(tmp_path):
     팔로우 — 7 이 100 을"""
     from sqlalchemy import create_engine, event
     from sqlalchemy.orm import sessionmaker
+
     from app.db.database import Base
-    from app.models.community import (StockPost, StockPostLike, StockComment, StockCommentLike,
-                                      StockPostPollVote, UserFollow)
+    from app.models.community import (
+        StockComment,
+        StockCommentLike,
+        StockPost,
+        StockPostLike,
+        StockPostPollVote,
+        UserFollow,
+    )
     엔진 = create_engine(f"sqlite:///{tmp_path}/t.db")
     Base.metadata.create_all(엔진, tables=[m.__table__ for m in (
         StockPost, StockPostLike, StockComment, StockCommentLike, StockPostPollVote, UserFollow)])

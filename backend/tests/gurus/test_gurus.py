@@ -306,6 +306,7 @@ class Test화면:
 
     def test_API(self, 자료):
         from fastapi.testclient import TestClient
+
         from app.main import app
         c = TestClient(app)
         r = c.get("/api/v1/gurus")
@@ -326,6 +327,7 @@ class Test화면:
 
     def test_API_가진대가와_길마다_분당_60번(self, 자료):
         from fastapi.testclient import TestClient
+
         from app.main import app
         c = TestClient(app)
         assert c.get("/api/v1/gurus/holders/AAPL").json()["holders"][0]["id"] == "ackman"
@@ -356,7 +358,7 @@ def test_처음_셋이_다_막히면_더_묻지_않는다(monkeypatch):
 
 
 def test_티커만_든_목록이면_13F_이름을_쓰고_같은_회사_종류는_하나로_센다(monkeypatch):
-    from app.services.listings import ticker_service as ts
+    ts = 한몸("app.services.listings.ticker_service")
     db = [{"s": f"Z{i:04d}", "n": f"Z{i:04d}", "m": "US"} for i in range(1000)]
     db += [{"s": "OXY", "n": "OXY", "m": "US"}, {"s": "GOOGL", "n": "GOOGL", "m": "US"},
            {"s": "GOOG", "n": "GOOG", "m": "US"}, {"s": "IVV", "n": "IVV", "m": "ETF"},
@@ -715,7 +717,7 @@ def test_다_훑은_반달은_못_찾았던_것을_다시_찾을_때_받지_않�
 
 
 def test_펀드는_결제불이행_설명으로_법인_꼬리는_떼고_한글_이름이_먼저(monkeypatch):
-    from app.services.listings import ticker_service as ts
+    ts = 한몸("app.services.listings.ticker_service")
     미국 = {"syms": {}, "strip": {}, "names": {}, "etf": set(), "full": True}
     assert g.보일이름("", {"name": "ISHARES TR", "cusip": "x"}, 미국, "ISHARES CORE S&P 500 ETF") == "iShares Core S&P 500 ETF"
     assert g.보일이름("", {"name": "INVESCO EXCH TRADED FD TR II", "cusip": "x"}, 미국,

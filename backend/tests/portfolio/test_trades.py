@@ -119,11 +119,13 @@ class Test한해_요약:
 def 손님(monkeypatch):
     import importlib
     import pkgutil
-    import app.models as 모델들
+
     from fastapi.testclient import TestClient
-    from app.main import app
+
+    import app.models as 모델들
     from app.core.deps import require_user
     from app.db.database import Base, get_db
+    from app.main import app
     from app.models.user import User
     for 칸 in pkgutil.iter_modules(모델들.__path__):
         importlib.import_module(f"app.models.{칸.name}")

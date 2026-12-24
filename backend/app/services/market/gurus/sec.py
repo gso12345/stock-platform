@@ -1,9 +1,9 @@
 """SEC 에서 받기 — 주소, 요청 사이 쉬기, 크기 상한."""
 from __future__ import annotations
+
 import json
 import threading
 import time
-
 
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 SUBMISSIONS_MORE_URL = "https://data.sec.gov/submissions/{name}"

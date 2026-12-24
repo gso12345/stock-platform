@@ -7,8 +7,8 @@
 import json
 
 import pytest
-from starlette.middleware.gzip import GZipMiddleware
 from helpers import 원문, 한몸
+from starlette.middleware.gzip import GZipMiddleware
 
 
 class Test압축:
@@ -50,8 +50,9 @@ class Test차트_응답:
     def _부르기(self, monkeypatch, 키, 주소):
         import fastapi.routing as 라우팅
         from fastapi.testclient import TestClient
-        from app.main import app
+
         from app.core.cache import cache
+        from app.main import app
 
         if 키.startswith("ohlcv_gz:"):
             # 종목 차트는 눌린(gzip) JSON 바이트를 담아 두고 그대로 내보낸다(한 겹 캐시)
@@ -347,10 +348,12 @@ class Test깨어날때:
     def 기록(self, monkeypatch):
         """시작 프리페치가 부르는 것들을 가짜로 바꾸고 부른 순서를 남긴다."""
         import asyncio
-        from app.services import scheduler as S, news_service
+
+        from app.services import news_service
+        S = 한몸("app.services.scheduler")
         market_extras = 한몸("app.services.market.market_extras")
         ranking_service = 한몸("app.services.market.ranking_service")
-        from app.services.listings import ticker_service
+        ticker_service = 한몸("app.services.listings.ticker_service")
         순서: list[str] = []
 
         def 비동기(이름, 걸림=0.0):
@@ -417,6 +420,7 @@ class Test깨어날때:
         """lifespan 이 끝난 뒤에야 포트가 열린다. 그 사이에 무거운 일이
         먼저 돌면 0.15 CPU 를 나눠 쓰느라 포트가 30초 넘게 늦게 열렸다."""
         import asyncio
+
         from app.main import app
         S, 순서 = 기록
         monkeypatch.setattr(S, "STARTUP_WARM_DELAY", 0.6)
@@ -455,8 +459,9 @@ class Test피드_읽기:
         assert not 어긴곳, f"피드읽기 를 안 쓰는 곳: {어긴곳}"
 
     def test_결과는_예전과_같다(self):
-        from app.services.news_service import 피드읽기, _clean_text
         import feedparser
+
+        from app.services.news_service import _clean_text, 피드읽기
         xml = ("<?xml version='1.0' encoding='utf-8'?><rss version='2.0'><channel><title>t</title>"
                "<item><title>삼성전자 주가 &amp; 반도체</title><link>https://e.com/1</link>"
                "<description><![CDATA[<p>요약 <b>굵게</b></p><script>alert(1)</script><style>p{}</style>"
@@ -476,6 +481,7 @@ class Test피드_읽기:
     def test_종목_뉴스는_시한을_두고_받는다(self, monkeypatch):
         """feedparser.parse(주소) 로 받으면 시한이 없어 스레드가 영영 묶인다."""
         import inspect
+
         from app.api.routes.stocks import news as N
         본문 = inspect.getsource(N)
         i = 본문.index("def _fetch_kr():")
@@ -541,6 +547,7 @@ class Test검색:
     def 가짜원천(self, monkeypatch):
         import asyncio
         import time
+
         from app.api.routes import search as S
         불림 = {"naver": 0, "finnhub": 0}
 
@@ -563,9 +570,11 @@ class Test검색:
 
     def _찾기(self, q):
         import time
+
         from fastapi.testclient import TestClient
-        from app.main import app
+
         from app.core.cache import cache
+        from app.main import app
         cache.delete(f"search:ALL:{q.lower()}")
         t = time.perf_counter()
         r = TestClient(app).get("/api/v1/search", params={"q": q})
@@ -589,7 +598,7 @@ class Test관심종목_시세:
 
     @pytest.fixture
     def 가짜네이버(self, monkeypatch):
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         from app.core.cache import cache
         불림 = {"light": [], "full": []}
 
@@ -615,6 +624,7 @@ class Test관심종목_시세:
 
     def _부르기(self):
         from fastapi.testclient import TestClient
+
         from app.main import app
         return TestClient(app).get("/api/v1/watchlist/prices",
                                    params={"symbols": "123450.KS,123460.KS", "markets": "KR,KR"}).json()
@@ -678,6 +688,7 @@ class Test마지막시세:
 
     def test_받아둔시세가_지난값이_없으면_마지막_가격을_쓴다(self):
         from types import SimpleNamespace as 항목
+
         from app.core.cache import cache
         from app.services.market.cached_prices import 받아둔시세
         cache.set("price:777770.KS", {"price": 5000.0, "change_rate": 1.0}, -1)
@@ -698,11 +709,12 @@ class Test관심종목_목록에_시세:
     @pytest.fixture
     def 손님(self):
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
-        from app.models.stock import Watchlist, WatchlistItem, WatchlistFolder
+
         from app.core.security import create_access_token
+        from app.db.database import Base, SessionLocal, engine
+        from app.main import app
+        from app.models.stock import Watchlist, WatchlistFolder, WatchlistItem
+        from app.models.user import User
         Base.metadata.create_all(engine)
         db = SessionLocal()
         me = db.query(User).filter(User.email == "관심시세@test").first()
@@ -748,6 +760,7 @@ class Test깨어난_직후_지수:
     @pytest.fixture
     def 빈캐시(self, monkeypatch):
         import asyncio
+
         from app.api.routes import dashboard as D
         from app.core.cache import cache
         이름들 = ("KOSPI", "SP500")
@@ -784,6 +797,7 @@ class Test깨어난_직후_지수:
     def test_지난_값이_있으면_기다리지_않는다(self, 빈캐시):
         import asyncio
         import time
+
         from app.core.cache import cache
         D, 횟수 = 빈캐시
         횟수["걸림"] = 1.0
@@ -816,7 +830,7 @@ class Test깨어난_직후_지수:
 class Test지수_갱신은_한번에_하나:
     def test_동시에_불러도_한_번만_돈다(self, monkeypatch):
         import asyncio
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         횟수 = {"n": 0}
 
         async def 느린(*a, **k):
@@ -836,7 +850,7 @@ class Test지수_갱신은_한번에_하나:
 
     def test_기다리던_쪽이_취소돼도_갱신은_끝까지(self):
         import asyncio
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         끝남 = {"v": False}
 
         async def 느린():
@@ -856,7 +870,7 @@ class Test지수_갱신은_한번에_하나:
         assert 끝남["v"], "시한에 걸린 쪽이 갱신까지 죽였다"
 
     def test_지수_갱신에_씌워져_있다(self):
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         assert S.refresh_kr_indices.__wrapped__ and S.refresh_us_indices.__wrapped__
 
 
@@ -866,7 +880,7 @@ class Test퀀트_지표_남겨두기:
 
     @pytest.fixture
     def 표(self):
-        from app.db.database import SessionLocal, Base, engine
+        from app.db.database import Base, SessionLocal, engine
         from app.models.stock import QuantMetricsCache
         Base.metadata.create_all(engine)
         db = SessionLocal()
@@ -904,6 +918,7 @@ class Test퀀트_지표_남겨두기:
 
     def test_일주일_넘은_것은_안_쓴다(self, 표):
         from datetime import datetime, timedelta
+
         from app.db.database import SessionLocal
         from app.models.stock import QuantMetricsCache
         from app.services.quant import quant_store as Q
@@ -917,12 +932,13 @@ class Test퀀트_지표_남겨두기:
     @pytest.fixture
     def 퀀트손님(self, 표, monkeypatch):
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.db.database import SessionLocal
-        from app.models.user import User
-        from app.core.security import create_access_token
-        from app.core.cache import cache
+
         from app.api.routes.stocks import quant as R
+        from app.core.cache import cache
+        from app.core.security import create_access_token
+        from app.db.database import SessionLocal
+        from app.main import app
+        from app.models.user import User
         db = SessionLocal()
         me = db.query(User).filter(User.email == "퀀트남김@test").first()
         if not me:
@@ -945,8 +961,8 @@ class Test퀀트_지표_남겨두기:
             cache.delete(f"qmetrics:US:{s}")
 
     def test_남겨둔_것으로_곧바로_답한다(self, 퀀트손님):
-        from app.services.quant import quant_store as Q
         from app.core.cache import cache
+        from app.services.quant import quant_store as Q
         c, H, 불림 = 퀀트손님
         Q.저장("QT1", "US", self.지표)
         cache.delete("qmetrics:US:QT1")
@@ -958,6 +974,7 @@ class Test퀀트_지표_남겨두기:
 
     def test_오래된_것은_그것으로_답하고_뒤에서_새로(self, 퀀트손님):
         from datetime import datetime, timedelta
+
         from app.db.database import SessionLocal
         from app.models.stock import QuantMetricsCache
         from app.services.quant import quant_store as Q
@@ -973,6 +990,7 @@ class Test퀀트_지표_남겨두기:
 
     def test_처음_모은_것은_남겨_둔다(self, 퀀트손님):
         import time
+
         from app.services.quant import quant_store as Q
         c, H, 불림 = 퀀트손님
         c.get("/api/v1/stocks/quant-score/compare", params={"symbols": "QT7", "markets": "US"}, headers=H)
@@ -988,10 +1006,12 @@ class Test퀀트_지표_남겨두기:
         (사용자: "퀀트점수 너무 느려"). 이제 비교_기다림 안에 안 끝난 종목은 pending 으로 먼저 답하고,
         뒤에서 계속 모은다 — 화면이 다시 물어도 새로 모으지 않고(겹침) 다 되면 점수로 답한다."""
         import asyncio
+
         import httpx
-        from app.main import app
-        from app.core.cache import cache
+
         from app.api.routes.stocks import quant as R
+        from app.core.cache import cache
+        from app.main import app
         _, H, 불림 = 퀀트손님
         for s in ("QT8", "QT9"):
             cache.delete(f"qmetrics:US:{s}")
@@ -1041,11 +1061,14 @@ class Test미국_상세_장외시세:
     @pytest.fixture
     def 상세(self, monkeypatch):
         import asyncio
+
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.core.cache import cache
+
         from app.api.routes.stocks import price as P
-        from app.services.market import market_hours, price_fetcher
+        from app.core.cache import cache
+        from app.main import app
+        from app.services.market import market_hours
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         불림 = {"장외": 0}
         세션 = {"v": "regular"}
 
@@ -1098,8 +1121,9 @@ class Test미국_상세_장외시세:
 
     def test_못_받으면_한동안_다시_안_묻는다(self, 상세, monkeypatch):
         import time
+
         from app.core.cache import cache
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         c, 불림, 세션 = 상세
         세션["v"] = "after"
 
@@ -1124,13 +1148,15 @@ class Test컨센서스_지난값_먼저:
     def 손님(self, monkeypatch):
         import time
         from datetime import datetime, timedelta
+
         from fastapi.testclient import TestClient
-        from app.main import app
+
         import app.main as M
-        from app.core.cache import cache
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.stock import ForecastsCache
         from app.api.routes.stocks import metrics as R
+        from app.core.cache import cache
+        from app.db.database import Base, SessionLocal, engine
+        from app.main import app
+        from app.models.stock import ForecastsCache
         Base.metadata.create_all(engine)
         db = SessionLocal()
         db.query(ForecastsCache).filter_by(symbol="FCST1").delete()
@@ -1173,8 +1199,8 @@ class Test컨센서스_지난값_먼저:
         time.sleep(0.1)
         assert 불림["n"] >= 1, "뒤에서 새로 받지 않는다"
         n = 불림["n"]
-        from app.core.cache import cache
         from app.api.routes.stocks.metrics import 컨센서스열쇠
+        from app.core.cache import cache
         cache.delete(컨센서스열쇠("FCST1", "US"))          # 다음 요청도 지난 값 갈래로
         c.get("/api/v1/stocks/US/FCST1/forecasts")
         time.sleep(0.1)
@@ -1188,6 +1214,7 @@ class Test바깥이_막혀도_대시보드는_안_느려진다:
     @pytest.fixture
     def 막힘(self, monkeypatch):
         import asyncio
+
         from app.api.routes import dashboard as D
         from app.core.cache import cache
         cache.delete("idx:KOSPI")
@@ -1254,12 +1281,13 @@ class Test프로필사진은_주소로:
     @pytest.fixture
     def 사람과_글(self):
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
-        from app.models.community import StockPost, UserProfile
+
         from app.api.routes.community.content import encode_content
         from app.core.cache import cache
+        from app.db.database import Base, SessionLocal, engine
+        from app.main import app
+        from app.models.community import StockPost, UserProfile
+        from app.models.user import User
         Base.metadata.create_all(engine)
         db = SessionLocal()
         me = db.query(User).filter(User.email == "사진주소@test").first()
@@ -1302,8 +1330,9 @@ class Test프로필사진은_주소로:
         assert r.headers.get("content-encoding", "identity") == "identity"
 
     def test_사진이_없으면_주소도_없다(self, 사람과_글):
-        from app.api.routes.community._common import _사진주소
         from types import SimpleNamespace as 칸
+
+        from app.api.routes.community._common import _사진주소
         assert _사진주소(None) is None
         assert _사진주소(칸(user_id=1, avatar_url=None, updated_at=None)) is None
 
@@ -1402,6 +1431,7 @@ class Test스크리닝_사진:
 
     def test_오래된_DB_사진은_안_쓴다(self, 야후):
         from datetime import datetime, timedelta
+
         from app.db.database import SessionLocal
         from app.models.stock import ScreeningSnapshot
         Y, 불림 = 야후
@@ -1421,6 +1451,7 @@ class Test작은것들:
         """로그인한 사람의 요청은 주소마다 사전 확인(preflight)을 먼저 보낸다.
         기본 10분이면 그 왕복이 자주 다시 붙는다."""
         from fastapi.testclient import TestClient
+
         from app.main import app
         r = TestClient(app).options("/api/v1/dashboard/kr", headers={
             "Origin": "http://localhost:5173",
@@ -1433,6 +1464,7 @@ class Test작은것들:
         """좋아요·댓글·투표·관리자 목록 어디서도 안 쓰는 그림 바이트(수백 KB)를
         글 한 줄 읽을 때마다 같이 읽었다."""
         from sqlalchemy import inspect as 살펴보기
+
         from app.models.community import StockPost
         칸들 = 살펴보기(StockPost).column_attrs
         assert 칸들["image_data"].deferred and 칸들["search_text"].deferred
@@ -1444,11 +1476,12 @@ class Test공지와_팝업:
 
     @pytest.fixture
     def 팝업(self):
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.community import SitePopup
-        from app.core.cache import cache
         from fastapi.testclient import TestClient
+
+        from app.core.cache import cache
+        from app.db.database import Base, SessionLocal, engine
         from app.main import app
+        from app.models.community import SitePopup
         Base.metadata.create_all(engine)
         db = SessionLocal()
         db.query(SitePopup).filter(SitePopup.title.like("속도검사%")).delete(synchronize_session=False)
@@ -1498,9 +1531,10 @@ class Test공지와_팝업:
     def test_공지도_잠깐_들고_있는다(self):
         from fastapi.testclient import TestClient
         from sqlalchemy import text
-        from app.main import app
-        from app.db.database import engine
+
         from app.core.cache import cache
+        from app.db.database import engine
+        from app.main import app
         cache.delete("site:announcement")
         c = TestClient(app)
         처음 = c.get("/api/v1/admin/announcement").json()
@@ -1522,11 +1556,14 @@ class Test공지와_팝업:
 def test_신호_백테스트_계산은_이벤트_루프_밖에서(monkeypatch):
     """async 라우트에서 엔진을 그냥 돌리면 계산하는 동안 모든 요청이 멈춘다."""
     import asyncio
+
     from fastapi.testclient import TestClient
+
     from app.main import app
     R = 한몸("app.api.routes.backtest")
-    from app.services.backtest.backtest_engine import backtest_engine as E
     import pandas as pd
+
+    from app.services.backtest.backtest_engine import backtest_engine as E
     날 = pd.bdate_range("2023-01-02", periods=300)
     monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: [
         {"date": d.strftime("%Y-%m-%d"), "open": 100 + i * 0.1, "high": 101 + i * 0.1,
@@ -1557,7 +1594,9 @@ def test_자산배분은_환율과_벤치마크_시세를_처음부터_같이_�
     import threading
     import time
     from datetime import date, timedelta
+
     from fastapi.testclient import TestClient
+
     from app.main import app
     R = 한몸("app.api.routes.backtest")
 
@@ -1593,7 +1632,9 @@ def test_미리_받은_벤치마크도_내_포트폴리오가_잰_구간으로_�
     """벤치마크를 요청 기간으로 미리 받으므로, 내 자산이 늦게 상장해 측정이
     늦게 시작하면 반드시 그 구간으로 잘라야 같은 기간을 견준다."""
     from datetime import date, timedelta
+
     from fastapi.testclient import TestClient
+
     from app.main import app
     R = 한몸("app.api.routes.backtest")
 

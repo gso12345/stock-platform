@@ -10,15 +10,15 @@
 검사가 아무것도 못 잡는다.
 """
 import random
-import pytest
 from datetime import date, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.main import app
 from app.services.backtest.backtest_engine import backtest_engine as E
-from app.services.backtest.portfolio_backtest import 돌리기
-from helpers import 한몸
+from app.services.backtest.portfolio_backtest.engine import 돌리기
 
 R = 한몸("app.api.routes.backtest")
 
@@ -618,8 +618,9 @@ def test_새_설정이_저장에도_담긴다():
     """설정만 담고 결과는 안 담는 것이 실험 표의 방침이다. 그 방침이
     성립하려면 설정이 빠짐없이 있어야 한다 — 하나라도 빠지면 불러와
     다시 돌렸을 때 저장할 때와 다른 수가 나온다."""
-    from app.models.stock import PortfolioExperiment
     import inspect
+
+    from app.models.stock import PortfolioExperiment
     칸들 = {c.name for c in PortfolioExperiment.__table__.columns}
     소스 = inspect.getsource(R.save_experiment)
     for 이름 in ("cash_rate", "risk_free_rate"):

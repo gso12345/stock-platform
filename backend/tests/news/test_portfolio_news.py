@@ -385,6 +385,7 @@ class Test라우트:
         """FastAPI 는 등록 순서대로 맞춰 본다. /news 가 /{portfolio_id}
         같은 자리 뒤로 밀리면 엉뚱한 라우트가 먼저 잡는다."""
         from fastapi.routing import APIRoute
+
         from app.api.routes.portfolio import router
         순서 = [r.path for r in router.routes if isinstance(r, APIRoute) and "GET" in r.methods]
         assert "/portfolio/news" in 순서
@@ -397,6 +398,7 @@ class Test라우트:
         """소유권은 두 겹이다 — 항목을 내 것으로 한정하고,
         portfolio_id 를 받았을 때 그게 내 포트폴리오인지 본다(IDOR)."""
         import inspect
+
         from app.api.routes import portfolio as P
         본문 = inspect.getsource(P.보유뉴스)
         assert "PortfolioItem.user_id == current_user.id" in 본문
@@ -405,6 +407,7 @@ class Test라우트:
 
     def test_현금은_안_넣는다(self):
         import inspect
+
         from app.api.routes import portfolio as P
         assert '현금' in inspect.getsource(P.보유뉴스)
 

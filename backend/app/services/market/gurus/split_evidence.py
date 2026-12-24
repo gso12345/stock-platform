@@ -5,17 +5,20 @@
 가진 사람이 한 명이고 그 분기에 사고팔았으면 못 알아본다(달리오의 뮬러 인더스트리 2:1 → '추가 +174%', 실은 +37%).
 여러 종류 주식(알파벳·버크셔)·ETF·해외 회사는 한 값으로 적지 않아 여기 없다 — 그때는 대가들로 본다."""
 from __future__ import annotations
+
 import logging
 import math
 import re
 import time
 from datetime import date
+
 import httpx
+
 from . import store
 from .sec import SHARES_URL, _받기
+from .splits import _sec로, _sec후보, _없음
 from .store import _db_쓰기
-from .splits import _sec후보, _없음, _sec로
-from .tickers import _미국표, 티커풀기, _ftd티커
+from .tickers import _ftd티커, _미국표, 티커풀기
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +89,7 @@ def 야후분할(sym: str, 앞: str, 지금: str) -> "float | None":
     """야후가 적은 액면분할 — 앞 분기 말 다음 날부터 지금 분기 말까지 분할 비율의 곱(없으면 1.0).
     야후에 없는 종목은 None, 받다가 실패하면 예외"""
     from datetime import timedelta
+
     from app.services.market.yf_service.session import _야후일봉
     시작 = (date.fromisoformat(앞) + timedelta(days=1)).isoformat()
     끝 = (date.fromisoformat(지금) + timedelta(days=1)).isoformat()

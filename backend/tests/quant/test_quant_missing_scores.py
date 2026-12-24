@@ -15,11 +15,11 @@ import time
 import types
 
 import pytest
+from helpers import 한몸
 
 from app.core import fetchcache as F
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS_열쇠
-from helpers import 한몸
 
 비교 = "/api/v1/stocks/quant-score/compare"
 
@@ -85,7 +85,7 @@ def 원천(monkeypatch):
 
 @pytest.fixture
 def 표():
-    from app.db.database import SessionLocal, Base, engine
+    from app.db.database import Base, SessionLocal, engine
     from app.models.stock import QuantMetricsCache
 
     def 비우기():
@@ -102,11 +102,12 @@ def 표():
 @pytest.fixture
 def 손님(표):
     from fastapi.testclient import TestClient
-    from app.main import app
-    from app.db.database import SessionLocal
-    from app.models.user import User
-    from app.core.security import create_access_token
+
     from app.api.routes.stocks import _common as C
+    from app.core.security import create_access_token
+    from app.db.database import SessionLocal
+    from app.main import app
+    from app.models.user import User
     db = SessionLocal()
     me = db.query(User).filter(User.email == "퀀트빈점수@test").first()
     if not me:
@@ -260,6 +261,7 @@ class Test반쪽은_붙잡지_않는다:
     def test_예전에_남은_반쪽은_안_쓰고_새로_모은다(self, 원천, 손님):
         """고치기 전에는 시세만 있으면 DB 에 일주일 남겼다 — 가치가 빈 그 지표가 계속 점수가 됐다."""
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import QuantMetricsCache
         db = SessionLocal()
@@ -350,7 +352,7 @@ class Test국내_꼬리:
 
     def test_새로_읽은_종목_목록을_따른다(self, monkeypatch):
         """내장 목록에 없는 코스닥 종목 — DB·pykrx 로 읽은 목록이 바뀌면 표도 다시 만든다."""
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("990001", "KS") == "990001.KS"
         monkeypatch.setattr(T, "_kr_db", [
@@ -363,7 +365,7 @@ class Test국내_꼬리:
         assert _resolve_kr_symbol("990003", "KS") == "990003.KS"
 
     def test_목록을_못_읽어도_스크리닝_국내_목록은_맞힌다(self, monkeypatch):
-        from app.services.listings import ticker_service as T
+        T = 한몸("app.services.listings.ticker_service")
         from app.services.market.yf_service.symbols import _resolve_kr_symbol
         monkeypatch.setattr(T, "_kr_db", [])
         monkeypatch.setattr(T, "KR_TICKERS_BUILTIN", [])
@@ -393,7 +395,7 @@ class Test국내_꼬리:
 
     def test_펀더멘털도_코스닥_이름으로_받는다(self, monkeypatch):
         from app.services.fundamentals import fundamentals_service as FS
-        from app.services.market import price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         from app.services.market.yf_service.screening_scan import yf_service
         받은이름 = []
 

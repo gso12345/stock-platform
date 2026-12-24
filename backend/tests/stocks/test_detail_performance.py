@@ -28,10 +28,10 @@ from typing import get_args
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-from app.core.cache import cache
 from helpers import 한몸
+
+from app.core.cache import cache
+from app.main import app
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ _표없는답 = {"timeseries": {"result": [{"meta": {"symbol": ["X"], "type": ["
 class Test국내_상세:
     @pytest.fixture
     def 네이버(self, monkeypatch):
-        from app.services.market import price_fetcher
+        price_fetcher = 한몸("app.services.market.price_fetcher")
         불림 = []
 
         async def 가짜(code6):
@@ -294,7 +294,7 @@ class Test지표추이:
         return 기록
 
     def test_못_받으면_1분_재무제표가_없으면_3시간(self, client, monkeypatch, 빈손기록):
-        from app.api.routes.stocks.metrics import 지표추이열쇠, 지표추이_실패초, 지표추이_빈손초
+        from app.api.routes.stocks.metrics import 지표추이_빈손초, 지표추이_실패초, 지표추이열쇠
         monkeypatch.setattr("yfinance.Ticker", _빈종목)
         _빈종목.만든수 = 0
         물음 = _야후재무_답(monkeypatch, OSError("막힘"))
@@ -378,8 +378,8 @@ class Test실적:
         assert 3000 < _남은초(f"{실적열쇠('ZER2', 'US')}:miss") <= 3600
 
     def test_DB_에_담긴_실적은_야후에_안_묻는다(self, client, monkeypatch):
-        from app.db.database import Base, SessionLocal, engine
         from app.api.routes.stocks.analyst import 실적판
+        from app.db.database import Base, SessionLocal, engine
         from app.models.stock import EarningsCache
         Base.metadata.create_all(engine)
         담긴 = {"history": [{"period": "2025", "revenue": 1, "earnings": 1}], "upcoming": ["2026-02-01"], "_판": 실적판}
@@ -415,7 +415,8 @@ class Test실적:
 class Test퀀트_대기:
     def test_비었는데_뒤에서_채우는_중이면_pending(self, client, monkeypatch):
         from app.api.routes.stocks import _common as C
-        from app.services.quant import quant_score as QS, quant_store
+        from app.services.quant import quant_score as QS
+        from app.services.quant import quant_store
 
         async def 모으기(symbol, market, fetch_ohlcv=True):
             return {"_v": 2}
@@ -439,6 +440,7 @@ class Test펀더멘털_DB:
         from sqlalchemy import create_engine, event
         from sqlalchemy.orm import sessionmaker
         from sqlalchemy.pool import StaticPool
+
         from app.models.stock import EarningsCache
         from app.services.fundamentals import fundamentals_service as FS
         엔진 = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -539,6 +541,7 @@ class Test같이_쓰는_연결:
 
     def test_이름마다_연결_하나(self, monkeypatch):
         import httpx
+
         from app.core import http as H
         a = H.공용_동기("시험이름", timeout=3)
         try:

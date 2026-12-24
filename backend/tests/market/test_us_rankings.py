@@ -33,16 +33,16 @@
 import asyncio
 
 import pytest
+from helpers import 원문, 한몸
 
-from app.core.cache import cache  # noqa: E402
-from helpers import 한몸
+from app.core.cache import cache
 
 R = 한몸("app.services.market.ranking_service")
 
 
 def _가짜시세(n: int, 시작: int = 0) -> dict:
     """n개 종목의 시세를 캐시에 심는다."""
-    from app.services.scheduler import POPULAR_US
+    from app.services.scheduler.stocks import POPULAR_US
     심볼 = list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS))[시작:시작 + n]
     for i, s in enumerate(심볼):
         cache.set(f"price:{s}", {
@@ -58,7 +58,7 @@ def _비우기():
     cache.delete(R.US_ROWS_CK)
     for c in ("시가총액", "상승률", "하락률", "거래대금", "거래량"):
         cache.delete(f"rank:us:{c}")
-    from app.services.scheduler import POPULAR_US
+    from app.services.scheduler.stocks import POPULAR_US
     for s in list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS)):
         cache.delete(f"price:{s}")
     R._us_rows_refreshing = False
@@ -93,7 +93,7 @@ class Test얼마나_나오는가:
         for s in _가짜시세(0)["심볼"]:
             pass
         # 시세를 거의 다 지워 얇은 상태로 만든다
-        from app.services.scheduler import POPULAR_US
+        from app.services.scheduler.stocks import POPULAR_US
         for s in list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS))[5:]:
             cache.delete(f"price:{s}")
         rows = R._build_us_rows()
@@ -165,7 +165,7 @@ class Test전종목_받아오기:
         R._us_cursor = 0
 
     def _가짜받기(self, monkeypatch, 개수):
-        from app.services.scheduler import POPULAR_US
+        from app.services.scheduler.stocks import POPULAR_US
         심볼 = list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS))
         부른묶음 = []
         async def _받기(묶음):
@@ -174,7 +174,7 @@ class Test전종목_받아오기:
                         "volume": 10, "market_cap": 1000, "name": s}
                     for s in 묶음 if s in 심볼[:개수]}
 
-        import app.services.market.price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(PF, "fetch_yf_quotes", _받기)
         return 부른묶음
 
@@ -198,7 +198,7 @@ class Test전종목_받아오기:
         assert cache.get("rank:us:상승률"), "다른 분류는 안 만들었다"
 
     def test_한_묶음이_실패해도_나머지는_받는다(self, monkeypatch):
-        from app.services.scheduler import POPULAR_US
+        from app.services.scheduler.stocks import POPULAR_US
         심볼 = list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS))
         호출 = {"n": 0}
 
@@ -210,7 +210,7 @@ class Test전종목_받아오기:
                         "volume": 1, "market_cap": 1, "name": s}
                     for s in 묶음 if s in 심볼}
 
-        import app.services.market.price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(PF, "fetch_yf_quotes", _받기)
         받은수 = asyncio.run(R.refresh_us_rows())
         assert 받은수 > R.US_MIN_ROWS, "한 묶음 실패에 전부 포기했다"
@@ -232,7 +232,7 @@ class Test전종목_받아오기:
         assert R._us_rows_refreshing is False
 
     def test_터져도_표시를_지운다(self, monkeypatch):
-        import app.services.market.price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
 
         async def _터짐(묶음):
             raise RuntimeError("전부 실패")
@@ -263,9 +263,9 @@ class Test전종목_받아오기:
 class Test스케줄러가_닫혀도_채우는가:
     def test_장이_닫혀도_도는_자리가_있다(self):
         import inspect
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         본문 = inspect.getsource(S._scheduler_loop) if hasattr(S, "_scheduler_loop") \
-            else inspect.getsource(S)
+            else 원문("app.services.scheduler")
         assert 'us_session() == "closed"' in 본문, \
             "닫혀 있을 때 순위표를 채우는 자리가 없다"
         assert "refresh_us_rows" in 본문
@@ -273,9 +273,7 @@ class Test스케줄러가_닫혀도_채우는가:
     def test_시작할_때도_채운다(self):
         """Render 무료 플랜은 재시작이 잦다. 재시작 직후 한국 낮에
         들어온 사람이 다섯 줄짜리 순위를 보면 안 된다."""
-        import inspect
-        from app.services import scheduler as S
-        본문 = inspect.getsource(S)
+        본문 = 원문("app.services.scheduler")
         시작부 = 본문[본문.find("startup_jobs = []"):]
         assert "refresh_us_rows" in 시작부[:800], "시작 작업에 없다"
 
@@ -284,8 +282,9 @@ class Test시세_수명이_갱신_주기와_맞는가:
     def test_갱신_주기보다_길다(self):
         """120초 수명에 300초 갱신이었다. 5분 중 3분은 캐시가 비어
         있었고, 지난 값 보관함은 400칸뿐이라 금방 밀려났다."""
-        import inspect, re
-        from app.services import scheduler as S
+        import inspect
+        import re
+        S = 한몸("app.services.scheduler")
         본문 = inspect.getsource(S.refresh_us_stocks)
         m = re.search(r'cache\.set\(f"price:\{sym\}", q, (\d+)\)', 본문)
         assert m, "수명을 못 찾음"
@@ -296,7 +295,7 @@ class Test범위가_전종목인가:
     """335개는 'S&P500 안에서의 순위' 이지 미국 시장 순위가 아니다."""
 
     def _가짜목록(self, monkeypatch, 개수):
-        import app.services.listings.ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         목록 = [{"s": f"T{i:05d}", "n": f"이름{i}", "m": "US"} for i in range(개수)]
         monkeypatch.setattr(TS, "get_us_db", lambda: 목록)
         return 목록
@@ -314,7 +313,7 @@ class Test범위가_전종목인가:
 
     def test_중복이_없다(self, monkeypatch):
         """S&P500 종목은 상장 목록에도 들어 있다. 두 번 받으면 낭비다."""
-        import app.services.listings.ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(TS, "get_us_db",
                             lambda: [{"s": s, "n": s, "m": "US"} for s in
                                      ["AAPL", "MSFT", "ZZZZ"] + [f"T{i}" for i in range(3000)]])
@@ -324,19 +323,19 @@ class Test범위가_전종목인가:
     def test_목록이_부실해도_예전만큼은_나온다(self, monkeypatch):
         """목록을 못 받아 내장 182개로 떨어진 상태다.
         앞줄(인기+SP500)이 늘 먼저 오므로 예전 335개보다 나쁠 수 없다."""
-        import app.services.listings.ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(TS, "get_us_db", lambda: [{"s": "AAPL", "n": "애플", "m": "US"}])
         assert len(R.us_universe()) >= 300
 
     def test_목록_읽기가_터져도_돈다(self, monkeypatch):
-        import app.services.listings.ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         def _터짐():
             raise RuntimeError("DB 없음")
         monkeypatch.setattr(TS, "get_us_db", _터짐)
         assert len(R.us_universe()) >= 300
 
     def test_ETF_도_후보에_들어간다(self, monkeypatch):
-        import app.services.listings.ticker_service as TS
+        TS = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(TS, "get_us_db", lambda: (
             [{"s": f"T{i}", "n": f"n{i}", "m": "US"} for i in range(3000)]
             + [{"s": "SPY", "n": "SPDR S&P 500", "m": "ETF"}]))
@@ -349,8 +348,8 @@ class Test나눠_훑는가:
     def _준비(self, monkeypatch, 목록수=5000, 훑는양=400):
         """훑는 양을 줄여 검사를 빠르게 한다 — 보려는 것은 '나눠 훑는가'
         이지 1500이라는 숫자가 아니다. 실제 값은 아래에서 따로 본다."""
-        import app.services.listings.ticker_service as TS
-        import app.services.market.price_fetcher as PF
+        TS = 한몸("app.services.listings.ticker_service")
+        PF = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(R, "US_SWEEP", 훑는양)
         monkeypatch.setattr(TS, "get_us_db",
                             lambda: [{"s": f"T{i:05d}", "n": f"n{i}", "m": "US"}
@@ -408,7 +407,7 @@ class Test나눠_훑는가:
     def test_요청_한_번에_담는_수가_주소_길이를_넘지_않는다(self, monkeypatch):
         self._준비(monkeypatch, 5000, 훑는양=400)
         묶음들 = []
-        import app.services.market.price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
 
         async def _엿보기(묶음):
             묶음들.append(len(묶음))
@@ -524,7 +523,7 @@ class Test훑기가_표를_쌓는가:
 
         아래에서 첫 바퀴 뒤에 price:{sym} 를 지우는 것이 그 '밀려남'
         이다. 쌓아 두지 않으면 여기서 첫 바퀴가 사라진다."""
-        from app.services.scheduler import POPULAR_US
+        from app.services.scheduler.stocks import POPULAR_US
         심볼 = list(dict.fromkeys(POPULAR_US + R.SP500_SYMBOLS))
         앞, 뒤 = 심볼[:150], 심볼[150:300]
         답할것 = {"현재": set(앞)}
@@ -534,7 +533,7 @@ class Test훑기가_표를_쌓는가:
                         "volume": 10, "market_cap": 1000, "name": s}
                     for s in 묶음 if s in 답할것["현재"]}
 
-        import app.services.market.price_fetcher as PF
+        PF = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(PF, "fetch_yf_quotes", _받기)
         monkeypatch.setattr(R, "US_MIN_ROWS", 10)
 

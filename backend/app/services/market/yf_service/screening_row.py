@@ -1,13 +1,15 @@
 """스크리닝 표의 한 줄 — 야후 요약과 1년 시세로 짓고, 지난 줄과 잇고, 새 시세를 덮는다."""
 from __future__ import annotations
-import time
-from urllib.parse import urlparse
-from typing import Optional
-from app.core.utils import safe_float as _safe
-from app.core.lazy_modules import pd
-from .ratios import _퍼센트, _연배당금, _배당수익률, 바로잡은_비율
-from .quotes import _clean
 
+import time
+from typing import Optional
+from urllib.parse import urlparse
+
+from app.core.lazy_modules import pd
+from app.core.utils import safe_float as _safe
+
+from .quotes import _clean
+from .ratios import _배당수익률, _연배당금, _퍼센트, 바로잡은_비율
 
 #: 스크리닝 화면이 거를 수 있는 값들. 여기 없는 키로 거르면
 #  모든 종목이 '값 없음'으로 떨어져 결과가 조용히 0개가 된다 — 그래서

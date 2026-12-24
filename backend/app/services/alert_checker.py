@@ -61,10 +61,11 @@ def 확인하기() -> int:
     스케줄러에서 부른다. 어떤 예외도 밖으로 안 내보낸다 — 알림 확인이
     주기 갱신 전체를 멈춰 세우면 고치려던 것보다 나쁘다."""
     try:
-        from app.db.database import SessionLocal
-        from app.models.stock import PriceAlert
-        from app.models.community import Notification
         from datetime import datetime, timezone
+
+        from app.db.database import SessionLocal
+        from app.models.community import Notification
+        from app.models.stock import PriceAlert
     except Exception as e:
         log.debug("알림 확인 건너뜀: %s", type(e).__name__)
         return 0

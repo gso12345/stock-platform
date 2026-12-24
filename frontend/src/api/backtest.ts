@@ -59,7 +59,7 @@ export interface 낙폭구간 {
   underwater_days: number; to_trough_days?: number; recovery_days?: number | null;
 }
 
-/** 단일 종목 결과를 더 쪼갠 것 — 서버가 자산배분과 같은 함수로 잰다(routes/backtest._신호분석) */
+/** 단일 종목 결과를 더 쪼갠 것 — 서버가 자산배분과 같은 함수로 잰다(routes/backtest/signals.py _신호분석) */
 export interface 신호분석 {
   drawdown: 낙폭점[];
   drawdowns: 낙폭구간[];

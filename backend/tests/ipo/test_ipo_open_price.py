@@ -11,12 +11,12 @@ import random
 import threading
 import time
 from datetime import date, timedelta
-
-import pytest
 from urllib.parse import parse_qs, urlparse
 
-from app.core import health
+import pytest
 from helpers import 한몸
+
+from app.core import health
 
 S = 한몸("app.services.ipo_service")
 
@@ -798,6 +798,7 @@ class Test다시_떠도_남는다:
     def test_DB_에_남기고_다시_읽는다(self, tmp_path, monkeypatch):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from app.db import database
         from app.models.stock import IpoSnapshot
         엔진 = create_engine(f"sqlite:///{tmp_path}/ipo.db")
@@ -1595,6 +1596,7 @@ def test_단계(기록, 단계):
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient
+
     from app.main import app
     return TestClient(app)
 

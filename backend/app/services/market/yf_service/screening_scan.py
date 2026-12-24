@@ -1,22 +1,40 @@
 """시장 전체 훑기 — 종목마다 통째로(6시간마다), 가격만 묶음 시세로(5분마다). 느린 서버라 겹치는 수·메모리·시간을 아낀다."""
 from __future__ import annotations
+
 import logging
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
+
 from app.core.cache import cache
-from app.core.lazy_modules import pd, yf
 from app.core.cpu import 낮은_우선순위
-from .symbols import SP500_SYMBOLS, KOSPI_SYMBOLS, KOSDAQ_SYMBOLS, ETF_SYMBOLS
-from .income import 흐름_판, 흐름_수명, _옛판흐름, _어림주식수, 연간흐름
+from app.core.lazy_modules import pd, yf
+
+from .income import _어림주식수, _옛판흐름, 연간흐름, 흐름_수명, 흐름_판
 from .quotes import 야후시세
-from .screening_row import 스크리닝줄, _요약이_왔나, _줄_잇기, 스크리닝줄_판, _시세_덮기
+from .screening_row import _시세_덮기, _요약이_왔나, _줄_잇기, 스크리닝줄, 스크리닝줄_판
 from .screening_snapshot import (
-    _스크리닝_사진, _스크리닝_새로찍는중, _스크리닝_시작잠금, _스크리닝_짓기, _스크리닝_실패, SCREEN_FAIL_COOLDOWN, SCREEN_FIRST_WAIT, _스크리닝_잠금,
-    _스크리닝_한시장씩, SCREEN_FULL_RETRY, _통째_해본때, SCREEN_ROW_KEEP, _마지막_통째, _요약이_밀렸나, _사진_읽기, _사진_남기기, _흐름_잇기,
+    SCREEN_FAIL_COOLDOWN,
+    SCREEN_FIRST_WAIT,
+    SCREEN_FULL_RETRY,
+    SCREEN_ROW_KEEP,
+    _마지막_통째,
+    _사진_남기기,
+    _사진_읽기,
+    _스크리닝_사진,
+    _스크리닝_새로찍는중,
+    _스크리닝_시작잠금,
+    _스크리닝_실패,
+    _스크리닝_잠금,
+    _스크리닝_짓기,
+    _스크리닝_한시장씩,
+    _요약이_밀렸나,
+    _통째_해본때,
+    _흐름_잇기,
 )
+from .symbols import ETF_SYMBOLS, KOSDAQ_SYMBOLS, KOSPI_SYMBOLS, SP500_SYMBOLS
 
 log = logging.getLogger(__name__)
 
@@ -364,7 +382,8 @@ class YFinanceService(야후시세):
         """{표의 symbol: 시세}. 해외는 야후 묶음 시세(100곳씩), 국내는 네이버 가격만.
         막 받아 둔 시세(price:심볼 — 시세 갱신·관심종목 화면이 2분 단위로 채운다)는 다시 묻지 않는다."""
         import asyncio
-        from app.services.market.price_fetcher import fetch_yf_quotes, fetch_naver_prices_light
+
+        from app.services.market.price_fetcher import fetch_naver_prices_light, fetch_yf_quotes
         out: dict = {}
         해외: list = []
         국내: list = []

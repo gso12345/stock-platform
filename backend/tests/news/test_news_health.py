@@ -30,8 +30,8 @@ import pytest
 pytest.importorskip("httpx")
 pytest.importorskip("feedparser")
 
-from app.core import health  # noqa: E402
-from app.services import news_service as N  # noqa: E402
+from app.core import health
+from app.services import news_service as N
 
 _경제기사 = """<?xml version="1.0"?><rss version="2.0"><channel>
 <item><title>코스피 상승 마감</title><link>https://example.com/1</link>
@@ -176,7 +176,8 @@ class Test기다리는_시간:
         '작기만 하면 된다'로는 모자란다 — 11초로 잡으면 형식상 12보다
         작지만, 응답을 받은 뒤 파싱하는 시간에 곧바로 잘린다.
         받아온 다음에 할 일이 남아 있으므로 여유가 있어야 한다."""
-        import re, pathlib
+        import pathlib
+        import re
         본문 = pathlib.Path(N.__file__).read_text(encoding="utf-8")
         m = re.search(r"future\.result\(timeout=(\d+)\)", 본문)
         assert m, "개별 대기 시간을 못 찾음"

@@ -17,10 +17,10 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.core.cache import cache
 from app.main import app
-from helpers import 한몸
 
 R = 한몸("app.api.routes.backtest")
 
@@ -167,7 +167,7 @@ class Test유니버스_진행률:
         assert len(가짜야후) == 앞, "열쇠가 캐시 열쇠에 들어가 같은 조건을 또 돌렸다"
 
     def test_이름과_모든_종목_수익률을_싣는다(self, client, 가짜야후, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_us_db", lambda: [{"s": "AAPL", "n": "Apple Inc.", "m": "US"},
                                                       {"s": "ZZZZ", "n": "Zeta Corp", "m": "US"}])
         monkeypatch.setitem(ts.KO_NAME_MAP, "AAPL", ["애플"])
@@ -220,18 +220,18 @@ class Test들고있기_곡선:
 
 class Test이름:
     def test_국내는_국내_DB_에서(self, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "_kr_db", [{"c": "005930", "n": "삼성전자"}])
         assert R._종목이름들(["005930.KS", "000660.KS"], "KR") == {"005930.KS": "삼성전자", "000660.KS": "000660.KS"}
 
     def test_국내_DB_를_새로_받지_않는다(self, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_kr_db", lambda: pytest.fail("국내 종목 DB 를 새로 받으려 했다"))
         monkeypatch.setattr(ts, "_kr_db", [])
         R._종목이름들(["005930.KS"], "KR")
 
     def test_터져도_코드_그대로(self, monkeypatch):
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_us_db", lambda: 1 / 0)
         assert R._종목이름들(["AAPL"], "US") == {"AAPL": "AAPL"}
 
@@ -240,7 +240,7 @@ class Test이름:
 
 @pytest.fixture
 def 로그인한손님():
-    from app.core.deps import require_user, get_current_user
+    from app.core.deps import get_current_user, require_user
 
     class 아무개:
         id = 876543

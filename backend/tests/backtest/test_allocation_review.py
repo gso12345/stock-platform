@@ -19,9 +19,9 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-
-from app.services.backtest import portfolio_backtest as PB
 from helpers import 한몸
+
+PB = 한몸("app.services.backtest.portfolio_backtest")
 
 
 def 장날(부터: date, 까지: date) -> list[date]:
@@ -298,6 +298,7 @@ class Test배당_서비스:
     @pytest.fixture
     def 월배당(self, monkeypatch):
         import yfinance as yf
+
         from app.core.cache import cache
         from app.services.portfolio import dividend_service as DV
         오늘 = date.today()
@@ -320,7 +321,9 @@ class Test배당_서비스:
 
     def test_달력과_종목_상세에는_전부를_안_싣는다(self, 월배당):
         import asyncio
+
         from starlette.requests import Request
+
         from app.api.routes.stocks import analyst as A
         from app.services.portfolio import dividend_service as DV
         DV.한종목("MNTH", "US")

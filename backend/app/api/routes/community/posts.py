@@ -9,22 +9,9 @@ from sqlalchemy.orm import Session, defer, selectinload
 
 from app.core.deps import get_current_user, require_community_active
 from app.db.database import engine, get_db
-from app.models.community import (
-    StockPost,
-    StockPostLike,
-    StockPostPollVote,
-    UserFollow,
-    UserProfile,
-)
+from app.models.community import StockPost, StockPostLike, StockPostPollVote, UserFollow, UserProfile
 
-from ._common import (
-    _POST_VISIBLE,
-    _SYMBOL_RE,
-    _validate_uploaded_image,
-    get_profile,
-    limiter,
-    피드캐시_비우기,
-)
+from ._common import _POST_VISIBLE, _SYMBOL_RE, _validate_uploaded_image, get_profile, limiter, 피드캐시_비우기
 from .content import _plain, _이미지쪼개기, decode_content, encode_content, 검색문장
 from .notifications import _notify
 from .schemas import PostCreate, PostUpdate

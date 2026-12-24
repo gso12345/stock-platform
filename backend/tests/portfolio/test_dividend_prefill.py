@@ -20,9 +20,11 @@
 import asyncio
 
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
-from app.services import scheduler as S
+
+S = 한몸("app.services.scheduler")
 
 
 class _줄:

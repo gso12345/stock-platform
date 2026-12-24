@@ -1,15 +1,17 @@
 """한 종목씩 받는 것 — 시세·일봉·기본 지표·지수."""
 from __future__ import annotations
+
 from typing import Optional
+
 from app.core.cache import cache
-from app.core.utils import safe_float as _safe
 from app.core.lazy_modules import pd, yf
 from app.core.single_flight import 한번만_스레드
-from .session import _야후일봉
-from .symbols import _SECTOR_KO, _INDUSTRY_KO, INDEX_SYMBOLS, INDEX_NAMES, _resolve_kr_symbol
-from .history import 날짜로받는기간, PERIOD_MAP, _긴_일봉에서, _봉목록, _일자들
-from .ratios import _배당수익률, 바로잡은_비율
+from app.core.utils import safe_float as _safe
 
+from .history import PERIOD_MAP, _긴_일봉에서, _봉목록, _일자들, 날짜로받는기간
+from .ratios import _배당수익률, 바로잡은_비율
+from .session import _야후일봉
+from .symbols import _INDUSTRY_KO, _SECTOR_KO, INDEX_NAMES, INDEX_SYMBOLS, _resolve_kr_symbol
 
 PRICE_TTL  = 120     # 현재가 캐시 120초 (30→120: 외부 API 호출 빈도 75% 감소)
 INDEX_TTL  = 60      # 지수 캐시 60초

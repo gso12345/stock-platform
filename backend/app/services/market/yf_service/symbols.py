@@ -1,7 +1,6 @@
 """종목·지수 목록과 이름 — 스크리닝·백테스트가 쓰는 대표 종목, 업종 한글 이름, 국내 코드의 야후 꼬리(.KS·.KQ)."""
 from __future__ import annotations
 
-
 # yfinance GICS 섹터 한국어 번역
 _SECTOR_KO: dict[str, str] = {
     "Technology": "기술",
@@ -176,8 +175,8 @@ def _국내꼬리(code6: str) -> str:
     2년 시세·재무제표가 비어 퀀트의 모멘텀·성장 점수가 '—' 였다(사용자: "가치 모멘텀 ... 안나오는
     회사가 있어"). 목록을 읽는 것뿐이다 — 목록을 새로 받으러 가지 않는다."""
     try:
-        from app.services.listings import ticker_service as T
-        목록 = T._kr_db or T.KR_TICKERS_BUILTIN
+        from app.services.listings.ticker_service import 들고있는_국내
+        목록 = 들고있는_국내()
     except Exception:
         목록 = None
     if 목록 is not _국내꼬리표["목록"]:

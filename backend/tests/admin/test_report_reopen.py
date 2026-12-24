@@ -5,14 +5,14 @@
 """
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
-from app.main import app
-from app.db.database import Base, engine, SessionLocal
 from app.core.security import hash_password
-from app.models.user import User
+from app.db.database import Base, SessionLocal, engine
+from app.main import app
 from app.models import community as C
 from app.models.admin_log import AdminLog
-from helpers import 한몸
+from app.models.user import User
 
 이름들 = ["rp_admin_x", "rp_writer_x", "rp_reporter_x", "rp_reporter2_x"]
 
@@ -171,7 +171,8 @@ def test_기각된_옛_신고는_글을_건드리지_않는다(준비):
 def test_게시글_숨김_삭제는_신고_처리에서만_생긴다():
     """위 짐작의 근거를 지킨다 — 다른 곳에서 게시글을 숨김 삭제하기 시작하면
     기록 없는 옛 신고를 취소할 때 남의 삭제까지 되살리게 된다"""
-    import pathlib, re
+    import pathlib
+    import re
     곳들 = []
     for f in pathlib.Path("app").rglob("*.py"):
         for n, 줄 in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
@@ -221,6 +222,7 @@ def test_목록에_무엇을_처리했는지_실린다(준비):
 
 def test_이미_배포된_reports_표에도_칸을_붙인다():
     import inspect
+
     from app import main as M
     src = inspect.getsource(M)
     assert '_add_col_if_missing("reports", "action"' in src and '"reports"}' in src

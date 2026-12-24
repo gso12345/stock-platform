@@ -1,15 +1,16 @@
+import html as _html
 import os
 import re
-import html as _html
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from threading import Lock
-from datetime import datetime, timezone, timedelta
-from app.core.cache import cache
-from app.core.lazy_modules import feedparser
-from app.core.backoff import 쉼표
-from app.core.executor import background_executor
+
 from app.core import health
+from app.core.backoff import 쉼표
+from app.core.cache import cache
 from app.core.cpu import cpu_worker_count
+from app.core.executor import background_executor
+from app.core.lazy_modules import feedparser
 
 _refreshing = {}  # 중복 갱신 방지 플래그
 
@@ -331,6 +332,7 @@ def _parse_feed(url: str, source: str, limit: int = 8, 키워드거름: bool = T
 
     실패하면 이유를 담아 던진다 — 조용히 빈 목록을 돌려주지 않는다."""
     import httpx
+
     from app.core.http import SSL
 
     # feedparser.parse(url)는 자체 타임아웃이 없어, 응답이 느리거나 멈춘

@@ -122,7 +122,7 @@ def _검색어(심볼: str, 이름: str, 시장: str) -> list[str]:
     else:
         # 해외 기사도 국내 언론사 한글 기사로 오는 것이 많아 한글명이 먼저다
         try:
-            from app.api.routes.stocks.news import _US_NAME_KO, _US_NAME_OVERRIDES, _CORP_SUFFIX_RE
+            from app.api.routes.stocks.news import _CORP_SUFFIX_RE, _US_NAME_KO, _US_NAME_OVERRIDES
         except Exception:                              # pragma: no cover - 라우트 못 읽는 환경
             _US_NAME_KO, _US_NAME_OVERRIDES, _CORP_SUFFIX_RE = {}, {}, re.compile(r"$^")
         if ko := _US_NAME_KO.get(심볼):
@@ -217,7 +217,9 @@ def _구글뉴스(이름: str) -> list[dict]:
     하나가 배경 스레드를 영영 붙잡는다(뉴스 수집이 httpx 로 옮겨 간
     것도 같은 이유였다). 바이트를 받아서 파싱한다."""
     import urllib.parse
+
     import httpx
+
     from app.core.http import SSL
 
     질의 = urllib.parse.quote(f"{이름} 주가")
@@ -226,7 +228,7 @@ def _구글뉴스(이름: str) -> list[dict]:
                      headers={"User-Agent": "Mozilla/5.0"}, verify=SSL)
     if resp.status_code >= 400:
         return []
-    from app.services.news_service import _safe_url, _extract_thumbnail, 피드읽기
+    from app.services.news_service import _extract_thumbnail, _safe_url, 피드읽기
     feed = 피드읽기(resp.content)
 
     항목 = []

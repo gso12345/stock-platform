@@ -3,9 +3,19 @@ import asyncio
 import logging
 import threading
 import time
+
 from app.core.cache import cache
-from app.services.listings.ticker_service import get_kr_db, get_fdr_price
-from .common import RANK_TTL, ROWS_TTL, NAVER_RANK_KINDS, ALLOWED_CATEGORIES, _DB_다시읽기_초, US_SNAPSHOT_EVERY, _순위사진_쓰기
+from app.services.listings.ticker_service import get_fdr_price, get_kr_db
+
+from .common import (
+    _DB_다시읽기_초,
+    ALLOWED_CATEGORIES,
+    NAVER_RANK_KINDS,
+    RANK_TTL,
+    ROWS_TTL,
+    US_SNAPSHOT_EVERY,
+    _순위사진_쓰기,
+)
 from .kr_naver import fetch_naver_rank
 
 log = logging.getLogger(__name__)

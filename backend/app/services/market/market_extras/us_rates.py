@@ -1,10 +1,11 @@
 """미국 금리·환율 배치와 환율 카드(원/100엔·원/유로)."""
+import logging
 import os
 import threading
-import logging
-from app.core.lazy_modules import pd, yf
+
 from app.core.cache import cache
 from app.core.fetchcache import 캐시_우선
+from app.core.lazy_modules import pd, yf
 
 log = logging.getLogger(__name__)
 

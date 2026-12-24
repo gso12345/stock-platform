@@ -22,18 +22,10 @@ from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.foreign_targets import 목표주가 as 해외_목표주가
-from app.services.market.yf_service.symbols import _resolve_kr_symbol
 from app.services.market.yf_service import yf_service
+from app.services.market.yf_service.symbols import _resolve_kr_symbol
 
-from ._common import (
-    _SYMBOL_PATTERN,
-    DB에서,
-    _run,
-    limiter,
-    router_새로,
-    시한내결과들,
-    예산_쓰기,
-)
+from ._common import _SYMBOL_PATTERN, DB에서, _run, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 

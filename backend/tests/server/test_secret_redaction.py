@@ -81,5 +81,6 @@ def test_로그에_안_남는다_스택까지():
 
 def test_앱이_뜰_때_걸어_둔다():
     import inspect
+
     import app.main as m
     assert "로그에_걸기()" in inspect.getsource(m)

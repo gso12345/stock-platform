@@ -6,9 +6,11 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
-
-from app.services.market.gurus.split_evidence import 야후분할 as 진짜_야후분할  # conftest 가 검사마다 가짜로 바꾼다 — 진짜는 여기서
 from helpers import 한몸
+
+from app.services.market.gurus.split_evidence import (
+    야후분할 as 진짜_야후분할,  # conftest 가 검사마다 가짜로 바꾼다 — 진짜는 여기서
+)
 
 g = 한몸("app.services.market.gurus")
 
@@ -310,7 +312,7 @@ _종가 = {"AAPL": [(_초("2026-11-13"), 100.0), (_초("2026-11-16"), 110.0), (_
 
 class Test수익률:
     def test_날짜와_종가를_함께_읽는다_두_모양(self):
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         v8 = {"AAPL": {"symbol": "AAPL", "timestamp": [1, 2, 3], "close": [10, None, 12]}}
         assert pf.날짜종가들_읽기(v8) == {"AAPL": [(1, 10.0), (3, 12.0)]}
         v7 = {"spark": {"result": [{"symbol": "SPY", "response": [{
@@ -358,7 +360,7 @@ class Test수익률:
         async def 가짜종가(종목들, 기간="1y", 읽기=None):
             물은.append((list(종목들), 기간))
             return {k: v for k, v in _종가.items() if k in 종목들}
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(pf, "fetch_yf_closes", 가짜종가)
         assert g.수익률_재기() is True
         assert 물은 == [(["AAPL", "KO", "SPY"], "3mo")]
@@ -500,6 +502,7 @@ class Test야후분할:
 @pytest.fixture
 def 로그인(monkeypatch):
     from fastapi.testclient import TestClient
+
     from app.core.deps import get_current_user, require_user
     from app.db.database import SessionLocal, engine
     from app.main import app
@@ -537,6 +540,7 @@ def 로그인(monkeypatch):
 class Test팔로우:
     def test_로그인_안_하면_401(self):
         from fastapi.testclient import TestClient
+
         from app.main import app
         c = TestClient(app)
         assert c.get("/api/v1/gurus/follows").status_code == 401

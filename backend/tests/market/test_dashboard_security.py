@@ -96,8 +96,9 @@ class Test요청_제한:
         프록시 뒤에서 IP 가 하나로 보이면 이 값이 서비스 전체 상한이 된다."""
         # slowapi 내부 구조에 기대지 않고 소스에 적힌 값을 읽는다 —
         # LimitGroup 은 버전마다 모양이 달라 문자열 파싱이 깨지기 쉽다
-        import re
         import inspect as _i
+        import re
+
         import app.main as m
         src = _i.getsource(m)
         found = re.search(r'default_limits=\["(\d+)/minute"\]', src)

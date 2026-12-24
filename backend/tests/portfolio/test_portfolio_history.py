@@ -16,6 +16,7 @@
 from datetime import datetime, timedelta
 
 import pytest
+from helpers import 원문
 
 from app.services.portfolio import portfolio_snapshot as PS
 
@@ -366,9 +367,7 @@ class Test찍기:
 
 class Test배관:
     def test_주기_갱신이_자산을_기록한다(self):
-        import inspect
-        from app.services import scheduler as S
-        본문 = inspect.getsource(S)
+        본문 = 원문("app.services.scheduler")
         assert "portfolio_snapshot" in 본문 and "찍기" in 본문
 
     def test_기록은_캐시만_읽는다(self):
@@ -382,6 +381,7 @@ class Test배관:
 
     def test_자산흐름_경로가_있다(self):
         import inspect
+
         from app.api.routes import portfolio as P
         본문 = inspect.getsource(P)
         assert '@router.get("/history")' in 본문
@@ -400,6 +400,7 @@ class Test배관:
         시킬 수 있다.
         """
         from fastapi.routing import APIRoute
+
         from app.api.routes.portfolio import router
 
         길 = next(r for r in router.routes
@@ -430,6 +431,7 @@ class Test진짜DB:
     def 임시DB(self, tmp_path):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from app.db.database import Base
         from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
 
@@ -452,8 +454,8 @@ class Test진짜DB:
 
         조건이 filled >= priced 여야 한다. 대역으로는 이 조건이 통째로
         빠져도 안 걸린다 — 진짜 DB 로 건다."""
-        from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
         import app.db.database as D
+        from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
         시세("005930", 80_000)
         시세("000660", 200_000)
 
@@ -516,6 +518,7 @@ class Test진짜DB:
     def test_남의_포트폴리오는_못_본다(self, 임시DB):
         """id 만 바꿔 부르면 남의 자산 흐름이 나오면 안 된다."""
         from fastapi import HTTPException
+
         from app.api.routes.portfolio import 자산흐름
         from app.models.stock import Portfolio
 
@@ -550,9 +553,10 @@ class Test옛_제약이_남아_있어도:
     def 옛제약DB(self, tmp_path):
         from sqlalchemy import create_engine, text
         from sqlalchemy.orm import sessionmaker
+
         from app.db.database import Base
-        from app.models.user import User
         from app.models.stock import Portfolio, PortfolioItem
+        from app.models.user import User
 
         엔진 = create_engine(f"sqlite:///{tmp_path}/옛.db")
         Base.metadata.create_all(엔진, tables=[
@@ -581,8 +585,9 @@ class Test옛_제약이_남아_있어도:
 
     def test_전체_줄은_반드시_남는다(self, monkeypatch, 옛제약DB, 시세):
         from sqlalchemy import text
-        from app.models.stock import Portfolio, PortfolioItem
+
         import app.db.database as D
+        from app.models.stock import Portfolio, PortfolioItem
         시세("005930", 80_000)
         시세("000660", 200_000)
 
@@ -608,8 +613,9 @@ class Test옛_제약이_남아_있어도:
         """예전에는 사람 전부를 한 번에 commit 했다. 한 사람이 걸리면
         그 회차 전체가 뒤집혔다."""
         from sqlalchemy import text
-        from app.models.stock import Portfolio, PortfolioItem
+
         import app.db.database as D
+        from app.models.stock import Portfolio, PortfolioItem
         시세("005930", 80_000)
 
         # 7번은 포트폴리오 둘 — 옛 제약에 걸린다
@@ -635,8 +641,8 @@ class Test옛_제약이_남아_있어도:
     def test_제약이_멀쩡하면_포트폴리오_줄도_다_남는다(self, monkeypatch, 임시DB2, 시세):
         """되돌아가는 길도 막아 둔다 — 전체 줄만 남기는 것이 기본이
         되면 포트폴리오별 그래프가 영영 안 쌓인다."""
-        from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
         import app.db.database as D
+        from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
         시세("005930", 80_000)
         임시DB2.add(Portfolio(id=1, user_id=7, name="주력"))
         임시DB2.add(PortfolioItem(user_id=7, portfolio_id=1, symbol="005930",
@@ -653,9 +659,10 @@ class Test옛_제약이_남아_있어도:
     def 임시DB2(self, tmp_path):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from app.db.database import Base
-        from app.models.user import User
         from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
+        from app.models.user import User
 
         엔진 = create_engine(f"sqlite:///{tmp_path}/새.db")
         Base.metadata.create_all(엔진, tables=[
@@ -979,9 +986,10 @@ class Test메우기_전체:
     def DB(self, tmp_path):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from app.db.database import Base
-        from app.models.user import User
         from app.models.stock import Portfolio, PortfolioItem, PortfolioSnapshot
+        from app.models.user import User
 
         엔진 = create_engine(f"sqlite:///{tmp_path}/메우기.db")
         Base.metadata.create_all(엔진, tables=[
@@ -1020,7 +1028,9 @@ class Test메우기_전체:
         day 와 made_at 의 한국 날짜가 늘 같고, 메우기는 그 둘이 다른
         줄을 '내가 나중에 메운 것' 으로 보고 지운다. 여기서 안 맞추면
         기둥이 통째로 지워져 아무것도 안 메워진다."""
-        from datetime import datetime as _dt, timezone as _tz
+        from datetime import datetime as _dt
+        from datetime import timezone as _tz
+
         from app.models.stock import PortfolioSnapshot
         for d in 날들:
             그날 = _dt.strptime(d, "%Y-%m-%d").replace(hour=3, tzinfo=_tz.utc)
@@ -1086,6 +1096,7 @@ class Test메우기_전체:
         메운 줄은 기둥이 아니라 결과다. 규칙이 바뀌면 지우고 다시
         넣는다 — 그래서 배포만 하면 저절로 고쳐진다."""
         from sqlalchemy import text
+
         from app.models.stock import PortfolioSnapshot
         self._보유(DB)
         self._채우기(DB, [self._날(4), self._날(1)], pid=0)     # 진짜 기둥
@@ -1106,8 +1117,11 @@ class Test메우기_전체:
         """backfilled 열이 생기기 전에 메운 줄은 그 값이 0 이다.
         made_at 으로 가려낸다 — 찍기() 는 그날 그날 적으므로 day 와
         made_at 의 한국 날짜가 반드시 같다."""
-        from datetime import datetime as _dt, timezone as _tz
+        from datetime import datetime as _dt
+        from datetime import timezone as _tz
+
         from sqlalchemy import text
+
         from app.models.stock import PortfolioSnapshot
         self._보유(DB)
         self._채우기(DB, [self._날(4), self._날(1)], pid=0)
@@ -1134,8 +1148,11 @@ class Test메우기_전체:
         보장이 아니다 — 규칙을 조금만 손대면 깨진다.
 
         표시는 어림이 아니라 사실이다. 그쪽을 먼저 본다."""
-        from datetime import datetime as _dt, timezone as _tz
+        from datetime import datetime as _dt
+        from datetime import timezone as _tz
+
         from sqlalchemy import text
+
         from app.models.stock import PortfolioSnapshot
         self._보유(DB)
         self._채우기(DB, [self._날(4), self._날(1)], pid=0)
@@ -1282,6 +1299,7 @@ class Test메우기_전체:
         옛 원금 검사는 이걸 못 잡는다 — 기둥이 전부 똑같이 옛 원금이라
         그냥 통과한다."""
         from sqlalchemy import text
+
         from app.models.stock import Portfolio, PortfolioItem
         # 기록은 열 주 갖고 있던 시절의 것(80만)
         DB.add(Portfolio(id=1, user_id=7, name="주력"))

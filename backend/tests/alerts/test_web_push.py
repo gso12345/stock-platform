@@ -19,13 +19,13 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from helpers import 한몸
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import webpush as W
 from app.services import push_service as P
-from helpers import 한몸
 
 
 # ── 받는 쪽 흉내 — 휴대폰(브라우저)이 하는 일 ────────────────────
@@ -168,6 +168,7 @@ class Test끝점:
 def 메모리DB(monkeypatch):
     import importlib
     import pkgutil
+
     import app.db.database as D
     import app.models as 모델들
     from app.db.database import Base
@@ -210,8 +211,8 @@ def 푸시서버(monkeypatch):
 
 
 def _사람(세션, 이름="가", 별명=None):
-    from app.models.user import User
     from app.models.community import UserProfile
+    from app.models.user import User
     db = 세션()
     u = User(username=이름, hashed_password="x")
     db.add(u); db.commit()
@@ -462,8 +463,8 @@ class Test부르는_곳:
 
     def test_가격_알림이_울리면_푸시로(self, 메모리DB, monkeypatch):
         from app.core.cache import cache
-        from app.models.stock import PriceAlert
         from app.models.community import Notification
+        from app.models.stock import PriceAlert
         from app.services import alert_checker as A
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(list(ids)))
@@ -484,9 +485,10 @@ class Test주소:
     @pytest.fixture
     def 손님(self, 메모리DB, monkeypatch):
         from fastapi.testclient import TestClient
-        from app.main import app
+
         from app.core.deps import require_user
         from app.db.database import get_db
+        from app.main import app
         uid = _사람(메모리DB, "주인")
 
         class 나:
@@ -538,6 +540,7 @@ class Test주소:
 
     def test_로그인해야_켠다(self):
         from fastapi.testclient import TestClient
+
         from app.main import app
         d = 기기()
         r = TestClient(app).post("/api/v1/push/subscribe", json=self._몸(d))
@@ -605,7 +608,7 @@ class Test공모주_아침:
         """주기 갱신(periodic_refresh)은 사람이 10분 안 쓰면 쉰다 — 아무도 안 쓰는 이른 아침에 거기 두면
         알림이 안 나갔다. 쉬지 않는 가격 알림 루프가 30초마다 본다"""
         import inspect
-        from app.services import scheduler as S
+        S = 한몸("app.services.scheduler")
         assert "push_service.아침_챙기기" in inspect.getsource(S.가격알림_루프)
         assert S.알림_확인_간격 <= 60, "8:30~9:00 의 30분 안에 넉넉히 여러 번 봐야 한다"
 

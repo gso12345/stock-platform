@@ -12,10 +12,10 @@ import threading
 import time
 
 import pytest
+from helpers import 한몸
 
 from app.core import fetchcache, pykrx_light
 from app.core.cache import cache
-from helpers import 한몸
 
 M = 한몸("app.services.market.market_extras")
 
@@ -113,7 +113,7 @@ def test_대시보드_배경_채우기도_멈췄으면_다시_띄운다():
 
 
 def test_주기_루프는_국내_금리를_끝없이_기다리지_않고_겹쳐_띄우지_않는다(monkeypatch):
-    from app.services import scheduler as SC
+    SC = 한몸("app.services.scheduler")
     풀림 = threading.Event()
     불림: list = []
     monkeypatch.setattr(M, "_do_fetch_kr_rates", lambda: (불림.append(1), 풀림.wait(10)))

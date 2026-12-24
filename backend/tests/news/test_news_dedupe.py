@@ -10,9 +10,9 @@ import asyncio
 
 import pytest
 
+from app.api.routes.dashboard import _news_tab
 from app.core.cache import cache
 from app.services import news_service as ns
-from app.api.routes.dashboard import _news_tab
 
 
 def 기사(title, link, *, source="이투데이", ts=100, image="https://img.example.com/a.jpg"):

@@ -8,14 +8,16 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.core import health
 from app.services.listings import naver_world as N
 from app.services.market import share_counts as J
 from app.services.screening import service as S
 from app.services.screening import sources, store
-from app.services.screening.table import 만들기, 원천표, 주식수_고침, 주식수_채움
-from helpers import 한몸
+from app.services.screening.table.build import 만들기
+from app.services.screening.table.corrections import 주식수_고침, 주식수_채움
+from app.services.screening.table.history import 원천표
 
 R = 한몸("app.services.market.ranking_service")
 
@@ -236,7 +238,7 @@ class Test표_시가총액:
         assert 지은(기초, 네, us_names=명단).한줄("UHAL")["market_cap"] == 1.0e10
         assert 지은(기초, 네).한줄("UHAL")["market_cap"] == 9.996e8, "명단이 없으면 모른다"
         # 서비스가 그 명단을 넘긴다
-        from app.services.listings import ticker_service as ts
+        ts = 한몸("app.services.listings.ticker_service")
         monkeypatch.setattr(ts, "get_us_db", lambda: [{"s": s, "n": n} for s, n in 명단.items()])
         받은 = {}
         monkeypatch.setattr(S, "만들기", lambda 시장, 기초, 풍부, 원천: 받은.update(원천) or 만들기(시장, 기초, 풍부, 원천))
@@ -373,7 +375,7 @@ def 빈서비스(monkeypatch):
     S.비우기()
     for 이름, 값 in (("_원천", {}), ("_원천때", {}), ("_시도때", {}), ("_표", {}), ("_표판", {})):
         monkeypatch.setattr(S, 이름, 값)
-    from app.services.listings import ticker_service as ts
+    ts = 한몸("app.services.listings.ticker_service")
     monkeypatch.setattr(ts, "_ko_names", ts._ko_names)
     monkeypatch.setattr(ts, "_ko_검색", ts._ko_검색)
     yield

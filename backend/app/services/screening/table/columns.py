@@ -1,0 +1,56 @@
+"""스크리닝 표의 칸 이름과 규칙, 업종을 한글로."""
+from __future__ import annotations
+
+from app.services.market.yf_service.screening_row import 스크리닝_숫자키
+from app.services.market.yf_service.symbols import _SECTOR_KO
+
+#: 거르고 세울 수 있는 숫자 칸 + 묶음 시세로 다시 나눌 때 쓰는 칸
+숫자칸 = tuple(sorted(스크리닝_숫자키)) + (
+    "high_52w", "low_52w", "dividend_rate", "forward_eps", "scanned_at", "fin_at")
+글자칸 = ("name", "name_en", "market", "exchange", "sector", "industry", "country",
+         "currency", "fin_currency", "domain")
+목록칸 = ("fin_years", "rev_hist", "eps_hist")
+#: 화면에 정수로 보내는 칸(예전 줄과 같게)
+_정수칸 = frozenset({"volume", "market_cap", "ipo_year"})
+#: 원천(부채총계 ÷ 자본총계)을 야후 줄보다 먼저 쓰는 칸
+_원천먼저 = frozenset({"debt_ratio"})
+#: ETF 는 배당도 — 야후 요약의 배당수익률이 묵은 곳이 많다(naver_world 머리말)
+_ETF_원천먼저 = _원천먼저 | {"dividend_rate", "dividend_yield"}
+#: 4년 흐름 — 해 수와, 원천에서 낸 흐름의 돈(SEC 는 달러로 적은 값만 받고, DART·KRX 는 원이다)
+흐름해수 = 4
+_흐름돈 = {"US": "USD", "KR": "KRW"}
+#: 퀀트(성장 점수)가 쓰는 전년 대비 성장률 — 화면에는 안 보내는 안쪽 칸
+성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
+#: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 상세가 PER·EPS·PSR 까지 이 표의 것을 쓴다(routes/stocks/price.py)
+최근칸 = "_최근재무"
+#: 회사가 장부를 쓰는 돈('USD'·'TWD' …) — 야후 재무를 받은 줄만 안다. 화면에는 안 보낸다: 예상치·옛 기록이 어느 돈인지 가릴 때
+#: 본다(fundamentals_service.시세돈_장부인가)
+장부돈칸 = "_장부돈"
+#: 종목별 야후 줄(주요 종목)의 요약이 이보다 묵었으면(초) 최근 1년 실적으로 낸 이 칸들을 먼저 쓴다. 요약은 여섯 시간마다 오지만
+#: 야후가 서버를 막으면 몇 주도 묵는다. 그보다 짧으면 요약이 낫다 — 이쪽 재무는 발표보다 몇 주 늦게 온다(마이크론은 발표 한 주
+#: 뒤에도 앞 분기 것이었다: 1년 매출 1,332억 달러 — 요약은 1,832억)
+요약_묵음 = 14 * 86400
+_최근먼저칸 = frozenset({"eps", "per", "pbr", "ps_ratio", "revenue", "earnings", "roe", "roa", "operating_margin",
+                   "profit_margin", "fcf", "dividend_rate", "dividend_yield"})
+#: 1년 시세(야후 spark)에서만 오는 칸 — 퀀트가 6-1 모멘텀·200일선·변동성을 전 종목 분포로 매긴다(예전엔 한 종목만
+#: 2년 시세로 내고 전 종목 자료가 없어 고정 기준이었다 — 순위를 낼 때 내 종목만 지표가 더 많았다)
+시세만칸 = ("return_6m", "ma200_dev", "volatility")
+#: 원천의 순이익·영업이익 칸 이름(지난해 값은 끝에 _prev)
+_재무칸 = {"US": (("us_sec",), "earnings", "op_income"), "KR": (("kr_dart", "kr_naver"), "net_income", "op_income")}
+
+#: 나스닥 업종(영문) → 한글. 야후 업종은 yf_service._SECTOR_KO — 두 갈래가 한 표에 섞여도
+#: 같은 업종은 같은 이름이 되게 맞춘다(안 그러면 고르기 목록에 '금융' 과 '금융서비스' 가 따로 선다)
+나스닥업종_한글 = {
+    "Technology": "기술", "Telecommunications": "통신서비스", "Health Care": "헬스케어",
+    "Finance": "금융", "Real Estate": "부동산", "Consumer Discretionary": "경기소비재",
+    "Consumer Staples": "필수소비재", "Industrials": "산업재", "Basic Materials": "소재",
+    "Energy": "에너지", "Utilities": "유틸리티", "Miscellaneous": "기타",
+}
+#: 야후 업종 중 나스닥 이름에 맞춰 부르는 것(종목 상세는 yf_service._SECTOR_KO 그대로)
+_야후업종_맞춤 = {"Financial Services": "금융", "Financials": "금융"}
+
+
+def 업종_한글(업종: object) -> str | None:
+    if not isinstance(업종, str) or not 업종.strip():
+        return None
+    return 나스닥업종_한글.get(업종) or _야후업종_맞춤.get(업종) or _SECTOR_KO.get(업종) or 업종

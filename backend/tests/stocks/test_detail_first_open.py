@@ -12,12 +12,12 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 원문, 한몸
 
 from app.api.routes.stocks import news as N
 from app.core.cache import cache
 from app.main import app
 from app.services import news_service as NS
-from helpers import 원문, 한몸
 
 지금 = time.time()
 
@@ -189,6 +189,7 @@ class Test투자의견:
 class Test국내지표:
     def test_PER_이_없어도_KRX_에_안_묻는다(self, monkeypatch):
         import sys
+
         from app.core import pykrx_light
         from app.services.market.yf_service.screening_scan import yf_service
 
@@ -233,6 +234,7 @@ class Test야후저장소:
     def test_먼저_열어_둔다(self, 새디스크):
         """여러 스레드가 한꺼번에 처음 쓰면 폴더 만들기에서 진 쪽이 저장소를 영영 안 쓴다(실측 12번 중 8~11번)"""
         from yfinance import cache as C
+
         from app.services.market.yf_service.session import 야후저장소_준비
         assert 야후저장소_준비() and 새디스크.is_dir()
         쿠키, 시간대 = C.get_cookie_cache(), C.get_tz_cache()
@@ -248,6 +250,7 @@ class Test야후저장소:
 
     def test_못_열어도_조용히_예전처럼(self, monkeypatch):
         import os
+
         from app.services.market.yf_service.session import 야후저장소_준비
 
         def 못만듦(*a, **k):

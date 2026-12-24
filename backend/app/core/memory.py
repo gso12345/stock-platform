@@ -420,7 +420,7 @@ def data_stores() -> list[dict]:
 
     크기는 근사값이다. 같은 모양의 dict 수천 개라 앞쪽 표본으로 곱해도
     자릿수는 정확하다."""
-    from app.core.cache import cache, _rough_size
+    from app.core.cache import _rough_size, cache
 
     rows: list[dict] = []
 
@@ -435,19 +435,21 @@ def data_stores() -> list[dict]:
         })
 
     try:
-        from app.services.listings import ticker_service as ts
-        kr = ts.kr_status()
-        add("국내 종목 DB", ts._kr_db, len(ts._kr_db),
+        from app.services.listings.ticker_service import builtin as 내장
+        from app.services.listings.ticker_service import kr as 국내
+        from app.services.listings.ticker_service import us as 미국
+        kr = 국내.kr_status()
+        add("국내 종목 DB", 국내._kr_db, len(국내._kr_db),
             f"KRX 상장 종목 — 출처 {kr['source']}"
             + (f" · 내장 폴백 {kr['builtin_count']}개로 축소 동작 중" if kr["degraded"]
                else " · 종목코드·이름·시장(KOSPI/KOSDAQ)"))
-        add("국내 시세 스냅샷", ts._fdr_price_cache, len(ts._fdr_price_cache),
+        add("국내 시세 스냅샷", 국내._fdr_price_cache, len(국내._fdr_price_cache),
             "종목별 현재가·등락·거래량·시가총액·시가/고가/저가")
-        add("미국 종목 DB", ts._us_db, len(ts._us_db),
+        add("미국 종목 DB", 미국._us_db, len(미국._us_db),
             "미국 상장 종목·ETF 목록 — 심볼·이름·거래소")
-        add("국내 종목 내장 목록", ts.KR_TICKERS_BUILTIN, len(ts.KR_TICKERS_BUILTIN),
+        add("국내 종목 내장 목록", 내장.KR_TICKERS_BUILTIN, len(내장.KR_TICKERS_BUILTIN),
             "외부 조회가 모두 실패했을 때 쓰는 기본 종목", movable=False)
-        add("미국 종목 한글명", ts.KO_NAME_MAP, len(ts.KO_NAME_MAP),
+        add("미국 종목 한글명", 내장.KO_NAME_MAP, len(내장.KO_NAME_MAP),
             "'AAPL → 애플' 같은 검색·표시용 별칭", movable=False)
     except Exception:
         pass

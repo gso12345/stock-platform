@@ -13,8 +13,10 @@
 from datetime import date, timedelta
 
 import pytest
+from helpers import 한몸
 
-from app.services.backtest import portfolio_backtest as P
+P = 한몸("app.services.backtest.portfolio_backtest")
+
 
 
 def 날들만들기(n: int, 시작=date(2020, 1, 1)) -> list[date]:
@@ -482,6 +484,7 @@ class Test배당_이중계산을_막는다:
 
     def test_시세를_조정_안_된_종가로_받는다(self):
         import inspect
+
         from app.services.market.yf_service.screening_scan import yf_service
         # 받는 일은 _ohlcv_받기 가 한다(get_ohlcv 는 캐시·잘라 쓰기·한 번만 받기를 거쳐 그것을 부른다)
         소스 = inspect.getsource(yf_service.get_ohlcv) + inspect.getsource(yf_service._ohlcv_받기)

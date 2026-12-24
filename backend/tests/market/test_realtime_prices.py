@@ -18,13 +18,14 @@ import inspect
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from helpers import 한몸
 
-from app.services.market import market_hours as mh
-from app.services.market import watched
-from app.services import scheduler
 from app.api.websocket import price_stream
 from app.core.cache import TTLCache
-from helpers import 한몸
+from app.services.market import market_hours as mh
+from app.services.market import watched
+
+scheduler = 한몸("app.services.scheduler")
 
 KST = timezone(timedelta(hours=9))
 
@@ -205,7 +206,8 @@ class Test백그라운드_부하:
     켠 뒤 '정보 불러오는 속도가 느려졌다'는 문제가 생겼다."""
 
     def test_아무도_안_쓰면_주기_갱신을_멈춘다(self):
-        import ast, textwrap
+        import ast
+        import textwrap
         src = textwrap.dedent(inspect.getsource(scheduler.periodic_refresh))
         tree = ast.parse(src)
         멈춤 = any(
@@ -281,7 +283,8 @@ class Test백그라운드_부하:
         # refresh_watched_loop 가 '지금 보고 있는 종목'을 15초마다 갱신한다.
         # 전 사용자 보유종목을 5분마다 또 긁는 것은 순수한 중복이다.
         # (주석에는 이 이름이 설명으로 남아 있으므로 실제 호출만 본다)
-        import ast, textwrap
+        import ast
+        import textwrap
         for fn in (scheduler.periodic_refresh, scheduler.run_startup_prefetch):
             tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
             호출 = {n.func.id for n in ast.walk(tree)
@@ -319,6 +322,7 @@ class Test시세없는자산_섞임:
 
     def _client(self):
         from fastapi.testclient import TestClient
+
         from app.main import app
         return TestClient(app)
 
@@ -387,14 +391,14 @@ class Test야후_배치_인증:
         # run_in_executor 에 넘기므로 '호출'이 아니라 '이름'으로 등장한다
         import ast
         import inspect as _i
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         tree = ast.parse(_i.getsource(pf.fetch_yf_quotes))
         이름들 = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
         assert "_fetch_yf_quotes_authed_sync" in 이름들, \
             "인증 세션 경로를 안 쓰면 배치는 계속 빈 응답이다"
 
     def test_인증_배치가_되면_맨몸_호출은_안_한다(self, monkeypatch):
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         불린것 = []
         monkeypatch.setattr(pf, "_fetch_yf_quotes_authed_sync",
                             lambda syms: (불린것.append("authed"),
@@ -410,7 +414,7 @@ class Test야후_배치_인증:
 
     def test_인증이_안_되면_맨몸으로_넘어간다(self, monkeypatch):
         # yfinance 내부 API에 기대는 코드라 버전이 바뀌면 못 쓸 수 있다
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(pf, "_fetch_yf_quotes_authed_sync", lambda syms: None)
 
         async def 맨몸(syms):
@@ -420,7 +424,7 @@ class Test야후_배치_인증:
         assert out["AAPL"]["price"] == 100.0
 
     def test_다_안_되면_빈_결과를_돌려준다(self, monkeypatch):
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         monkeypatch.setattr(pf, "_fetch_yf_quotes_authed_sync",
                             lambda syms: (_ for _ in ()).throw(RuntimeError("x")))
 
@@ -433,7 +437,7 @@ class Test야후_배치_인증:
 
     def test_인증_경로가_예외를_밖으로_던지지_않는다(self, monkeypatch):
         """yfinance 내부 구조가 바뀌어도 시세 조회가 통째로 죽으면 안 된다."""
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         import yfinance.data as ydata
         monkeypatch.setattr(ydata, "YfData",
                             lambda *a, **k: (_ for _ in ()).throw(RuntimeError("구조 변경")))
@@ -442,7 +446,7 @@ class Test야후_배치_인증:
     def test_파싱은_한_곳뿐이다(self):
         # 경로가 둘인데 파싱이 둘이면 한쪽만 고치는 실수가 난다
         import inspect as _i
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         for fn in (pf._fetch_yf_quotes_authed_sync, pf._fetch_yf_quotes_raw):
             assert "regularMarketPrice" not in _i.getsource(fn).replace("_YF_QUOTE_FIELDS", ""), \
                 f"{fn.__name__} 이 응답을 직접 파싱하고 있다"
@@ -451,7 +455,7 @@ class Test야후_배치_인증:
 class Test폴백_비용과_계측:
     def test_단건_폴백_개수를_함께_돌려준다(self, monkeypatch):
         # 배치가 죽었는데 폴백이 받쳐주는 상태를 '정상'과 구분하기 위한 값
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
 
         async def 배치없음(syms):
             return {}
@@ -462,7 +466,7 @@ class Test폴백_비용과_계측:
         assert len(data) == 2 and filled == 2
 
     def test_배치가_되면_폴백은_0이다(self, monkeypatch):
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
 
         async def 배치(syms):
             return {s: {"symbol": s, "price": 1.0} for s in syms}
@@ -473,7 +477,7 @@ class Test폴백_비용과_계측:
     def test_단건_폴백_개수에_상한이_있다(self, monkeypatch):
         """단건은 종목당 요청 하나다. 0.15 CPU 에서 수십 개를 매 주기마다
         돌리면 그것만으로 CPU 를 다 쓴다."""
-        from app.services.market import price_fetcher as pf
+        pf = 한몸("app.services.market.price_fetcher")
         부른횟수 = []
 
         async def 배치없음(syms):
@@ -487,14 +491,14 @@ class Test폴백_비용과_계측:
     def test_배경_루프도_폴백을_쓴다(self):
         # 이게 없으면 해외 종목은 실시간(15초) 갱신이 안 되고 60초 REST 에만 의존한다
         import inspect as _i
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         src = _i.getsource(scheduler._refresh_watched_once)
         assert "fetch_yf_quotes_with_fallback" in src
 
     def test_폴백으로_복구되면_실패로_세지_않는다(self):
         """붉은 경고가 계속 떠 있으면 진짜 문제가 묻힌다."""
         import inspect as _i
-        from app.services import scheduler
+        scheduler = 한몸("app.services.scheduler")
         src = _i.getsource(scheduler._refresh_watched_once)
         # 데이터가 있는데 record_fail 로 가는 분기가 없어야 한다
         assert "elif data:" in src and "단건 폴백" in src

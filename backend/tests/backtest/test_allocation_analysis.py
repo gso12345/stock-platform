@@ -16,9 +16,9 @@ import statistics
 from datetime import date, timedelta
 
 import pytest
-
-from app.services.backtest import portfolio_backtest as PB
 from helpers import 한몸
+
+PB = 한몸("app.services.backtest.portfolio_backtest")
 
 
 def 거래일(n: int, 시작: date = date(2015, 1, 2)) -> list[date]:

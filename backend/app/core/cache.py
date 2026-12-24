@@ -4,9 +4,8 @@ import sys
 import threading
 import time
 import zlib
-from typing import Any, Optional
 from collections import OrderedDict
-
+from typing import Any, Optional
 
 MAX_CACHE_SIZE = 50_000  # 최대 항목 수 (초과 시 오래된 것부터 삭제)
 

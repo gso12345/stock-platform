@@ -26,8 +26,9 @@ import time
 from pathlib import Path
 
 import pytest
+from helpers import 한몸
 
-from app.services.fundamentals.fundamentals_service import 지표열쇠 as _지표열쇠   # fund:{시장}:{종목}
+from app.services.fundamentals.fundamentals_service import 지표열쇠 as _지표열쇠  # fund:{시장}:{종목}
 
 # 종목 라우트는 파일 일곱 개로 쪼개져 있다. get_stock_detail 은 price 조각에 있다
 _SRC = Path(__file__).resolve().parents[2] / "app" / "api" / "routes" / "stocks" / "price.py"
@@ -153,7 +154,7 @@ class Test실제로_불러본다:
             return {"symbol": code6, "price": 72400, "prev_close": 71500,
                     "change_rate": 1.26, "name": "삼성전자", "currency": "KRW"}
 
-        monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
+        monkeypatch.setattr(한몸("app.services.market.price_fetcher"), "fetch_naver_stock", _네이버)
         S.cache.delete("price:005930")
         S.cache.delete("fund:005930")
         S.cache.delete(_지표열쇠("005930", "KR"))
@@ -197,7 +198,7 @@ class Test실제로_불러본다:
             return {"symbol": code6, "price": 72400, "eps": 9999,
                     "name": "삼성전자", "currency": "KRW"}
 
-        monkeypatch.setattr("app.services.market.price_fetcher.fetch_naver_stock", _네이버)
+        monkeypatch.setattr(한몸("app.services.market.price_fetcher"), "fetch_naver_stock", _네이버)
         S.cache.delete("price:005930")
         S.cache.set(_지표열쇠("005930", "KR"), {"eps": 1111}, 600)
 

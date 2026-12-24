@@ -1,9 +1,11 @@
 """네이버 증권의 순위 목록 읽기."""
-import math
 import asyncio
 import logging
-from app.core.http import 빌린_비동기
+import math
 import re
+
+from app.core.http import 빌린_비동기
+
 from .common import NAVER_RANK_KINDS
 
 log = logging.getLogger(__name__)

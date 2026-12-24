@@ -6,10 +6,11 @@
 분당 60회라 그것만으로는 못 막는다). 조용히 뚫리는 종류라 규칙을 못 박아 둔다.
 """
 import inspect
+
 import pytest
+from helpers import 한몸
 
 from app.models.community import Notification, UserProfile
-from helpers import 한몸
 
 C = 한몸("app.api.routes.community")
 
@@ -269,8 +270,8 @@ def test_경로_파라미터_이름은_전부_ASCII다():
     그래서 소스를 훑어 못 박는다. 새 라우트에 한글 파라미터를 쓰면
     여기서 걸린다.
     """
-    import re
     import pathlib
+    import re
 
     뿌리 = pathlib.Path(__file__).resolve().parents[2] / "app"
     걸린것 = []
@@ -296,7 +297,9 @@ def test_실제로_매칭되는지_경로표로_확인한다():
     파라미터가 하나뿐인 라우트를 골라, 그 자리에 1 을 넣은 주소가
     그 라우트에 걸리는지 본다."""
     import re
+
     from starlette.routing import compile_path
+
     from app.main import app
 
     안걸리는것 = []
