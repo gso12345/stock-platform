@@ -84,7 +84,7 @@ export const 짙기바닥 = 0.18;
  *  bg-card 다 — 실제 화면을 찍어 보니 그 칸만 통째로 사라지고 이름
  *  글자만 허공에 뜬 것처럼 보였다. 어느 쪽 바탕에서도 한 톤 뜨도록
  *  글자색을 옅게 섞는다. */
-export const 무채색 = "color-mix(in srgb, var(--text-dim) 22%, transparent)";
+export const 무채색 = "rgb(var(--text-dim-rgb) / 22%)";
 
 /** 등락률 → 칸 색. null(시세 없음)이면 무채색 */
 export function 칸색(등락률: number | null, 배색: 배색이름): string {

@@ -200,7 +200,7 @@ function 짧은달러(v: number | null): string {
 function 칸바탕(w: number | null, 최대: number): React.CSSProperties | undefined {
   if (w == null || !(최대 > 0)) return undefined;
   const 몫 = Math.min(1, w / 최대);
-  return { backgroundColor: `color-mix(in srgb, var(--accent-blue) ${Math.round(8 + 37 * 몫)}%, transparent)` };
+  return { backgroundColor: `rgb(var(--accent-blue-rgb) / ${Math.round(8 + 37 * 몫)}%)` };
 }
 
 /** 비중 표의 첫 칸(종목) — 옆으로 밀어도 붙어 있다. 표를 감싼 상자의 왼쪽 여백(1rem)으로
