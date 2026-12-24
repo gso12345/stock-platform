@@ -59,6 +59,11 @@ export function addRecentlyViewed(symbol: string, market: string, name: string):
   }
 }
 
+/** 그 사람 칸을 지운다 — 탈퇴했을 때 */
+export function 최근조회지우기(사용자: number): void {
+  try { localStorage.removeItem(`${BASE}:u${사용자}`); } catch { /* 무시 */ }
+}
+
 /** 사람이 바뀔 때 부른다 — 예전 키에 쌓여 있던 공용 기록을 지운다.
  *
  *  칸을 나눈 것만으로는 이미 남아 있는 옛 기록이 안 없어진다. 그건 누구

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import Logo from "@/components/layout/Logo";
 import { 비밀번호규칙말, 비밀번호맞나 } from "@/utils/passwordRule";
@@ -26,8 +26,14 @@ export default function Register() {
   const [confirmPw, setConfirmPw] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [over14, setOver14] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* 로그인 화면에서 소셜 단추를 눌렀는데 처음 온 사람이면 서버가 이리로 보낸다 — 나이와 약관을 확인받기 전에는
+     계정을 만들지 않는다 */
+  const 처음온소셜 = useSearchParams()[0].get("oauth_error") === "need_agree";
+  const 확인안됨 = !over14 ? "만 14세 이상 확인란에 표시해 주세요."
+    : !agreeTerms ? "이용약관 및 개인정보처리방침에 동의해 주세요." : null;
   const [loading, setLoading] = useState(false);
 
   const usernameValid = /^[a-zA-Z0-9_]+$/.test(username) && username.length >= 3;
@@ -54,8 +60,8 @@ export default function Register() {
       setError("비밀번호가 일치하지 않습니다.");
       return;
     }
-    if (!agreeTerms) {
-      setError("이용약관 및 개인정보처리방침에 동의해 주세요.");
+    if (확인안됨) {
+      setError(확인안됨);
       return;
     }
 
@@ -64,6 +70,8 @@ export default function Register() {
       const { data } = await api.post<RegisterResponse>("/auth/register", {
         username,
         password,
+        over_14: over14,
+        agree_terms: agreeTerms,
       });
       login(data.access_token, data.user_id, data.username, data.is_admin ?? false);
       navigate("/");
@@ -93,6 +101,12 @@ export default function Register() {
         <div className="bg-bg-card border border-border rounded-2xl p-7 shadow-float">
           <h1 className="text-lg font-semibold text-text-primary mb-1">회원가입</h1>
           <p className="text-xs text-text-muted mb-6">새 계정을 만들어 시작하세요</p>
+
+          {처음온소셜 && (
+            <p role="status" className="mb-5 px-3 py-2 rounded-lg bg-accent-blue/10 border border-accent-blue/20 text-xs text-accent-blue break-keep">
+              처음 오셨네요. 아래 두 칸에 표시하고 소셜 단추를 다시 눌러 주세요.
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {/* 아이디 */}
@@ -184,8 +198,21 @@ export default function Register() {
               )}
             </div>
 
-            {/* 약관 동의 */}
+            {/* 나이 확인 — 만 14세 미만은 보호자 동의 없이 회원 정보를 받을 수 없다(개인정보 보호법 제22조의2) */}
             <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={over14}
+                onChange={(e) => setOver14(e.target.checked)}
+                className="mt-0.5 w-3.5 h-3.5 accent-accent-blue shrink-0"
+              />
+              <span className="text-xs text-text-muted leading-relaxed">
+                만 14세 이상입니다. <span className="text-accent-red">(필수)</span>
+              </span>
+            </label>
+
+            {/* 약관 동의 */}
+            <label className="flex items-start gap-2 cursor-pointer -mt-2">
               <input
                 type="checkbox"
                 checked={agreeTerms}
@@ -217,7 +244,7 @@ export default function Register() {
             </button>
           </form>
 
-          <SocialLoginButtons />
+          <SocialLoginButtons 동의={!확인안됨} 막힘={() => setError(확인안됨)} />
 
           <div className="mt-5 text-center text-xs text-text-muted">
             이미 계정이 있으신가요?{" "}

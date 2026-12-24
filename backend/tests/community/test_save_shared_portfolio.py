@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 가입동의
 
 from app.main import app
 
@@ -25,7 +26,8 @@ def _가입(client) -> dict:
     from app.api.routes import auth as A
     A.limiter._storage.reset()
     이름 = f"feedpf_{uuid.uuid4().hex[:10]}"
-    client.post("/api/v1/auth/register", json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com"})
+    client.post("/api/v1/auth/register",
+                json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com", **가입동의})
     r = client.post("/api/v1/auth/login", json={"username": 이름, "password": "Passw0rd!23"})
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

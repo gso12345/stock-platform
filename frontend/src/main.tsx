@@ -41,6 +41,7 @@ const OAuthCallback = lazy(화면들.OAuthCallback);
 const Admin = lazy(화면들.Admin);
 const Terms = lazy(화면들.Terms);
 const Privacy = lazy(화면들.Privacy);
+const DeleteAccount = lazy(화면들.DeleteAccount);
 const MyPage = lazy(화면들.MyPage);
 const Feed = lazy(화면들.Feed);
 const FeedWrite = lazy(화면들.FeedWrite);
@@ -133,6 +134,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/oauth/callback" element={<OAuthCallback />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
             <Route path="/" element={<Layout />}>
               <Route index element={<Dashboard />} />
               <Route path="screening" element={<Screening />} />

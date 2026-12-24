@@ -1,6 +1,7 @@
 """계정 — 관리자 정하기·내리기, 비밀번호 바꾸기, 다른 기기 로그아웃."""
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 가입동의
 
 from app.core import oauth
 from app.core.config import settings
@@ -53,7 +54,7 @@ def _로그인(c, 이름: str, 비번: str = 옛비번):
 
 
 def _가입(c, 이름: str, **칸):
-    return c.post(f"{길}/auth/register", json={"username": 이름, "password": 옛비번, **칸})
+    return c.post(f"{길}/auth/register", json={"username": 이름, "password": 옛비번, **가입동의, **칸})
 
 
 def _있나(이름: str) -> bool:
@@ -170,6 +171,17 @@ def test_다른_기기_로그아웃(c):
     assert r.status_code == 200
     assert c.get(f"{길}/auth/me", headers=_토큰(uid)).status_code == 401
     assert c.get(f"{길}/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).status_code == 200
+
+
+@pytest.mark.parametrize("빠진것, 말", [("over_14", "만 14세 이상"), ("agree_terms", "동의해 주세요")])
+def test_확인란에_표시하지_않으면_가입되지_않는다(c, 빠진것, 말):
+    """만 14세 미만은 보호자 동의 없이 회원 정보를 받을 수 없다 — 화면을 거치지 않고 불러도 막는다"""
+    for 몸 in ({빠진것: False}, {빠진것: None}):
+        r = _가입(c, "acsec_a", **몸)
+        assert r.status_code in (400, 422) and not _있나("acsec_a")
+    r = c.post(f"{길}/auth/register", json={"username": "acsec_a", "password": 옛비번,
+                                            **{k: v for k, v in 가입동의.items() if k != 빠진것}})
+    assert r.status_code == 400 and 말 in r.json()["detail"] and not _있나("acsec_a")
 
 
 def test_이메일은_꼴을_본다(c):

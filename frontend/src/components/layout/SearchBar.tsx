@@ -6,6 +6,7 @@ import api from "@/api/client";
 import { watchlistApi, watchlistFolderApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import { 시장글 } from "@/utils/etf";
+import { 최근검색_열쇠 } from "@/utils/deviceTraces";
 
 interface SR {
   symbol: string;
@@ -39,9 +40,8 @@ const POPULAR: SR[] = [
   {symbol:"035720.KQ",name:"카카오",             market:"KR",  type:"EQUITY",exchange:"KOSDAQ"},
 ];
 
-const RECENT_KEY = "sp_recent_v2";
-const getRecent  = (): SR[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)??"[]"); } catch { return []; } };
-const saveRecent = (i: SR)  => { const p=[i,...getRecent().filter(r=>r.symbol!==i.symbol)].slice(0,8); localStorage.setItem(RECENT_KEY,JSON.stringify(p)); };
+const getRecent  = (): SR[] => { try { return JSON.parse(localStorage.getItem(최근검색_열쇠)??"[]"); } catch { return []; } };
+const saveRecent = (i: SR)  => { const p=[i,...getRecent().filter(r=>r.symbol!==i.symbol)].slice(0,8); localStorage.setItem(최근검색_열쇠,JSON.stringify(p)); };
 
 export default function SearchBar() {
   const navigate = useNavigate();
@@ -306,7 +306,7 @@ export default function SearchBar() {
                       <Clock size={11} className="text-text-dim"/>
                       <span className="text-2xs font-semibold text-text-dim classic:uppercase classic:tracking-widest">최근 검색</span>
                     </div>
-                    <button onMouseDown={(e) => { e.preventDefault(); localStorage.removeItem(RECENT_KEY); setRecent([]); }}
+                    <button onMouseDown={(e) => { e.preventDefault(); localStorage.removeItem(최근검색_열쇠); setRecent([]); }}
                       className="text-2xs text-text-dim hover:text-text-muted transition-colors">전체 삭제</button>
                   </div>
                   {recent.map(item => (
@@ -321,7 +321,7 @@ export default function SearchBar() {
                         <span className="font-mono font-bold text-sm text-text-primary">{dispSym(item.symbol)}</span>
                         <p className="text-xs text-text-muted truncate">{item.name}</p>
                       </div>
-                      <button aria-label="최근 본 종목에서 빼기" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); const n = getRecent().filter(r => r.symbol !== item.symbol); localStorage.setItem(RECENT_KEY, JSON.stringify(n)); setRecent(n); }}
+                      <button aria-label="최근 본 종목에서 빼기" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); const n = getRecent().filter(r => r.symbol !== item.symbol); localStorage.setItem(최근검색_열쇠, JSON.stringify(n)); setRecent(n); }}
                         className="text-text-dim hover:text-text-muted p-1 flex-shrink-0 transition-colors"><X size={11}/></button>
                     </div>
                   ))}

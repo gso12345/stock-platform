@@ -12,6 +12,7 @@
 """
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 가입동의
 
 from app.core.security import create_access_token
 from app.main import app
@@ -28,7 +29,7 @@ def 사용자(client):
     """가입 → 관심종목 3개를 담아 둔 계정"""
     이름 = "tok_expired_user"
     client.post("/api/v1/auth/register", json={
-        "username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com"})
+        "username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com", **가입동의})
     r = client.post("/api/v1/auth/login", json={"username": 이름, "password": "Passw0rd!23"})
     tok = r.json()["access_token"]
     H = {"Authorization": f"Bearer {tok}"}

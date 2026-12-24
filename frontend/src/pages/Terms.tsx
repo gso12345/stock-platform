@@ -1,7 +1,6 @@
-import { BackButton } from "@/components/ui/BackButton";
-import { use문서제목 } from "@/hooks/useDocumentTitle";
+import DocPage, { type 조항 } from "@/components/common/DocPage";
 
-const SECTIONS = [
+const 조항들: 조항[] = [
   {
     title: "제1조 (목적)",
     content: `이 약관은 StockPlatform(이하 "서비스")이 제공하는 주식 정보 분석 서비스의 이용 조건 및 절차, 이용자와 운영자의 권리·의무 및 책임 사항을 규정함을 목적으로 합니다.`,
@@ -20,7 +19,7 @@ const SECTIONS = [
   },
   {
     title: "제5조 (회원 가입)",
-    content: `① 회원 가입은 서비스 내 가입 양식에 정보를 입력하고 이 약관에 동의함으로써 완료됩니다.\n② 운영자는 다음 각 호에 해당하는 경우 가입을 거절할 수 있습니다.\n  - 타인의 명의를 도용한 경우\n  - 허위 정보를 기재한 경우\n  - 이전에 이용 제한된 회원인 경우`,
+    content: `① 회원 가입은 서비스 내 가입 양식에 정보를 입력하고 이 약관에 동의함으로써 완료됩니다.\n② 만 14세 미만은 가입할 수 없습니다.\n③ 운영자는 다음 각 호에 해당하는 경우 가입을 거절할 수 있습니다.\n  - 타인의 명의를 도용한 경우\n  - 허위 정보를 기재한 경우\n  - 이전에 이용 제한된 회원인 경우`,
   },
   {
     title: "제6조 (회원의 의무)",
@@ -40,7 +39,7 @@ const SECTIONS = [
   },
   {
     title: "제10조 (회원 탈퇴)",
-    content: `① 회원은 언제든지 마이페이지의 '회원 탈퇴' 에서 직접 탈퇴할 수 있습니다.\n② 탈퇴하면 계정이 닫혀 로그인할 수 없으며, 같은 아이디나 소셜 계정으로 다시 가입할 수 없습니다.\n③ 탈퇴해도 게시물, 포트폴리오, 관심종목 등 회원의 기록은 삭제되지 않고 보관됩니다. 공개로 설정한 포트폴리오는 비공개로 바뀝니다.\n④ 보관 중인 기록의 삭제는 운영자에게 요청할 수 있습니다.`,
+    content: `① 회원은 언제든지 내 프로필의 '회원 탈퇴'에서 직접 탈퇴할 수 있습니다.\n② 탈퇴하면 계정과 게시물, 포트폴리오, 관심종목 등 회원의 기록이 그 즉시 모두 삭제되며, 되돌릴 수 없습니다.\n③ 탈퇴한 회원의 게시물에 달린 다른 회원의 댓글과, 그 회원과 나눈 1:1 대화도 함께 삭제됩니다.\n④ 탈퇴한 뒤 다시 가입할 수 있으나, 지워진 기록은 돌아오지 않습니다.`,
   },
   {
     title: "제11조 (준거법 및 관할)",
@@ -49,27 +48,5 @@ const SECTIONS = [
 ];
 
 export default function Terms() {
-  use문서제목("이용약관");
-  return (
-    <div className="min-h-screen bg-bg-base px-4 py-8">
-      <div className="max-w-2xl mx-auto">
-        {/* 뒤로 — 글자 없이 화살표만(로그인과 같은 공용 단추) */}
-        <BackButton className="mb-2" />
-
-        <div className="bg-bg-card border border-border rounded-2xl p-6 md:p-8">
-          <h1 className="text-xl font-bold text-text-primary mb-1">이용약관</h1>
-          <p className="text-xs text-text-muted mb-8">최종 수정일: 2026년 12월 25일</p>
-
-          <div className="flex flex-col gap-6">
-            {SECTIONS.map((s) => (
-              <div key={s.title}>
-                <h2 className="text-sm font-semibold text-text-primary mb-2">{s.title}</h2>
-                <p className="text-xs text-text-secondary leading-relaxed whitespace-pre-line">{s.content}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <DocPage 제목="이용약관" 고친날="2026년 12월 25일" 조항들={조항들} />;
 }

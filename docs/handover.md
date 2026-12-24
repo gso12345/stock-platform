@@ -39,7 +39,7 @@
 | `frontend/src/utils/siteUrl.ts` | `기본사이트주소` |
 | `.github/workflows/keep-alive.yml` | `BASE` (저장소 변수 `BACKEND_URL` 이 먼저) |
 | `render.yaml` | `FRONTEND_URL`, 서비스 이름 |
-| `frontend/src/pages/Terms.tsx` · `Privacy.tsx` | 운영자, 시행일. 개인정보 처리방침 11번에는 받을 수 있는 연락처를 적습니다(지금은 비어 있음) |
+| `frontend/src/pages/Terms.tsx` · `Privacy.tsx` · `DeleteAccount.tsx` | 서비스 이름, 고친 날. 개인정보처리방침 6번에는 맡긴 곳, 12번에는 받을 수 있는 연락처를 적습니다(연락처는 지금 비어 있음) |
 | `frontend/index.html` · `public/manifest.json` · `components/layout/Logo.tsx` | 서비스 이름, 설명, 아이콘 |
 
 이름과 아이콘을 바꾸면 `frontend/scripts/make-app-images.mjs` 로 아이콘·시작 화면·공유 그림을 다시 만듭니다.

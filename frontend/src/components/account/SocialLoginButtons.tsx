@@ -67,7 +67,12 @@ export function useSocialProviders(): Set<string> {
   return 켜짐;
 }
 
-export default function SocialLoginButtons() {
+/**
+ * @param 동의 가입 화면에서만 준다 — 두 확인란(만 14세 이상 · 약관)에 표시했나. 했으면 서버에 그렇다고 알리고
+ *            (?agree=1), 안 했으면 넘어가지 않고 `막힘` 을 부른다. 로그인 화면은 주지 않는다 — 이미 가입한 사람이
+ *            오는 곳이고, 처음 온 사람이면 서버가 가입 화면으로 보내 확인받는다
+ */
+export default function SocialLoginButtons({ 동의, 막힘 }: { 동의?: boolean; 막힘?: () => void } = {}) {
   const [notice, setNotice] = useState(false);
   const 켜짐 = useSocialProviders();
   const 공통 = "flex items-center justify-center gap-2 w-full py-2.5 rounded-lg text-sm font-semibold transition-all";
@@ -80,10 +85,15 @@ export default function SocialLoginButtons() {
         <div className="flex-1 h-px bg-border" />
       </div>
       {PROVIDERS.map((p) =>
-        켜짐.has(p.id) ? (
+        켜짐.has(p.id) && 동의 === false ? (
+          <button key={p.id} type="button" onClick={막힘} className={`${공통} ${p.className}`}>
+            {p.icon}
+            {p.label}
+          </button>
+        ) : 켜짐.has(p.id) ? (
           /* 페이지째 넘어가야 한다 — 공급자 화면을 거쳐 서버 콜백으로 돌아오는 길이라
              fetch 로는 안 된다 */
-          <a key={p.id} href={`${API_BASE}/auth/oauth/${p.id}/login`} className={`${공통} ${p.className}`}>
+          <a key={p.id} href={`${API_BASE}/auth/oauth/${p.id}/login${동의 ? "?agree=1" : ""}`} className={`${공통} ${p.className}`}>
             {p.icon}
             {p.label}
           </a>

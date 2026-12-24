@@ -17,6 +17,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
 from slowapi import Limiter
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.cache import cache
@@ -53,6 +54,9 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(..., min_length=8, max_length=100)
     email: Optional[str] = Field(None, max_length=200)
+    #: 가입 화면의 두 확인란. 둘 다 표시해야 계정을 만든다(_가입확인)
+    over_14: bool = False
+    agree_terms: bool = False
 
     _비밀번호 = field_validator("password")(classmethod(lambda cls, v: _비밀번호검사(v)))
 
@@ -129,11 +133,24 @@ def _make_token_response(user: User, db: Session) -> TokenResponse:
     )
 
 
+def _가입확인(req: RegisterRequest) -> None:
+    """만 14세 이상인가, 약관에 동의했나.
+
+    만 14세 미만은 법정대리인의 동의를 받아야 회원 정보를 받을 수 있다(개인정보 보호법 제22조의2). 그 동의를 받는 길이
+    없으므로 가입을 받지 않는다. 화면만 믿지 않고 여기서도 본다 — 표시하지 않고는 어떤 길로도 계정이 생기지 않는다
+    (소셜 로그인은 oauth_login 의 agree)."""
+    if not req.over_14:
+        raise HTTPException(status_code=400, detail="만 14세 이상만 가입할 수 있어요. 확인란이 안 보이면 화면을 새로 고쳐 주세요")
+    if not req.agree_terms:
+        raise HTTPException(status_code=400, detail="이용약관과 개인정보처리방침에 동의해 주세요")
+
+
 # ── 엔드포인트 ────────────────────────────────────────────────────
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit("20/hour")
 def register(request: Request, req: RegisterRequest, db: Session = Depends(get_db)):
     """username+비밀번호로 신규 회원가입 후 JWT 토큰 반환"""
+    _가입확인(req)
     # 관리자로 정해 둔 아이디(ADMIN_USERNAME)로는 새로 가입할 수 없다 — 가입한 계정을 나중에 관리자로 정하는
     # 차례만 있다(docs/deploy.md '관리자 정하기'). 화면에는 이미 있는 아이디와 같은 말을 한다
     if settings.관리자_아이디인가(req.username):
@@ -248,14 +265,11 @@ class WithdrawRequest(BaseModel):
 @limiter.limit("5/minute")
 def withdraw(request: Request, req: WithdrawRequest,
              current_user: User = Depends(require_user), db: Session = Depends(get_db)):
-    """본인 탈퇴 — **계정만 닫는다. 데이터는 지우지 않는다.**
+    """본인 탈퇴 — 계정과 그 사람의 기록을 **그 자리에서 모두 지운다.** 되돌릴 수 없다.
 
-    탈퇴하면 로그인과 이미 받은 토큰이 모두 막힌다(is_active=False).
-    글·댓글·포트폴리오 같은 기록은 그대로 남는다. 완전히 지우는 것은
-    관리자 화면의 '삭제' 로만 한다(services/account_delete).
-
-    공개해 둔 포트폴리오는 **비공개로** 돌린다 — 지우지는 않되, 떠난
-    사람의 자산 내역이 계속 남에게 보이면 안 된다.
+    무엇을 어떤 차례로 지우는지는 관리자 삭제와 같은 한 곳에 있다(services/account_delete). 예전에는 계정만 닫고
+    기록은 남겼는데, 쓸 까닭이 없어진 개인정보는 지체 없이 지워야 하고(개인정보 보호법 제21조) 앱 장터 둘도
+    '계정만 멈추는 것' 을 삭제로 치지 않는다.
 
     두 번 막는다.
       · 확인 문구를 그대로 쳐야 한다 — 실수로 누른 단추 하나로 끝나지 않게
@@ -268,7 +282,7 @@ def withdraw(request: Request, req: WithdrawRequest,
     if req.confirm.strip() != 탈퇴확인문구:
         raise HTTPException(status_code=400, detail=f"확인 문구 '{탈퇴확인문구}' 를 그대로 입력해 주세요")
     user = db.query(User).filter(User.id == current_user.id).first()
-    if not user or user.withdrawn_at:
+    if not user:
         raise HTTPException(status_code=404, detail="이미 탈퇴한 계정입니다")
     if user.is_admin:
         raise HTTPException(status_code=400, detail="관리자 계정은 탈퇴할 수 없습니다. 먼저 관리자 권한을 내려 주세요")
@@ -276,20 +290,23 @@ def withdraw(request: Request, req: WithdrawRequest,
         if not req.password or not verify_password(req.password, user.hashed_password):
             raise HTTPException(status_code=400, detail="비밀번호가 맞지 않습니다")
 
-    from datetime import datetime, timezone
-
-    from app.models.stock import Portfolio
-    try:
-        user.is_active = False
-        user.withdrawn_at = datetime.now(timezone.utc)
-        db.query(Portfolio).filter(Portfolio.user_id == user.id).update(
-            {Portfolio.is_public: False}, synchronize_session=False)
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        log.error("탈퇴 실패 user_id=%s: %s", current_user.id, type(e).__name__)
-        raise HTTPException(status_code=500, detail="탈퇴를 처리하지 못했습니다. 잠시 후 다시 시도하거나 문의해 주세요")
-    log.info("탈퇴 user_id=%s (계정 닫음, 데이터 보존)", current_user.id)
+    from app.services.account_delete import 메모리에서_버리기, 회원지우기
+    번호 = user.id
+    for 남은횟수 in (1, 0):
+        try:
+            회원지우기(db, user)
+            db.commit()
+            break
+        except Exception as e:
+            db.rollback()       # 하나라도 막히면 아무것도 안 지운 상태로 돌아간다
+            # 지우는 사이에 누가 이 사람 글에 댓글을 달면 외래키에 걸린다 — 한 번만 더 해 본다
+            if 남은횟수 and isinstance(e, IntegrityError):
+                user = db.query(User).filter(User.id == 번호).first()
+                continue
+            log.error("탈퇴 실패 user_id=%s: %s", 번호, type(e).__name__)
+            raise HTTPException(status_code=500, detail="탈퇴를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요")
+    메모리에서_버리기(번호)
+    log.info("탈퇴 user_id=%s (기록까지 지움)", 번호)
     return {"message": "탈퇴가 완료되었습니다"}
 
 
@@ -350,8 +367,11 @@ def oauth_providers(request: Request):
 
 @router.get("/oauth/{provider}/login")
 @limiter.limit("20/minute")
-def oauth_login(request: Request, provider: str):
-    """소셜 로그인 시작 — 공급자 인증 페이지로 리다이렉트"""
+def oauth_login(request: Request, provider: str, agree: bool = False):
+    """소셜 로그인 시작 — 공급자 인증 페이지로 리다이렉트.
+
+    agree=1 은 가입 화면에서 만 14세 이상·약관 동의를 표시하고 누른 것이다. 처음 오는 사람은 이것이 있어야 계정이
+    생긴다 — 없으면(로그인 화면에서 바로 누르면) 가입 화면으로 보내 먼저 확인받는다(_콜백_처리)."""
     cfg = PROVIDERS.get(provider)
     if not _쓸수있나(provider, request):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="지원하지 않는 로그인 방식입니다")
@@ -363,10 +383,11 @@ def oauth_login(request: Request, provider: str):
     if (돌아올_호스트 and 돌아올_호스트 != (request.url.hostname or "").lower()
             and request.query_params.get("hop") != "1"):
         return RedirectResponse(
-            f"{settings.OAUTH_REDIRECT_BASE.rstrip('/')}/api/v1/auth/oauth/{provider}/login?hop=1")
+            f"{settings.OAUTH_REDIRECT_BASE.rstrip('/')}/api/v1/auth/oauth/{provider}/login?hop=1"
+            + ("&agree=1" if agree else ""))
 
     표 = secrets.token_urlsafe(24)
-    state = create_access_token(data={"oauth_provider": provider, "nonce": 표},
+    state = create_access_token(data={"oauth_provider": provider, "nonce": 표, **({"agree": 1} if agree else {})},
                                 expires_delta=timedelta(seconds=_표_수명))
     params = {
         "client_id": cfg["client_id"],
@@ -449,6 +470,8 @@ def _콜백_처리(request: Request, provider: str, code: str, state: str, error
     if not user:
         if email and db.query(User).filter(User.email == email).first():
             return RedirectResponse(f"{frontend}/login?oauth_error=email_exists")
+        if not payload.get("agree"):
+            return RedirectResponse(f"{frontend}/register?oauth_error=need_agree")
         try:
             user = User(
                 username=make_username(db, provider, display_name),

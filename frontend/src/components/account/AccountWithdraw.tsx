@@ -1,14 +1,13 @@
 /**
  * 회원 탈퇴 — 마이페이지 맨 아래, 작은 글씨 하나(누르면 열린다).
  *
- * 탈퇴하면 **계정만 닫힌다.** 데이터는 지우지 않고 남긴다(서버 routes/auth.py
- * withdraw 참고). 그래도 다시 로그인할 수 없게 되는 일이라 두 번 막는다.
- * 서버도 똑같이 막는다(화면만 믿지 않는다).
+ * 탈퇴하면 계정과 기록이 그 자리에서 **모두 지워진다**(서버 services/account_delete.py). 되돌릴 수 없는 일이라
+ * 두 번 막는다. 서버도 똑같이 막는다(화면만 믿지 않는다).
  *   · 확인 문구를 그대로 쳐야 단추가 켜진다 — 실수로 한 번 눌러 끝나지 않게
  *   · 일반 가입 계정은 비밀번호를 다시 받는다. 소셜 계정은 비밀번호를
  *     정한 적이 없으므로 묻지 않는다(서버가 알려 주는 oauth_provider 로 가른다)
  *
- * 무엇이 어떻게 되는지 **먼저** 적는다 — 무엇이 막히고, 무엇이 남는지.
+ * 무엇이 지워지는지 **먼저** 적는다. 이 기기에 남은 것(최근 본 종목·쓰던 글·알림 구독)도 함께 치운다.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +15,8 @@ import { useNavigate } from "react-router-dom";
 import api from "@/api/client";
 import { useAuthStore } from "@/store/authStore";
 import { 요청실패말 } from "@/utils/errors";
+import { 기기흔적지우기 } from "@/utils/deviceTraces";
+import { 이기기구독버리기 } from "@/hooks/useWebPush";
 import { UserX } from "lucide-react";
 
 export const 탈퇴확인문구 = "탈퇴합니다";
@@ -50,6 +51,8 @@ export default function 회원탈퇴() {
          다시 보낼 수 있어서(둘이 경합한다), 도착지를 거기로 맞추고 알림은
          주소가 아니라 표시로 넘긴다 — 누가 먼저 옮기든 결과가 같다. */
       try { sessionStorage.setItem(탈퇴완료표시, "1"); } catch { /* 없어도 탈퇴는 됐다 */ }
+      if (나) 기기흔적지우기(나.id);
+      void 이기기구독버리기();
       logout();
       qc.clear();
       navigate("/login", { replace: true });
@@ -84,11 +87,10 @@ export default function 회원탈퇴() {
 
         <div className="flex flex-col gap-3">
           <div className="text-xs text-text-secondary leading-relaxed break-keep">
-            탈퇴하면 <b className="text-accent-red">이 계정으로 다시 로그인할 수 없어요.</b>
+            탈퇴하면 <b className="text-accent-red">기록이 모두 지워지고 되돌릴 수 없어요.</b>
             <ul className="list-disc pl-4 mt-1.5 flex flex-col gap-0.5 text-text-muted">
-              <li>쓴 글·댓글, 포트폴리오, 관심종목, 저장한 전략 등 기록은 지워지지 않고 남아요</li>
-              <li>공개해 둔 포트폴리오는 비공개로 바뀌어요</li>
-              <li>같은 아이디·소셜 계정으로는 다시 가입할 수 없어요</li>
+              <li>내 자산, 관심종목, 전략, 쓴 글·댓글, 1:1 대화</li>
+              <li>내 글에 달린 다른 사람의 댓글</li>
             </ul>
           </div>
 
