@@ -1249,7 +1249,7 @@ def 원천켜기(monkeypatch):
         "국내_연간재무": lambda 거래소: 부름.append(("krfin", sorted(거래소))) or {},
         "미국_업종": lambda 심볼들: {},
         "미국_묶음호가": lambda 심볼들: 부름.append(("q", list(심볼들))) or {},
-        "미국_예상PER": lambda 시세들: 부름.append(("fh", list(시세들))) or {},
+        "미국_예상PER": lambda 시세들, 나라없음=(): 부름.append(("fh", list(시세들))) or {},
         "미국_ETF보수": lambda 거래소들: {},
         "미국_ETF정보": lambda 심볼들: {},
         "국내_ETF정보": lambda 코드들: {},

@@ -260,6 +260,14 @@ class Test해외_표:
         assert 둘다["forward_per"] == 5.0, "야후 것이 있으면 그것이 먼저다"
         assert self._표(us_fh={"QZQ": {"at": 1.0}}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음"
 
+    def test_옛_받는_법으로_받은_줄은_아직_안_물은_것(self):
+        """새 칸(순부채 · 유동비율)을 받기 시작한 날, 다시 물을 때까지 해외 100~1,000위의 셋 중 둘이 '자료 없음' 이었다(운영)"""
+        기초 = [{"symbol": s, "price": 10.0, "market_cap": 1000.0, "name_en": s} for s in ("OLD", "NEW")]
+        줄 = {"revenue": 400.0, "earnings": 90.0}
+        표 = 만들기("US", 기초, [], {"줄판": {"us_fin": 3}, "us_fin": 원천표("us_fin", {"OLD": {**줄, "v": 2}, "NEW": {**줄, "v": 3}})})
+        assert 표.보일줄("NEW")["why"]["current_ratio"] == "자료 없음"
+        assert "current_ratio" not in 표.보일줄("OLD").get("why", {}) and 표.보일줄("OLD")["revenue"] == 400
+
     def test_현금이_시가총액보다_많으면_배수가_없다(self):
         줄 = self._표(us_fin={"QZQ": {"revenue": 500.0, "earnings": 100.0, "assets": 3000.0, "debt": 0.0, "cash": 1500.0,
                                        "ebitda": 90.0}}).보일줄("QZQ")
