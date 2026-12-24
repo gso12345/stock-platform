@@ -183,7 +183,7 @@ def 열쇠(보유: list[dict]) -> str:
     사용자 id 로 키를 잡으면 사람 수만큼 캐시가 늘어난다. 실제로
     갈리는 것은 '어떤 종목을 갖고 있나' 뿐이라 그것으로 잡는다."""
     씨 = ",".join(sorted(f"{h.get('market')}:{h.get('symbol')}" for h in 보유))
-    return "portfolio_news:" + hashlib.md5(씨.encode("utf-8")).hexdigest()[:16]
+    return "portfolio_news:" + hashlib.md5(씨.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 #: 한 요청에 배경으로 보낼 종목 수.

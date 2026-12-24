@@ -10,6 +10,7 @@ import 로그인필요 from "@/components/account/LoginRequired";
 import PortfolioChart from "@/components/portfolio/PortfolioChart";
 import { timeAgo } from "@/utils/formatters";
 import { 못불러옴 } from "@/components/ui";
+import 계정보안 from "@/components/account/AccountSecurity";
 import 회원탈퇴 from "@/components/account/AccountWithdraw";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
@@ -509,6 +510,8 @@ export default function MyPage() {
           )}
         </div>
       )}
+
+      <계정보안 />
 
       {/* 되돌릴 수 없는 일이라 맨 아래에 둔다 */}
       <회원탈퇴 />

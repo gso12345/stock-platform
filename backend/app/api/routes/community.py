@@ -14,6 +14,7 @@ from app.db.database import get_db, engine
 from fastapi import Body
 from app.models.community import StockPost, StockPostLike, StockComment, StockCommentLike, UserProfile, UserFollow, StockPostPollVote, Report, Notification
 from app.models.user import User
+from app.core import 입력 as 한도
 from app.core.deps import get_current_user, require_user, require_community_active
 from app.core.cache import cache
 
@@ -746,7 +747,7 @@ class ProfileUpdate(BaseModel):
 def list_posts(
     market: Literal["KR", "US", "ETF"],
     symbol: str = Path(..., pattern=_SYMBOL_RE),
-    page:   int = Query(1, ge=1),
+    page:   int = Query(1, ge=1, le=100_000),
     limit:  int = Query(20, ge=1, le=50),
     sort:   Literal["latest", "likes"] = Query("latest"),
     db:     Session = Depends(get_db),
@@ -1217,6 +1218,9 @@ def create_comment(
             raise HTTPException(404, "부모 댓글을 찾을 수 없습니다")
     post_author_id = post.user_id
     parent_author_id = parent.user_id if parent else None
+    달린수 = db.query(StockComment.id).filter(StockComment.post_id == post_id, *_COMMENT_VISIBLE).count()
+    if 달린수 >= 한도.글당댓글_최대:
+        raise HTTPException(400, "이 글에는 댓글을 더 달 수 없어요")
     c = StockComment(post_id=post_id, parent_id=body.parent_id,
                      user_id=current_user.id, content=body.content.strip())
     db.add(c)
@@ -1426,7 +1430,7 @@ def get_user_avatar(user_id: int, db: Session = Depends(get_db)):
 
 @router.get("/feed")
 def get_feed(
-    page:      int = Query(1, ge=1),
+    page:      int = Query(1, ge=1, le=100_000),
     limit:     int = Query(20, ge=1, le=50),
     sort:      Literal["latest", "likes"] = Query("latest"),
     market:    Optional[str] = Query(None),
@@ -1437,6 +1441,8 @@ def get_feed(
 ):
     uid = current_user.id if current_user else None
     검색어 = (q or "").strip().lower()
+    if market not in ("KR", "US", "ETF"):
+        market = None          # 모르는 값은 전체로 — 그대로 두면 아래 캐시 이름이 보낸 글자마다 하나씩 생긴다
 
     # ── 캐시 ──
     # 피드 한 번 여는 데 DB 왕복이 최대 7번이다 (전체 개수·글·프로필·
@@ -1468,7 +1474,7 @@ def get_feed(
         else:
             return {"total": 0, "page": page, "items": []}
 
-    if market and market in ("KR", "US", "ETF"):
+    if market:
         질의 = 질의.filter(StockPost.market == market)
     if 검색어:
         # LIKE 의 와일드카드를 검색어에 그대로 두면 "%" 한 글자로 전체가
@@ -1691,11 +1697,16 @@ def toggle_follow(
         db.delete(existing)
         db.commit()
         return {"followed": False}
-    else:
-        db.add(UserFollow(follower_id=current_user.id, following_id=user_id))
+    if not db.query(User.id).filter(User.id == user_id, User.is_active.is_(True)).first():
+        raise HTTPException(404, "사용자를 찾을 수 없습니다")
+    db.add(UserFollow(follower_id=current_user.id, following_id=user_id))
+    try:
         db.commit()
-        _notify(db, user_id=user_id, actor_id=current_user.id, kind="follow")
+    except IntegrityError:
+        db.rollback()          # 두 번 눌러 같은 줄이 먼저 들어갔다 — 이미 팔로우 중이다
         return {"followed": True}
+    _notify(db, user_id=user_id, actor_id=current_user.id, kind="follow")
+    return {"followed": True}
 
 
 # ── 유저 공개 프로필 ──────────────────────────────────────────
@@ -1803,9 +1814,14 @@ def get_user_activity(
 
 
 # ── 팔로워/팔로잉 목록 ────────────────────────────────────────
+#: 목록에 싣는 사람 수 — 새로 맺은 사람부터. 전체 수는 프로필의 follower_count 가 따로 센다
+_팔로우목록_최대 = 500
+
+
 @router.get("/users/{user_id}/followers")
 def get_followers(user_id: int = Path(...), db: Session = Depends(get_db)):
-    follower_ids = [r[0] for r in db.query(UserFollow.follower_id).filter(UserFollow.following_id == user_id).all()]
+    follower_ids = [r[0] for r in db.query(UserFollow.follower_id).filter(UserFollow.following_id == user_id)
+                    .order_by(UserFollow.id.desc()).limit(_팔로우목록_최대).all()]
     if not follower_ids:
         return []
     users    = {u.id: u for u in db.query(User).filter(User.id.in_(follower_ids), User.is_active == True).all()}
@@ -1825,7 +1841,8 @@ def get_followers(user_id: int = Path(...), db: Session = Depends(get_db)):
 
 @router.get("/users/{user_id}/following")
 def get_following(user_id: int = Path(...), db: Session = Depends(get_db)):
-    following_ids = [r[0] for r in db.query(UserFollow.following_id).filter(UserFollow.follower_id == user_id).all()]
+    following_ids = [r[0] for r in db.query(UserFollow.following_id).filter(UserFollow.follower_id == user_id)
+                     .order_by(UserFollow.id.desc()).limit(_팔로우목록_최대).all()]
     if not following_ids:
         return []
     users    = {u.id: u for u in db.query(User).filter(User.id.in_(following_ids), User.is_active == True).all()}
@@ -1906,7 +1923,7 @@ def get_unread_notification_count(
 
 @router.get("/notifications")
 def list_notifications(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     db:   Session = Depends(get_db),
     current_user=Depends(require_user),
 ):

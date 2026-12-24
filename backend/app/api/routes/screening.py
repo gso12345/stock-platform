@@ -10,6 +10,7 @@ from app.core.제한열쇠 import 제한열쇠
 from app.db.database import get_db
 from app.models.stock import ScreeningPreset
 from app.models.user import User
+from app.core import 입력 as 한도
 from app.core.deps import require_user, get_current_user
 from app.services.market.yf_service import yf_service, 스크리닝_숫자키, 스크리닝_글자키
 from app.services.screening import service as 스크리닝
@@ -22,6 +23,10 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 _SORT_PATTERN = "^(" + "|".join(sorted(스크리닝_숫자키)) + ")$"
 
 
+#: 업종 이름처럼 글자로 고르는 조건의 길이 — 저장도 하고 답을 담아 두는 열쇠에도 들어간다
+_글자최대 = 100
+
+
 def _조건검사(filters: dict) -> dict:
     """모르는 키나 숫자가 아닌 값은 **요청 단계에서** 돌려보낸다.
     모르는 키는 모든 종목이 '값 없음'으로 떨어져 결과가 조용히 0개가 되고,
@@ -31,7 +36,7 @@ def _조건검사(filters: dict) -> dict:
         if not isinstance(cond, dict):
             raise ValueError(f"{key} 조건 형식이 잘못됐어요")
         if key in 스크리닝_글자키:
-            if set(cond) - {"eq"} or not isinstance(cond.get("eq"), str):
+            if set(cond) - {"eq"} or not isinstance(cond.get("eq"), str) or len(cond["eq"]) > _글자최대:
                 raise ValueError(f"{key} 는 글자 하나로 골라요")
             continue
         if key not in 스크리닝_숫자키:
@@ -39,7 +44,8 @@ def _조건검사(filters: dict) -> dict:
         if set(cond) - {"min", "max"}:
             raise ValueError(f"{key} 조건은 최소·최대만 쓸 수 있어요")
         for v in cond.values():
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
+            # 뒤쪽 견줌은 무한·NaN 도 거른다(NaN 은 무엇과 견줘도 거짓이다)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not -1e18 <= v <= 1e18:
                 raise ValueError(f"{key} 조건은 숫자여야 해요")
         if "min" in cond and "max" in cond and cond["min"] > cond["max"]:
             raise ValueError(f"{key} 의 최소가 최대보다 커요")
@@ -174,6 +180,8 @@ def get_presets(db: Session = Depends(get_db), current_user: Optional[User] = De
 
 @router.post("/presets")
 def save_preset(req: PresetSaveRequest, db: Session = Depends(get_db), current_user: User = Depends(require_user)):
+    저장한수 = db.query(ScreeningPreset.id).filter(ScreeningPreset.user_id == current_user.id).count()
+    한도.자리있나(저장한수, 한도.스크리닝보기_최대, "보기는")
     preset = ScreeningPreset(
         name=req.name, market=req.market, filters=req.filters,
         sort_by=req.sort_by, sort_order=req.sort_order, columns=req.columns,

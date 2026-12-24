@@ -60,7 +60,8 @@ def make_username(db: Session, provider: str, display_name: Optional[str]) -> st
     final = candidate
     suffix = 0
     MAX_TRIES = 50
-    while suffix <= MAX_TRIES and db.query(User).filter(User.username == final).first():
+    while suffix <= MAX_TRIES and (settings.관리자_아이디인가(final)
+                                   or db.query(User).filter(User.username == final).first()):
         suffix += 1
         final = f"{candidate}{suffix}"[:50]
     if suffix > MAX_TRIES:

@@ -19,3 +19,6 @@ class User(Base):
     #: 탈퇴한 때. 탈퇴해도 **데이터는 지우지 않는다** — 계정만 닫는다
     #  (is_active=False). 이 칸으로 '관리자가 정지한 계정' 과 가른다.
     withdrawn_at    = Column(DateTime(timezone=True), nullable=True)
+    #: 토큰의 판. 비밀번호를 바꾸거나 '다른 기기 로그아웃' 을 하면 1 오르고, 그 전에 나간 토큰은 모두 못 쓴다
+    #  (core/deps.get_current_user). 비어 있으면(이 칸이 생기기 전의 줄) 0 으로 본다
+    token_version   = Column(Integer, default=0, server_default="0", nullable=True)

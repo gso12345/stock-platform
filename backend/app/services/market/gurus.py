@@ -32,10 +32,11 @@ import statistics
 import threading
 import time
 import zipfile
-import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 
 import httpx
+
+from app.core.받은파일 import xml_읽기
 
 log = logging.getLogger(__name__)
 
@@ -216,20 +217,12 @@ def _수(s) -> float:
         return 0.0
 
 
-def _xml(본문: bytes) -> ET.Element:
-    # SEC 가 주는 파일이지만 문서형 선언(DTD)이 든 것은 읽지 않는다 — 엔티티를 부풀리는 파일을 막는다
-    # (엔티티는 DTD 안에서만 선언된다. XML 의 DOCTYPE 은 대문자로만 쓴다)
-    if b"<!DOCTYPE" in 본문:
-        raise ValueError("DTD 가 든 XML")
-    return ET.fromstring(본문)
-
-
 def 정보표_읽기(본문: bytes, 천단위: bool = False) -> list[dict]:
     """13F 정보표 XML → 줄들 [{cusip, name, cls, value(달러), shares, kind(SH·PRN), put_call}].
 
     한 종목이 여러 줄일 수 있다(함께 운용한 회사 otherManager 마다 한 줄) — 모으기 가 더한다.
     2023-01-03 전에 낸 공시는 평가액을 천 달러로 적었다(천단위)."""
-    root = _xml(본문)
+    root = xml_읽기(본문)
     out: list[dict] = []
     배 = 1000.0 if 천단위 else 1.0
     for it in root.iter():
@@ -276,7 +269,7 @@ def _천단위로_적었나(줄들: list[dict]) -> bool:
 def 고친종류(본문: bytes) -> str:
     """primary_doc.xml → 'RESTATEMENT'(통째로 바꿈) · 'NEW HOLDINGS'(빠졌던 종목을 더함) · ''"""
     try:
-        root = _xml(본문)
+        root = xml_읽기(본문)
     except Exception:
         return ""
     for el in root.iter():

@@ -71,9 +71,11 @@ def 증권사_목록(기록: dict, 기준일: date) -> list[dict]:
 
 # ── iCalendar 글 ──────────────────────────────────────────────
 def _글(s: str) -> str:
-    """TEXT 값 — 역빗금·쌍반점·쉼표·줄바꿈을 막는다(RFC 5545 3.3.11)"""
+    """TEXT 값 — 역빗금·쌍반점·쉼표·줄바꿈을 막는다(RFC 5545 3.3.11). 홀로 온 \\r 도 줄바꿈으로 읽는 앱이 있다.
+    그 밖의 제어 문자는 뺀다"""
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", s)
     return (s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
-             .replace("\r\n", "\\n").replace("\n", "\\n"))
+             .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n"))
 
 
 def _접기(줄: str) -> list[str]:
@@ -127,7 +129,7 @@ def _설명(r: dict, 무엇: str) -> str:
 
 def _uid(r: dict, 무엇: str) -> str:
     """같은 공모주·같은 일정은 늘 같은 UID — 다시 받으면 새로 생기지 않고 고쳐진다(날짜가 바뀌어도)"""
-    열쇠 = hashlib.sha1(str(r.get("name")).encode("utf-8")).hexdigest()[:20]
+    열쇠 = hashlib.sha1(str(r.get("name")).encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     return f"ipo-{열쇠}-{'sub' if 무엇 == '청약' else 'list'}@stock-platform"
 
 

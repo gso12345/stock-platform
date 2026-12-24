@@ -10,6 +10,7 @@ from app.core.http import SSL
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import Optional
 from slowapi import Limiter
@@ -36,22 +37,40 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 
 # ── Pydantic 스키마 ──────────────────────────────────────────────
+def _비밀번호검사(v: str) -> str:
+    """가입할 때와 바꿀 때의 규칙은 하나다"""
+    if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v) or not re.search(r"[^A-Za-z0-9]", v):
+        raise ValueError("비밀번호는 영문자, 숫자, 특수문자를 모두 포함해야 합니다")
+    return v
+
+
 class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(..., min_length=8, max_length=100)
     email: Optional[str] = Field(None, max_length=200)
 
-    @field_validator("password")
+    _비밀번호 = field_validator("password")(classmethod(lambda cls, v: _비밀번호검사(v)))
+
+    @field_validator("email")
     @classmethod
-    def password_complexity(cls, v: str) -> str:
-        if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v) or not re.search(r"[^A-Za-z0-9]", v):
-            raise ValueError("비밀번호는 영문자, 숫자, 특수문자를 모두 포함해야 합니다")
-        return v
+    def _이메일꼴(cls, v: Optional[str]) -> Optional[str]:
+        """꼴만 본다(그 메일이 정말 본인 것인지는 메일을 보내 봐야 안다). 비우면 없는 것으로"""
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("이메일 형식이 올바르지 않습니다")
+        return v or None
 
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=50)
     password: str = Field(..., min_length=1, max_length=100)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=100)
+    new_password: str = Field(..., min_length=8, max_length=100)
+
+    _비밀번호 = field_validator("new_password")(classmethod(lambda cls, v: _비밀번호검사(v)))
 
 
 class TokenResponse(BaseModel):
@@ -82,21 +101,26 @@ class UserResponse(BaseModel):
 
 # ── 헬퍼 ─────────────────────────────────────────────────────────
 def _is_admin_username(username: str) -> bool:
-    admins = [a.strip() for a in settings.ADMIN_USERNAME.split(",") if a.strip()]
-    return username in admins
+    """이 아이디가 관리자로 정해 둔 아이디인가 — 환경변수 ADMIN_USERNAME(쉼표로 여러 명)"""
+    return username in settings.관리자_아이디들()
 
 
-def _make_token_response(user: User, db=None) -> TokenResponse:
-    if db and _is_admin_username(user.username) and not user.is_admin:
+def _make_token_response(user: User, db: Session) -> TokenResponse:
+    """로그인 끝 — 토큰을 만든다. 관리자로 정해 둔 아이디면 이때 권한을 켠다.
+
+    권한은 DB 의 is_admin 하나로만 본다(관리자 길은 늘 DB 를 본다).
+    소셜 로그인 계정은 켜지 않는다 — 아이디를 본인이 고르지 않고 별명에서 저절로 만들어지므로, 우연히 같은 아이디가
+    된 사람에게 권한이 갈 수 있다. 관리자는 아이디·비밀번호로 가입한 계정으로 정한다."""
+    if not user.is_admin and not user.oauth_provider and _is_admin_username(user.username):
         user.is_admin = True
         db.commit()
-    token = create_access_token(data={"sub": str(user.id)})
+        db.refresh(user)
     return TokenResponse(
-        access_token=token,
+        access_token=create_access_token(data={"sub": str(user.id), "tv": user.token_version or 0}),
         user_id=user.id,
         username=user.username,
         email=user.email,
-        is_admin=user.is_admin or _is_admin_username(user.username),
+        is_admin=bool(user.is_admin),
     )
 
 
@@ -105,8 +129,13 @@ def _make_token_response(user: User, db=None) -> TokenResponse:
 @limiter.limit("20/hour")
 def register(request: Request, req: RegisterRequest, db: Session = Depends(get_db)):
     """username+비밀번호로 신규 회원가입 후 JWT 토큰 반환"""
-    # username 중복 체크
-    if db.query(User).filter(User.username == req.username).first():
+    # 관리자로 정해 둔 아이디(ADMIN_USERNAME)로는 새로 가입할 수 없다 — 가입한 계정을 나중에 관리자로 정하는
+    # 차례만 있다(README '관리자 정하기'). 화면에는 이미 있는 아이디와 같은 말을 한다
+    if settings.관리자_아이디인가(req.username):
+        log.warning("관리자로 정해 둔 아이디로 가입하려 해서 막음 — 관리자는 먼저 가입한 뒤 ADMIN_USERNAME 에 적어 주세요")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="이미 사용 중인 아이디입니다")
+    # username 중복 체크 — 대소문자만 다른 것도 같은 아이디로 본다(남의 아이디를 흉내 내지 못하게)
+    if db.query(User.id).filter(func.lower(User.username) == req.username.lower()).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="이미 사용 중인 아이디입니다",
@@ -143,7 +172,8 @@ def login(request: Request, req: LoginRequest, db: Session = Depends(get_db)):
     """username+비밀번호 검증 후 JWT 토큰 반환"""
     user = db.query(User).filter(User.username == req.username).first()
     if not user:
-        log.warning(f"로그인 실패: 존재하지 않는 username='{req.username}' — DB가 SQLite(ephemeral)이면 배포 후 계정이 사라집니다")
+        # 친 글자는 남기지 않는다 — 아이디 칸에 비밀번호를 치는 일이 흔하다
+        log.warning("로그인 실패: 없는 아이디 — DB가 SQLite(ephemeral)이면 배포 후 계정이 사라집니다")
     pwd_hash = user.hashed_password if user else _DUMMY_HASH
     if not user or not verify_password(req.password, pwd_hash):
         raise HTTPException(
@@ -162,6 +192,40 @@ def login(request: Request, req: LoginRequest, db: Session = Depends(get_db)):
 def me(current_user: User = Depends(require_user)):
     """Bearer 토큰으로 현재 로그인된 유저 정보 반환"""
     return current_user
+
+
+# ── 비밀번호 바꾸기 · 다른 기기 로그아웃 ──────────────────────────
+def _다른기기_끊기(user: User) -> None:
+    """지금까지 나간 토큰을 모두 못 쓰게 한다(core/deps 가 토큰의 tv 와 견준다)"""
+    user.token_version = (user.token_version or 0) + 1
+
+
+@router.post("/password", response_model=TokenResponse)
+@limiter.limit("5/minute")
+def change_password(request: Request, req: PasswordChangeRequest,
+                    current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """비밀번호를 바꾼다. 다른 기기는 모두 로그아웃되고, 이 기기는 새 토큰을 받아 그대로 쓴다."""
+    user = db.query(User).filter(User.id == current_user.id).first()
+    if user.oauth_provider:
+        raise HTTPException(status_code=400, detail="소셜 로그인 계정은 비밀번호가 없습니다")
+    if not verify_password(req.current_password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="지금 비밀번호가 맞지 않습니다")
+    if req.new_password == req.current_password:
+        raise HTTPException(status_code=400, detail="지금 비밀번호와 다르게 정해 주세요")
+    user.hashed_password = hash_password(req.new_password)
+    _다른기기_끊기(user)
+    db.commit()
+    return _make_token_response(user, db)
+
+
+@router.post("/logout-others", response_model=TokenResponse)
+@limiter.limit("5/minute")
+def logout_others(request: Request, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """이 기기만 남기고 모두 로그아웃 — 잃어버린 휴대폰, 같이 쓰는 컴퓨터에 남은 로그인을 끊는다."""
+    user = db.query(User).filter(User.id == current_user.id).first()
+    _다른기기_끊기(user)
+    db.commit()
+    return _make_token_response(user, db)
 
 
 # ── 회원 탈퇴 ─────────────────────────────────────────────────────
@@ -399,7 +463,7 @@ def _콜백_처리(request: Request, provider: str, code: str, state: str, error
         return RedirectResponse(
             f"{frontend}/login?oauth_error={'withdrawn' if user.withdrawn_at else 'inactive'}")
 
-    token_resp = _make_token_response(user)
+    token_resp = _make_token_response(user, db)
     exchange_code = secrets.token_urlsafe(32)
     cache.set(f"oauth_exchange:{exchange_code}", token_resp.model_dump(), OAUTH_EXCHANGE_TTL)
     return RedirectResponse(f"{frontend}/oauth/callback?{urlencode({'code': exchange_code})}")

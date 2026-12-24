@@ -6,6 +6,8 @@ from app.core.memory import 힙나눔_제한
 from contextlib import asynccontextmanager  # noqa: E402
 import asyncio  # noqa: E402
 from fastapi import FastAPI, WebSocket, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -39,11 +41,16 @@ from app.models.usage import UsageCounter  # noqa: F401  — 검색·기능별 �
 from app.models.push import PushSubscription, PushKey  # noqa: F401  — 웹 푸시 구독·열쇠 테이블 생성 보장
 from app.models.app_setting import AppSetting  # noqa: F401  — 관리자 화면 설정(SEC 연락 이메일) 테이블 생성 보장
 from app.api.길붙이기 import 길_붙이기
+from app.core.비밀가리기 import 로그에_걸기
 from app.api.websocket.price_stream import stream_prices, stream_indices, MAX_STREAM_SYMBOLS
 from app.services.scheduler import start_background_tasks
 
 import logging
 logging.basicConfig(level=logging.INFO)
+# 바깥에 보낸 요청의 주소를 통째로 적는다 — 주소에는 인증키가 들어 있는 곳이 있다. 실패는 부른 쪽이 따로 적는다
+for _이름 in ("httpx", "httpcore"):
+    logging.getLogger(_이름).setLevel(logging.WARNING)
+로그에_걸기()                     # 그래도 예외 글에 실려 온 열쇠는 적기 직전에 가린다
 _startup_log = logging.getLogger(__name__)
 
 # ── DB 종류 명시 로그 ────────────────────────────────────────
@@ -142,6 +149,7 @@ def _표_준비() -> list[str]:
         _add_col_if_missing("users", "oauth_id", "VARCHAR(100)")
         _add_col_if_missing("users", "is_admin", "BOOLEAN DEFAULT FALSE")
         _add_col_if_missing("users", "withdrawn_at", "TIMESTAMP WITH TIME ZONE", "DATETIME")
+        _add_col_if_missing("users", "token_version", "INTEGER DEFAULT 0")
         #: 신고를 처리할 때 무엇을 했나 — '처리 취소' 가 이걸 보고 되돌린다
         _add_col_if_missing("reports", "action", "VARCHAR(20)")
         _add_col_if_missing("quant_score_weights", "enabled_metrics", "JSON")
@@ -589,6 +597,14 @@ app = FastAPI(
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RequestValidationError)
+async def _틀린_입력_422(_: Request, exc: RequestValidationError):
+    """무엇이 틀렸는지만 답한다. FastAPI 의 기본 답은 받은 값(input)도 그대로 되돌려 준다 — 가입 비밀번호나 몇 MB 짜리
+    사진이 답에 실리고, 받은 값이 무한(1e999)이면 JSON 으로 못 적어 422 대신 500 이 났다."""
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(
+        [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()])})
 
 
 @app.exception_handler(Exception)

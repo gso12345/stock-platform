@@ -64,9 +64,11 @@ export function 공모주캘린더주소({ 이름, 증권사 = [] }: { 이름?: 
 }
 
 // ── iCalendar 글 ─────────────────────────────────────────────
-/** TEXT 값 — 역빗금·쌍반점·쉼표·줄바꿈을 막는다(RFC 5545 3.3.11) */
+/** TEXT 값 — 역빗금·쌍반점·쉼표·줄바꿈을 막는다(RFC 5545 3.3.11). 홀로 온 \r 도 줄바꿈으로 읽는 앱이 있다.
+ *  그 밖의 제어 문자는 뺀다. 서버의 services/ipo_calendar.py `_글` 과 같다 */
 export function ics글(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "")
+    .replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
 }
 
 const 바이트 = (자: string) => new TextEncoder().encode(자).length;

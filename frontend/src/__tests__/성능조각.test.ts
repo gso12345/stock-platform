@@ -25,7 +25,7 @@ describe("토큰붙일까 — 공개 조회엔 Authorization 을 안 붙인다(�
   it("GET 이 아니면 늘 붙인다", () => {
     expect(토큰붙일까("post", "/stocks/KR/005930/detail")).toBe(true);
   });
-  it("방식 글자의 크기는 안 가린다 — axios 설정에 'GET' 으로 적혀 와도 같다", () => {
+  it("방식 글자의 크기는 안 가린다 — 'GET' 으로 적혀 와도 같다", () => {
     expect(토큰붙일까("GET", "/stocks/KR/005930/detail")).toBe(false);
     expect(토큰붙일까("Get", "/dashboard/indices")).toBe(false);
     expect(토큰붙일까("POST", "/stocks/KR/005930/detail")).toBe(true);

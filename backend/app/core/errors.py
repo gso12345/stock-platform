@@ -32,6 +32,8 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from threading import Lock
 
+from app.core.비밀가리기 import 가리기
+
 #: 들고 있을 오류 종류 수 (같은 오류는 한 칸)
 MAX_KINDS = int(os.getenv("ERROR_MAX_KINDS", 200))
 
@@ -81,6 +83,7 @@ def 화면오류_남기기(무엇: str, 자세히: str, 어디서: str = "") -> 
 
 
 def _담기(어디: str, 무엇: str, 자세히: str, 어디서: str) -> None:
+    자세히 = 가리기(자세히)          # 예외 글에는 바깥에 물은 주소가 통째로 담긴다 — 거기 실린 키를 지운다
     열쇠 = _지문(어디, 무엇, 자세히)
     이제 = time.time()
     with _lock:

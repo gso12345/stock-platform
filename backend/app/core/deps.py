@@ -51,6 +51,9 @@ def get_current_user(
     if not user:
         # 토큰은 멀쩡한데 그 사용자가 없다 — 지워졌거나 DB 가 바뀐 경우
         raise _만료됨()
+    if (data.get("tv") or 0) != (user.token_version or 0):
+        # 비밀번호를 바꿨거나 '다른 기기 로그아웃' 을 한 뒤의 옛 토큰
+        raise _만료됨()
     if user.is_active is False:
         #: 탈퇴했거나 정지된 계정. 예전엔 여기를 안 봐서, 정지해도 이미
         #  받은 토큰으로는 만료될 때까지 계속 쓸 수 있었다.

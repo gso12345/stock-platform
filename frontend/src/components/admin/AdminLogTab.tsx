@@ -16,12 +16,16 @@ import { adminApi } from "@/components/admin/adminApi";
  *  예전에는 로그 파일에만, 그나마 '누가' 가 빠진 채 남았다. */
 const 행위이름: Record<string, string> = {
   "user.delete": "계정 삭제", "user.active": "계정 정지·해제",
-  "user.community_ban": "커뮤니티 차단·해제",
+  "user.community_ban": "커뮤니티 차단·해제", "user.admin_off": "관리자 권한 내림",
   "post.delete": "글 삭제", "post.blind": "글 가리기", "post.unblind": "글 복구",
   "comment.delete": "댓글 삭제", "comment.blind": "댓글 가리기", "comment.unblind": "댓글 복구",
   "cache.clear": "캐시 전체 비우기", "cache.delete": "캐시 삭제",
   "cache.delete_prefix": "캐시 묶음 삭제",
   "sec.contact": "SEC 연락 이메일 저장", "sec.contact_clear": "SEC 연락 이메일 지움",
+  "popup.create": "팝업 만들기", "popup.update": "팝업 고치기", "popup.delete": "팝업 삭제",
+  "announcement.set": "공지 바꾸기",
+  "report.blind": "신고 — 가리기", "report.unblind": "신고 — 복구", "report.dismiss": "신고 — 문제 없음",
+  "report.delete_content": "신고 — 내용 삭제", "report.reopen": "신고 — 처리 취소",
 };
 /** 되돌릴 수 없는 것은 눈에 띄게 */
 const 되돌릴수없음 = new Set(["user.delete", "post.delete", "comment.delete", "cache.clear"]);

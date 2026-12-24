@@ -4,16 +4,17 @@ https://opendart.fss.or.kr — 무료
 """
 import httpx
 from app.core.http import SSL, 공용_동기
-import zipfile
-import io
-import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from app.core.config import settings
+from app.core.받은파일 import xml_읽기, 압축에서
 from app.core.cache import cache
 from app.db.database import SessionLocal
 from app.models.stock import DisclosuresCache, DartCorpMapCache
 
 BASE = "https://opendart.fss.or.kr/api"
+
+#: 전체 기업코드 파일을 풀었을 때의 상한 — 실제로는 25MB 남짓(압축 3MB)
+_기업목록_최대 = 60 * 1024 * 1024
 
 
 def _db_get_corp_map(max_age_h: float) -> dict | None:
@@ -135,11 +136,8 @@ class DARTService:
                 params={"crtfc_key": settings.DART_API_KEY},
                 timeout=30, verify=SSL,
             )
-            with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-                with z.open("CORPCODE.xml") as f:
-                    tree = ET.parse(f)
             corp_map = {}
-            for item in tree.getroot().findall("list"):
+            for item in xml_읽기(압축에서(r.content, "CORPCODE.xml", _기업목록_최대)).findall("list"):
                 stock_code = item.findtext("stock_code", "").strip()
                 corp_code  = item.findtext("corp_code", "").strip()
                 if stock_code and len(stock_code) == 6:

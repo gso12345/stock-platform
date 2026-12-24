@@ -39,6 +39,7 @@ export const adminApi = {
   toggleActive:       (id: number) => api.patch(`/admin/users/${id}/active`).then(r => r.data),
   toggleCommunityBan: (id: number) => api.patch(`/admin/users/${id}/community-ban`).then(r => r.data),
   deleteUser:         (id: number) => api.delete(`/admin/users/${id}`).then(r => r.data),
+  revokeAdmin:        (id: number) => api.delete(`/admin/users/${id}/admin`).then(r => r.data),
   getAnnouncement: () => api.get("/admin/announcement").then(r => r.data),
   setAnnouncement: (text: string) => api.post("/admin/announcement", { text }).then(r => r.data),
   // 팝업

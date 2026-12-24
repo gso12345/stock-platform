@@ -68,6 +68,11 @@ describe("iCalendar 글", () => {
     expect(ics글("26,000원; a\\b\n둘째 줄\r\n셋째")).toBe("26\\,000원\\; a\\\\b\\n둘째 줄\\n셋째");
   });
 
+  it("홀로 온 \\r 도 줄바꿈으로 막고 제어 문자는 뺀다 — 종목 이름으로 일정을 하나 더 끼워 넣지 못한다", () => {
+    expect(ics글("가\rEND:VEVENT")).toBe("가\\nEND:VEVENT");
+    expect(ics글("가\u0000나\u0007다\u007f라")).toBe("가나다라");
+  });
+
   it("한 줄 75바이트 — 이어지는 줄은 빈칸으로 시작하고, 펴면 원래대로", () => {
     const 원래 = "DESCRIPTION:" + "공모주청약일정".repeat(20);
     const 줄들 = ics접기(원래);

@@ -42,7 +42,7 @@ jobs:
           python-version: "3.11"
 
       - name: 받는 데 쓸 것(requests — 연결을 이어 써야 DART 가 빨리 준다)
-        run: pip install -q requests==2.32.4
+        run: pip install -q requests==2.34.2
 
       - name: 보관해 둔 zip 꺼내기
         uses: actions/cache/restore@v4

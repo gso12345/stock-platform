@@ -5,7 +5,8 @@ from app.core.config import settings
 
 is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 connect_args = {"check_same_thread": False} if is_sqlite else {}
-engine_kwargs = {"connect_args": connect_args}
+#: hide_parameters — DB 오류 글에 넣으려던 값(메모·이메일 등)이 실려 기록과 관리자 화면에 남지 않게 한다
+engine_kwargs = {"connect_args": connect_args, "hide_parameters": True}
 
 import os
 

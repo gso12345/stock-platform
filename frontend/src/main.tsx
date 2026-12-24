@@ -120,7 +120,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       {/* 조회가 실패하면 여기서 알린다. 앱 전체에 하나만 둔다 —
           화면마다 두면 화면을 옮길 때 알림이 사라지거나 겹친다 */}
       <QueryErrorToast />
-      <BrowserRouter>
+      {/* useTransitions 를 켜면(기본) 처음 여는 화면을 받는 동안 옛 화면에 그대로 멈춰 있어, 눌러도 반응이 없는 듯 보인다.
+          끄면 곧바로 옮겨 가고 받는 동안 그 화면의 뼈대가 뜬다 */}
+      <BrowserRouter useTransitions={false}>
         <화면오류그물>
         {/* "로딩 중..." 다섯 글자만 있었다. 서버가 자고 있으면 20~45초가
             걸리는데 그동안 아무 설명이 없어서 고장난 줄 알기 쉬웠다 */}
