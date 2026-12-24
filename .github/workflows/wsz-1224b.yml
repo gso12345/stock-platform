@@ -1,0 +1,33 @@
+name: "점검(임시) — 실시간 연결 2"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/wsz-1224b.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: 묻기
+        run: |
+          python3 -m pip install -q websockets==14.1
+          python3 - <<'PY'
+          import asyncio, time, websockets, logging
+          시 = lambda: time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          async def 해보기(글, 간격):
+              적 = []
+              async with websockets.connect(f"wss://stock-platform-ksmu.onrender.com/ws/indices?interval={간격}", user_agent_header="deploy-check", open_timeout=60, ping_interval=None) as w:
+                  t = time.time(); 적.append(("머리", {k: v for k, v in w.response.headers.items() if k.lower() in ("server", "via", "sec-websocket-extensions", "x-render-origin-server", "cf-ray")}))
+                  첫 = await asyncio.wait_for(w.recv(), 30); 적.append(("첫", len(첫), round(time.time() - t, 2)))
+                  try:
+                      p = await w.ping(); 적.append(("핑", round(await asyncio.wait_for(p, 15), 3)))
+                  except Exception as e: 적.append(("핑", type(e).__name__))
+                  if 글: await w.send(글); 적.append(("보냄", len(글), round(time.time() - t, 2)))
+                  try:
+                      while time.time() - t < 45:
+                          m = await asyncio.wait_for(w.recv(), 45 - (time.time() - t)); 적.append(("받음", len(m), round(time.time() - t, 2)))
+                  except websockets.ConnectionClosed as e: 적.append(("닫힘", e.rcvd and (e.rcvd.code, e.rcvd.reason), round(time.time() - t, 2)))
+                  except asyncio.TimeoutError: 적.append(("안 닫힘", round(time.time() - t, 2)))
+              return 적
+          for 글, 간격 in ((None, 10), ("a" * 10, 10), ("a" * 70_000, 10)):
+              try: print("@@", 시(), len(글 or ""), asyncio.run(해보기(글, 간격)), flush=True)
+              except Exception as e: print("@@", 시(), type(e).__name__, str(e)[:200], flush=True)
+          PY
