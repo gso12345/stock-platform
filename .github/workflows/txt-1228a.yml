@@ -1,0 +1,37 @@
+name: 뉴스 이용규칙 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/txt-1228a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          set +e
+          mkdir -p /tmp/d && cd /tmp/d
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+          g() { curl -sSL -m 40 -A "$UA" -o "$1" -w "$1 %{http_code} %{size_download} %{url_effective}\n" "$2" 2>&1 | sed 's/^/@@ /'; }
+          g khan.html "https://www.khan.co.kr/help/help_digital.html"
+          g use.html "https://www.newstore.or.kr/store/copyRight/useRule.do"
+          g kgg.html "https://kyeonggi.com/etc/operation/digital"
+          g rule2.html "https://www.newstore.or.kr/store/copyRight/selectRule.do"
+          python3 - <<'PY'
+          import re, html, os
+          핵 = re.compile(r"제목|링크|사진|썸네일|이미지|RSS|상업|영리|허락|문의|크롤|자동|수집|개정|제정|협회|재단|요약|일부|공공|전화|신청|@")
+          for f in ("khan.html", "use.html", "kgg.html", "rule2.html"):
+              if not os.path.exists(f): continue
+              날 = open(f, "rb").read()
+              m = re.search(rb"charset=[\"']?([\w-]+)", 날[:3000]); 셋 = (m.group(1).decode() if m else "utf-8")
+              try: t = 날.decode(셋, "replace")
+              except LookupError: t = 날.decode("utf-8", "replace")
+              t = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", t)
+              t = html.unescape(re.sub(r"<[^>]+>", "\n", t)); 줄 = [re.sub(r"\s+", " ", x).strip() for x in t.split("\n")]
+              print(f"@@ == {f} {셋} {len(t)}"); 본 = set(); n = 0
+              for x in 줄:
+                  if 6 < len(x) and 핵.search(x) and x not in 본:
+                      본.add(x); n += 1; print("@@H", f[:5], x[:420])
+                      if n > 90: break
+          PY
