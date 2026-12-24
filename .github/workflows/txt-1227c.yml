@@ -1,0 +1,52 @@
+name: 문의처 확인 셋
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/txt-1227c.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          pip install -q pypdf > /dev/null 2>&1
+          mkdir -p /tmp/d && cd /tmp/d
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+          g() { curl -sSL -m 40 -A "$UA" -o "$1" -w "$1 %{http_code} %{size_download} %{url_effective}\n" "$2" 2>&1 | sed 's/^/@@ /'; }
+          g policy.pdf "https://data.krx.co.kr/inc/datasale/Market%20Data%20Usage%20Polices_ko.pdf"
+          g brochure.pdf "https://data.krx.co.kr/inc/datasale/Market%20Data%20Product%20Brochure.pdf?v=20250732"
+          g kosdata.html "https://data.koscom.co.kr/"
+          g kosfaq.html "https://data.koscom.co.kr/faq"
+          g kosfee.html "https://data.koscom.co.kr/fee"
+          g better.html "https://better.fsc.go.kr/"
+          g rules.html "https://www.newstore.or.kr/store/copyRight/selectRule.do"
+          g card.html "https://www.newstore.or.kr/store/copyRight/selectCardNewsList.do"
+          g qna.html "https://www.newstore.or.kr/store/qna/insertQnaView.do"
+          g fss.html "https://www.fss.or.kr/"
+          python - <<'PY'
+          import re, html, os
+          from pypdf import PdfReader
+          for f, a, b in (("policy.pdf", 20, 90), ("policy.pdf", 136, 147), ("brochure.pdf", 108, 160)):
+              r = PdfReader(f); 줄 = [re.sub(r"\s+", " ", x).strip() for x in "\n".join((p.extract_text() or "") for p in r.pages).split("\n")]
+              print(f"@@ == {f} {a}-{b}")
+              for x in 줄[a:b]: print("@@P", x[:300])
+          핵2 = re.compile(r"문의|이용료|신청|해석|비조치|02-|1332|@|계약|웹사이트|지연|요금|링크|제목|썸네일|사진|허락")
+          for f in ("kosdata.html", "kosfaq.html", "kosfee.html", "better.html", "rules.html", "card.html", "qna.html", "fss.html"):
+              if not os.path.exists(f): continue
+              t = open(f, "rb").read().decode("utf-8", "replace")
+              링 = re.findall(r'<a[^>]+href="([^"#]+)"[^>]*>(.*?)</a>', t, flags=re.S)
+              t = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", t)
+              t2 = html.unescape(re.sub(r"<[^>]+>", "\n", t)); 줄 = [re.sub(r"\s+", " ", x).strip() for x in t2.split("\n")]
+              print(f"@@ == {f} {len(t)}"); 본 = set(); n = 0
+              for x in 줄:
+                  if 2 < len(x) < 400 and 핵2.search(x) and x not in 본:
+                      본.add(x); n += 1; print("@@H", f[:6], x)
+                      if n > 30: break
+              k = 0
+              for h, l in 링:
+                  l = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", l))).strip()
+                  if (f.startswith("kos") or re.search(r"문의|법령해석|비조치|상담|민원|이용규칙", l)) and (h, l) not in 본 and k < 25:
+                      본.add((h, l)); k += 1; print("@@L", f[:6], l[:60], h[:160])
+          PY
