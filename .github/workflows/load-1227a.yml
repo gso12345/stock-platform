@@ -1,0 +1,46 @@
+name: 서버 복사본 부하 시험
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/load-1227a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    name: c${{ matrix.cpu }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cpu: 10, mem: 512M, users: "5,10,20,40,80,160" }
+          - { cpu: 50, mem: 512M, users: "20,40,80,160,320" }
+          - { cpu: 100, mem: 2G, users: "40,80,160,320,640" }
+    services:
+      db: { image: "postgres:16", env: { POSTGRES_PASSWORD: loadtest }, ports: ["5432:5432"], options: "--health-cmd pg_isready --health-interval 3s --health-retries 20" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements*.txt }
+      - name: 준비
+        run: |
+          pip install -q -r backend/requirements.txt aiohttp > /tmp/pip.txt 2>&1; echo "@@ 깔기 $?"; python -m compileall -q backend/app
+          echo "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" | base64 -d | gunzip > /tmp/gen.py
+      - name: 시험
+        run: |
+          set +e; PY=$(which python)
+          켜기() { sudo systemctl reset-failed lt 2>/dev/null; sudo systemd-run --unit=lt --uid=$(id -u) --gid=$(id -g) -p CPUQuota=$1% -p MemoryMax=${{ matrix.mem }} -p MemorySwapMax=0 --working-directory=$PWD/backend --setenv=HOME=$HOME --setenv=PATH=$PATH --setenv=LD_LIBRARY_PATH=$LD_LIBRARY_PATH --setenv=APP_ENV=production --setenv=DATABASE_URL=postgresql://postgres:loadtest@127.0.0.1:5432/postgres --setenv=SECRET_KEY=$(openssl rand -hex 32) --setenv=FRONTEND_URL=https://stock-platform-one.vercel.app --setenv=MALLOC_ARENA_MAX=2 $PY -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips='*' --ws-max-size 65536 2>&1 | head -2; }
+          기다리기() { T=$(date +%s%N); for i in $(seq 1 600); do curl -s -m 3 -o /dev/null http://127.0.0.1:8000/health && break; sleep 0.2; done; echo "@@ 켜지는 시간($1) $(( ($(date +%s%N) - T) / 1000000 ))ms"; }
+          켜기 ${{ matrix.cpu }}; 기다리기 "CPU ${{ matrix.cpu }}%"
+          sudo systemctl set-property --runtime lt CPUQuota=400%; sleep 100
+          for s in KR/005930 KR/000660 KR/373220 KR/207940 KR/005380 KR/035420 KR/035720 KR/068270 KR/105560 KR/012330 KR/051910 KR/006400 US/NVDA US/AAPL US/MSFT US/TSLA US/AMZN US/GOOGL US/META US/AVGO US/AMD US/PLTR US/NFLX US/JPM ETF/SPY ETF/QQQ ETF/SCHD ETF/VOO; do
+            for x in detail "ohlcv?period=3mo&interval=1d" financials "news?sort=latest" analyst; do curl -s -m 25 -o /dev/null -w "%{http_code} %{time_total} $s $x\n" -H "True-Client-IP: 10.9.$((RANDOM % 250)).$((RANDOM % 250))" "http://127.0.0.1:8000/api/v1/stocks/$s/$x"; done; done > /tmp/warm.txt
+          echo "@@ 데우기 $(cut -d' ' -f1 /tmp/warm.txt | sort | uniq -c | tr '\n' ' ')"; sort -k2 -rn /tmp/warm.txt | head -4 | sed 's/^/@@   느린것 /'
+          for m in KR US ETF; do curl -s -X POST -H 'Content-Type: application/json' -d "{\"market\":\"$m\",\"filters\":{},\"sort_by\":\"market_cap\",\"sort_order\":\"desc\",\"limit\":1,\"offset\":0,\"q\":\"\"}" http://127.0.0.1:8000/api/v1/screening/run | python -c "import json,sys; d=json.load(sys.stdin); print('@@ 표', '$m', d.get('total'), d.get('building'))"; done
+          systemctl show lt -p MemoryCurrent -p MemoryPeak -p CPUUsageNSec | tr '\n' ' ' | sed 's/^/@@ /'; echo
+          sudo systemctl set-property --runtime lt CPUQuota=${{ matrix.cpu }}%; sleep 8
+          C0=$(systemctl show lt -p CPUUsageNSec --value); sleep 25; echo "@@ 아무도 없을 때 CPU $(( ($(systemctl show lt -p CPUUsageNSec --value) - C0) / 250000000 ))%"
+          timeout 420 python /tmp/gen.py http://127.0.0.1:8000 42 "${{ matrix.users }}" "CPU ${{ matrix.cpu }}%" lt
+          systemctl show lt -p MemoryPeak -p NRestarts -p Result -p ActiveState | tr '\n' ' ' | sed 's/^/@@ /'; echo
+          sudo journalctl -u lt --no-pager | grep -iE "error|traceback|killed|oom" | cut -c1-200 | sort | uniq -c | sort -rn | head -8 | sed 's/^/@@L /'
+          if [ ${{ matrix.cpu }} = 10 ]; then curl -sL -m 20 https://render.com/pricing.md | cut -c1-900 | grep -iE "free|starter|standard|bandwidth|cpu|hobby|pro " | head -40 | sed 's/^/@@R /'; curl -sL -m 20 https://render.com/docs/free.md | grep -iE "750|bandwidth|spin|hours|CPU|MB|suspend" | cut -c1-500 | head -30 | sed 's/^/@@F /'; fi
