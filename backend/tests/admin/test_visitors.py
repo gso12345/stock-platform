@@ -13,9 +13,9 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.core import activity as A
-from helpers import 한몸
 
 _크롬 = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 _삼성 = ("Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) "

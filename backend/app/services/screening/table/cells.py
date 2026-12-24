@@ -1,5 +1,6 @@
 """칸 다루기 — 숫자로 읽기, 앞의 것이 비었을 때만 뒤의 것, 나누기."""
 from __future__ import annotations
+
 from app.core.lazy_modules import np, pd
 
 

@@ -1,13 +1,16 @@
 """여러 종목 시세 — 인증 배치 → 맨몸 배치 → spark 차례로, 되는 길을 쓴다.
 
 마지막_야후경로 는 바뀐다 — 들여오지 말고 yahoo_quotes.마지막_야후경로 처럼 거쳐 읽는다."""
-import httpx
-from app.core.http import SSL
 import asyncio
+import logging
 import os
 import time
-import logging
+
+import httpx
+
+from app.core.http import SSL
 from app.core.utils import safe_float as _safe
+
 from . import yahoo_spark
 from .yahoo_base import YF_HEADERS, _yf_base
 from .yahoo_spark import _fetch_yf_spark

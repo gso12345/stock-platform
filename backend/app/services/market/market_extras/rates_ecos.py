@@ -1,10 +1,13 @@
 """한국은행 ECOS 에서 받는 금리 — 열쇠(BOK_API_KEY)가 있어야 한다."""
 import logging
+
 import httpx
-from app.core.http import SSL
-from app.core.config import settings
+
 from app.core.cache import cache
-from .diagnosis import 금리쉼표, _응답_남기기
+from app.core.config import settings
+from app.core.http import SSL
+
+from .diagnosis import _응답_남기기, 금리쉼표
 
 log = logging.getLogger(__name__)
 

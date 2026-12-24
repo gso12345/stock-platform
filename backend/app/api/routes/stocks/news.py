@@ -500,13 +500,7 @@ async def get_stock_news(
     if (지난 := 예산_쓰기(request, "news", cache.get_stale(ck))) is not None:
         return _응답(지난, sort)
 
-    from app.services.news_service import (
-        _add_trending_score,
-        _safe_url,
-        get_kr_news,
-        get_us_news,
-        종합뉴스_담겼나,
-    )
+    from app.services.news_service import _add_trending_score, _safe_url, get_kr_news, get_us_news, 종합뉴스_담겼나
     code6 = symbol.replace(".KS","").replace(".KQ","")
 
     if market == "KR":

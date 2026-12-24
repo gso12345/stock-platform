@@ -1,10 +1,11 @@
 """오차 보정과 검증 — 그때까지 상장한 것만으로 다음 공모주를 맞혀 보고, 가장 잘 맞아 온 방식을 고른다."""
 from __future__ import annotations
+
 import math
 from datetime import date
-from .values import 오늘, 종류
-from .model import 상한배율, 하한배율, 결과배율, 모델, 가격으로
 
+from .model import 가격으로, 결과배율, 모델, 상한배율, 하한배율
+from .values import 오늘, 종류
 
 #: 지난 공모주를 '맞혔다' 고 보는 폭(%) — 실제 시초가가 예측 시초가의 ±이만큼 안.
 #: 수익률 차이(%p)로 재면 많이 오른 공모주일수록 차이가 커 보인다 — +270% 와 +300% 는

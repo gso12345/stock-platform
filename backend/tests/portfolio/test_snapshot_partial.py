@@ -137,7 +137,8 @@ class Test코드가_그_규칙을_쓰고_있다:
         포트폴리오를 하나 골랐을 때만 틀린 값이 나온다 — 전체로 보면
         멀쩡한데 골라 보면 이상한, 제일 찾기 어려운 모양이다.
         (실제로 한쪽만 고친 채로 뮤테이션을 돌렸더니 안 걸렸다.)"""
-        import inspect, re
+        import inspect
+        import re
         소스 = inspect.getsource(PS.찍기)
         for 이름 in ("합", "쪽"):
             assert f'{이름}["filled"] < {이름}["priced"]' in 소스, \
@@ -150,6 +151,7 @@ class Test코드가_그_규칙을_쓰고_있다:
 
     def test_history_라우트도_같은_규칙을_쓴다(self):
         import inspect
+
         from app.api.routes.portfolio import 자산흐름
         소스 = inspect.getsource(자산흐름)
         assert '합["filled"] >= 합["priced"]' in 소스, \

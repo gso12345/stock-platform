@@ -1,5 +1,6 @@
 import hashlib
 import logging
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)

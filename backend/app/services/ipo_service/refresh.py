@@ -1,14 +1,16 @@
 """새로 받기 — 목록은 30분마다, 상장 전 공모주의 상세는 한 시간마다 뒤에서."""
 from __future__ import annotations
+
 import logging
 import os
 import threading
 import time
+
 from . import store
-from .lists import _목록경로, _건강이름, _목록받기
-from .detail import _진단보관, _상세받을것, 상세채우기, _상세진단글
-from .store import 합치기, _일정목록, _본것, _빠진것_표시, _코드붙이기, _db_쓰기, 기록들
+from .detail import _상세받을것, _상세진단글, _진단보관, 상세채우기
+from .lists import _건강이름, _목록경로, _목록받기
 from .overview import _데우기
+from .store import _db_쓰기, _본것, _빠진것_표시, _일정목록, _코드붙이기, 기록들, 합치기
 
 log = logging.getLogger(__name__)
 

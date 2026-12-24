@@ -1,11 +1,14 @@
 """스크리닝 표 — 거르기·세우기는 배열로, 화면에 보낼 한 쪽만 dict 로."""
 from __future__ import annotations
+
 import math
 import re
 import time
+
 from app.core.lazy_modules import np, pd
 from app.services.screening.names_ko import 나라_이름, 산업_이름
-from .columns import _정수칸, 성장칸, 최근칸, 장부돈칸, 업종_한글
+
+from .columns import _정수칸, 성장칸, 업종_한글, 장부돈칸, 최근칸
 from .history import _흐름_엮기
 
 

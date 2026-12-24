@@ -10,13 +10,7 @@ from sqlalchemy.orm import Session, defer
 from app.core.cache import cache
 from app.core.deps import get_current_user
 from app.db.database import get_db
-from app.models.community import (
-    StockComment,
-    StockPost,
-    StockPostPollVote,
-    UserFollow,
-    UserProfile,
-)
+from app.models.community import StockComment, StockPost, StockPostPollVote, UserFollow, UserProfile
 from app.models.user import User
 
 from ._common import _COMMENT_VISIBLE

@@ -12,15 +12,13 @@
 벤치마크 곡선은 **내 곡선이 남긴 날짜에 맞춘다.** 따로 솎으면 두 곡선의
 날짜가 어긋나 화면이 짝을 못 지어 벤치마크 선이 듬성듬성 끊긴다.
 """
-from datetime import date, timedelta
 import json
+from datetime import date, timedelta
 
 import pytest
+from test_allocation_settings import _가짜시세, _횟수제한_지우기, client, 몸  # noqa: F401 — 가짜 시세·제한 해제를 그대로 쓴다
 
-from app.services.backtest.portfolio_backtest.curves import 곡선솎기, 날짜맞추기, 곡선칸수
-from test_allocation_settings import (  # noqa: F401 — 가짜 시세·제한 해제를 그대로 쓴다
-    _가짜시세, _횟수제한_지우기, client, 몸,
-)
+from app.services.backtest.portfolio_backtest.curves import 곡선솎기, 곡선칸수, 날짜맞추기
 
 
 def _곡선(n):

@@ -16,7 +16,6 @@ import statistics
 from datetime import date, timedelta
 
 import pytest
-
 from helpers import 한몸
 
 PB = 한몸("app.services.backtest.portfolio_backtest")

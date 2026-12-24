@@ -12,10 +12,10 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from pydantic import ValidationError
 
 from app.main import app
-from helpers import 한몸
 
 R = 한몸("app.api.routes.backtest")
 
@@ -232,6 +232,7 @@ class Test제한열쇠:
     def test_열두_곳이_다_이_열쇠로_센다(self):
         """하나라도 예전 열쇠로 남으면 그 문으로 다 피한다"""
         import importlib
+
         from app.core.rate_limit_key import 제한열쇠
         for 이름 in ["app.main", "app.api.routes.clienterr", "app.api.routes.auth", "app.api.routes.backtest._common",
                      "app.api.routes.search", "app.api.routes.admin._common", "app.api.routes.stocks._common",

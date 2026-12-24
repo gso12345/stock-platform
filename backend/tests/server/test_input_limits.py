@@ -7,7 +7,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.core import untrusted_files as 받은파일, inputs as 입력
+from app.core import inputs as 입력
+from app.core import untrusted_files as 받은파일
 from app.core.cache import cache
 from app.core.security import create_access_token, hash_password
 from app.db.database import Base, SessionLocal, engine

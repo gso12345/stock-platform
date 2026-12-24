@@ -1,12 +1,16 @@
 """국내·미국 지수와 환율 갱신."""
 import asyncio
 import logging
-from app.core.cache import cache
-from app.services.market.price_fetcher import (
-    fetch_naver_indices, fetch_yf_quotes, fetch_yf_index_quotes, fetch_pykrx_index,
-)
+
 from app.core import health
+from app.core.cache import cache
 from app.core.config import settings
+from app.services.market.price_fetcher import (
+    fetch_naver_indices,
+    fetch_pykrx_index,
+    fetch_yf_index_quotes,
+    fetch_yf_quotes,
+)
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +93,7 @@ async def refresh_kr_indices():
     # Naver에서 가져오지 못한 지수는 Yahoo Finance async로 보완 (빠름)
     failed = [n for n in KR_INDICES if n not in resolved]
     if failed:
-        from app.services.market.yf_service.symbols import INDEX_SYMBOLS, INDEX_NAMES
+        from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
         yf_syms = [INDEX_SYMBOLS.get(n, n) for n in failed]
         try:
             yf_data = await asyncio.wait_for(fetch_yf_quotes(yf_syms), timeout=8)

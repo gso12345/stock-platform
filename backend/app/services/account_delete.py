@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 
-
 #: 내가 남의 글·사람에게 한 것 — (표, 나를 가리키는 칸)
 내가한것 = [
     ("stock_post_likes", "user_id"),

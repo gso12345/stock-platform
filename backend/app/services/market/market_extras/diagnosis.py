@@ -1,7 +1,7 @@
 """금리 원천마다 무엇을 해 봤고 무엇이 돌아왔나 — 관리자 화면에서 보고 고칠 수 있게 남긴다."""
 import os
-from app.core.backoff import 쉼표
 
+from app.core.backoff import 쉼표
 
 # ── 안 되는 주소는 그만 물어본다 ───────────────────────────
 #

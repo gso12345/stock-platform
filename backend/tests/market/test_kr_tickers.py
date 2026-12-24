@@ -24,9 +24,9 @@ import logging
 import sys
 
 import pytest
+from helpers import 한몸
 
 from app.core import pykrx_light
-from helpers import 한몸
 
 ts = 한몸("app.services.listings.ticker_service")
 
@@ -533,6 +533,7 @@ class Test컬럼_확장_마이그레이션:
         """create_all 은 없는 테이블만 만든다. 이미 VARCHAR(10) 으로 배포된
         컬럼은 ALTER 로 늘려야 한다 — 그게 없으면 배포해도 계속 실패한다."""
         import inspect as _i
+
         from app.main import _표_준비
         src = _i.getsource(_표_준비)
         assert "_widen_col" in src, "컬럼 확장 마이그레이션이 없다"
@@ -579,7 +580,8 @@ class Test주기_갱신:
 
     def test_가벼운_경로만_쓴다(self, monkeypatch):
         """지난 목록이 이미 있는데 120MB 짜리 라이브러리를 부를 이유가 없다."""
-        import ast, inspect as _i
+        import ast
+        import inspect as _i
         tree = ast.parse(_i.getsource(ts.refresh_kr_tickers_if_stale))
         불린것 = {n.func.id for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
@@ -607,7 +609,8 @@ class Test주기_갱신:
 
     def test_확인_주기가_TTL보다_촘촘하다(self):
         """확인 주기가 TTL 보다 길면 그만큼 늦게 갱신된다."""
-        import inspect as _i, re
+        import inspect as _i
+        import re
         scheduler = 한몸("app.services.scheduler")
         src = _i.getsource(scheduler.periodic_refresh)
         블록 = src[:src.index("refresh_kr_tickers_if_stale")]

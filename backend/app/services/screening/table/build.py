@@ -1,16 +1,45 @@
 """표 짓기 — 기초(시세·시가총액·이름) + 원천(재무) + 종목별 야후 줄을 칸별로 합친다."""
 from __future__ import annotations
+
 import time
+
 from app.core.lazy_modules import np, pd
-from app.services.market import foreign_cap, share_classes as 형제주식
+from app.services.market import foreign_cap
+from app.services.market import share_classes as 형제주식
 from app.services.market.yf_service.screening_row import _도메인
 from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 산업_이름
-from .columns import 숫자칸, 글자칸, 목록칸, _원천먼저, _ETF_원천먼저, 흐름해수, _흐름돈, 최근칸, 장부돈칸, 요약_묵음, _최근먼저칸, 시세만칸, _재무칸, 업종_한글
-from .cells import _틀, _수, _먼저, _글자, _나눔, _목록
-from .history import _국내재무, 원천_흐름, _연평균, _전년대비, _흐름_달러로, _원천_흐름_설명
-from .corrections import (
-    배당_한도, _순이익_단위, _재무_잇기, _형제_SEC, _국내원주로, _주당_주식수, _시세주_EPS, _주식수_맞추기, _ETF_시총, _네이버배당, _시총_달러로,
+
+from .cells import _글자, _나눔, _먼저, _목록, _수, _틀
+from .columns import (
+    _ETF_원천먼저,
+    _원천먼저,
+    _재무칸,
+    _최근먼저칸,
+    _흐름돈,
+    글자칸,
+    목록칸,
+    숫자칸,
+    시세만칸,
+    업종_한글,
+    요약_묵음,
+    장부돈칸,
+    최근칸,
+    흐름해수,
 )
+from .corrections import (
+    _ETF_시총,
+    _시세주_EPS,
+    _형제_SEC,
+    _국내원주로,
+    _네이버배당,
+    _순이익_단위,
+    _시총_달러로,
+    _재무_잇기,
+    _주당_주식수,
+    _주식수_맞추기,
+    배당_한도,
+)
+from .history import _국내재무, _연평균, _원천_흐름_설명, _전년대비, _흐름_달러로, 원천_흐름
 from .table import 스크리닝표
 
 

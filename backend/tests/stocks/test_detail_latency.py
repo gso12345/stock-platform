@@ -26,9 +26,9 @@ import time
 from pathlib import Path
 
 import pytest
-
-from app.services.fundamentals.fundamentals_service import 지표열쇠 as _지표열쇠   # fund:{시장}:{종목}
 from helpers import 한몸
+
+from app.services.fundamentals.fundamentals_service import 지표열쇠 as _지표열쇠  # fund:{시장}:{종목}
 
 # 종목 라우트는 파일 일곱 개로 쪼개져 있다. get_stock_detail 은 price 조각에 있다
 _SRC = Path(__file__).resolve().parents[2] / "app" / "api" / "routes" / "stocks" / "price.py"

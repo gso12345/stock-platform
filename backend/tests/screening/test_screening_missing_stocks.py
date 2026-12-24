@@ -13,6 +13,7 @@ import time
 
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
 from app.services.listings import us_listing as ul
@@ -21,7 +22,6 @@ from app.services.screening import service as S
 from app.services.screening import sources
 from app.services.screening.table.build import 만들기, 원천에서_낸값
 from app.services.screening.table.history import 원천표
-from helpers import 한몸
 
 
 # ── ② ③ 상장 목록 거르기 ──────────────────────────────────────

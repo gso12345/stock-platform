@@ -9,10 +9,10 @@
 import inspect
 
 import pytest
+from helpers import 한몸
 
 from app.api.routes.admin.system import get_runtime
 from app.services.market import watched
-from helpers import 한몸
 
 scheduler = 한몸("app.services.scheduler")
 
@@ -174,6 +174,7 @@ class Test진단_정보:
     def test_뉴스는_언론사별로_실패를_기록한다(self):
         # '아시아경제만 나온다'를 화면에서 바로 확인할 수 있어야 한다
         import inspect as _i
+
         from app.services import news_service
         src = _i.getsource(news_service._fetch_all_feeds)
         assert 'health.record_fail(f"뉴스:{source}"' in src

@@ -15,7 +15,6 @@
 import pytest
 from helpers import 한몸
 
-
 #: 아래 두 가지는 monkeypatch 를 빌리지 않고 직접 바꾸고 되돌린다. 모든
 #: 검사에 붙는(autouse) 것이 monkeypatch 를 받으면, monkeypatch 가 검사의
 #: 다른 준비물보다 먼저 서고 나중에 치워진다 — 그러면 검사가 가짜로 바꿔 둔

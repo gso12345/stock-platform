@@ -62,8 +62,8 @@ backtest_engine.py 는 **한 종목**에 **매매 신호**(RSI < 30 에 사고 �
   돌리면 0.1% 짜리 수수료도 최종 금액을 몇 %씩 갉는다. 살 때·팔 때
   모두 매긴다 — 리밸런싱은 판 만큼 사는 것이라 양쪽에 다 붙는다.
 """
-from .inputs import 현금류, 최대자산, 정규화
 from .curves import 곡선솎기, 날짜맞추기
 from .engine import 돌리기
+from .inputs import 정규화, 최대자산, 현금류
 
 __all__ = ["현금류", "최대자산", "정규화", "곡선솎기", "날짜맞추기", "돌리기"]

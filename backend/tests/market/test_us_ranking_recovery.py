@@ -17,10 +17,10 @@ import time
 from datetime import date
 
 import pytest
+from helpers import 한몸
 
 from app.core import health
 from app.core.cache import cache
-from helpers import 한몸
 
 pf = 한몸("app.services.market.price_fetcher")
 
@@ -337,6 +337,7 @@ class Test거래량을_모르면_거래_순위에서_뺀다:
 def 사진DB(tmp_path, monkeypatch):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
     from app.db import database
     from app.models.stock import RankingSnapshot
     엔진 = create_engine(f"sqlite:///{tmp_path}/사진.db")
@@ -379,6 +380,7 @@ def _지난순위() -> dict:
 
 def _읽기(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, "US")
@@ -884,7 +886,9 @@ class Test첫_바퀴:
         assert {r["symbol"] for r in cache.get(rs.US_ROWS_CK)} == set(있는것) and rs.전종목_채움()
 
     def test_덜_찼으면_장이_닫혀도_10분마다_훑는다(self):
-        import ast, inspect, textwrap
+        import ast
+        import inspect
+        import textwrap
         S = 한몸("app.services.scheduler")
         본문 = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(S.periodic_refresh))))
         자리 = 본문[본문.index("미국닫힘 ="):본문.index("_미국순위표_돌리기()")]
@@ -919,6 +923,7 @@ def _전종목_다시뜸(monkeypatch) -> None:
 
 def _남은_전종목(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
@@ -1147,6 +1152,7 @@ class Test전종목_표를_남긴다:
         """옛 판의 '다 찼다' 는 훑던 자리가 목록 끝에 닿았다는 뜻이라, 앞쪽에서 빠진 종목이 있어도 그렇게 적혀 있다"""
         self._남기고_다시_뜨기(monkeypatch, _전종목())
         from sqlalchemy.orm import Session
+
         from app.models.stock import RankingSnapshot
         with Session(전종목새로) as db:
             줄 = db.get(RankingSnapshot, rs.전종목_열쇠)
@@ -1233,7 +1239,8 @@ class Test이벤트_루프를_안_붙잡는다:
     def test_둘이_같이_쌓아도_서로_지우지_않는다(self, 사진DB, monkeypatch):
         """워커 스레드로 옮겼으니 나스닥 목록을 쌓는 쪽과 시세를 쌓는 쪽이 겹칠 수 있다 — 둘 다 읽고 나서 따로 담으면
         뒤에 담은 쪽만 남는다"""
-        import threading, time
+        import threading
+        import time
         monkeypatch.setattr(rs, "us_universe", lambda: ["NVDA", "AAPL", "MSFT", "TSLA"])
         cache.set("price:NVDA", {"symbol": "NVDA", "name": "NVIDIA", "price": 190.0, "regular_time": T1}, 60)
         읽었다, 진짜쌓기 = threading.Event(), rs._표에_쌓기

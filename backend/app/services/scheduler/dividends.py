@@ -1,6 +1,7 @@
 """보유 종목의 배당 기록을 미리 조금씩 채운다 — 배당 달력을 처음 여는 사람이 기다리지 않게."""
 import asyncio
 import logging
+
 from app.core.cache import cache
 
 log = logging.getLogger(__name__)
@@ -44,10 +45,10 @@ async def 배당_미리채우기() -> int:
 
     돌려주는 값은 이번 회차에 새로 채운 종목 수다.
     """
+    from app.core.fetchcache import 빈손인가
     from app.db.database import SessionLocal
     from app.models.stock import PortfolioItem, WatchlistItem
     from app.services.portfolio import dividend_service as DV
-    from app.core.fetchcache import 빈손인가
 
     db = SessionLocal()
     try:

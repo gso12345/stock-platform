@@ -27,6 +27,7 @@ import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.core.cache import cache
 from app.main import app
@@ -34,7 +35,6 @@ from app.services.screening import service as S
 from app.services.screening import sources, store
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
-from helpers import 한몸
 
 
 class 응답:
@@ -766,7 +766,7 @@ class Test표_미국:
         assert r["YAH"]["eps_hist"] == [0.4, 0.5] and "eps_basis" not in r["YAH"], "야후 흐름을 쓰는 줄은 어림이 아니다"
 
     def test_회사이름과_형제_티커(self):
-        from app.services.screening.table.corrections import _회사이름, _형제티커인가
+        from app.services.screening.table.corrections import _형제티커인가, _회사이름
         assert _회사이름("Alphabet Inc. Class C Capital Stock") == _회사이름("Alphabet Inc.") == "alphabet"
         assert _회사이름("Berkshire Hathaway Inc. Class B Common Stock") == "berkshire hathaway"
         assert _회사이름("HSBC Holdings plc American Depositary Shares") == "hsbc holdings"
@@ -1180,7 +1180,7 @@ class Test표_들고있기:
 @pytest.fixture
 def 원천켜기(monkeypatch):
     """바깥 원천 대신 가짜를 켠다. 받은 것은 검사용 DB 에 남으니 앞뒤로 지운다"""
-    from app.db.database import Base, engine, SessionLocal
+    from app.db.database import Base, SessionLocal, engine
     from app.models.stock import ScreeningSnapshot
     Base.metadata.create_all(engine)
     열쇠들 = [v[0] for v in S.원천들.values()]
@@ -1398,8 +1398,8 @@ def test_store_는_NaN_을_비워서_남긴다():
 
 def test_원천_함수는_못_받으면_관리자_화면에_실패를_남긴다(monkeypatch):
     from app.core import health
-    from app.services.listings import krx_listing
     from app.services.fundamentals import sec_frames
+    from app.services.listings import krx_listing
     monkeypatch.setattr(krx_listing, "fetch_screening_bulk", lambda: ({}, ""))
     받은환율: list = []
     monkeypatch.setattr(sources, "환율들", lambda: {"at": 1.0, "rows": {"TWD": {"usd": 0.03}}})

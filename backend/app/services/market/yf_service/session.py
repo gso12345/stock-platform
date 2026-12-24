@@ -1,8 +1,10 @@
 """야후 세션 — 요청마다 시한을 걸고, 쿠키 저장소를 먼저 열고, 열쇠(crumb)를 아껴 쓰게 한다."""
 from __future__ import annotations
+
 import logging
 import os
 import warnings
+
 from app.core.lazy_modules import pd, yf
 from app.services.market.yahoo_crumb import 야후열쇠_걸기
 

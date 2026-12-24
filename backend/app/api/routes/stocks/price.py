@@ -472,9 +472,7 @@ async def _상세(market: str, symbol: str) -> dict:
                 오염된 캐시 탓에 /fundamentals 도 EPS 를 못 주고, 기본정보
                 EPS 가 끝까지 빈다 — 이번 문의의 뿌리 중 하나다."""
                 try:
-                    from app.services.fundamentals.fundamentals_service import (
-                        get_fundamentals as _정식,
-                    )
+                    from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
                     await asyncio.wait_for(_정식(symbol, "KR"), timeout=20)
                 except Exception:
                     pass
@@ -623,9 +621,7 @@ async def _상세(market: str, symbol: str) -> dict:
                 # 공유 캐시(fund:*)를 덮으면 /fundamentals 가 그걸 그대로
                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                 try:
-                    from app.services.fundamentals.fundamentals_service import (
-                        get_fundamentals as _정식,
-                    )
+                    from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
                     await asyncio.wait_for(_정식(_sym_f2, market), timeout=20)
                 except Exception:
                     pass

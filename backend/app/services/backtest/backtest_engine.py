@@ -5,7 +5,6 @@ from typing import Optional
 
 from app.core.lazy_modules import np, pd
 
-
 #: 기간이 없는 지표 → 표의 열
 _고정열 = {
     "MACD": "macd", "MACD_SIGNAL": "macd_signal", "MACD_HIST": "macd_hist",

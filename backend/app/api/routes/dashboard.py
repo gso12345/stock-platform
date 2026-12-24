@@ -20,8 +20,8 @@ from app.services.market.market_extras.futures import get_kr_futures
 from app.services.market.market_extras.kr_rates import get_kr_rates
 from app.services.market.market_extras.us_rates import get_us_rates
 from app.services.market.ranking_service import get_us_rankings
-from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
 from app.services.market.yf_service import yf_service
+from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
 from app.services.news_service import (
     get_kr_news,
     get_us_news,
@@ -360,7 +360,10 @@ async def _get_kr_rankings(category: str) -> list:
     그래서 순위를 열 때마다 목록이 들쭉날쭉했고 느렸다. KIS 는 이제 안 쓴다."""
     from app.services.market import market_hours
     from app.services.market.ranking_service import (
-        get_kr_rankings, refresh_kr_rankings_from_naver, 국내갱신_막힘, 국내순위_사진_불러오기,
+        get_kr_rankings,
+        refresh_kr_rankings_from_naver,
+        국내갱신_막힘,
+        국내순위_사진_불러오기,
     )
 
     ck = f"rank:kr:{category}"

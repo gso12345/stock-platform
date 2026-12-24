@@ -151,8 +151,8 @@ def get_rates_diagnosis(_: User = Depends(require_admin)):
         은 대부분의 통계가 막혀 있다 — ecos.bok.or.kr 에서 무료로 받는다.
     """
     from app.core.config import settings as _s
-    from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.market.market_extras.diagnosis import 금리진단
+    from app.services.market.market_extras.kr_rates import get_kr_rates
     지금값 = get_kr_rates()
     키 = getattr(_s, "BOK_API_KEY", "sample") or "sample"
     return {
@@ -202,9 +202,11 @@ def get_runtime(_: User = Depends(require_admin)):
     자원을 얼마나 쓰는지 한 화면에서 보이게 한다."""
     from app.core import activity, cpu, health, libmem, memory
     from app.services import news_service
-    from app.services.scheduler import periodic as 주기갱신, prefetch as 선제캐싱, tasks as 백그라운드
     from app.services.listings import ticker_service
     from app.services.market import market_hours, watched
+    from app.services.scheduler import periodic as 주기갱신
+    from app.services.scheduler import prefetch as 선제캐싱
+    from app.services.scheduler import tasks as 백그라운드
 
     used_mb = memory.rss_mb()
     limit_mb = memory.MEMORY_LIMIT_MB

@@ -1,8 +1,10 @@
 """해외 순위표에 쌓기 — 대상 종목, 시세를 표의 줄로, 알던 값 지키기."""
 import logging
+
 from app.core.cache import cache
 from app.services.market.yf_service.symbols import SP500_SYMBOLS
-from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금, US_MIN_ROWS, _주식수로_시총
+
+from .us_state import US_MIN_ROWS, US_ROWS_CK, US_ROWS_TTL, _주식수로_시총, _표_잠금
 
 log = logging.getLogger(__name__)
 

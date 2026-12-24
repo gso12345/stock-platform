@@ -2,12 +2,14 @@
 import asyncio
 import logging
 import os
-from app.services.market import market_hours
+
 from app.core import memory
+from app.services.market import market_hours
+
+from .indices import refresh_exchange, refresh_kr_indices, refresh_us_indices
+from .prefetch import HEAVY_PREFETCH, _prefetch_fundamentals_popular, _prefetch_ohlcv_popular
+from .stocks import refresh_kr_stocks, refresh_us_stocks
 from .tasks import _spawn
-from .indices import refresh_kr_indices, refresh_us_indices, refresh_exchange
-from .stocks import refresh_us_stocks, refresh_kr_stocks
-from .prefetch import HEAVY_PREFETCH, _prefetch_ohlcv_popular, _prefetch_fundamentals_popular
 
 log = logging.getLogger(__name__)
 
@@ -28,10 +30,10 @@ async def run_startup_prefetch():
     log.info("=== 초기 프리페치 시작 ===")
 
     loop = asyncio.get_running_loop()
-    from app.services.news_service import get_kr_news, get_us_news
-    from app.services.market.ranking_service import refresh_kr_rankings_from_naver
-    from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.listings.ticker_service import init_ticker_db
+    from app.services.market.market_extras.kr_rates import get_kr_rates
+    from app.services.market.ranking_service import refresh_kr_rankings_from_naver
+    from app.services.news_service import get_kr_news, get_us_news
 
     # 차례를 둔다. 예전에는 지수·환율·순위·금리·뉴스 여덟 가지를 한꺼번에
     # 돌렸는데, 0.15 CPU 에서 한꺼번에 돌리면 빨라지는 게 아니라 모두가 같이
@@ -88,7 +90,7 @@ async def run_startup_prefetch():
         # 훑는 양도 줄인다. 시작 직후는 라이브러리를 막 올려 메모리가 가장
         # 높은 때다. 여기서 1500개를 훑을 이유가 없다 — 화면이 비지 않을
         # 만큼만 채우고 나머지는 주기 갱신이 이어서 돈다.
-        from app.services.market.ranking_service import refresh_us_rows, US_STARTUP_SWEEP
+        from app.services.market.ranking_service import US_STARTUP_SWEEP, refresh_us_rows
         if memory.has_headroom("시작 시 미국 순위표"):
             startup_jobs.append(refresh_us_rows(sweep=US_STARTUP_SWEEP))
     if market_hours.kr_session() != "closed":

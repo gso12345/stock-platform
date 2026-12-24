@@ -1,14 +1,16 @@
 """공시 뒤 수익률 — 공시한 날 그대로 따라 샀다면 지금까지 얼마나 됐나."""
 from __future__ import annotations
+
 import logging
 import threading
 import time
 from datetime import date, datetime, timezone
+
 from . import store
-from .people import 대가들, _대가
-from .store import _판, _db_쓰기
-from .tickers import _미국꼴, _미국표, 티커풀기
+from .people import _대가, 대가들
 from .refresh import 자료
+from .store import _db_쓰기, _판
+from .tickers import _미국꼴, _미국표, 티커풀기
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +99,7 @@ def 수익률_계산(대상: dict, 종가: dict, d: dict) -> dict:
 def 수익률_재기() -> bool:
     """대가마다 최근 13F 공시일 뒤 수익률을 잰다(야후 spark 일별 종가). 잰 게 있으면 True"""
     import asyncio
+
     from app.services.market.price_fetcher import fetch_yf_closes, 날짜종가들_읽기
     d = 자료()
     대상 = _수익률_대상(d, _미국표())

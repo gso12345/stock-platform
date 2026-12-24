@@ -29,9 +29,9 @@ import re
 import httpx
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.services.market import etf_holdings as 보유
-from helpers import 한몸
 
 # 구조 검사는 모듈로 import 하지 않고 파일로 읽는다
 _소스 = (pathlib.Path(__file__).resolve().parents[2]
@@ -714,6 +714,7 @@ class Test잇기:
 @pytest.fixture
 def client(monkeypatch):
     from fastapi.testclient import TestClient
+
     from app.api.routes.stocks import _common as _공용
     from app.core.cache import cache
     from app.main import app

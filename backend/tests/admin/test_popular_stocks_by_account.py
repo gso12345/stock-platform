@@ -9,14 +9,14 @@
 from datetime import datetime, timezone
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.main  # noqa: F401  — 모든 표를 Base 에 올린다
 from app.db.database import Base
-from app.models.user import User
 from app.models.stock import Portfolio, PortfolioItem, Watchlist, WatchlistItem
-from helpers import 한몸
+from app.models.user import User
 
 A = 한몸("app.api.routes.admin")
 

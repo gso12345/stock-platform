@@ -12,10 +12,10 @@ import threading
 import time
 
 import pytest
+from helpers import 한몸
 
 from app.core import fetchcache, pykrx_light
 from app.core.cache import cache
-from helpers import 한몸
 
 M = 한몸("app.services.market.market_extras")
 

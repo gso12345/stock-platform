@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine, text
 
 import app.main as M
@@ -22,7 +23,6 @@ from app.core import activity
 from app.core import lazy_modules as L
 from app.db import schema_stamp as 도장
 from app.services import keep_awake as 깨어있기
-from helpers import 한몸
 
 앱폴더 = Path(M.__file__).resolve().parent
 
@@ -212,8 +212,25 @@ class Test길_붙이기:
         """주소·차례·꼬리표·문서가 하나라도 다르면 안 된다."""
         from fastapi import APIRouter, FastAPI
         from fastapi.routing import APIRoute
-        from app.api.routes import (admin, alerts, auth, backtest, clienterr, community, dashboard, dm, gurus, ipo,
-                                    portfolio, push, screening, search, stocks, watchlist)
+
+        from app.api.routes import (
+            admin,
+            alerts,
+            auth,
+            backtest,
+            clienterr,
+            community,
+            dashboard,
+            dm,
+            gurus,
+            ipo,
+            portfolio,
+            push,
+            screening,
+            search,
+            stocks,
+            watchlist,
+        )
         종목 = APIRouter(prefix="/stocks", tags=["종목"])
         for 조각 in (stocks.price, stocks.quant, stocks.metrics, stocks.news, stocks.analyst, stocks.flows, stocks.valuation):
             종목.include_router(조각.router)
@@ -238,6 +255,7 @@ class Test길_붙이기:
     def test_시험에서_의존성을_바꿔_끼울_수_있다(self):
         """dependency_overrides 는 앱에 묶인다 — 베낀 길도 이 앱의 것을 봐야 한다."""
         from fastapi.testclient import TestClient
+
         from app.core.deps import get_current_user
         M.app.dependency_overrides[get_current_user] = lambda: (_ for _ in ()).throw(RuntimeError("바꿔낀것"))
         try:
@@ -296,6 +314,7 @@ class Test깨어있기:
 class Test쓰레기_청소:
     def test_뜰_때_읽은_것은_다시_훑지_않는다(self):
         import gc
+
         from app.core import memory
         try:
             assert memory.얼리기() > 50_000

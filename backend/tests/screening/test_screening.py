@@ -19,14 +19,14 @@ import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-from app.core.cache import cache
-from app.api.routes import screening as 라우트
-from app.services.market.yf_service.screening_scan import yf_service
-from app.services.market.yf_service.screening_row import 스크리닝줄, 스크리닝_숫자키, 스크리닝_글자키, _rsi14, _도메인
-from app.services.market.yf_service.income import 연간흐름
 from helpers import 한몸
+
+from app.api.routes import screening as 라우트
+from app.core.cache import cache
+from app.main import app
+from app.services.market.yf_service.income import 연간흐름
+from app.services.market.yf_service.screening_row import _rsi14, _도메인, 스크리닝_글자키, 스크리닝_숫자키, 스크리닝줄
+from app.services.market.yf_service.screening_scan import yf_service
 
 모듈 = 한몸("app.services.market.yf_service")
 
@@ -667,6 +667,7 @@ class Test서버를_붙잡지_않게:
     def test_받는_스레드는_낮은_우선순위고_다_받으면_메모리를_돌려준다(self, monkeypatch):
         import os
         import threading
+
         from app.core import memory
         잰것: list = []
         정리: list = []
@@ -1098,8 +1099,8 @@ class Test보기_저장:
 
     @pytest.fixture
     def 로그인(self):
-        from app.core.deps import require_user, get_current_user
-        from app.db.database import engine, Base, SessionLocal
+        from app.core.deps import get_current_user, require_user
+        from app.db.database import Base, SessionLocal, engine
         from app.models.stock import ScreeningPreset
         # 검사용 sqlite 파일의 옛 표에는 새 칸(columns)이 없다 — 매번 새 표로
         ScreeningPreset.__table__.drop(bind=engine, checkfirst=True)

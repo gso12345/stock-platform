@@ -18,12 +18,12 @@ import inspect
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from helpers import 한몸
 
-from app.services.market import market_hours as mh
-from app.services.market import watched
 from app.api.websocket import price_stream
 from app.core.cache import TTLCache
-from helpers import 한몸
+from app.services.market import market_hours as mh
+from app.services.market import watched
 
 scheduler = 한몸("app.services.scheduler")
 
@@ -206,7 +206,8 @@ class Test백그라운드_부하:
     켠 뒤 '정보 불러오는 속도가 느려졌다'는 문제가 생겼다."""
 
     def test_아무도_안_쓰면_주기_갱신을_멈춘다(self):
-        import ast, textwrap
+        import ast
+        import textwrap
         src = textwrap.dedent(inspect.getsource(scheduler.periodic_refresh))
         tree = ast.parse(src)
         멈춤 = any(
@@ -282,7 +283,8 @@ class Test백그라운드_부하:
         # refresh_watched_loop 가 '지금 보고 있는 종목'을 15초마다 갱신한다.
         # 전 사용자 보유종목을 5분마다 또 긁는 것은 순수한 중복이다.
         # (주석에는 이 이름이 설명으로 남아 있으므로 실제 호출만 본다)
-        import ast, textwrap
+        import ast
+        import textwrap
         for fn in (scheduler.periodic_refresh, scheduler.run_startup_prefetch):
             tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
             호출 = {n.func.id for n in ast.walk(tree)
@@ -320,6 +322,7 @@ class Test시세없는자산_섞임:
 
     def _client(self):
         from fastapi.testclient import TestClient
+
         from app.main import app
         return TestClient(app)
 

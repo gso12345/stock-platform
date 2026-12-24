@@ -2,14 +2,16 @@
 import asyncio
 import logging
 import os
-from app.core.cache import cache
+
 from app.core import memory
+from app.core.cache import cache
+
 from . import us_state
-from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금, _확인한것, _안온수, 없는종목_물음
-from .us_table import us_universe, _us_rows_from_cache, _표에_쌓기
 from .us_nasdaq import 나스닥_챙기기
-from .us_saved import 해외순위_사진_불러오기, 해외_전종목_깔기, _전종목_남기기
 from .us_ranks import _미국순위_모두_담기
+from .us_saved import _전종목_남기기, 해외_전종목_깔기, 해외순위_사진_불러오기
+from .us_state import US_ROWS_CK, US_ROWS_TTL, _안온수, _표_잠금, _확인한것, 없는종목_물음
+from .us_table import _us_rows_from_cache, _표에_쌓기, us_universe
 
 log = logging.getLogger(__name__)
 
@@ -96,8 +98,10 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
     us_state._us_rows_refreshing = True
     try:
         from collections import Counter
-        from app.services.market.price_fetcher import fetch_yf_quotes, yahoo_quotes as 야후시세
+
         from app.services.market import market_hours
+        from app.services.market.price_fetcher import fetch_yf_quotes
+        from app.services.market.price_fetcher import yahoo_quotes as 야후시세
 
         # 표를 쌓기 전에 DB 에 남긴 마지막 순위부터 깐다(프로세스당 한 번).
         # 시가총액을 아는 줄이 먼저 있어야, spark(시가총액 없음)로만 받는

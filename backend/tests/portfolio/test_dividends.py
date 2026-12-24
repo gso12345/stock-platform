@@ -26,8 +26,8 @@ def 날(뒤로: int) -> date:
 
 @pytest.fixture(autouse=True)
 def _치우기():
-    from app.core.cache import cache
     from app.core import fetchcache
+    from app.core.cache import cache
     yield
     DV.쉼.잊기()
     fetchcache.잊기()
@@ -296,6 +296,7 @@ class Test달력:
 class Test배관:
     def test_배당달력_경로가_있다(self):
         import inspect
+
         from app.api.routes import portfolio as P
         본문 = inspect.getsource(P)
         assert '@router.get("/dividends")' in 본문
@@ -304,6 +305,7 @@ class Test배관:
 
     def test_현금은_배당_후보에서_뺀다(self):
         import inspect
+
         from app.api.routes import portfolio as P
         assert '(it.asset_class or "") == "현금"' in inspect.getsource(P.배당달력)
 
@@ -532,6 +534,7 @@ class Test공개경로:
         """서비스가 갈리면 같은 종목에 두 값이 생긴다. 캐시도 두 벌이
         되어 야후를 두 번 친다."""
         import inspect
+
         from app.api.routes.stocks import analyst as A
         본문 = inspect.getsource(A.get_stock_dividends)
         assert "dividend_service" in 본문
@@ -541,7 +544,9 @@ class Test공개경로:
     def _불러보기(market, symbol):
         """레이트리미터(slowapi)가 진짜 Request 를 요구한다. 최소한만 만든다."""
         import asyncio
+
         from starlette.requests import Request
+
         from app.api.routes.stocks import analyst as A
 
         요청 = Request({
@@ -1012,8 +1017,8 @@ class Test달력_병렬:
 
     @staticmethod
     def _치우기(보유):
-        from app.core.cache import cache
         from app.core import fetchcache
+        from app.core.cache import cache
         for it in 보유:
             ck = f"div:{it['market']}:{it['symbol']}"
             cache.delete(ck); cache.delete(f"{ck}:miss")
@@ -1021,7 +1026,8 @@ class Test달력_병렬:
         fetchcache.잊기()
 
     def _대역(self, 걸리는시간: float, 동시: dict):
-        import threading, time
+        import threading
+        import time
         자물쇠 = threading.Lock()
 
         def 가져오기(symbol, market):

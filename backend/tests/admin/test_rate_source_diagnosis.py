@@ -11,9 +11,9 @@
   · 네이버 시장지표 페이지가 다른 주소로 옮겨 가면(3xx) 따라가지 않았다.
 """
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
-from helpers import 한몸
 
 M = 한몸("app.services.market.market_extras")
 

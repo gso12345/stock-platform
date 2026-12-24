@@ -9,8 +9,8 @@ from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
-from app.main import app, _DB연결문제
 from app.core import errors
+from app.main import _DB연결문제, app
 
 _r = APIRouter()
 
@@ -55,6 +55,7 @@ def test_판별():
 def test_연결_풀은_작게_잡는다():
     """배포 때 두 서버가 겹쳐도 Supabase 한도를 넘지 않게"""
     import inspect
+
     from app.db import database
     src = inspect.getsource(database)
     assert '"DB_POOL_SIZE", 5' in src and '"DB_MAX_OVERFLOW", 5' in src

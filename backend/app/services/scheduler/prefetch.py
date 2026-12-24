@@ -2,8 +2,10 @@
 import asyncio
 import logging
 import os
+
 from app.core.cache import cache
-from .stocks import POPULAR_US, POPULAR_KR_CODES
+
+from .stocks import POPULAR_KR_CODES, POPULAR_US
 
 log = logging.getLogger(__name__)
 
@@ -94,9 +96,9 @@ async def _prefetch_fundamentals_popular():
 
 async def refresh_fundamentals_daily():
     """포트폴리오·관심종목·인기종목 펀더멘털 & 재무제표 일괄 갱신"""
-    from app.services.fundamentals.fundamentals_service import batch_refresh, get_all_fund_symbols
     from app.db.database import SessionLocal
     from app.models.stock import PortfolioItem, WatchlistItem
+    from app.services.fundamentals.fundamentals_service import batch_refresh, get_all_fund_symbols
 
     symbols_set: set[tuple[str, str]] = set()
 

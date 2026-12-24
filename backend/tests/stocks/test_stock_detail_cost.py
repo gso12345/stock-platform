@@ -41,6 +41,7 @@ class TestDB캐시:
     def test_DB에_있으면_외부로_안_나간다(self, monkeypatch):
         """가장 중요한 성질 — 캐시가 있으면 야후를 부르지 않아야 한다."""
         import asyncio
+
         from app.core.cache import cache
         from app.models.stock import MetricsHistoryCache
         cache.clear()
@@ -76,6 +77,7 @@ class TestDB캐시:
     def test_옛_판이면_신선해도_다시_받는다(self, monkeypatch):
         """야후 줄 이름이 바뀌기 전에 담은 것(판 없음)은 매출이 비어 있다 — 24시간 안이어도 다시 받는다"""
         import asyncio
+
         from app.core.cache import cache
         cache.clear()
         옛것 = {"annual": [{"period": "2025", "revenue": None, "op_income": 3}], "quarterly": []}
@@ -124,6 +126,7 @@ class TestDB캐시:
     def test_메모리에_있으면_DB도_안_본다(self, monkeypatch):
         """캐시는 빠른 것부터 — 메모리 → DB → 외부 순이어야 한다."""
         import asyncio
+
         from app.core.cache import cache
         cache.clear()
         from app.api.routes.stocks.metrics import 지표추이열쇠

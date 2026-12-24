@@ -227,7 +227,7 @@ _곳 = threading.local()
 def _세션():
     """줄기마다 세션 하나 — 연결을 이어 쓴다(keep-alive). 매번 새 연결을 맺으면(urllib) DART 가 같은 파일을 3~4분에
     걸쳐 줄 때가 잦았다(이어 쓰는 연결로는 8~13초 — 운영 밖에서 같은 파일로 잼). 처음에 첫 쪽을 열어 쿠키를 받는다"""
-    import requests                                           # 받을 때(GitHub Actions)만 — 앱은 이 길을 안 쓴다
+    import requests  # 받을 때(GitHub Actions)만 — 앱은 이 길을 안 쓴다
     s = getattr(_곳, "세션", None)
     if s is None:
         s = requests.Session()

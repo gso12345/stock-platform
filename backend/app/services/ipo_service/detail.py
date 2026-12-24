@@ -1,13 +1,14 @@
 """공모주마다 상세 페이지 — 유통물량·균등 수량·청약 건수·비례 경쟁률·구주매출."""
 from __future__ import annotations
+
 import os
 import re
 import time
 from datetime import date, timedelta
-from .values import 새규칙_시작, _경쟁률, _d
-from .source import _경로받기
-from .lists import _표들
 
+from .lists import _표들
+from .source import _경로받기
+from .values import _d, _경쟁률, 새규칙_시작
 
 #: 상장 전 공모주의 상세 페이지를 다시 받는 간격(초). 공모주마다 한 쪽씩이라 목록보다 무겁고,
 #: 값(균등·비례)은 청약이 끝날 때쯤 한 번 바뀐다 — 목록보다 느슨하게

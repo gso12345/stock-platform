@@ -16,10 +16,10 @@
 from datetime import datetime, timezone
 
 import pytest
-
-from app.services import alert_checker as A
-from app.api.routes import alerts as R
 from helpers import 원문, 한몸
+
+from app.api.routes import alerts as R
+from app.services import alert_checker as A
 
 
 # ── 대역 ──────────────────────────────────────────────────────
@@ -444,6 +444,7 @@ class Test알림함에_실린다:
     def test_notifications_표에_symbol_market_이_생긴다(self):
         """이미 돌고 있는 서버의 표에는 두 칸이 없다. 뜰 때 붙여야 한다."""
         import inspect
+
         from app import main as M
         본문 = inspect.getsource(M)
         # 표 이름 허용 목록에 없으면 붙이는 쪽에서 조용히 건너뛴다
@@ -480,10 +481,11 @@ class Test경로로_진짜_닿는가:
     def 손님(self, tmp_path, monkeypatch):
         monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/알림.db")
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
+
         from app.core.security import create_access_token
+        from app.db.database import Base, SessionLocal, engine
+        from app.main import app
+        from app.models.user import User
 
         Base.metadata.create_all(engine)
         db = SessionLocal()

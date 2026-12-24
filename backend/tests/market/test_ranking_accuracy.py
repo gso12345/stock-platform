@@ -27,9 +27,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
-from helpers import 한몸
 
 rs = 한몸("app.services.market.ranking_service")
 
@@ -300,6 +300,7 @@ class Test장_시작_전:
 def 사진DB(tmp_path, monkeypatch):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
     from app.db import database
     from app.models.stock import RankingSnapshot
     엔진 = create_engine(f"sqlite:///{tmp_path}/사진.db")
@@ -332,6 +333,7 @@ def _다시_뜬_서버():
 
 def _남은것(엔진) -> dict:
     from sqlalchemy.orm import Session
+
     from app.models.stock import RankingSnapshot
     with Session(엔진) as db:
         줄 = db.get(RankingSnapshot, "KR")

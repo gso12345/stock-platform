@@ -6,9 +6,9 @@
 밀린다. 그래서 콜금리·회사채 후보를 더 넣고 싶어도 넣을 수가 없었다.
 """
 import pytest
+from helpers import 한몸
 
 from app.core.backoff import 쉼표
-from helpers import 한몸
 
 M = 한몸("app.services.market.market_extras")
 

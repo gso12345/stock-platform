@@ -2,9 +2,9 @@
 FMP (Financial Modeling Prep) — 해외 재무제표
 https://financialmodelingprep.com — 무료 250 req/day
 """
-from app.core.http import 공용_동기
-from app.core.config import settings
 from app.core.cache import cache
+from app.core.config import settings
+from app.core.http import 공용_동기
 
 BASE = "https://financialmodelingprep.com/api/v3"
 

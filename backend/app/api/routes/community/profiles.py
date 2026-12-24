@@ -10,14 +10,7 @@ from app.db.database import get_db
 from app.models.community import StockComment, StockPost, UserFollow, UserProfile
 from app.models.user import User
 
-from ._common import (
-    _COMMENT_VISIBLE,
-    _POST_VISIBLE,
-    _validate_uploaded_image,
-    _사진주소,
-    get_profile,
-    limiter,
-)
+from ._common import _COMMENT_VISIBLE, _POST_VISIBLE, _validate_uploaded_image, _사진주소, get_profile, limiter
 from .content import decode_content
 from .notifications import _notify
 from .schemas import ProfileUpdate

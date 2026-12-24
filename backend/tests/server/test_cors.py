@@ -17,8 +17,8 @@ PATCH 가 allow_methods 에서 빠져 있었다. 그래서 시세 알림 켜고 
 새 메서드를 쓰는 라우트를 넣는 사람이 이 목록을 같이 고칠 거라고
 믿을 수 없다. 라우터를 훑어서 자동으로 맞춰 본다.
 """
-import re
 import pathlib
+import re
 
 import pytest
 
@@ -35,8 +35,9 @@ def _라우터가_쓰는_메서드() -> set:
 
 
 def _허용한_메서드() -> set:
-    from app.main import app
     from fastapi.middleware.cors import CORSMiddleware
+
+    from app.main import app
 
     for mw in app.user_middleware:
         if mw.cls is CORSMiddleware:
@@ -72,6 +73,7 @@ def test_시세알림_켜고끄기가_브라우저에서_불린다():
     때문에 막히는 경우도 있다.
     """
     from fastapi.testclient import TestClient
+
     from app.main import app
 
     c = TestClient(app)
@@ -91,6 +93,7 @@ def test_시세알림_켜고끄기가_브라우저에서_불린다():
 @pytest.mark.parametrize("메서드", ["GET", "POST", "PUT", "PATCH", "DELETE"])
 def test_흔히_쓰는_메서드가_다_열려_있다(메서드):
     from fastapi.testclient import TestClient
+
     from app.main import app
 
     c = TestClient(app)

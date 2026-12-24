@@ -6,11 +6,12 @@
 있는데, 오류가 나지 않아 알아채기 어려웠다.
 """
 import asyncio
+
 import pytest
 
-from app.core.cache import cache
 from app.api.routes.dashboard import _news_tab
 from app.api.routes.stocks.news import _sort_and_clean_news
+from app.core.cache import cache
 
 
 def article(title, *, image=None, ts=0, score=0):

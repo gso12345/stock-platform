@@ -1,12 +1,15 @@
 """국내 지수의 지금 값과 일봉 — 네이버 금융."""
-import httpx
-from app.core.http import SSL
 import asyncio
-import os
 import logging
-from app.core.cache import cache
+import os
+
+import httpx
+
 from app.core.backoff import 쉼표
+from app.core.cache import cache
+from app.core.http import SSL
 from app.core.utils import safe_float as _safe
+
 from .naver_stocks import NAVER_HEADERS
 
 log = logging.getLogger(__name__)

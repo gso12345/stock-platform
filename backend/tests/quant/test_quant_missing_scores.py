@@ -15,11 +15,11 @@ import time
 import types
 
 import pytest
+from helpers import 한몸
 
 from app.core import fetchcache as F
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS_열쇠
-from helpers import 한몸
 
 비교 = "/api/v1/stocks/quant-score/compare"
 
@@ -85,7 +85,7 @@ def 원천(monkeypatch):
 
 @pytest.fixture
 def 표():
-    from app.db.database import SessionLocal, Base, engine
+    from app.db.database import Base, SessionLocal, engine
     from app.models.stock import QuantMetricsCache
 
     def 비우기():
@@ -102,11 +102,12 @@ def 표():
 @pytest.fixture
 def 손님(표):
     from fastapi.testclient import TestClient
-    from app.main import app
-    from app.db.database import SessionLocal
-    from app.models.user import User
-    from app.core.security import create_access_token
+
     from app.api.routes.stocks import _common as C
+    from app.core.security import create_access_token
+    from app.db.database import SessionLocal
+    from app.main import app
+    from app.models.user import User
     db = SessionLocal()
     me = db.query(User).filter(User.email == "퀀트빈점수@test").first()
     if not me:
@@ -260,6 +261,7 @@ class Test반쪽은_붙잡지_않는다:
     def test_예전에_남은_반쪽은_안_쓰고_새로_모은다(self, 원천, 손님):
         """고치기 전에는 시세만 있으면 DB 에 일주일 남겼다 — 가치가 빈 그 지표가 계속 점수가 됐다."""
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import QuantMetricsCache
         db = SessionLocal()

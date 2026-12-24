@@ -6,7 +6,9 @@ import os
 import threading
 import time
 from datetime import datetime, timedelta
+
 from app.core import health
+
 from .builtin import KR_TICKERS_BUILTIN
 
 log = logging.getLogger(__name__)
@@ -114,6 +116,7 @@ def _load_kr_from_db() -> bool:
     global _db_rows_at, _db_rows, _db_error
     try:
         from sqlalchemy import select
+
         from app.db.database import SessionLocal
         from app.models.stock import KrTicker
 

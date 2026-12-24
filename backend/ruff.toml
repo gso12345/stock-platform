@@ -1,6 +1,11 @@
-# 서버 코드 검사 — `ruff check .` (backend 폴더에서). requirements-dev.txt 로 깔린다.
-# 돌리면 터질 것(문법·없는 이름)과 안 쓰는 것(들여오기·변수)만 본다. 줄 길이·꾸밈새는 다투지 않는다.
+# 서버 코드 검사 — `ruff check .` (backend 폴더에서). requirements-dev.txt 로 깔린다. 고치기는 `ruff check --fix .`
+# 돌리면 터질 것(문법·없는 이름), 안 쓰는 것(들여오기·변수), 들여오기 차례를 본다. 줄 길이·꾸밈새는 다투지 않는다.
 target-version = "py311"
+line-length = 118
 
 [lint]
-select = ["E9", "F"]
+select = ["E9", "F", "I"]
+
+[lint.isort]
+known-first-party = ["app"]
+split-on-trailing-comma = false

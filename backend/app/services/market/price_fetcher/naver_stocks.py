@@ -1,8 +1,10 @@
 """국내 종목 시세 — 네이버 금융 모바일 API(무료, 실시간)."""
-import httpx
-from app.core.http import SSL
 import asyncio
 import logging
+
+import httpx
+
+from app.core.http import SSL
 from app.core.utils import safe_float as _safe
 
 log = logging.getLogger(__name__)

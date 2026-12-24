@@ -14,10 +14,10 @@
 """
 import inspect
 
+from helpers import 한몸
 from sqlalchemy import inspect as sa_inspect
 
 from app.models.community import StockPostLike
-from helpers import 한몸
 
 C = 한몸("app.api.routes.community")
 

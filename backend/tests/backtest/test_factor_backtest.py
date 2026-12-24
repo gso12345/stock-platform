@@ -15,11 +15,11 @@ from datetime import date, timedelta
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-from app.core.cache import cache
-from app.services.backtest import factor_backtest as FB
 from helpers import 한몸
+
+from app.core.cache import cache
+from app.main import app
+from app.services.backtest import factor_backtest as FB
 
 R = 한몸("app.api.routes.backtest")
 
@@ -485,7 +485,7 @@ def test_국내_상위는_보통주만_시총_순으로(monkeypatch):
     assert len(R._국내상위(100)) == 40, "시가총액을 모르는 종목을 넣었다"
     # 서른 곳이 안 되면 유니버스의 국내 목록으로
     monkeypatch.setattr(ranking_service, "_build_all_kr_rows", lambda: 줄들[:20])
-    from app.services.market.yf_service.symbols import KOSPI_SYMBOLS, KOSDAQ_SYMBOLS
+    from app.services.market.yf_service.symbols import KOSDAQ_SYMBOLS, KOSPI_SYMBOLS
     assert R._국내상위() == list(dict.fromkeys(KOSPI_SYMBOLS + KOSDAQ_SYMBOLS))
     monkeypatch.setattr(ranking_service, "_build_all_kr_rows", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert R._국내상위() == list(dict.fromkeys(KOSPI_SYMBOLS + KOSDAQ_SYMBOLS))

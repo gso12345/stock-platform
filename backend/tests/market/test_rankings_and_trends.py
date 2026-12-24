@@ -14,9 +14,9 @@ import threading
 import time
 
 import pytest
+from helpers import 한몸
 
 from app.core import trends
-from helpers import 한몸
 
 scheduler = 한몸("app.services.scheduler")
 

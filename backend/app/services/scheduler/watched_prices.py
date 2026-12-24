@@ -2,10 +2,11 @@
 import asyncio
 import logging
 import time
-from app.core.cache import cache
-from app.services.market.price_fetcher import fetch_naver_prices_light, fetch_yf_quotes_with_fallback
-from app.services.market import market_hours, watched
+
 from app.core import health
+from app.core.cache import cache
+from app.services.market import market_hours, watched
+from app.services.market.price_fetcher import fetch_naver_prices_light, fetch_yf_quotes_with_fallback
 
 log = logging.getLogger(__name__)
 

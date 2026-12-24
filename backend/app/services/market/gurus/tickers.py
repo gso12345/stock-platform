@@ -1,15 +1,17 @@
 """CUSIP(미국 증권 번호) → 티커, 화면에 보일 회사 이름."""
 from __future__ import annotations
+
 import io
 import re
 import time
 import zipfile
 from datetime import date
+
 import httpx
+
 from . import store
 from .sec import FTD_URL, _받기
 from .store import _판
-
 
 #: 결제 불이행 자료에서 못 찾은 CUSIP 은 이만큼 지나 다시 찾는다(새로 상장·새로 거래된 종목)
 티커재시도 = 7 * 86400

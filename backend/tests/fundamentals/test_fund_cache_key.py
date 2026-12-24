@@ -24,11 +24,11 @@
 import asyncio
 
 import pytest
+from helpers import 한몸
 
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
 from app.services.market.yf_service.screening_scan import yf_service
-from helpers import 한몸
 
 
 @pytest.fixture(autouse=True)

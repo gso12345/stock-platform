@@ -33,7 +33,7 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 종목 꼴 — 종목 길과 같은 꼴(_SYMBOL_PATTERN: 글자·숫자로 시작). 예전 꼴은 '..'·'-' 처럼 점·붙임표만으로 된
 #  값도 받아, 그 값이 시세 받기(바깥 조회) 대상에 그대로 올라갔다(점검)
-from app.api.routes.stocks._common import _SYMBOL_PATTERN as _기호패턴  # noqa: E402
+from app.api.routes.stocks._common import _SYMBOL_PATTERN as _기호패턴
 
 _상한_문구 = f"알림은 {최대_알림수}개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요."
 

@@ -3,6 +3,7 @@
 _ko_names·_ko_검색 은 통째로 바뀐다 — 들여오지 말고 korean_names._ko_검색 처럼 거쳐 읽는다."""
 import logging
 import threading
+
 from .builtin import KO_NAME_MAP
 
 log = logging.getLogger(__name__)

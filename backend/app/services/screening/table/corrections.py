@@ -1,12 +1,16 @@
 """틀린 값 고치기 — 순이익 단위, 형제 티커의 재무, 국내 회사 ADR, 주식 수, 시가총액의 돈."""
 from __future__ import annotations
+
 import math
+
 from app.core.lazy_modules import np, pd
 from app.services.listings.us_listing import _버릴이름인가
-from app.services.market import foreign_cap, share_counts as 주식수, share_classes as 형제주식
+from app.services.market import foreign_cap
+from app.services.market import share_classes as 형제주식
+from app.services.market import share_counts as 주식수
 from app.services.market.foreign_cap import 국내_ADR
-from .cells import _수, _먼저, _글자, _목록
 
+from .cells import _글자, _먼저, _목록, _수
 
 #: 1년 배당이 시세의 이만큼을 넘으면 안 쓴다 — 주식을 합치기 전의 값이거나 다른 돈이거나 특별 배당이다(GMEX 760%)
 배당_한도 = 0.5

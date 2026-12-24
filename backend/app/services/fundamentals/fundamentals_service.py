@@ -5,17 +5,17 @@
 - 스케줄러에서 배치 갱신 호출
 """
 import asyncio
-import math
 import logging
+import math
 from datetime import datetime
 
-from app.db.database import SessionLocal
-from app.models.stock import FundamentalsCache, FinancialsCache
-from app.core.cache import cache
-from app.core import fetchcache
-from app.core.fetchcache import 캐시_우선_비동기
-from app.core.config import settings
 from app.core import external_budget as 외부예산
+from app.core import fetchcache
+from app.core.cache import cache
+from app.core.config import settings
+from app.core.fetchcache import 캐시_우선_비동기
+from app.db.database import SessionLocal
+from app.models.stock import FinancialsCache, FundamentalsCache
 
 log = logging.getLogger(__name__)
 
@@ -280,8 +280,8 @@ def _fmp_재무(fmp_service, symbol: str, market: str) -> dict:
 
 async def _yf_financials(symbol: str, market: str) -> dict:
     from app.services.market import yahoo_financials as 야후재무
-    from app.services.market.yf_service.symbols import _resolve_kr_symbol
     from app.services.market.yf_service.income import 야후손익
+    from app.services.market.yf_service.symbols import _resolve_kr_symbol
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():

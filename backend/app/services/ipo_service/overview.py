@@ -1,12 +1,14 @@
 """화면 값 셈하기 — 무거워서(느린 서버로 2~4초) 뒤에서 미리 셈해 메모리와 DB 에 들고 있는다."""
 from __future__ import annotations
+
 import logging
 import threading
 from datetime import date, datetime, timedelta
+
 from . import store
-from .values import KST, 새규칙_시작, 오늘, _d
-from .store import 기록들, _결과수
-from .validation import 검증_곳, _검증, _방식대로, _모델들
+from .store import _결과수, 기록들
+from .validation import _검증, _모델들, _방식대로, 검증_곳
+from .values import KST, _d, 새규칙_시작, 오늘
 
 log = logging.getLogger(__name__)
 

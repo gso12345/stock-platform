@@ -25,12 +25,13 @@
 """
 import asyncio
 import inspect
+
 import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-from app.api.routes import dashboard as D
 from helpers import 한몸
+
+from app.api.routes import dashboard as D
+from app.main import app
 
 
 @pytest.fixture(scope="module")

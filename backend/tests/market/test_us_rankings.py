@@ -33,9 +33,9 @@
 import asyncio
 
 import pytest
-
-from app.core.cache import cache  # noqa: E402
 from helpers import 원문, 한몸
+
+from app.core.cache import cache
 
 R = 한몸("app.services.market.ranking_service")
 
@@ -282,7 +282,8 @@ class Test시세_수명이_갱신_주기와_맞는가:
     def test_갱신_주기보다_길다(self):
         """120초 수명에 300초 갱신이었다. 5분 중 3분은 캐시가 비어
         있었고, 지난 값 보관함은 400칸뿐이라 금방 밀려났다."""
-        import inspect, re
+        import inspect
+        import re
         S = 한몸("app.services.scheduler")
         본문 = inspect.getsource(S.refresh_us_stocks)
         m = re.search(r'cache\.set\(f"price:\{sym\}", q, (\d+)\)', 본문)

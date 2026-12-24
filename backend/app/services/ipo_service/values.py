@@ -1,8 +1,8 @@
 """글자 → 값 — 숫자·경쟁률·퍼센트·날짜·기간, 종목 이름 맞추기, 오늘(한국 시간)."""
 from __future__ import annotations
+
 import re
 from datetime import date, datetime, timedelta, timezone
-
 
 KST = timezone(timedelta(hours=9))
 

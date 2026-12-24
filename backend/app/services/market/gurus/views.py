@@ -1,15 +1,16 @@
 """화면에 보낼 값 — 대가 목록, 한 사람 상세, 이 종목을 가진 대가."""
 from __future__ import annotations
+
 import re
 from datetime import date
+
 from . import store
-from .people import 대가들, _대가
+from .people import _대가, 대가들
+from .refresh import _받는중, 자료, 흐름분기수
+from .returns import _수익률보기
 from .sec import ARCHIVE_URL
 from .store import _상태, _판, _화면캐시, _흐름
-from .tickers import 이름열쇠, _미국꼴, _미국표, 티커풀기, 다른종류의_본티커, _영문다듬기, _ftd티커, 보일이름
-from .refresh import 흐름분기수, 자료, _받는중
-from .returns import _수익률보기
-
+from .tickers import _ftd티커, _미국꼴, _미국표, _영문다듬기, 다른종류의_본티커, 보일이름, 이름열쇠, 티커풀기
 
 #: 화면에 보내는 종목 수의 상한 — 브리지워터(974)·국민연금(553)도 다 보낸다. 예전엔 위 300개만 보내, 카드(전체로
 #  센 신규·추가·축소)와 상세 탭의 숫자가 달랐다(국민연금 카드 '추가 282' · 상세 탭 '늘린 148')
@@ -85,7 +86,7 @@ def _보유업종(h: dict, sym: str, 분류: dict, 미국: dict) -> str | None:
       2) 같은 발행사의 다른 종목(13F 발행사 이름이 같은 것 — 버크셔 A·B, 브루커 우선주 → 브루커 보통주). 같은 회사라
          업종이 같다
       3) 나스닥이 업종을 비워 둔 해외 회사의 보충표(CNI·FERG·KSPI …) — sector_fill"""
-    from app.services.market.sector_fill import 분류업종, 보충업종
+    from app.services.market.sector_fill import 보충업종, 분류업종
     원 = ((store._티커표.get("ftd") or {}).get(h.get("cusip")) or [""])[0]
     기호들 = [s for s in dict.fromkeys((sym, 원)) if s]
     for s in 기호들:

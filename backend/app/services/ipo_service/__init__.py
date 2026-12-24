@@ -44,9 +44,9 @@ DB 에 남아 있어야 견줄 과거가 생긴다. 처음에는(쌓인 것이 �
 보정(직전 8곳 오차를 모두)과 여러 방식의 평균을 더한 열 방식을 모두 걸어가며 맞혀 보고, 맞힐 날까지 가장 잘 맞아 온
 방식을 쓴다(validation.방식들).
 """
-from .values import KST, 오늘, _d
-from .store import 기록들
 from .refresh import _뒤에서_받기
-from .views import 한눈에, 직접_예측
+from .store import 기록들
+from .values import KST, _d, 오늘
+from .views import 직접_예측, 한눈에
 
 __all__ = ["KST", "오늘", "_d", "기록들", "_뒤에서_받기", "한눈에", "직접_예측"]

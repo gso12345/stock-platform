@@ -19,10 +19,9 @@
 import os
 
 import pytest
-
+from helpers import 원문, 한몸
 
 from app.core import memory
-from helpers import 원문, 한몸
 
 
 # ── 힙 나눔 상한 ───────────────────────────────────────────

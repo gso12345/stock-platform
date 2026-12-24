@@ -24,7 +24,7 @@ M = 한몸("app.services.market.market_extras")
 pytest.importorskip("yfinance")
 pytest.importorskip("httpx")
 
-from app.core.cache import cache  # noqa: E402
+from app.core.cache import cache
 
 
 class Test엔화_단위:
@@ -581,6 +581,7 @@ class Test국내_대시보드_라우트:
 
     def _부르기(self, monkeypatch, rates, vkospi=None):
         import asyncio
+
         from app.api.routes import dashboard as D
         monkeypatch.setattr(D, "get_kr_rates", lambda: rates)
         monkeypatch.setattr(D, "get_kr_futures", lambda: asyncio.sleep(0, result=[]))
@@ -710,6 +711,7 @@ class Test국내_대시보드_라우트:
         코루틴을 dict 처럼 다루게 된다 — 실제로 그렇게 한 번 놓쳤다.
         ('coroutine was never awaited' 와 AttributeError 로 조용히 실패)"""
         import inspect
+
         from app.api.routes import dashboard as D
         # 별칭은 동기 함수여야 한다
         assert not inspect.iscoroutinefunction(D.카드_원유로)

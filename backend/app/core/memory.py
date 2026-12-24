@@ -420,7 +420,7 @@ def data_stores() -> list[dict]:
 
     크기는 근사값이다. 같은 모양의 dict 수천 개라 앞쪽 표본으로 곱해도
     자릿수는 정확하다."""
-    from app.core.cache import cache, _rough_size
+    from app.core.cache import _rough_size, cache
 
     rows: list[dict] = []
 
@@ -435,7 +435,9 @@ def data_stores() -> list[dict]:
         })
 
     try:
-        from app.services.listings.ticker_service import builtin as 내장, kr as 국내, us as 미국
+        from app.services.listings.ticker_service import builtin as 내장
+        from app.services.listings.ticker_service import kr as 국내
+        from app.services.listings.ticker_service import us as 미국
         kr = 국내.kr_status()
         add("국내 종목 DB", 국내._kr_db, len(국내._kr_db),
             f"KRX 상장 종목 — 출처 {kr['source']}"

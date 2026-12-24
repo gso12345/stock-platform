@@ -26,7 +26,6 @@ pct 는 안에서 key.lower() 를 하기 때문이다. 그래서 화면에는
 """
 import asyncio
 
-
 from app.services.market.price_fetcher.naver_stocks import _fetch_naver_one
 
 
@@ -136,7 +135,8 @@ class Test열쇠를_소문자로_꺼낸다:
         괜찮다. 문제는 info 에서 **직접** 꺼내는 자리인데, 거기 적는
         이름이 소문자가 아니면 영영 못 찾는다. 그런데 화면에는 오류가
         안 뜨고 그냥 빈칸이라, 눈으로는 못 잡는다."""
-        import inspect, re
+        import inspect
+        import re
         소스 = inspect.getsource(_fetch_naver_one)
         # 주석은 뺀다 — 위 사연을 적어 둔 줄에 그 이름이 그대로 들어 있다
         코드만 = "\n".join(줄 for 줄 in 소스.splitlines()

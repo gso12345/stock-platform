@@ -1,14 +1,17 @@
 """나스닥 종목 목록 — 요청 한 번으로 미국 상장 전종목의 시세·시가총액·업종·나라·상장한 해."""
 import logging
 import os
+import re
 import sys
 import threading
 import time
+
 import httpx
-from app.core.http import SSL
-import re
-from app.core.cache import cache
+
 from app.core import memory
+from app.core.cache import cache
+from app.core.http import SSL
+
 from . import us_state
 from .common import _DB_다시읽기_초
 from .us_state import US_ROWS_CK, US_ROWS_TTL, _표_잠금
@@ -150,6 +153,7 @@ def _분류_db(쓰기: "dict | None" = None, 상장해: "dict | None" = None, �
     """DB(ranking_snapshots 의 'US_CLS' 줄)에서 읽거나(칸 — 'classes' 분류, 'ipo_years' 상장한 해) 쓴다.
     실패하면 빈 것."""
     from datetime import datetime
+
     from app.db.database import SessionLocal
     from app.models.stock import RankingSnapshot
     db = SessionLocal()
@@ -210,7 +214,11 @@ def 마친장(now_utc=None) -> "tuple":
 
     마감(16:00 ET) 뒤 나스닥_마감여유분 이 지나야 그날 장이 '끝난' 것으로 본다.
     휴장일(공휴일)은 모른다 — 그날을 끝난 장으로 볼 뿐, 값은 그 전 장 그대로다."""
-    from datetime import datetime as _dt, time as _t, timedelta as _td, timezone as _tz
+    from datetime import datetime as _dt
+    from datetime import time as _t
+    from datetime import timedelta as _td
+    from datetime import timezone as _tz
+
     from app.services.market.market_hours import _et_now
     et = _et_now(now_utc or _dt.now(_tz.utc))
     날 = et.date()
@@ -242,7 +250,9 @@ def _나스닥_쌓기(줄들: list, 마감: int) -> int:
 
 def _주식수_db(쓰기: "dict | None" = None) -> "tuple[dict, float]":
     """DB(ranking_snapshots 의 'US_SHARES' 줄)에서 읽거나 쓴다."""
-    from datetime import datetime, timezone as _tz
+    from datetime import datetime
+    from datetime import timezone as _tz
+
     from app.db.database import SessionLocal
     from app.models.stock import RankingSnapshot
     db = SessionLocal()

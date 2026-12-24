@@ -20,12 +20,13 @@ except 로 들어가는 길은 아무도 안 밟았다. 앱을 실제로 띄워
   ② 실패한 자산을 **skipped 에 적어 보낸다** (조용히 빼지 않는다)
   ③ 전부 실패하면 500 이 아니라 **400 과 사람이 읽을 말**
 """
-import pytest
 from datetime import date, timedelta
+
+import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.main import app
-from helpers import 한몸
 
 
 @pytest.fixture
@@ -225,8 +226,9 @@ class Test확장_ETF_가격:
     """
 
     def test_이은_자리에서_값이_안_튄다(self):
-        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
+
+        from app.api.routes.backtest.prices import 앞에잇기
         지수 = {D(2020, 1, i): 1000.0 + i for i in range(1, 21)}
         etf = {D(2020, 1, i): 50.0 + i * 0.05 for i in range(10, 21)}
 
@@ -245,8 +247,9 @@ class Test확장_ETF_가격:
     def test_되감은_값이_지수의_수익률을_그대로_갖는다(self):
         """이은 구간에서 하루 수익률이 지수와 같아야 한다.
         비율이 아니라 차이로 되감으면 여기서 갈린다."""
-        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
+
+        from app.api.routes.backtest.prices import 앞에잇기
         지수 = {D(2020, 1, 1): 1000.0, D(2020, 1, 2): 1100.0,   # +10%
                 D(2020, 1, 3): 1000.0}
         etf = {D(2020, 1, 3): 50.0}
@@ -257,8 +260,9 @@ class Test확장_ETF_가격:
 
     def test_지수가_없으면_원래_시세를_그대로_쓴다(self):
         """'확장' 은 더 보여 주려는 것이지, 없으면 못 쓰는 것이 아니다"""
-        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
+
+        from app.api.routes.backtest.prices import 앞에잇기
         etf = {D(2020, 1, 3): 50.0}
         assert 앞에잇기(etf, {}) == (etf, None)
         assert 앞에잇기(etf, {D(2021, 1, 1): 9.0}) == (etf, None)   # 앞이 없다
@@ -422,8 +426,9 @@ class Test실험_저장:
         빠진다. 요청 모형과 표를 맞대 본다 — 사람이 기억하는 것보다
         검사가 세는 편이 낫다."""
         import inspect
-        from app.api.routes.backtest.schemas import 자산배분요청
+
         from app.api.routes.backtest.experiments import save_experiment
+        from app.api.routes.backtest.schemas import 자산배분요청
 
         """**설정이 아닌 칸**은 뺀다.
 
@@ -461,6 +466,7 @@ class Test실험_저장:
         _add_col_if_missing 으로 따로 붙여야 한다 — 안 그러면 배포
         직후 저장이 통째로 실패한다."""
         import inspect
+
         from app import main as M
         소스 = inspect.getsource(M)
         for 이름 in ("rebalance_day", "cost_rate",
@@ -484,6 +490,7 @@ class Test실험_저장:
         위 검사는 '부르는 자리가 있나' 만 봐서 이걸 놓쳤다. 글자만
         보는 검사의 한계라, 여기서는 **실제로 도는지**를 본다."""
         import inspect
+
         from app import main as M
         줄들 = inspect.getsource(M).splitlines()
         목록줄 = [l for l in 줄들 if "_ALLOWED_MIGRATE_TABLES = " in l]
@@ -574,6 +581,7 @@ class Test유니버스_캐시_열쇠:
         넣으면 열쇠 하나가 2,852자였고, 조건을 조금만 바꿔도 완전히 다른
         열쇠가 5분씩 남았다 — 512MB 서버에서는 그 자체가 부담이다."""
         import inspect
+
         from app.api.routes.backtest.signals import run_universe_backtest
         소스 = inspect.getsource(run_universe_backtest)
         assert "hashlib" in 소스 and "universe_bt:" in 소스, \
@@ -582,7 +590,9 @@ class Test유니버스_캐시_열쇠:
             "요청 전체를 그대로 열쇠로 쓰고 있다 — 열쇠가 수천 자가 된다"
 
     def test_열쇠_길이를_실제로_잰다(self):
-        import hashlib, json
+        import hashlib
+        import json
+
         from app.api.routes.backtest.schemas import UniverseBacktestRequest
         req = UniverseBacktestRequest(
             universe="CUSTOM", custom_symbols=[f"SYM{i}" for i in range(100)],
@@ -606,6 +616,7 @@ class Test못_잰_값이_순위를_망치지_않는다:
 
         손실이 없다는 것은 손익비가 무한대라는 뜻이므로 맨 앞이 맞다."""
         import inspect
+
         from app.api.routes.backtest.signals import run_universe_backtest
         소스 = inspect.getsource(run_universe_backtest)
         assert "or 0), reverse=" not in 소스, \
@@ -729,7 +740,7 @@ class Test저장한비중이그대로돌아온다:
     @pytest.fixture
     def 로그인한손님(self):
         """require_user 만 갈아 끼운다 — 진짜 로그인은 이 검사의 주제가 아니다."""
-        from app.core.deps import require_user, get_current_user
+        from app.core.deps import get_current_user, require_user
         from app.db.database import Base, engine
         from app.models.stock import PortfolioExperiment
 
@@ -755,8 +766,8 @@ class Test저장한비중이그대로돌아온다:
         self._치우기(아무개.id)
 
     def _치우기(self, user_id):
-        from app.models.stock import PortfolioExperiment
         from app.db.database import SessionLocal
+        from app.models.stock import PortfolioExperiment
         s = SessionLocal()
         try:
             s.query(PortfolioExperiment).filter(
@@ -801,8 +812,8 @@ class Test저장한비중이그대로돌아온다:
     def test_이미_나눠져_저장된_옛날_실험도_되살려_보낸다(self, 로그인한손님):
         """저장 쪽만 고치면 이미 계정에 들어 있는 줄들은 영영 0.2% 로
         남는다. 그 줄을 열면 비중 칸에 0.2 가 들어와 다시 쳐야 한다."""
-        from app.models.stock import PortfolioExperiment
         from app.db.database import SessionLocal
+        from app.models.stock import PortfolioExperiment
         c, uid = 로그인한손님
         s = SessionLocal()
         s.add(PortfolioExperiment(
@@ -831,9 +842,8 @@ class Test저장한비중이그대로돌아온다:
         바뀐다. 그래서 **같은 세션에 일부러 commit 을 걸어** 본다 —
         요청이 끝난 세션이 깨끗한지는 이렇게 해야만 드러난다.
         """
+        from app.db.database import SessionLocal, get_db
         from app.models.stock import PortfolioExperiment
-        from app.db.database import SessionLocal
-        from app.db.database import get_db
         c, uid = 로그인한손님
 
         s = SessionLocal()

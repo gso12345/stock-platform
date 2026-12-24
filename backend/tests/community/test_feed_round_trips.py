@@ -12,6 +12,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from sqlalchemy import event
 
 from app.core.cache import cache
@@ -20,7 +21,6 @@ from app.db.database import SessionLocal, engine
 from app.main import app
 from app.models.community import StockComment, StockPost, StockPostPollVote, UserProfile
 from app.models.user import User
-from helpers import 한몸
 
 C = 한몸("app.api.routes.community")
 

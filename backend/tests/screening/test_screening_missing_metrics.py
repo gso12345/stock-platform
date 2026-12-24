@@ -15,13 +15,13 @@ import time
 from datetime import date
 
 import pytest
+from helpers import 한몸
 
 from app.services.screening import names_ko as N
 from app.services.screening import service as S
 from app.services.screening import sources
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
-from helpers import 한몸
 
 #: 나스닥 종목 목록(nasdaq·nyse·amex 전 종목, 2026-10)에 실제로 나오는 산업·나라
 나스닥_산업 = [
@@ -611,6 +611,7 @@ def test_국내_성장률은_DART_의_당기_전기():
 def test_적자에서_흑자로는_전년_대비를_적자의_크기로_나눈다():
     """(12 − (−10)) ÷ |−10| = +220% — 그냥 나누면 −220% 가 되어 좋아진 회사가 나빠진 것으로 보인다"""
     import numpy as np
+
     from app.services.screening.table.history import _전년대비
     v = _전년대비(np.array([12.0, -5.0, 3.0]), np.array([-10.0, -10.0, 0.0]))
     assert v[0] == 220.0 and v[1] == 50.0 and np.isnan(v[2])
@@ -646,6 +647,7 @@ def _퀀트_원천(monkeypatch, 펀더=None, 재무=None):
 
 def test_퀀트는_펀더멘털_재무제표가_비면_스크리닝_표로_품질_성장_가치를_채운다(monkeypatch):
     import asyncio
+
     from app.services.quant import quant_score as QS
     _퀀트_원천(monkeypatch)
     S._표["US"] = _미국표()
@@ -665,6 +667,7 @@ def test_퀀트는_표의_값을_먼저_쓰고_2년_시세로만_나오는_지�
     """시장 전 종목 분포가 스크리닝 표로 만들어진다 — 대상 종목도 표의 값(같은 정의)으로 견준다. 업종 이름도 표의
     것이어야 업종 분포를 찾는다(예전엔 있는 값을 그대로 두고 빈 칸만 채웠다)"""
     import asyncio
+
     from app.services.quant import quant_score as QS
     _퀀트_원천(monkeypatch, 펀더={"per": 9.0, "roe": 33.0, "sector": "IT"})
     from app.services.market.yf_service.screening_scan import yf_service
@@ -701,6 +704,7 @@ def test_표가_아직_없으면_퀀트를_붙잡지_않고_뒤에서_만들게_
 
 def test_관심종목_표는_스크리닝_표의_줄에서_몇_칸만_받는다(monkeypatch):
     from fastapi.testclient import TestClient
+
     from app.main import app
     S._표["US"] = _미국표()
     try:
@@ -723,6 +727,7 @@ def test_관심종목_표_현금_같은_자산이_섞여도_나머지는_답한�
     """관심종목 화면은 포트폴리오 탭의 보유도 같이 묻는다 — '현금'(포트폴리오가 받는 한글 종목) 하나 때문에 요청
     전체가 422 로 실패해 표의 지표 칸이 통째로 '—' 였다(사용자: "관심종목에 기타데이터가 안나와")"""
     from fastapi.testclient import TestClient
+
     from app.main import app
     S._표["US"] = _미국표()
     try:
@@ -741,6 +746,7 @@ def test_관심종목_표_기초_줄_없이_지은_반쪽_표면_짓는중이라
     """서버가 막 떠 전 종목 목록을 못 읽은 채 야후 줄(주요 종목)만으로 지은 표 — 없는 종목은 '영영 없다' 가 아니라
     '아직' 이다. 짓는 중이라고 해야 화면이 곧 다시 묻는다(안 그러면 5분 동안 '—')"""
     from fastapi.testclient import TestClient
+
     from app.main import app
     monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장: None)
     S._표["US"] = 만들기("US", [], [{"symbol": "QZQ", "price": 40.0}])
@@ -760,6 +766,7 @@ def test_관심종목_표_아직_없는_시장이면_짓는중이라_알린다(m
     """서버가 막 뜨면 표가 없어 줄이 빈다 — building 을 참으로 알려야 화면이 몇 초 뒤 다시 묻는다
     (예전엔 그 빈 답을 5분 동안 써서 칸이 '—' 였다). 표가 있는 시장에 없는 종목은 짓는 중이 아니다(영영 없다)"""
     from fastapi.testclient import TestClient
+
     from app.main import app
     맡김: list = []
     monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장: 맡김.append(시장))
@@ -784,6 +791,7 @@ def test_관심종목_표_찾는_사이_표가_다_지어져도_짓는중이라_
     """찾기 전에 표가 없었으면 building — 찾은 뒤에 보면 그 사이 다 지어진 표를 보고 '없는 종목' 으로 끝낸다
     (그 답은 5분 동안 쓰인다)"""
     from fastapi.testclient import TestClient
+
     from app.main import app
     S.비우기()
 

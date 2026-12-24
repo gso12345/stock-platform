@@ -1,10 +1,11 @@
 """루프들을 띄우는 곳 — main.py 의 lifespan 이 부른다."""
 import logging
-from .tasks import _tasks, _spawn
-from .watched_prices import refresh_watched_loop
+
 from .alert_prices import 가격알림_루프
-from .startup import run_startup_prefetch
 from .periodic import periodic_refresh
+from .startup import run_startup_prefetch
+from .tasks import _spawn, _tasks
+from .watched_prices import refresh_watched_loop
 
 log = logging.getLogger(__name__)
 

@@ -5,13 +5,14 @@
 고쳐 놓아도 다음 수정에서 조용히 되돌아간다.
 """
 import inspect
+
 import pytest
 from fastapi import HTTPException
+from helpers import 원문, 한몸
 from pydantic import ValidationError
 
+from app.api.routes.community._common import _IMAGE_MAX_CHARS, _validate_uploaded_image
 from app.api.routes.community.schemas import PostCreate, PostUpdate, ProfileUpdate
-from app.api.routes.community._common import _validate_uploaded_image, _IMAGE_MAX_CHARS
-from helpers import 원문, 한몸
 
 C = 한몸("app.api.routes.community")
 

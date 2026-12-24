@@ -38,13 +38,21 @@ import logging
 import threading
 import time
 
+from app.core.cache import cache as mem_cache
 from app.core.lazy_modules import np, pd
 from app.db.database import SessionLocal
 from app.models.stock import QuantPercentileCache
-from app.core.cache import cache as mem_cache
 from app.services.quant.quant_score import (
-    METRIC_DEFS, SECTOR_RELATIVE_METRICS, MIN_PERCENTILE_SAMPLES, MIN_SECTOR_SAMPLES, _표에서, _한달뺀,
-    금융업인가, 점수_싸기, _0도_값)
+    METRIC_DEFS,
+    MIN_PERCENTILE_SAMPLES,
+    MIN_SECTOR_SAMPLES,
+    SECTOR_RELATIVE_METRICS,
+    _0도_값,
+    _표에서,
+    _한달뺀,
+    금융업인가,
+    점수_싸기,
+)
 
 log = logging.getLogger(__name__)
 

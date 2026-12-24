@@ -54,6 +54,7 @@ def _순위사진_쓰기(시장: str, 모두: dict) -> None:
     try:
         import math
         from datetime import datetime
+
         from app.db.database import SessionLocal
         from app.models.stock import RankingSnapshot
         깨끗 = {c: [{k: (None if isinstance(v, float) and not math.isfinite(v) else v)

@@ -1,10 +1,12 @@
 """원천(SEC·DART·KRX)에서 낸 4년 흐름과 성장률."""
 from __future__ import annotations
-import math
-from app.core.lazy_modules import np, pd
-from .columns import 흐름해수
-from .cells import _수, _글자, _나눔, _목록
 
+import math
+
+from app.core.lazy_modules import np, pd
+
+from .cells import _글자, _나눔, _목록, _수
+from .columns import 흐름해수
 
 #: 원천 줄의 흐름 목록(해들·값들) → 해마다 숫자 칸('rev@2024') — (해들 칸, 값들 칸, 숫자 칸 머리)
 _흐름목록 = {

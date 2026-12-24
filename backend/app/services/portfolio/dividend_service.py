@@ -36,7 +36,7 @@ from datetime import date, timedelta
 
 from app.core.backoff import 쉼표
 from app.core.cache import cache
-from app.core.fetchcache import 캐시_우선, 빈손인가
+from app.core.fetchcache import 빈손인가, 캐시_우선
 
 log = logging.getLogger(__name__)
 

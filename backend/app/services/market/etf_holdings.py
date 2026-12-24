@@ -171,8 +171,8 @@ def 보유로_섹터(rows: list[dict], 분류: dict) -> list[dict]:
     네이버 해외 ETF 응답에는 나라·자산·통화 비중만 있다(exposures — 2026-12-19 GitHub 일꾼에서 QQQ·SPY·SCHD 로 확인).
     그래서 받은 종목(네이버는 상위 10종목)만으로 묶는다 — ETF 전체가 아니다. 라우트가 sector_basis 로 그렇다고 알리고,
     화면은 나머지를 '목록 밖 종목' 으로 그린다. 업종을 모르는 종목은 나머지에 남는다(지어내지 않는다)"""
-    from app.services.screening.table import 업종_한글
     from app.services.market.sector_fill import 업종찾기
+    from app.services.screening.table import 업종_한글
     if not 분류:
         return []
     합: dict[str, float] = {}

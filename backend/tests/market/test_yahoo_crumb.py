@@ -9,9 +9,9 @@ import threading
 import types
 
 import pytest
+from helpers import 한몸
 
 from app.services.market import yahoo_crumb as K
-from helpers import 한몸
 
 Y = 한몸("app.services.market.yf_service")
 
@@ -273,6 +273,7 @@ def test_장전_장후_시세는_열쇠를_들고_묻는다(monkeypatch):
 
 def test_상태를_밖에서_본다():
     from fastapi.testclient import TestClient
+
     from app.main import app
     r = TestClient(app).get("/health").json()
     assert r["status"] == "healthy" and set(r["yahoo"]) == {"key", "rest", "asked", "refused", "why"}

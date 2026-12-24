@@ -166,7 +166,8 @@ class Test기사_보존:
         return f
 
     def test_발행시각이_없어도_기사를_버리지_않는다(self, monkeypatch):
-        import feedparser, httpx
+        import feedparser
+        import httpx
         entries = [self._entry("삼성전자 주가 상승", dated=False)]
         monkeypatch.setattr(feedparser, "parse", lambda *a, **k: self._feed(entries))
         monkeypatch.setattr(httpx, "get", lambda *a, **k: type("R", (), {"status_code": 200, "content": b""})())
@@ -174,7 +175,8 @@ class Test기사_보존:
         assert len(items) == 1, "날짜가 없다고 기사를 버리면 언론사 하나가 통째로 사라진다"
 
     def test_날짜_있는_기사가_없는_기사보다_앞선다(self, monkeypatch):
-        import feedparser, httpx
+        import feedparser
+        import httpx
         entries = [self._entry("코스피 하락", dated=False), self._entry("환율 급등", dated=True)]
         monkeypatch.setattr(feedparser, "parse", lambda *a, **k: self._feed(entries))
         monkeypatch.setattr(httpx, "get", lambda *a, **k: type("R", (), {"status_code": 200, "content": b""})())

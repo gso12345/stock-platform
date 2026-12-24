@@ -15,8 +15,9 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from app.core.cache import cache
-from app.core.single_flight import 한번만_스레드
 from app.core.lazy_modules import yf
+from app.core.single_flight import 한번만_스레드
+
 # yf_service 를 들여오면 야후 세션에 시한이 걸리고 쿠키 저장소가 먼저 열린다(yf_service/session.py)
 from app.services.market.yf_service.income import 되살린_총매출
 

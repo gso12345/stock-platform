@@ -13,6 +13,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.api.routes.stocks import news as R
 from app.core import fetchcache as F
@@ -21,7 +22,6 @@ from app.core.config import settings
 from app.main import app
 from app.services.fundamentals import dart_service as D
 from app.services.fundamentals import naver_disclosures as N
-from helpers import 한몸
 
 T = 한몸("app.services.listings.ticker_service")
 

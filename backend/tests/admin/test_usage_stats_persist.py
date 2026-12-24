@@ -22,10 +22,10 @@ import json
 import textwrap
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine, text
 
 from app.core import trends
-from helpers import 한몸
 
 
 @pytest.fixture
@@ -195,6 +195,7 @@ class Test언제_저장하는가:
     def test_서버가_꺼질_때_저장한다(self, DB, monkeypatch):
         """배포·잠들기 때마다 마지막 저장 뒤에 센 것이 사라지던 자리."""
         from fastapi.testclient import TestClient
+
         import app.main as M
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)
         trends._표_보장(DB)                # 운영에는 늘 있는 표다(빈 DB 에서는 뒤늦은 손질이 만든다)
@@ -205,6 +206,7 @@ class Test언제_저장하는가:
 
     def test_서버가_뜰_때_옛_기록을_옮긴다(self, DB, monkeypatch):
         from fastapi.testclient import TestClient
+
         import app.main as M
         monkeypatch.setattr(M, "start_background_tasks", lambda *a, **k: None)
         옛칸_심기(DB, {"trends_usage": json.dumps({"community": 12})})

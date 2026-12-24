@@ -12,13 +12,13 @@ import asyncio
 import numpy as np
 import pandas as pd
 import pytest
+from helpers import 한몸
 
 from app.core import health
 from app.services.market import foreign_cap as F
 from app.services.screening import service as S
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
-from helpers import 한몸
 
 R = 한몸("app.services.market.ranking_service")
 
@@ -363,7 +363,7 @@ class Test해외순위:
 
 # ── 종목 상세 ────────────────────────────────────────────────
 
-from app.api.routes.stocks import price as P  # noqa: E402
+from app.api.routes.stocks import price as P
 
 _표줄 = {"price": 100.0, "market_cap": 1e12, "per": 20.0, "pbr": 3.0, "eps": 5.0, "forward_per": 18.0,
         "forward_eps": 5.5, "ps_ratio": 5.0, "peg_ratio": 1.2, "ev_ebitda": 15.0, "roe": 25.0, "roa": 10.0,
@@ -491,7 +491,7 @@ def _시세():
 
 
 def test_장부_돈을_모르면_비우고_막힌_회차가_알던_돈을_덮지_않는다():
-    from app.services.market.yf_service.screening_row import 스크리닝줄, _줄_잇기
+    from app.services.market.yf_service.screening_row import _줄_잇기, 스크리닝줄
     옛 = 스크리닝줄("TOELY", "US", {"financialCurrency": "JPY", "currency": "USD", "longName": "Tokyo Electron",
                                    "marketCap": 12.38e12}, _시세())
     새 = 스크리닝줄("TOELY", "US", {}, _시세())

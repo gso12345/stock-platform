@@ -10,12 +10,12 @@ import signal
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.websocket import price_stream as P
 from app.core.cache import cache
 from app.main import app
-from helpers import 한몸
 
 
 @pytest.fixture
@@ -386,7 +386,8 @@ class Test서버_오류:
             cache.delete("news:kr")
 
     def test_미국_순위는_한_번에_하나만_세운다(self, monkeypatch):
-        import threading, time as _t
+        import threading
+        import time as _t
         rs = 한몸("app.services.market.ranking_service")
         세움 = []
 
@@ -551,6 +552,7 @@ class Test차트_원천:
         전체를 잃었다(점검)"""
         import numpy as np
         import pandas as pd
+
         from app.core.cache import cache
         Y = 한몸("app.services.market.yf_service")
 
@@ -576,6 +578,7 @@ class Test차트_원천:
     def _가짜_krx(monkeypatch, 이름표: dict, 목록: list):
         import numpy as np
         import pandas as pd
+
         from app.core import pykrx_light
         물음 = []
 

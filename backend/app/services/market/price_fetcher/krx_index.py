@@ -1,5 +1,6 @@
 """국내 지수 — pykrx(KRX 공식 자료). 네이버·야후가 다 안 될 때 마지막으로 본다."""
 import logging
+
 from .naver_index import INDEX_DISPLAY, _거래량
 
 log = logging.getLogger(__name__)

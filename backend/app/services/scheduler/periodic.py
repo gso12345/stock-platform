@@ -3,13 +3,15 @@ import asyncio
 import logging
 import os
 from datetime import datetime
+
+from app.core import activity, memory
 from app.services.market import market_hours
-from app.core import memory, activity
-from .tasks import _spawn
-from .indices import refresh_kr_indices, refresh_us_indices, refresh_exchange
-from .stocks import refresh_us_stocks, _미국순위표_돌리기, refresh_kr_stocks
+
 from .dividends import 배당_미리채우기
+from .indices import refresh_exchange, refresh_kr_indices, refresh_us_indices
 from .prefetch import HEAVY_PREFETCH, refresh_fundamentals_daily
+from .stocks import _미국순위표_돌리기, refresh_kr_stocks, refresh_us_stocks
+from .tasks import _spawn
 
 log = logging.getLogger(__name__)
 
@@ -265,7 +267,8 @@ async def periodic_refresh():
         if counter % 360 == 0:
             try:
                 from app.services.listings.ticker_service import (
-                    refresh_kr_tickers_if_stale, refresh_us_tickers_if_stale,
+                    refresh_kr_tickers_if_stale,
+                    refresh_us_tickers_if_stale,
                 )
                 loop4 = asyncio.get_running_loop()
                 await loop4.run_in_executor(None, refresh_kr_tickers_if_stale)

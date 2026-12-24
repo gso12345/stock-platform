@@ -1,8 +1,8 @@
 """KOSPI200 선물 — KIS API, 안 되면 yfinance 로 근사."""
+from app.core.cache import cache
+from app.core.config import settings
 from app.core.http import SSL
 from app.core.lazy_modules import yf
-from app.core.config import settings
-from app.core.cache import cache
 
 
 # ── 국내 선물 (KIS API 또는 yfinance 근사) ─────────────────

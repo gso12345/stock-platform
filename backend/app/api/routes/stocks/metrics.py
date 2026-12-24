@@ -14,18 +14,10 @@ from app.core import single_flight as 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
 from app.services.market import yahoo_financials as 야후재무
-from app.services.market.yf_service.symbols import _resolve_kr_symbol
 from app.services.market.yf_service.income import 야후손익
+from app.services.market.yf_service.symbols import _resolve_kr_symbol
 
-from ._common import (
-    _SYMBOL_PATTERN,
-    DB에서,
-    _run,
-    limiter,
-    router_새로,
-    시한내결과들,
-    예산_쓰기,
-)
+from ._common import _SYMBOL_PATTERN, DB에서, _run, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 
@@ -89,11 +81,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     받는 일은 종목마다 한 번만(core/single_flight) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
     없는 종목은 3시간, 오류·시간 초과는 1분 동안 다시 안 묻는다('빈손 표시' 로만 — 담긴 좋은 값은 안 덮는다)."""
     from app.models.stock import MetricsHistoryCache
-    from app.services.fundamentals.fundamentals_service import (
-        _db_set,
-        _db_읽기,
-        쓸_기록,
-    )
+    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기, 쓸_기록
     ck = 지표추이열쇠(symbol, market)
     if c := cache.get(ck):
         return c
@@ -428,11 +416,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
 
     컨센서스가 없는 종목은 한 시간 '빈손 표시' 로 기억한다 — 예전엔 아무것도 안 담아 열 때마다 야후에 4번 물었다."""
     from app.models.stock import ForecastsCache
-    from app.services.fundamentals.fundamentals_service import (
-        _db_set,
-        _db_읽기,
-        쓸_기록,
-    )
+    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기, 쓸_기록
     ck = 컨센서스열쇠(symbol, market)
     if c := cache.get(ck):
         return c

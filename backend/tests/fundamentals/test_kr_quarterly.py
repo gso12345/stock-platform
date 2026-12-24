@@ -360,8 +360,8 @@ class Test받는_연결:
 
 def test_세션은_줄기마다_하나_첫_쪽에서_쿠키를_받는다(monkeypatch):
     import sys
-    import types
     import threading as th
+    import types
 
     만든: list = []
 

@@ -9,6 +9,7 @@ import time
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from helpers import 한몸
 
 from app.core.config import settings
 from app.db.database import Base, SessionLocal, engine
@@ -16,7 +17,6 @@ from app.main import app
 from app.models.admin_log import AdminLog
 from app.models.app_setting import AppSetting
 from app.services.fundamentals import sec_frames as S
-from helpers import 한몸
 
 g = 한몸("app.services.market.gurus")
 

@@ -8,9 +8,9 @@
 from datetime import date, datetime, timezone
 
 import pytest
+from helpers import 한몸
 
 from app.services import ipo_calendar as C
-from helpers import 한몸
 
 ipo_service = 한몸("app.services.ipo_service")
 
@@ -88,6 +88,7 @@ class Test증권사_목록:
 
     def test_로그인_없이_받고_브라우저가_한_시간_들고_있는다(self, monkeypatch):
         from fastapi.testclient import TestClient
+
         from app.main import app
         monkeypatch.setattr(ipo_service, "기록들", lambda: {
             1: _공모주(underwriter="KB증권"), 2: _공모주(underwriter="KB증권,삼성증권"),
@@ -210,6 +211,7 @@ class Test주소:
     @pytest.fixture
     def 손님(self, monkeypatch):
         from fastapi.testclient import TestClient
+
         from app.main import app
         기록 = {1: _공모주(name="가나바이오", underwriter="KB증권"),
                 2: _공모주(name="다라테크", underwriter="키움증권", sub_start="2026-11-20", sub_end="2026-11-21")}

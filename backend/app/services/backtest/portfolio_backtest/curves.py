@@ -1,7 +1,7 @@
 """곡선 — 날짜 맞추기, 낙폭, 화면에 보낼 만큼 솎기."""
 from __future__ import annotations
-from datetime import date
 
+from datetime import date
 
 #: 낙폭 곡선을 최대 몇 칸까지 보낼까.
 #

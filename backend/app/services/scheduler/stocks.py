@@ -1,10 +1,11 @@
 """인기 종목 시세와 미국 순위표 갱신."""
 import asyncio
 import logging
+
+from app.core import health, memory
 from app.core.cache import cache
-from app.services.market.price_fetcher import fetch_naver_stocks, fetch_yf_quotes
-from app.core import memory, health
 from app.core.config import settings
+from app.services.market.price_fetcher import fetch_naver_stocks, fetch_yf_quotes
 
 log = logging.getLogger(__name__)
 
@@ -21,9 +22,9 @@ POPULAR_KR_CODES = [
 
 async def refresh_us_stocks():
     """YF 배치 fetch(volume/market_cap 포함) → Finnhub으로 인기종목 실시간 보강"""
+    from app.core.config import settings
     from app.services.market.finnhub_service import finnhub_service
     from app.services.market.yf_service.symbols import SP500_SYMBOLS
-    from app.core.config import settings
 
     all_syms = list(dict.fromkeys(POPULAR_US + SP500_SYMBOLS))
     BATCH = 100  # YF 요청당 최대 종목 수
@@ -31,7 +32,7 @@ async def refresh_us_stocks():
     # 표에 쌓기 전에 DB 에 남긴 마지막 해외 순위부터 깐다(프로세스당 한 번 —
     # ranking_service.refresh_us_rows 참고)
     try:
-        from app.services.market.ranking_service import 해외_전종목_깔기, 해외순위_사진_불러오기, 나스닥_챙기기
+        from app.services.market.ranking_service import 나스닥_챙기기, 해외_전종목_깔기, 해외순위_사진_불러오기
         await asyncio.to_thread(해외순위_사진_불러오기)
         await asyncio.to_thread(해외_전종목_깔기)
         await asyncio.to_thread(나스닥_챙기기)

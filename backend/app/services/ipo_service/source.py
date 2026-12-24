@@ -1,9 +1,11 @@
 """38커뮤니케이션에서 한 쪽 받기 — https 가 안 되면 http 로 한 번 더."""
 from __future__ import annotations
-import os
-import httpx
-from app.core.http import SSL
 
+import os
+
+import httpx
+
+from app.core.http import SSL
 
 #: 자료 원천. https 가 안 되면 http 로 한 번 더 묻는다
 _바탕들 = [os.getenv("IPO_SOURCE_BASE", "https://www.38.co.kr"), "http://www.38.co.kr"]

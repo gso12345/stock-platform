@@ -1,8 +1,8 @@
 """넣은 값 다듬기 — 비중 맞추기, 리밸런싱·적립 날짜, 배당을 거래일에 붙이기."""
 from __future__ import annotations
+
 import bisect
 from datetime import date
-
 
 #: 현금처럼 시세가 없는 자산. 값이 안 변하는 것으로 둔다.
 현금류 = {"현금", "CASH", "예금"}

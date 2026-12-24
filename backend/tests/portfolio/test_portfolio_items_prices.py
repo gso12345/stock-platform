@@ -122,11 +122,12 @@ class Test응답모양:
     def 손님(self, tmp_path, monkeypatch):
         monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/보유.db")
         from fastapi.testclient import TestClient
-        from app.main import app
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
-        from app.models.stock import Portfolio, PortfolioItem
+
         from app.core.security import create_access_token
+        from app.db.database import Base, SessionLocal, engine
+        from app.main import app
+        from app.models.stock import Portfolio, PortfolioItem
+        from app.models.user import User
 
         Base.metadata.create_all(engine)
         db = SessionLocal()
@@ -195,10 +196,11 @@ class Test공개포트폴리오:
     def 손님(self, tmp_path, monkeypatch):
         monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/공개.db")
         from fastapi.testclient import TestClient
+
+        from app.db.database import Base, SessionLocal, engine
         from app.main import app
-        from app.db.database import SessionLocal, Base, engine
-        from app.models.user import User
         from app.models.stock import Portfolio, PortfolioItem
+        from app.models.user import User
 
         Base.metadata.create_all(engine)
         db = SessionLocal()
@@ -224,7 +226,9 @@ class Test공개포트폴리오:
     def _질의수(self):
         """이 요청이 DB 를 몇 번 두드렸나"""
         import collections
+
         from sqlalchemy import event
+
         from app.db.database import engine
         센것 = collections.Counter()
 

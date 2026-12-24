@@ -1,10 +1,11 @@
 """예측 — 비슷했던 공모주(이웃)와 회귀(릿지)의 가운데."""
 from __future__ import annotations
+
 import bisect
 import math
 from datetime import date
-from .values import 새규칙_시작, 오늘, 종류, _d
 
+from .values import _d, 새규칙_시작, 오늘, 종류
 
 하한배율, 상한배율 = 0.6, 4.0
 

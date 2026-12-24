@@ -306,6 +306,7 @@ class Test화면:
 
     def test_API(self, 자료):
         from fastapi.testclient import TestClient
+
         from app.main import app
         c = TestClient(app)
         r = c.get("/api/v1/gurus")
@@ -326,6 +327,7 @@ class Test화면:
 
     def test_API_가진대가와_길마다_분당_60번(self, 자료):
         from fastapi.testclient import TestClient
+
         from app.main import app
         c = TestClient(app)
         assert c.get("/api/v1/gurus/holders/AAPL").json()["holders"][0]["id"] == "ackman"

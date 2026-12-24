@@ -15,9 +15,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.core.cache import cache
 from app.api.routes.stocks import valuation as R
+from app.core.cache import cache
+from app.main import app
 from app.services.fundamentals import valuation as V
 
 API = "/api/v1/stocks"

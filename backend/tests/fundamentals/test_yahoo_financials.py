@@ -17,12 +17,12 @@ import time
 from datetime import datetime, timezone
 
 import pytest
+from helpers import 한몸
 
 from app.api.routes.stocks import metrics
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
 from app.services.market import yahoo_financials as Y
-from helpers import 한몸
 
 yf_service = 한몸("app.services.market.yf_service")
 
@@ -282,6 +282,7 @@ class Test두_탭:
 
     def _지표추이(self, 종목="ZYF1", 시장="US"):
         from fastapi.testclient import TestClient
+
         from app.main import app
         return TestClient(app).get(f"/api/v1/stocks/{시장}/{종목}/metrics-history").json()
 

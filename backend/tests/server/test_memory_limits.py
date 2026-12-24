@@ -9,22 +9,23 @@ OHLCV 시계열 하나가 20,000행이면 약 15MB인데 항목 수로는 '1개'
 캐시가 무제한으로 커지지 않는다는 것과, 무거운 선제 캐싱이 작은 인스턴스에서
 기본으로 꺼져 있다는 것을 못 박아 둔다.
 """
-import os
-import time
 import inspect
+import os
 import textwrap
+import time
 
 import pytest
-
-from app.core.cache import TTLCache, _rough_size, MAX_CACHE_BYTES
-from app.core import memory
 from helpers import 원문, 한몸
+
+from app.core import memory
+from app.core.cache import MAX_CACHE_BYTES, TTLCache, _rough_size
 
 scheduler = 한몸("app.services.scheduler")
 
 
 def _본문(fn):
-    import ast, textwrap
+    import ast
+    import textwrap
     return ast.parse(textwrap.dedent(inspect.getsource(fn)))
 
 
@@ -222,7 +223,7 @@ class Test압축_보관:
     열어도 이전 것이 밀려나 매번 야후에서 다시 받는다(매번 몇 초)."""
 
     def test_큰_값은_압축해_보관한다(self):
-        from app.core.cache import _Packed, _pack
+        from app.core.cache import _pack, _Packed
         assert isinstance(_pack(ohlcv(12_000)), _Packed)
 
     def test_작은_값은_그대로_둔다(self):

@@ -1,8 +1,8 @@
 """스크리닝 표의 칸 이름과 규칙, 업종을 한글로."""
 from __future__ import annotations
+
 from app.services.market.yf_service.screening_row import 스크리닝_숫자키
 from app.services.market.yf_service.symbols import _SECTOR_KO
-
 
 #: 거르고 세울 수 있는 숫자 칸 + 묶음 시세로 다시 나눌 때 쓰는 칸
 숫자칸 = tuple(sorted(스크리닝_숫자키)) + (

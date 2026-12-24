@@ -3,11 +3,13 @@ import asyncio
 import logging
 import re
 import time
-from app.core.cache import cache
-from app.services.market.price_fetcher import fetch_naver_prices_light, fetch_yf_quotes_with_fallback
-from app.services.market import market_hours
+
 from app.core import health
 from app.core.bounded_dict import 상한사전 as _상한사전
+from app.core.cache import cache
+from app.services.market import market_hours
+from app.services.market.price_fetcher import fetch_naver_prices_light, fetch_yf_quotes_with_fallback
+
 from .watched_prices import _WATCH_TTL_MULTIPLIER, _국내시세_담기, _해외시세_담기
 
 log = logging.getLogger(__name__)

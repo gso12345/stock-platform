@@ -18,9 +18,9 @@
   · 값을 고치려 들지 않는가 (고칠 수 있으면 이상한 게 아니다)
 """
 import pytest
-
-from app.core import health, sanity  # noqa: E402
 from helpers import 한몸
+
+from app.core import health, sanity
 
 
 @pytest.fixture(autouse=True)

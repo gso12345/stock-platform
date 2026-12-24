@@ -5,7 +5,9 @@ import logging
 import os
 import time
 from datetime import datetime
+
 from app.core import health
+
 from .builtin import US_TICKERS
 from .kr import _lock
 
@@ -81,6 +83,7 @@ def _load_us_from_db() -> bool:
     global _us_db_rows, _us_error, _us_rows_at
     try:
         from sqlalchemy import select
+
         from app.db.database import SessionLocal
         from app.models.stock import UsTicker
 

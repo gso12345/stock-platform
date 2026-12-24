@@ -1,8 +1,11 @@
 """성적 — 연 수익률(IRR), 최대낙폭, 해마다·달마다, 폭락 때 어땠나."""
 from __future__ import annotations
+
 import bisect
-from datetime import date, date as _date
+from datetime import date
+from datetime import date as _date
 from typing import Optional
+
 from .curves import 달말값
 
 

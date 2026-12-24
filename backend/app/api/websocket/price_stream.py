@@ -12,11 +12,13 @@ import ipaddress
 import json
 import logging
 import time
+
 from fastapi import WebSocket, WebSocketDisconnect
+
 from app.core.cache import cache
 from app.core.rate_limit_key import 제한열쇠
-from app.services.market.yf_service.symbols import INDEX_NAMES
 from app.services.market import watched
+from app.services.market.yf_service.symbols import INDEX_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -168,6 +170,7 @@ def 구독할_짝들(심볼들: list, 시장들: list) -> list[tuple[str, str]]:
     다 받은 상장 목록에 없는 종목은 뺀다(상장됐나 가 False — 목록이 덜 찼거나 ETF 면 모르니 둔다). 이 목록이 곧
     스케줄러가 바깥(네이버·야후)에 묻는 '갱신 대상'(watched)이 된다. 시장이 모자라면 US 로 본다(예전 그대로)."""
     import re
+
     from app.api.routes.stocks._common import _SYMBOL_PATTERN
     from app.services.listings.ticker_service import 상장됐나
     꼴 = re.compile(_SYMBOL_PATTERN)

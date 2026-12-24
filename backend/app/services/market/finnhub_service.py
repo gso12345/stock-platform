@@ -2,12 +2,13 @@
 Finnhub API — 미국 주식 실시간 데이터
 https://finnhub.io — 무료 60 req/min
 """
-from app.core.http import 공용_동기
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from app.core.config import settings
+
 from app.core.cache import cache
+from app.core.config import settings
+from app.core.http import 공용_동기
 from app.core.utils import safe_float
 
 BASE = "https://finnhub.io/api/v1"

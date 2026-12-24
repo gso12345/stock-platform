@@ -8,14 +8,13 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-from app.db.database import Base, engine, SessionLocal
-from app.models.user import User
-from app.models import stock as S
-from app.models.push import PushSubscription
 from helpers import 한몸
 
+from app.db.database import Base, SessionLocal, engine
+from app.main import app
+from app.models import stock as S
+from app.models.push import PushSubscription
+from app.models.user import User
 
 모델들 = (S.BacktestResult, S.Strategy, S.PriceAlert, S.ScreeningPreset, S.QuantScoreWeight,
           S.PortfolioSnapshot, S.WatchlistFolder, S.PortfolioExperiment,

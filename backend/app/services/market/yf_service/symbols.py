@@ -1,7 +1,6 @@
 """종목·지수 목록과 이름 — 스크리닝·백테스트가 쓰는 대표 종목, 업종 한글 이름, 국내 코드의 야후 꼬리(.KS·.KQ)."""
 from __future__ import annotations
 
-
 # yfinance GICS 섹터 한국어 번역
 _SECTOR_KO: dict[str, str] = {
     "Technology": "기술",

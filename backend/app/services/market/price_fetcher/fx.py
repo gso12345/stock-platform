@@ -1,8 +1,8 @@
 """원/달러·원/유로 — 요청을 오래 잡지 않는다."""
 import asyncio
 import os
-from app.core.cache import cache
 
+from app.core.cache import cache
 
 # ── 환율 ───────────────────────────────────────────────────
 #

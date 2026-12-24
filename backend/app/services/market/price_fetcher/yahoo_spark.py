@@ -1,12 +1,15 @@
 """spark — 열쇠(crumb) 없이 되는 여러 종목 시세와 1년 종가.
 
 _spark_막힌때·_spark_판 은 바뀐다 — 들여오지 말고 yahoo_spark._spark_판 처럼 거쳐 읽는다."""
-import httpx
-from app.core.http import SSL
+import logging
 import os
 import time
-import logging
+
+import httpx
+
+from app.core.http import SSL
 from app.core.utils import safe_float as _safe
+
 from .yahoo_base import YF_HEADERS, _yf_base
 
 log = logging.getLogger(__name__)

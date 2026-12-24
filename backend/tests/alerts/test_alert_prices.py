@@ -10,19 +10,19 @@
   · 누가 1분 안에 받은 종목, 장이 닫힌 시장은 받지 않는다(0.15 CPU 서버다)
   · 받은 값으로 실제로 알림이 울린다 — 처음부터 끝까지
 """
-import asyncio
 import ast
+import asyncio
 import inspect
 import textwrap
 
 import pytest
+from helpers import 한몸
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.cache import cache
 from app.services import alert_checker as A
-from helpers import 한몸
 
 S = 한몸("app.services.scheduler")
 
@@ -55,6 +55,7 @@ def 메모리DB(monkeypatch):
     """진짜 SQL 로 알림 표를 만든다 — 켜진 것만·겹치지 않게 를 대역으로는 못 본다"""
     import importlib
     import pkgutil
+
     import app.db.database as D
     import app.models as 모델들
     from app.db.database import Base

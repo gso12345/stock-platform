@@ -20,10 +20,10 @@
 import asyncio
 import os
 
+from helpers import 한몸
 
 from app.core.cache import cache
 from app.services import news_service as ns
-from helpers import 한몸
 
 pf = 한몸("app.services.market.price_fetcher")
 

@@ -2,10 +2,12 @@
 
 _기록·_판·_상태·_받은때 는 통째로 바뀐다 — 들여오지 말고 store._기록 처럼 거쳐 읽고 쓴다."""
 from __future__ import annotations
+
 import logging
 import threading
 from datetime import date, datetime, timezone
-from .values import 새규칙_시작, 오늘, 열쇠, 종류, _d
+
+from .values import _d, 새규칙_시작, 열쇠, 오늘, 종류
 
 log = logging.getLogger(__name__)
 

@@ -1,14 +1,16 @@
 """국내 금리 목록 — 여러 원천을 차례로 두드려 빠진 줄을 채운다."""
-import os
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor as _ThreadPool
+
 from app.core.cache import cache
+
 from .diagnosis import _남기기
-from .rates_naver import _fetch_kr_rates_naver, _fetch_kr_rates_네이버지표, _fetch_kr_rates_시장지표
 from .rates_ecos import _fetch_bok_rates_ecos, _fetch_bok_그밖_ecos
 from .rates_krx import _fetch_kr_bonds_pykrx
+from .rates_naver import _fetch_kr_rates_naver, _fetch_kr_rates_네이버지표, _fetch_kr_rates_시장지표
+from .us_rates import _캐시_우선, _환율_채워두기, get_eurkrw, get_jpykrw_100
 from .vkospi import get_vkospi
-from .us_rates import _환율_채워두기, get_jpykrw_100, get_eurkrw, _캐시_우선
 
 log = logging.getLogger(__name__)
 

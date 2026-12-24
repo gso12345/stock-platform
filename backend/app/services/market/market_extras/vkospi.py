@@ -1,8 +1,10 @@
 """VKOSPI — 코스피200 변동성 지수."""
 import logging
+
 import httpx
-from app.core.http import SSL
+
 from app.core.cache import cache
+from app.core.http import SSL
 
 log = logging.getLogger(__name__)
 
@@ -54,8 +56,9 @@ def _fetch_vkospi_pykrx() -> "dict | None":
     데이터가 조용히 돌아와서(지난번 ETF 보유비중 때 그랬다) 원인을
     찾는 데 한참 걸린다."""
     try:
-        from app.core import pykrx_light
         import datetime as dt
+
+        from app.core import pykrx_light
 
         pkrx = pykrx_light.stock()
         티커 = None
