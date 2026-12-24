@@ -5,7 +5,7 @@
  * 자리가 두 곳(사이드바, 더보기 화면)이 됐고, 둘 다 이걸 써야 해서 뺐다.
  */
 import { lazy, Suspense } from "react";
-import { Sun, Moon, Monitor, X, RectangleHorizontal, RectangleVertical, Smartphone, Eye, EyeOff } from "lucide-react";
+import { Sun, Moon, Monitor, X, RectangleHorizontal, RectangleVertical, Smartphone, Eye, EyeOff, LayoutGrid } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorScheme, FontSize, Theme, Orientation, 디자인 } from "@/store/settingsStore";
@@ -13,6 +13,7 @@ import { NotificationToggles } from "@/components/community/NotificationSettings
 import { Modal } from "@/components/ui";
 import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/screenOrientation";
 import { 꺼진스위치 } from "@/utils/designClasses";
+import { 앱안인가, 위젯추가 } from "@/utils/nativeApp";
 
 /* 휴대폰 알림(푸시) 칸은 설정 창을 열 때 받는다 — 설정 창은 앱 틀(Layout)이 늘 들고 있어, 바로 가져오면 웹 푸시·공모주
    증권사 목록까지 모든 화면의 첫 진입에 실린다(피드·내 자산 첫 진입 +6KB) */
@@ -190,9 +191,23 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
               })}
             </div>
             <p role="status" className="text-2xs text-text-dim mt-1.5 break-keep">
-              {방향안내(방향지원, orientation, 고정상태, 전체화면으로고정)}
+              {방향안내(방향지원, orientation, 고정상태, 전체화면으로고정, 앱안인가())}
             </p>
           </div>
+
+          {/* 홈 화면 위젯 — 안드로이드 앱에서만(브라우저는 위젯을 놓을 수 없다) */}
+          {앱안인가() && (
+            <div>
+              <p className="text-xs font-semibold text-text-muted mb-2">홈 화면 위젯</p>
+              <button
+                onClick={위젯추가}
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-border text-left transition-all hover:border-accent-blue/40 hover:bg-bg-elevated"
+              >
+                <LayoutGrid size={16} className="text-text-muted shrink-0" />
+                <span className="text-xs font-semibold text-text-primary">관심종목·지수 위젯 추가</span>
+              </button>
+            </div>
+          )}
 
           {/* 금액 가리기 —
               내 자산 화면 오른쪽 위 눈 버튼과 같은 설정이다. 두 곳에 둔
