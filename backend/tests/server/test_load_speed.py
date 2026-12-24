@@ -8,6 +8,7 @@ import json
 
 import pytest
 from starlette.middleware.gzip import GZipMiddleware
+from helpers import 원문, 한몸
 
 
 class Test압축:
@@ -1256,7 +1257,7 @@ class Test프로필사진은_주소로:
         from app.db.database import SessionLocal, Base, engine
         from app.models.user import User
         from app.models.community import StockPost, UserProfile
-        from app.api.routes.community import encode_content
+        from app.api.routes.community.content import encode_content
         from app.core.cache import cache
         Base.metadata.create_all(engine)
         db = SessionLocal()
@@ -1300,7 +1301,7 @@ class Test프로필사진은_주소로:
         assert r.headers.get("content-encoding", "identity") == "identity"
 
     def test_사진이_없으면_주소도_없다(self, 사람과_글):
-        from app.api.routes.community import _사진주소
+        from app.api.routes.community._common import _사진주소
         from types import SimpleNamespace as 칸
         assert _사진주소(None) is None
         assert _사진주소(칸(user_id=1, avatar_url=None, updated_at=None)) is None
@@ -1310,16 +1311,14 @@ class Test프로필사진은_주소로:
         assert c.get("/api/v1/community/users/987654321/avatar").status_code == 404
 
     def test_사진을_바꾸면_서버가_들고_있던_것도_버린다(self, 사람과_글):
-        import inspect
-        from app.api.routes import community as C
-        본문 = inspect.getsource(C)
+        본문 = 원문("app.api.routes.community")
         i = 본문.index("p.avatar_url = body.avatar_url or None")
         assert 'cache.delete(f"avatar:{p.user_id}")' in 본문[i:i + 200]
 
 
 def test_댓글과_알림도_사진은_주소로():
     import inspect
-    from app.api.routes import community as C
+    C = 한몸("app.api.routes.community")
     for 함수 in (C._ser_comment, C.list_notifications):
         본문 = inspect.getsource(함수)
         assert "_사진주소(" in 본문, f"{함수.__name__} 가 주소를 안 쓴다"
@@ -1490,7 +1489,7 @@ class Test공지와_팝업:
 
     def test_관리자가_바꾸면_곧바로_버린다(self):
         import inspect
-        from app.api.routes import admin as A
+        A = 한몸("app.api.routes.admin")
         for 함수 in (A.create_popup, A.update_popup, A.delete_popup):
             assert "cache.delete(_팝업_열쇠)" in inspect.getsource(함수), 함수.__name__
         assert "cache.delete(_공지_열쇠)" in inspect.getsource(A.set_announcement)
@@ -1524,7 +1523,7 @@ def test_신호_백테스트_계산은_이벤트_루프_밖에서(monkeypatch):
     import asyncio
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     from app.services.backtest.backtest_engine import backtest_engine as E
     import pandas as pd
     날 = pd.bdate_range("2023-01-02", periods=300)
@@ -1559,7 +1558,7 @@ def test_자산배분은_환율과_벤치마크_시세를_처음부터_같이_�
     from datetime import date, timedelta
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
 
     날 = [date(2020, 1, 1) + timedelta(days=i) for i in range(1500) if (date(2020, 1, 1) + timedelta(days=i)).weekday() < 5]
     기록 = []
@@ -1595,7 +1594,7 @@ def test_미리_받은_벤치마크도_내_포트폴리오가_잰_구간으로_�
     from datetime import date, timedelta
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
 
     def 날들(시작):
         return [시작 + timedelta(days=i) for i in range(2000)

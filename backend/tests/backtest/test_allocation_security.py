@@ -14,8 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.routes import backtest as R
 from app.main import app
+from helpers import 한몸
+
+R = 한몸("app.api.routes.backtest")
 
 
 def 조건(n: int, logic: str = "AND") -> dict:
@@ -231,15 +233,15 @@ class Test제한열쇠:
         """하나라도 예전 열쇠로 남으면 그 문으로 다 피한다"""
         import importlib
         from app.core.rate_limit_key import 제한열쇠
-        for 이름 in ["app.main", "app.api.routes.clienterr", "app.api.routes.auth", "app.api.routes.backtest",
-                     "app.api.routes.search", "app.api.routes.admin", "app.api.routes.stocks._common",
+        for 이름 in ["app.main", "app.api.routes.clienterr", "app.api.routes.auth", "app.api.routes.backtest._common",
+                     "app.api.routes.search", "app.api.routes.admin._common", "app.api.routes.stocks._common",
                      "app.api.routes.push", "app.api.routes.ipo",
-                     # 주가예측(app.api.routes.predict)은 메뉴째 지웠다 — 가치 위치는 종목 길(stocks._공용 의 열쇠)로 옮겼다
+                     # 주가예측(app.api.routes.predict)은 메뉴째 지웠다 — 가치 위치는 종목 길(stocks._common 의 열쇠)로 옮겼다
                      "app.api.routes.screening", "app.api.routes.alerts"]:
             assert importlib.import_module(이름).limiter._key_func is 제한열쇠, 이름
 
     def test_커뮤니티는_토큰이_없을_때만_주소로(self):
-        from app.api.routes.community import _account_key
+        from app.api.routes.community._common import _account_key
         assert _account_key(_요청({"True-Client-IP": "203.0.113.8"})) == "203.0.113.8"
 
     def test_X_Forwarded_For_나_CF_Connecting_IP_를_바꿔도_같은_사람이면_막힌다(self):

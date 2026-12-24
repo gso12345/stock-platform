@@ -22,6 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.services.backtest.backtest_engine import BacktestEngine, backtest_engine as E, 조건문제, 지표열
+from helpers import 한몸
 
 
 def 봉(닫는값들, 시=None, 고=None, 저=None, 시작=date(2024, 1, 2), 주말빼기=True):
@@ -199,7 +200,7 @@ class Test조건_문제를_돌리기_전에_말한다:
 @pytest.fixture
 def client():
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     for _ in range(2):
         try:
             R.limiter._storage.reset()
@@ -218,7 +219,7 @@ def _몸(**더):
 
 class Test라우트가_막는다:
     def test_모르는_값은_422_와_어느_묶음인지(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         받음 = []
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 받음.append(a) or [])
         r = client.post("/api/v1/backtest/run", json=_몸(exit_conditions=묶음(
@@ -240,13 +241,13 @@ class Test라우트가_막는다:
             "start_date": "2024-01-02", "end_date": "2025-01-02",
             "entry_conditions": 나쁨, "exit_conditions": 안팜})
         assert r.status_code == 422 and "진입 조건 1번째" in r.text
-        from app.api.routes.backtest import StrategySaveRequest
+        from app.api.routes.backtest.schemas import StrategySaveRequest
         with pytest.raises(Exception) as 터짐:
             StrategySaveRequest(name="x", entry_conditions=안팜, exit_conditions=나쁨)
         assert "청산 조건 1번째" in str(터짐.value)
 
     def test_맞는_새_모양은_통과한다(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         값 = _물결() * 3
         오늘 = date.today()
         시작 = 오늘 - timedelta(days=len(값) - 1)
@@ -446,7 +447,7 @@ class Test못_잰_값의_순위:
         ("mdd", ["RKCC", "RKAA", "RKBB"]),
     ])
     def test_차례(self, client, monkeypatch, 기준, 차례):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         from app.core.cache import cache
         오늘 = date.today()
         종목들 = list(self.값들)

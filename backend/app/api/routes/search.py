@@ -3,18 +3,20 @@
 - 한국: Naver 자동완성 API (전체 KRX 종목)
 - 미국: Finnhub 전 종목 검색 → 내장 DB 폴백
 """
-from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, Field
-import httpx
-from app.core.http import SSL
 import asyncio
 import re
+
+import httpx
+from fastapi import APIRouter, Query, Request, Response
+from pydantic import BaseModel, Field
 from slowapi import Limiter
+
+from app.core.cache import cache
+from app.core.config import settings
+from app.core.http import SSL
 from app.core.rate_limit_key import 제한열쇠
 from app.services.listings.ticker_service import search_stocks, with_ko_name
 from app.services.market.finnhub_service import finnhub_service
-from app.core.cache import cache
-from app.core.config import settings
 
 router = APIRouter(prefix="/search", tags=["검색"])
 # 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)

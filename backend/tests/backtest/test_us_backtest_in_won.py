@@ -9,8 +9,10 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.routes import backtest as R
 from app.main import app
+from helpers import 한몸
+
+R = 한몸("app.api.routes.backtest")
 
 
 @pytest.fixture(autouse=True)

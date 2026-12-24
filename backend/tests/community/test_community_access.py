@@ -9,8 +9,10 @@
 """
 import inspect
 import pytest
+from helpers import 한몸
 
-from app.api.routes import community as C
+C = 한몸("app.api.routes.community")
+
 
 
 # ── 블라인드 조건이 모든 경로에 붙어 있는가 ───────────────────
@@ -82,7 +84,7 @@ _제한_대상 = {
 
 @pytest.mark.parametrize("함수명, 제한", sorted(_제한_대상.items()))
 def test_모든_쓰기_엔드포인트에_요청_제한이_걸려_있다(함수명, 제한):
-    등록 = C.limiter._route_limits.get(f"app.api.routes.community.{함수명}")
+    등록 = C.limiter._route_limits.get(f"{getattr(C, 함수명).__module__}.{함수명}")
     assert 등록, f"{함수명}에 요청 제한이 없다"
     횟수, 단위 = 제한.split("/")
     assert str(등록[0].limit) == f"{횟수} per 1 {단위}", \

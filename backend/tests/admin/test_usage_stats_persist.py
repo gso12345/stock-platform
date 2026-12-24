@@ -25,6 +25,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from app.core import trends
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -241,7 +242,7 @@ class Test관리자_화면:
         trends.flush_to_db()
         새서버(monkeypatch)
 
-        from app.api.routes import admin as A
+        A = 한몸("app.api.routes.admin")
         assert A.get_search_trends(_=None)[0]["symbol"] == "005930"
         assert A.get_usage_stats(_=None) == [
             {"feature": "backtest", "label": "백테스트", "count": 1}]

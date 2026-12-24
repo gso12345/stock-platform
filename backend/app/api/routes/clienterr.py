@@ -16,9 +16,9 @@
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from slowapi import Limiter
-from app.core.rate_limit_key import 제한열쇠
 
 from app.core import errors
+from app.core.rate_limit_key import 제한열쇠
 
 router = APIRouter(prefix="/client-errors", tags=["오류"])
 # 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)

@@ -1,24 +1,48 @@
-"""검사끼리 같이 쓰는 작은 도구.
+"""시험끼리 같이 쓰는 작은 도구 — 여러 파일로 나눈 꾸러미(폴더)를 한 덩어리로 다루기.
 
-지금은 하나뿐이다 — '종목 라우트 전체 원문'.
+큰 파일은 주제별 조각으로 나눠 폴더에 담아 둔다(routes/stocks · routes/community …). 시험이 거기서 하는 일은 둘이다.
 
-종목 라우트는 원래 stocks.py 한 파일(2,306줄)이었고, 여러 검사가
-그 파일을 통째로 읽어 "여기서 ThreadPoolExecutor 를 만들지 않는다"
-같은 것을 봤다. 탭 단위로 쪼개면서 파일이 일곱 개가 됐는데,
-inspect.getsource(패키지) 는 __init__.py 만 준다. 그대로 두면 검사는
-계속 통과하면서 정작 아무것도 안 지키게 된다 — 있는 것보다 나쁘다.
+  원문(길)   그 꾸러미의 모든 .py 를 이어 붙인 글. "여기서 ThreadPoolExecutor 를 만들지 않는다" 같은 것을 볼 때 쓴다.
+            inspect.getsource(꾸러미) 는 __init__.py 만 준다 — 그대로 두면 시험은 계속 통과하면서 정작 아무것도
+            안 지키게 된다. 조각이 늘어도 저절로 딸려 들어온다.
 
-그래서 조각을 전부 이어 붙여 준다. 새 조각을 추가해도 자동으로 딸려
-들어오므로, 나중에 또 쪼개도 검사가 조용히 눈멀지 않는다.
+  한몸(길)   꾸러미를 한 모듈처럼. 이름을 찾을 때는 조각들을 훑고, 바꿔 끼울 때(monkeypatch.setattr)는 그 이름을 가진
+            조각 **모두**에 끼운다. 조각 하나에만 끼우면, 그 이름을 들여다 쓰는 다른 조각은 진짜를 계속 부른다.
 """
+import importlib
 import pathlib
+import pkgutil
 
-_뿌리 = pathlib.Path(__file__).resolve().parents[1]
-종목라우트_폴더 = _뿌리 / "app" / "api" / "routes" / "stocks"
+_앱 = pathlib.Path(__file__).resolve().parents[1]
 
 
-def 종목라우트_원문() -> str:
-    """stocks 패키지의 모든 .py 를 이어 붙인 원문."""
-    조각들 = sorted(종목라우트_폴더.glob("*.py"))
-    assert 조각들, f"종목 라우트 조각을 못 찾았다: {종목라우트_폴더}"
+def 원문(길: str) -> str:
+    """'app.api.routes.stocks' 처럼 점으로 적은 꾸러미(또는 파일 하나)의 글 전부."""
+    자리 = _앱.joinpath(*길.split("."))
+    조각들 = sorted(자리.rglob("*.py")) if 자리.is_dir() else [자리.with_suffix(".py")]
+    assert 조각들, f"파일을 못 찾았다: {자리}"
     return "\n".join(p.read_text(encoding="utf-8") for p in 조각들)
+
+
+class 한몸:
+    """나눈 꾸러미를 한 모듈처럼 읽고 바꿔 끼운다."""
+
+    def __init__(self, 길: str):
+        꾸러미 = importlib.import_module(길)
+        조각들 = [importlib.import_module(f"{길}.{m.name}") for m in pkgutil.iter_modules(꾸러미.__path__)]
+        self.__dict__["_조각들"] = [꾸러미, *조각들]
+
+    def __getattr__(self, 이름):
+        for 조각 in self.__dict__["_조각들"]:
+            if 이름 in vars(조각):
+                return vars(조각)[이름]
+        raise AttributeError(f"{self.__dict__['_조각들'][0].__name__} 의 어느 조각에도 없다: {이름}")
+
+    def __setattr__(self, 이름, 값):
+        가진것 = [조각 for 조각 in self.__dict__["_조각들"] if 이름 in vars(조각)]
+        for 조각 in 가진것 or self.__dict__["_조각들"][:1]:
+            setattr(조각, 이름, 값)
+
+    def __delattr__(self, 이름):
+        for 조각 in self.__dict__["_조각들"]:
+            vars(조각).pop(이름, None)

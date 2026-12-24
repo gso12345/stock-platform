@@ -19,6 +19,7 @@ import pytest
 
 from app.services import alert_checker as A
 from app.api.routes import alerts as R
+from helpers import 한몸
 
 
 # ── 대역 ──────────────────────────────────────────────────────
@@ -436,7 +437,7 @@ class Test알림함에_실린다:
     def test_알림_목록이_종목을_함께_내보낸다(self):
         """symbol·market 이 빠지면 알림을 눌러도 갈 곳이 없다."""
         import inspect
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         본문 = inspect.getsource(C.list_notifications)
         assert '"symbol"' in 본문 and '"market"' in 본문
 

@@ -1,22 +1,23 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
-from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.exc import IntegrityError
-from pydantic import BaseModel, Field
-from typing import Optional
 import asyncio
-
-from app.db.database import get_db
-from app.models.stock import Watchlist, WatchlistItem, WatchlistFolder
-from app.models.user import User
 import logging
 import os
 import re
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
 from app.core import inputs as 한도
 from app.core.backoff import 쉼표
-from app.core.deps import get_current_user, require_user
-from app.services.listings.ticker_service import get_display_name
 from app.core.cache import cache
+from app.core.deps import get_current_user, require_user
+from app.db.database import get_db
+from app.models.stock import Watchlist, WatchlistFolder, WatchlistItem
+from app.models.user import User
+from app.services.listings.ticker_service import get_display_name
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/watchlist", tags=["관심종목"])

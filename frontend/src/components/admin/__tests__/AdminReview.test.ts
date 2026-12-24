@@ -26,7 +26,9 @@ const 코드만 = (s: string) =>
 /* 관리자 화면은 파일 아홉 개로 쪼개져 있다. 본체만 읽으면 검사가
    통과하면서 아무것도 안 지키게 된다 — 전부 이어 붙여서 본다 */
 const 화면 = 코드만(관리자원문());
-const 서버 = 코드만(fs.readFileSync(path.join(백엔드, "app/api/routes/admin.py"), "utf-8"));
+const 서버폴더 = path.join(백엔드, "app/api/routes/admin");
+const 서버 = 코드만(fs.readdirSync(서버폴더).filter((f) => f.endsWith(".py"))
+  .map((f) => fs.readFileSync(path.join(서버폴더, f), "utf-8")).join("\n"));
 
 describe("조회가 실패하면 화면이 말한다", () => {
   it("일곱 자리에 실패 표시가 있다", () => {

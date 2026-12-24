@@ -17,6 +17,7 @@ from app.models.admin_log import AdminLog
 from app.models.app_setting import AppSetting
 from app.services.fundamentals import sec_frames as S
 from app.services.market import gurus as g
+from helpers import 한몸
 
 
 def _막는응답(글="Your Request Originates from an Undeclared Automated Tool"):
@@ -118,7 +119,7 @@ class TestSEC시험:
 class Test관리자API:
     @pytest.fixture
     def 손님(self, 깨끗, monkeypatch):
-        from app.api.routes import admin as A
+        A = 한몸("app.api.routes.admin")
         from app.services.screening import service as 스크리닝
 
         class 흉내:

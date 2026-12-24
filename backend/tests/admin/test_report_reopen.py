@@ -12,6 +12,7 @@ from app.core.security import hash_password
 from app.models.user import User
 from app.models import community as C
 from app.models.admin_log import AdminLog
+from helpers import 한몸
 
 이름들 = ["rp_admin_x", "rp_writer_x", "rp_reporter_x", "rp_reporter2_x"]
 
@@ -57,7 +58,7 @@ def 준비():
            "댓글신고": 댓글신고.id, "신고자2": 신고자2.id}
     s.close()
 
-    from app.api.routes import admin as A
+    A = 한몸("app.api.routes.admin")
 
     class 흉내:
         id = ids["관리자"]
@@ -176,7 +177,7 @@ def test_게시글_숨김_삭제는_신고_처리에서만_생긴다():
         for n, 줄 in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"\bpost\.is_deleted\s*=\s*True", 줄):
                 곳들.append(f"{f}:{n}")
-    assert len(곳들) == 1 and "admin.py" in 곳들[0], 곳들
+    assert len(곳들) == 1 and "routes/admin/reports.py" in 곳들[0], 곳들
 
 
 def test_칸이_생기기_전에_처리한_신고는_관리_기록으로_판단한다(준비):

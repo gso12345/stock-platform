@@ -15,9 +15,7 @@ from typing import Literal
 from fastapi import HTTPException, Path, Request
 
 from app.core.cache import cache
-from app.services.fundamentals import fundamentals_service
-from app.services.fundamentals import kr_quarterly
-from app.services.fundamentals import valuation
+from app.services.fundamentals import fundamentals_service, kr_quarterly, valuation
 from app.services.market.bars import 종가정리
 from app.services.market.yf_service import yf_service
 

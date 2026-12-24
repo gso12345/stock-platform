@@ -7,13 +7,13 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
+from slowapi import Limiter
 from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session
-from slowapi import Limiter
-from app.core.rate_limit_key import 제한열쇠
 
 from app.core.deps import require_user
 from app.core.inputs import 수량
+from app.core.rate_limit_key import 제한열쇠
 from app.db.database import get_db
 from app.models.stock import PriceAlert
 from app.services.listings.ticker_service import get_display_name

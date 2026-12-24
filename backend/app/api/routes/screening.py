@@ -1,20 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional
 import asyncio
 import re
-from slowapi import Limiter
-from app.core.rate_limit_key import 제한열쇠
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
+from slowapi import Limiter
+from sqlalchemy.orm import Session
+
+from app.core import inputs as 한도
+from app.core.cache import cache
+from app.core.deps import get_current_user, require_user
+from app.core.rate_limit_key import 제한열쇠
 from app.db.database import get_db
 from app.models.stock import ScreeningPreset
 from app.models.user import User
-from app.core import inputs as 한도
-from app.core.deps import require_user, get_current_user
-from app.services.market.yf_service import yf_service, 스크리닝_숫자키, 스크리닝_글자키
+from app.services.market.yf_service import yf_service, 스크리닝_글자키, 스크리닝_숫자키
 from app.services.screening import service as 스크리닝
-from app.core.cache import cache
 
 router = APIRouter(prefix="/screening", tags=["스크리닝"])
 # 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)

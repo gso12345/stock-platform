@@ -25,6 +25,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core import webpush as W
 from app.services import push_service as P
+from helpers import 한몸
 
 
 # ── 받는 쪽 흉내 — 휴대폰(브라우저)이 하는 일 ────────────────────
@@ -424,7 +425,7 @@ class Test보내기:
 # ── 알림이 생기는 곳에서 부른다 ──────────────────────────────────
 class Test부르는_곳:
     def test_커뮤니티_알림은_커밋한_뒤에_푸시로(self, 메모리DB, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         from app.models.community import Notification
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(list(ids)))
@@ -437,7 +438,7 @@ class Test부르는_곳:
         assert 불림 == [[n.id]]
 
     def test_끈_종류는_푸시도_없다(self, 메모리DB, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         from app.models.community import UserProfile
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(ids))
@@ -448,7 +449,7 @@ class Test부르는_곳:
         assert 불림 == []
 
     def test_알림이_못_남으면_푸시도_없다(self, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(ids))
 

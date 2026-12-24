@@ -16,7 +16,9 @@ import app.main  # noqa: F401  — 모든 표를 Base 에 올린다
 from app.db.database import Base
 from app.models.user import User
 from app.models.stock import Portfolio, PortfolioItem, Watchlist, WatchlistItem
-from app.api.routes import admin as A
+from helpers import 한몸
+
+A = 한몸("app.api.routes.admin")
 
 
 @pytest.fixture

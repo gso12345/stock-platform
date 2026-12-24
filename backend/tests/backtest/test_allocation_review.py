@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.services.backtest import portfolio_backtest as PB
+from helpers import 한몸
 
 
 def 장날(부터: date, 까지: date) -> list[date]:
@@ -165,7 +166,7 @@ class Test구간_표준편차:
 @pytest.fixture
 def client():
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     try:
         R.limiter._storage.reset()
     except Exception:
@@ -181,7 +182,7 @@ def _봉(심볼: str, 날: list[date], 값) -> list[dict]:
 @pytest.fixture
 def 가짜(monkeypatch):
     """심볼마다 시세·배당을 정해 두면 그대로 준다."""
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     from app.services.portfolio import dividend_service as DV
     판 = {"시세": {}, "배당": {}}
 

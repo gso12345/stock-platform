@@ -3,17 +3,18 @@ import logging
 import re
 import secrets
 from datetime import timedelta
+from typing import Optional
 from urllib.parse import urlencode, urlparse
 
 import httpx
-from app.core.http import SSL
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
+from slowapi import Limiter
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-from typing import Optional
-from slowapi import Limiter
+
+from app.core.http import SSL
 from app.core.rate_limit_key import 제한열쇠
 
 log = logging.getLogger(__name__)
@@ -22,7 +23,12 @@ from app.core.cache import cache
 from app.core.config import settings
 from app.core.deps import require_user
 from app.core.oauth import PROVIDERS, make_username, parse_userinfo
-from app.core.security import create_access_token, decode_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from app.db.database import get_db
 from app.models.user import User
 
@@ -272,6 +278,7 @@ def withdraw(request: Request, req: WithdrawRequest,
             raise HTTPException(status_code=400, detail="비밀번호가 맞지 않습니다")
 
     from datetime import datetime, timezone
+
     from app.models.stock import Portfolio
     try:
         user.is_active = False

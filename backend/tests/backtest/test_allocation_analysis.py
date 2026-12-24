@@ -18,6 +18,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.services.backtest import portfolio_backtest as PB
+from helpers import 한몸
 
 
 def 거래일(n: int, 시작: date = date(2015, 1, 2)) -> list[date]:
@@ -364,7 +365,7 @@ class Test넣은_돈:
 class Test라우트:
     def test_자산마다·상관·롤링이_화면까지_가고_벤치마크도_롤링을_준다(self, monkeypatch):
         from fastapi.testclient import TestClient
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         from app.main import app
 
         try:

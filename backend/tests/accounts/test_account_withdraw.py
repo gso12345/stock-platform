@@ -18,6 +18,7 @@ from app.models.user import User
 from app.models import stock as S
 from app.models import community as C
 from app.services.account_delete import 회원지우기
+from helpers import 한몸
 
 이름들 = ["wd_me_x", "wd_other_x", "wd_social_x", "wd_admin_x"]
 
@@ -229,7 +230,7 @@ def test_탈퇴는_아무것도_지우지_않는다(client, 사람들, monkeypat
 
 @pytest.fixture
 def 관리자로():
-    from app.api.routes import admin as A
+    A = 한몸("app.api.routes.admin")
     s = SessionLocal()
     관리자id = s.query(User.id).filter(User.username == "wd_admin_x").scalar()
     s.close()

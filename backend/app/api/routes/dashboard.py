@@ -3,8 +3,6 @@
 - 국내: KIS API (지수 + 랭킹) → demo 폴백
 - 해외: Finnhub/yfinance (지수) → demo 폴백
 """
-from fastapi import APIRouter, Path, Query, HTTPException, Request, Response
-from slowapi import Limiter
 import asyncio
 import gzip as _gzip
 import json
@@ -12,12 +10,23 @@ import logging
 import math
 import os
 import time
-from app.services.market.kis_service import kis_service
-from app.services.market.yf_service import yf_service, INDEX_NAMES, INDEX_SYMBOLS
+
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
+from slowapi import Limiter
+
 from app.core.rate_limit_key import 제한열쇠
-from app.services.news_service import get_kr_news, get_us_news, pick_top_image_first, strip_internal_fields, 같은기사빼기
-from app.services.market.ranking_service import get_us_rankings
+from app.services.market.kis_service import kis_service
 from app.services.market.market_extras import get_kr_futures, get_kr_rates, get_us_rates
+from app.services.market.ranking_service import get_us_rankings
+from app.services.market.yf_service import INDEX_NAMES, INDEX_SYMBOLS, yf_service
+from app.services.news_service import (
+    get_kr_news,
+    get_us_news,
+    pick_top_image_first,
+    strip_internal_fields,
+    같은기사빼기,
+)
+
 """이름이 겹친다 — 별칭으로 갈라 둔다.
 
 price_fetcher 에도 get_eurkrw 가 있고 그쪽은 **async** 다(해외 탭의
@@ -25,15 +34,17 @@ price_fetcher 에도 get_eurkrw 가 있고 그쪽은 **async** 다(해외 탭의
 이 이름이 덮여서, 국내 카드를 만드는 자리에서 코루틴을 dict 처럼
 다루게 된다 — 'coroutine was never awaited' 와 AttributeError 로
 조용히 실패한다. 실제로 그렇게 한 번 놓쳤다."""
-from app.services.market.market_extras import (
-    get_eurkrw as 카드_원유로,
-    get_jpykrw_100 as 카드_원100엔,
-    vkospi_캐시 as 카드_vkospi,
-)
-from app.services.market.price_fetcher import get_usdkrw, get_eurkrw, fetch_pykrx_index_ohlcv, fetch_naver_index_ohlcv
-from app.core.config import settings
 from app.core.cache import cache
-
+from app.core.config import settings
+from app.services.market.market_extras import get_eurkrw as 카드_원유로
+from app.services.market.market_extras import get_jpykrw_100 as 카드_원100엔
+from app.services.market.market_extras import vkospi_캐시 as 카드_vkospi
+from app.services.market.price_fetcher import (
+    fetch_naver_index_ohlcv,
+    fetch_pykrx_index_ohlcv,
+    get_eurkrw,
+    get_usdkrw,
+)
 from app.services.market.ranking_service import CATEGORY_PATTERN, US_MIN_ROWS
 
 log = logging.getLogger(__name__)
@@ -349,10 +360,13 @@ async def _get_kr_rankings(category: str) -> list:
       · 거래량·거래대금은 KIS 의 **시가총액** 주소로 묻고 있었다(분류와 상관없이).
       · 결과를 담아 두지 않아, 그동안 매 요청이 최대 6초씩 KIS 를 기다렸다.
     그래서 순위를 열 때마다 목록이 들쭉날쭉했고 느렸다. KIS 는 이제 안 쓴다."""
-    from app.services.market.ranking_service import (
-        get_kr_rankings, refresh_kr_rankings_from_naver, 국내갱신_막힘, 국내순위_사진_불러오기,
-    )
     from app.services.market import market_hours
+    from app.services.market.ranking_service import (
+        get_kr_rankings,
+        refresh_kr_rankings_from_naver,
+        국내갱신_막힘,
+        국내순위_사진_불러오기,
+    )
 
     ck = f"rank:kr:{category}"
     cached = cache.get(ck)

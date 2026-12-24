@@ -12,8 +12,10 @@ import re
 from pathlib import Path
 
 import pytest
+from helpers import 한몸
 
-from app.api.routes import community as C
+C = 한몸("app.api.routes.community")
+
 
 _TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "constants" / "community.ts"
 
@@ -51,7 +53,7 @@ def test_메시지_길이가_서버와_같다(화면):
 
 
 def test_투표_보기_개수가_서버와_같다(화면):
-    from app.api.routes.community import PollIn
+    from app.api.routes.community.schemas import PollIn
     한도 = PollIn.model_fields["options"].metadata
     최소 = next(getattr(m, "min_length") for m in 한도 if hasattr(m, "min_length"))
     최대 = next(getattr(m, "max_length") for m in 한도 if hasattr(m, "max_length"))

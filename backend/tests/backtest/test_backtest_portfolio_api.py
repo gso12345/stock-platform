@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from app.main import app
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -51,7 +52,7 @@ def _횟수제한_지우기():
 
 
 def _횟수리셋():
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     try:
         R.limiter._storage.reset()
     except Exception:
@@ -92,7 +93,7 @@ class Test시세를_못_받았을_때:
     def test_하나가_실패해도_나머지로_계산한다(self, client, monkeypatch):
         """야후는 자주 한두 개만 실패한다. 그때마다 화면 전체가
         500 이면 이 기능은 사실상 못 쓴다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 시세(symbol, period, interval, market):
             if symbol == "터지는놈":
@@ -112,7 +113,7 @@ class Test시세를_못_받았을_때:
     def test_뺀_자산을_감추지_않는다(self, client, monkeypatch):
         """조용히 빼면 사용자는 두 개를 담은 줄 알고 한 개짜리 결과를
         본다. 백테스트에서 제일 나쁜 실패다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 시세(symbol, period, interval, market):
             if symbol == "터지는놈":
@@ -140,7 +141,7 @@ class Test시세를_못_받았을_때:
         상태 코드가 아니라 말을 본다. (상태 코드만 봤더니 뮤테이션이
         그대로 살아남았다.)
         """
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 다터짐(symbol, period, interval, market):
             raise RuntimeError("야후가 안 준다")
@@ -159,7 +160,7 @@ class Test시세를_못_받았을_때:
     def test_환율을_못_받으면_그_자산을_빼고_알린다(self, client, monkeypatch):
         """억지로 1:1 로 더하면 '71,000 + 225' 같은 뜻 없는 수가 된다.
         조용히 틀리느니 빼고 말하는 쪽이 낫다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 시세(symbol, period, interval, market):
             if symbol == "USDKRW=X":
@@ -186,7 +187,7 @@ class Test예외_처리기가_스스로_터지지_않는다:
     """
 
     def test_로거가_정의돼_있다(self):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         assert hasattr(R, "log"), \
             ("backtest.py 에 log 가 없다. 시세 실패를 적으려다 NameError 가 "
              "나서 500 이 된다 — 실제로 그렇게 났었다.")
@@ -194,7 +195,7 @@ class Test예외_처리기가_스스로_터지지_않는다:
     def test_모든_except_가_실제로_불러_봐도_안_터진다(self, client, monkeypatch):
         """위 검사는 이름만 본다. 여기서는 정말로 실패시켜 본다 —
         시세·환율·배당 세 길을 한꺼번에 터뜨린다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         from app.services.portfolio import dividend_service as DV
 
         def 다터짐(*a, **k):
@@ -224,7 +225,7 @@ class Test확장_ETF_가격:
     """
 
     def test_이은_자리에서_값이_안_튄다(self):
-        from app.api.routes.backtest import 앞에잇기
+        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
         지수 = {D(2020, 1, i): 1000.0 + i for i in range(1, 21)}
         etf = {D(2020, 1, i): 50.0 + i * 0.05 for i in range(10, 21)}
@@ -244,7 +245,7 @@ class Test확장_ETF_가격:
     def test_되감은_값이_지수의_수익률을_그대로_갖는다(self):
         """이은 구간에서 하루 수익률이 지수와 같아야 한다.
         비율이 아니라 차이로 되감으면 여기서 갈린다."""
-        from app.api.routes.backtest import 앞에잇기
+        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
         지수 = {D(2020, 1, 1): 1000.0, D(2020, 1, 2): 1100.0,   # +10%
                 D(2020, 1, 3): 1000.0}
@@ -256,7 +257,7 @@ class Test확장_ETF_가격:
 
     def test_지수가_없으면_원래_시세를_그대로_쓴다(self):
         """'확장' 은 더 보여 주려는 것이지, 없으면 못 쓰는 것이 아니다"""
-        from app.api.routes.backtest import 앞에잇기
+        from app.api.routes.backtest.prices import 앞에잇기
         from datetime import date as D
         etf = {D(2020, 1, 3): 50.0}
         assert 앞에잇기(etf, {}) == (etf, None)
@@ -265,7 +266,7 @@ class Test확장_ETF_가격:
     def test_요청하면_이은_사실을_알려_준다(self, client, monkeypatch):
         """조용히 이으면 사용자는 1980년치 SPY 자료가 있는 줄 안다 —
         실제로는 지수를 본 것이고, 지수에는 배당도 보수도 없다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         from datetime import date as D
 
         def 시세(symbol, period, interval, market):
@@ -290,7 +291,7 @@ class Test벤치마크:
         2003년부터 재면, 더 긴 기간의 수익률과 견주는 셈이다.
         둘 다 맞는 수인데 비교만 틀린다 — 제일 알아채기 어렵다.
         (실제로 6040 이 277점, 내 것이 263점으로 나왔다.)"""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         from datetime import date as D
 
         def 시세(symbol, period, interval, market):
@@ -313,7 +314,7 @@ class Test벤치마크:
 
     def test_없음이면_안_돌린다(self, client, monkeypatch):
         """쓸데없이 시세를 더 받으면 그만큼 느려진다"""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         부른것 = []
 
         def 시세(symbol, period, interval, market):
@@ -327,7 +328,7 @@ class Test벤치마크:
 
     def test_벤치마크가_실패해도_내_결과는_나온다(self, client, monkeypatch):
         """견주는 것은 덤이다. 덤 때문에 본래 답까지 버리면 안 된다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 시세(symbol, period, interval, market):
             if symbol in ("SPY", "AGG"):
@@ -352,7 +353,7 @@ class Test거래비용_퍼센트:
         """0.1 을 그대로 엔진에 넣으면 수수료가 10% 가 된다 — 100배다.
         결과는 통째로 무너지는데 오류는 안 나므로 '왜 이렇게 손해지'
         만 남는다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들())
 
         r = client.post("/api/v1/backtest/portfolio", json=_몸(
@@ -364,7 +365,7 @@ class Test거래비용_퍼센트:
         assert d["costs_included"] is True
 
     def test_0_이면_안_넣은_것으로_적는다(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들())
         d = client.post("/api/v1/backtest/portfolio", json=_몸(
             [{"symbol": "AAA", "market": "US", "weight": 100}])).json()
@@ -373,7 +374,7 @@ class Test거래비용_퍼센트:
 
 class Test동일_비중:
     def test_적은_비중을_무시하고_똑같이_나눈다(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들())
         r = client.post("/api/v1/backtest/portfolio", json=_몸([
             {"symbol": "AAA", "market": "US", "weight": 90},
@@ -384,7 +385,7 @@ class Test동일_비중:
             f"동일 비중인데 {비중} 로 나왔다"
 
     def test_끄면_적은_대로_쓴다(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들())
         r = client.post("/api/v1/backtest/portfolio", json=_몸([
             {"symbol": "AAA", "market": "US", "weight": 90},
@@ -396,7 +397,7 @@ class Test동일_비중:
 class Test현금만_담아도_안_죽는다:
     def test_현금뿐이면_400(self, client, monkeypatch):
         """굴릴 것이 없다. 이자를 지어내느니 안 재는 편이 낫다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv",
                             lambda *a, **k: 봉들())
 
@@ -421,7 +422,8 @@ class Test실험_저장:
         빠진다. 요청 모형과 표를 맞대 본다 — 사람이 기억하는 것보다
         검사가 세는 편이 낫다."""
         import inspect
-        from app.api.routes.backtest import 자산배분요청, save_experiment
+        from app.api.routes.backtest.schemas import 자산배분요청
+        from app.api.routes.backtest.experiments import save_experiment
 
         """**설정이 아닌 칸**은 뺀다.
 
@@ -534,7 +536,7 @@ class Test심볼을_아무거나_못_넣는다:
     def test_실제로_쓰는_심볼은_막지_않는다(self, client, 좋은심볼, monkeypatch):
         """문지기가 너무 빡빡하면 지수(^GSPC)나 환율(USDKRW=X)을 못 쓴다.
         이 앱이 실제로 넣는 모양들은 다 통과해야 한다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들())
         r = client.post("/api/v1/backtest/run", json={
             "symbol": 좋은심볼, "market": "US",
@@ -550,7 +552,7 @@ class Test시세를_못_받아도_500_이_아니다:
         """감싸지 않으면 야후가 한 번 삐끗할 때마다 500 이 나가고,
         화면에는 '알 수 없는 오류' 만 뜬다. 종목 코드를 잘못 쳤는지
         서버가 고장 났는지 구분할 수가 없다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
 
         def 다터짐(*a, **k):
             raise RuntimeError("야후가 안 준다")
@@ -572,7 +574,7 @@ class Test유니버스_캐시_열쇠:
         넣으면 열쇠 하나가 2,852자였고, 조건을 조금만 바꿔도 완전히 다른
         열쇠가 5분씩 남았다 — 512MB 서버에서는 그 자체가 부담이다."""
         import inspect
-        from app.api.routes.backtest import run_universe_backtest
+        from app.api.routes.backtest.signals import run_universe_backtest
         소스 = inspect.getsource(run_universe_backtest)
         assert "hashlib" in 소스 and "universe_bt:" in 소스, \
             "캐시 열쇠를 줄이는 자리가 없다"
@@ -581,7 +583,7 @@ class Test유니버스_캐시_열쇠:
 
     def test_열쇠_길이를_실제로_잰다(self):
         import hashlib, json
-        from app.api.routes.backtest import UniverseBacktestRequest
+        from app.api.routes.backtest.schemas import UniverseBacktestRequest
         req = UniverseBacktestRequest(
             universe="CUSTOM", custom_symbols=[f"SYM{i}" for i in range(100)],
             market="US", start_date="2020-01-01", end_date="2021-01-01",
@@ -604,7 +606,7 @@ class Test못_잰_값이_순위를_망치지_않는다:
 
         손실이 없다는 것은 손익비가 무한대라는 뜻이므로 맨 앞이 맞다."""
         import inspect
-        from app.api.routes.backtest import run_universe_backtest
+        from app.api.routes.backtest.signals import run_universe_backtest
         소스 = inspect.getsource(run_universe_backtest)
         assert "or 0), reverse=" not in 소스, \
             "못 잰 값을 0 으로 뭉개고 있다 — 무손실 전략이 꼴찌가 된다"
@@ -648,7 +650,7 @@ class Test그냥_들고_있었으면:
         return 기본
 
     def test_견줄_값을_같이_준다(self, client, monkeypatch):
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들(700))
         d = client.post("/api/v1/backtest/run", json=self._몸()).json()
         assert d.get("buy_and_hold") is not None, "그냥 들고 있었을 때를 안 알려 준다"
@@ -658,7 +660,7 @@ class Test그냥_들고_있었으면:
     def test_오르기만_하는_자료면_들고_있는_쪽이_낫다(self, client, monkeypatch):
         """값이 계속 오르는데 중간에 팔면 그만큼 놓친다.
         그 사실이 숫자로 보여야 '내 전략이 나은가' 를 판단할 수 있다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들(700))
         팔기 = {"logic": "AND", "conditions": [
             {"indicator": "ROC_1", "operator": "<", "value": 999}]}   # 사자마자 판다
@@ -669,7 +671,7 @@ class Test그냥_들고_있었으면:
 
     def test_같은_수수료로_견준다(self, client, monkeypatch):
         """한쪽만 수수료를 떼면 견줄 수 없는 수가 된다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들(700))
         없이 = client.post("/api/v1/backtest/run", json=self._몸()).json()
         같이 = client.post("/api/v1/backtest/run", json=self._몸(cost_rate=1.0)).json()
@@ -678,7 +680,7 @@ class Test그냥_들고_있었으면:
 
     def test_견주기가_실패해도_본래_답은_나온다(self, client, monkeypatch):
         """덤 때문에 본래 답까지 버리면 안 된다."""
-        from app.api.routes import backtest as R
+        R = 한몸("app.api.routes.backtest")
         monkeypatch.setattr(R.yf_service, "get_ohlcv", lambda *a, **k: 봉들(700))
         원래 = R.backtest_engine.run
         부른횟수 = {"n": 0}
@@ -727,7 +729,7 @@ class Test저장한비중이그대로돌아온다:
     @pytest.fixture
     def 로그인한손님(self):
         """require_user 만 갈아 끼운다 — 진짜 로그인은 이 검사의 주제가 아니다."""
-        from app.api.routes.backtest import require_user, get_current_user
+        from app.core.deps import require_user, get_current_user
         from app.db.database import Base, engine
         from app.models.stock import PortfolioExperiment
 
@@ -831,7 +833,7 @@ class Test저장한비중이그대로돌아온다:
         """
         from app.models.stock import PortfolioExperiment
         from app.db.database import SessionLocal
-        from app.api.routes.backtest import get_db
+        from app.db.database import get_db
         c, uid = 로그인한손님
 
         s = SessionLocal()

@@ -193,7 +193,7 @@ class Test상태_노출:
         assert ts.kr_status()["degraded"] is True
 
     def test_관리자_화면이_이_값을_받는다(self):
-        from app.api.routes.admin import get_runtime
+        from app.api.routes.admin.system import get_runtime
         상태 = get_runtime(_=None)
         assert "kr_tickers" in 상태
         assert 상태["kr_tickers"]["builtin_count"] == len(ts.KR_TICKERS_BUILTIN)
@@ -456,7 +456,7 @@ class TestDB_저장_결과_노출:
         assert st["db_error"] and "권한 없음" in st["db_error"]
 
     def test_관리자_화면이_저장_상태를_받는다(self):
-        from app.api.routes.admin import get_runtime
+        from app.api.routes.admin.system import get_runtime
         kr = get_runtime(_=None)["kr_tickers"]
         assert "db_rows" in kr and "db_error" in kr
 

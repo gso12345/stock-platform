@@ -600,7 +600,7 @@ class Test종목_꼴:
 # ── 11) 서명 키 ───────────────────────────────────────────────
 class Test서명_키:
     def test_관리자_화면에_키_상태가_나온다(self):
-        from app.api.routes.admin import get_system
+        from app.api.routes.admin.system import get_system
         from app.core import security
         from app.core.config import settings
         d = get_system(_=None)

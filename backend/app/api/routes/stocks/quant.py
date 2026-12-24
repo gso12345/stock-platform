@@ -1,7 +1,7 @@
 """퀀트 점수와 가중치 — 사용자가 고른 지표로 점수를 낸다.
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
-공용 폴백·시한 처리는 _공용 에 있다.
+공용 폴백·시한 처리는 _common 에 있다.
 """
 import asyncio
 import re
@@ -15,10 +15,19 @@ from app.core.cache import cache
 from app.core.deps import get_current_user, require_user
 from app.db.database import get_db
 from app.models.stock import QuantScoreWeight
-from app.services.quant.quant_score import compute_quant_score, DEFAULT_WEIGHTS
+from app.services.quant.quant_score import DEFAULT_WEIGHTS, compute_quant_score
 
-from ._common import (_SYMBOL_PATTERN, _퀀트갱신중, _퀀트지표_뒤로미루기, DB에서, limiter, QMETRICS_TTL, router_새로,
-                  예산_쓰기, 퀀트지표_담기)
+from ._common import (
+    _SYMBOL_PATTERN,
+    DB에서,
+    QMETRICS_TTL,
+    _퀀트갱신중,
+    _퀀트지표_뒤로미루기,
+    limiter,
+    router_새로,
+    예산_쓰기,
+    퀀트지표_담기,
+)
 
 router = router_새로()
 
@@ -54,7 +63,7 @@ def _지표가_비었나(지표) -> bool:
 
 def _채우는중인가(symbol: str, market: str, ck: str) -> bool:
     """지금 뒤에서 이 종목 지표를 채우고 있나 — 퀀트 지표 배경 갱신, 또는 펀더멘털·재무제표 받기(다른 탭이 받는 중)"""
-    from app.services.fundamentals.fundamentals_service import 지표열쇠, 재무열쇠
+    from app.services.fundamentals.fundamentals_service import 재무열쇠, 지표열쇠
     return (ck in _퀀트갱신중 or fetchcache.받는중인가(지표열쇠(symbol, market))
             or fetchcache.받는중인가(재무열쇠(symbol, market)))
 

@@ -8,8 +8,10 @@
 import inspect
 import pytest
 
-from app.api.routes import community as C
 from app.models.community import Notification, UserProfile
+from helpers import 한몸
+
+C = 한몸("app.api.routes.community")
 
 
 class _FakeQuery:
@@ -105,12 +107,12 @@ class Test알림_설정:
 
     def test_설정_항목이_화면과_같은_여섯_가지다(self):
         # dm(1:1 메시지)은 알림 목록에 안 쌓이고 휴대폰 알림만 — 그래도 끌 수 있어야 한다
-        from app.api.routes.community import NotificationSettingsIn
+        from app.api.routes.community.schemas import NotificationSettingsIn
         assert set(C._NOTI_KINDS) == set(NotificationSettingsIn.model_fields)
         assert set(C._NOTI_KINDS) == {"comment", "reply", "post_like", "comment_like", "follow", "dm"}
 
     def test_설정_기본값은_모두_켜짐이다(self):
-        from app.api.routes.community import NotificationSettingsIn
+        from app.api.routes.community.schemas import NotificationSettingsIn
         s = NotificationSettingsIn()
         assert all(getattr(s, k) for k in C._NOTI_KINDS)
 
@@ -119,7 +121,7 @@ class Test알림_설정:
             assert "require_user" in inspect.getsource(getattr(C, 함수명))
 
     def test_설정_저장에도_요청_제한이_있다(self):
-        키 = "app.api.routes.community.update_notification_settings"
+        키 = "app.api.routes.community.notifications.update_notification_settings"
         assert C.limiter._route_limits.get(키), "설정 저장에 요청 제한이 없다"
 
 

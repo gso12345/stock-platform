@@ -15,6 +15,7 @@ import pytest
 
 
 from app.services import news_service as ns
+from helpers import 한몸
 
 
 def _fastapi있나() -> bool:
@@ -318,7 +319,7 @@ def test_예산초과_기록이_health_에도_남는다(monkeypatch):
 @pytest.mark.skipif(not _fastapi있나(), reason="이 환경에는 fastapi 가 없다")
 def test_관리자_응답에_쉬는곳이_들어간다(monkeypatch):
     초기화()
-    from app.api.routes import admin
+    admin = 한몸("app.api.routes.admin")
     이름 = ns.KR_FEEDS[0][0]
     ns._연속실패[이름] = 99
 
@@ -333,7 +334,7 @@ def test_관리자_응답에_쉬는곳이_들어간다(monkeypatch):
 @pytest.mark.skipif(not _fastapi있나(), reason="이 환경에는 fastapi 가 없다")
 def test_쉬는곳이_없으면_빈_목록(monkeypatch):
     초기화()
-    from app.api.routes import admin
+    admin = 한몸("app.api.routes.admin")
     monkeypatch.setattr("app.core.cache.cache.get_stale", lambda k: [])
     assert admin._news_status()["resting"] == []
 

@@ -14,6 +14,7 @@ from app.db.database import Base, engine, SessionLocal
 from app.models.user import User
 from app.models import stock as S
 from app.models.push import PushSubscription
+from helpers import 한몸
 
 
 모델들 = (S.BacktestResult, S.Strategy, S.PriceAlert, S.ScreeningPreset, S.QuantScoreWeight,
@@ -65,7 +66,7 @@ def 준비():
     관리자id = 관리자.id
     s.close()
 
-    from app.api.routes import admin as A
+    A = 한몸("app.api.routes.admin")
     class 관리자흉내:
         id = 관리자id
         is_admin = True

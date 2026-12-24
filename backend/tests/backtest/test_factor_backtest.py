@@ -18,8 +18,10 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.cache import cache
-from app.api.routes import backtest as R
 from app.services.backtest import factor_backtest as FB
+from helpers import 한몸
+
+R = 한몸("app.api.routes.backtest")
 
 API = "/api/v1/backtest/factor"
 

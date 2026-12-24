@@ -9,11 +9,11 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.api.routes import community as C
-from app.api.routes.community import (
-    PostCreate, PostUpdate, ProfileUpdate,
-    _validate_uploaded_image, _IMAGE_MAX_CHARS,
-)
+from app.api.routes.community.schemas import PostCreate, PostUpdate, ProfileUpdate
+from app.api.routes.community._common import _validate_uploaded_image, _IMAGE_MAX_CHARS
+from helpers import 원문, 한몸
+
+C = 한몸("app.api.routes.community")
 
 작은사진 = "data:image/jpeg;base64," + "A" * 200_000     # 화면이 실제로 만드는 크기
 # 상한이 터무니없이 커지면 아래에서 그 크기만큼 문자열을 만들다 테스트가 멈춘다.
@@ -72,7 +72,7 @@ class Test좋아요_조회:
     def test_목록은_좋아요_행을_통째로_읽지_않는다(self):
         # 좋아요 5천 개짜리 글이 한 페이지에 몇 개만 있어도 수만 행을 읽었다.
         # 화면에 필요한 건 '내가 눌렀는가' 한 줄뿐이다
-        전체 = inspect.getsource(C)
+        전체 = 원문("app.api.routes.community")
         assert "selectinload(StockPost.likes)" not in 전체
         assert "selectinload(StockComment.likes)" not in 전체
 

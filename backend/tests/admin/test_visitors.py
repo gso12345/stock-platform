@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core import activity as A
+from helpers import 한몸
 
 _크롬 = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 _삼성 = ("Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -202,7 +203,7 @@ class Test서버가_안_죽게:
 
 class Test관리자_화면에_나오는가:
     def test_stats_응답에_방문_요약이_실린다(self):
-        from app.api.routes import admin
+        admin = 한몸("app.api.routes.admin")
         import inspect
         본문 = inspect.getsource(admin.get_stats)
         assert "오늘_방문_요약" in 본문

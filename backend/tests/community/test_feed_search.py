@@ -18,8 +18,10 @@
 import inspect
 
 import pytest
+from helpers import 한몸
 
-from app.api.routes import community as C
+C = 한몸("app.api.routes.community")
+
 
 
 class Test사본에_담기는_것:

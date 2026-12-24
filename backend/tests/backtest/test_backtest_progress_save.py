@@ -18,9 +18,11 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.routes import backtest as R
 from app.core.cache import cache
 from app.main import app
+from helpers import 한몸
+
+R = 한몸("app.api.routes.backtest")
 
 늘삼 = {"logic": "AND", "conditions": [{"indicator": "PRICE", "operator": ">", "value": 0}]}
 안팜 = {"logic": "AND", "conditions": []}
@@ -238,7 +240,7 @@ class Test이름:
 
 @pytest.fixture
 def 로그인한손님():
-    from app.api.routes.backtest import require_user, get_current_user
+    from app.core.deps import require_user, get_current_user
 
     class 아무개:
         id = 876543
