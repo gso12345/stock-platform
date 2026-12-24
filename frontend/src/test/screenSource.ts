@@ -12,6 +12,7 @@ const 뿌리 = path.resolve(__dirname, "..");
 /** 화면 → 나눠 둔 조각(파일이나 폴더). 화면을 더 나누면 여기에도 적는다. src/__tests__/rules/screenSource.test.ts 가
  *  조각이 정말 있는지, 화면이 정말 쓰는지 본다 */
 export const 조각들: Record<string, string[]> = {
+  "pages/Backtest.tsx": ["components/backtest/signal", "hooks/backtest"],
   "pages/ChatRoom.tsx": [
     "components/dm/ChatHeader.tsx", "components/dm/MessageList.tsx", "components/dm/ChatBubble.tsx",
     "components/dm/ChatComposer.tsx",
