@@ -11,6 +11,7 @@ from app.services.market import share_counts as 주식수
 from app.services.market.foreign_cap import 국내_ADR
 
 from .cells import _글자, _먼저, _목록, _수
+from .columns import 물음칸, 성장칸, 흐름해수
 
 #: 1년 배당이 시세의 이만큼을 넘으면 안 쓴다 — 주식을 합치기 전의 값이거나 다른 돈이거나 특별 배당이다(GMEX 760%)
 배당_한도 = 0.5
@@ -65,7 +66,7 @@ def _재무_잇기(sec: pd.DataFrame | None, 야후: pd.DataFrame | None) -> pd.
         있는 = 있는.difference(둘다)
     if not len(있는):
         return sec
-    야후 = 야후.loc[있는].drop(columns=["at", "v"], errors="ignore")
+    야후 = 야후.loc[있는].drop(columns=["at", "v", "sector", "industry"], errors="ignore")
     return 야후 if sec is None else pd.concat([sec.drop(index=있는, errors="ignore"), 야후])
 
 
@@ -153,6 +154,38 @@ def _국내원주로(칸들: dict, idx: pd.Index, 원주줄들: dict, 환율표:
                                              for x in 줄.get("eps_hist") or []]
             칸("fin_currency", 글=True).at[adr] = "USD"
             칸("fin_fx", 글=True).at[adr] = "KRW"
+
+
+def 보통주(코드: str) -> str | None:
+    """국내 우선주(005935 · 00088K)의 보통주 코드(005930 · 000880), 우선주가 아니면 None — 국내 보통주의 코드는 0 으로 끝난다"""
+    return 코드[:-1] + "0" if len(코드) == 6 and 코드[-1] != "0" else None
+
+
+#: 회사 전체의 값이라 우선주도 보통주 줄의 것을 쓰는 칸(주당 값·시세에서 나오는 칸은 우선주 제 것)
+_회사칸 = ("revenue", "earnings", "fcf", "net_debt", "ps_ratio", "ev_ebitda", "roe", "roa", "operating_margin", "profit_margin",
+        "debt_ratio", "current_ratio", "rev_cagr_3y", "eps_cagr_3y", *성장칸, "_자본", "_ebitda", 물음칸, "fin_years", "rev_hist",
+        "eps_hist", "fin_currency", "fin_fx", "eps_basis", "_흐름끝",
+        *(f"_{머리}{i}" for 머리 in ("rev", "eps") for i in range(흐름해수)))
+#: 우선주 줄에 없으면 보통주 줄의 것 — 내년 예상 EPS 는 거의 같다(우선주가 배당을 조금 더 받을 뿐이다)
+_회사주당칸 = ("forward_eps", "forward_eps_growth")
+
+
+def _우선주_채움(칸들: dict, idx: pd.Index) -> None:
+    """국내 우선주 줄의 회사 값을 보통주 줄에서 — 우선주의 시가총액으로 회사 매출을 나누면 현대차우가 PSR 0.02배(보통주 0.47배)로
+    '가장 싼 종목' 앞자리에 섰다. 재무를 우선주마다 따로 묻지도 않는다"""
+    짝 = {s: 본 for s in idx if (본 := 보통주(s)) is not None and 본 in idx}
+    if not 짝:
+        return
+    우선, 보통 = list(짝), list(짝.values())
+    for 칸 in (*_회사칸, *_회사주당칸):
+        if (값 := 칸들.get(칸)) is None:
+            continue
+        새 = pd.Series(값.reindex(보통).to_numpy(), index=우선, dtype=값.dtype)
+        if 칸 in _회사주당칸:
+            제것 = 값.reindex(우선)
+            새 = 제것.where(제것.notna(), 새)
+        칸들[칸] = 값 = 값.copy()
+        값.loc[우선] = 새
 
 
 def _주당_주식수(sec: pd.DataFrame, idx: pd.Index, 가격: pd.Series, 시총: pd.Series) -> pd.Series:
@@ -255,13 +288,15 @@ ETF_작은시총, _ETF_회전 = 2e7, 0.3
 
 def _ETF_시총(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 거래량: pd.Series, 원천: dict) -> pd.Series:
     """해외 ETF 의 시가총액 = 네이버 목록의 주식 수 × 시세. 예전엔 종목별 야후 줄이 있는 몇십 곳만 채워졌고, 그 값(순자산)은
-    ETF 밖의 펀드까지 든 것이었다(VOO 1.7조 — ETF 는 1.05조 달러). 야후 것이 열 배를 넘으면 네이버의 주식 수가 틀린 것이다"""
+    ETF 밖의 펀드까지 든 것이었다(VOO 1.7조 — ETF 는 1.05조 달러). 야후 것이 열 배를 넘으면 네이버의 주식 수가 틀린 것이다.
+    둘 다 모르면 야후 묶음 호가의 순자산"""
+    순자산 = _수(원천.get("etf_info"), "net_assets", idx)
     주식수 = _수(원천.get("us_nv"), "shares", idx)
     if 주식수 is None:
-        return 시총
+        return _먼저(idx, 시총, 순자산)
     낸 = (주식수 * 가격.where(가격 > 0)).round()
     틀림 = (시총 > 낸 * 10) | ((낸 < ETF_작은시총) & (가격 * 거래량 > 낸 * _ETF_회전))
-    return _먼저(idx, 낸.where(~틀림), 시총)
+    return _먼저(idx, 낸.where(~틀림), 시총, 순자산)
 
 
 def _네이버배당(idx: pd.Index, 풍: pd.DataFrame, 기: pd.DataFrame, 원천: dict) -> pd.Series | None:

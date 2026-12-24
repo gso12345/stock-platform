@@ -829,8 +829,12 @@ class Test표_흐름:
             "BBB": {"revenue": 50.0, "fin_years": [2022, 2023, 2024, 2025], "rev_hist": [10, 20, 40, 50],
                     "eps_hist": [1.0, 1.0, 1.0, 1.0]},
             "CCC": {"revenue": 5.0}})
-        풍부 = [{"symbol": "BBB", "fin_years": [2023, 2024, 2025], "rev_hist": [1, 2, 3], "eps_hist": [0.1, 0.2, 0.3],
+        풍부 = [{"symbol": "BBB", "fin_years": [2022, 2023, 2024, 2025], "rev_hist": [None, 1, 2, 3],
+                 "eps_hist": [0.4, 0.1, 0.2, 0.3], "fin_currency": "USD"},
+                {"symbol": "DDD", "price": 10.0, "market_cap": 5.0, "fin_years": [2023, 2024, 2025], "rev_hist": [1, 2, 3],
                  "fin_currency": "USD"}]
+        sec.loc["BBB", "rev@2022"] = float("nan")
+        sec = pd.concat([sec, sec.loc[["AAA"]].rename(index={"AAA": "DDD"})])
         r = {x["symbol"]: x for x in 만들기("US", 기초, 풍부, {"us_sec": sec}).결과({}, "", "market_cap", True, 0, 9)[0]}
         a = r["AAA"]
         assert a["fin_years"] == [2022, 2023, 2024, 2025] and a["rev_hist"] == [20, 40, 80, 160]
@@ -838,9 +842,11 @@ class Test표_흐름:
         assert a["rev_cagr_3y"] == 100.0 and a["eps_cagr_3y"] == 100.0, "20 → 160 은 해마다 두 배"
         assert a["fin_currency"] == "USD"
         b = r["BBB"]
-        assert b["fin_years"] == [2023, 2024, 2025] and b["rev_hist"] == [1, 2, 3], "야후 흐름이 있으면 그 한 벌"
+        assert b["fin_years"] == [2022, 2023, 2024, 2025] and b["rev_hist"] == [None, 1, 2, 3], "똑같이 찼으면 야후 흐름 한 벌"
         assert "rev_cagr_3y" not in b and b["fin_currency"] == "USD", "SEC 의 성장률을 야후 막대에 섞지 않는다"
         assert "fin_years" not in r["CCC"] and "fin_currency" not in r["CCC"]
+        assert r["DDD"]["rev_hist"] == [20, 40, 80, 160] and r["DDD"]["eps_cagr_3y"] == 100.0, \
+            "야후 줄이 덜 찼으면(국내 줄에는 EPS 흐름이 없다) 더 찬 원천의 한 벌"
 
     def test_장부_돈이_다른_야후_흐름보다_달러로_바꾼_SEC_흐름이_먼저(self):
         """야후 흐름이 제 나라 돈인데 원천(달러로 바꾸고 ADR 1주로 맞춘 것)에도 있으면 원천의 것.
@@ -1209,6 +1215,14 @@ def 원천켜기(monkeypatch):
             s: {"rsi": 33.0, "high_52w": 20.0, "at": time.time()} for s in 심볼들},
         "국내_시세흐름": lambda 거래소: 부름.append(("krpx", sorted(거래소))) or {
             c: {"rsi": 44.0, "return_1y": 12.0, "at": time.time()} for c in 거래소},
+        "미국_베타": lambda 심볼들: {s: {"beta": 1.1, "months": 60} for s in 심볼들},
+        "국내_베타": lambda 거래소: {c: {"beta": 0.9, "months": 60} for c in 거래소},
+        "야후_연간재무": lambda 심볼들: 부름.append(("fin", list(심볼들))) or {},
+        "국내_연간재무": lambda 거래소: 부름.append(("krfin", sorted(거래소))) or {},
+        "미국_업종": lambda 심볼들: {},
+        "미국_묶음호가": lambda 심볼들: 부름.append(("q", list(심볼들))) or {},
+        "미국_ETF정보": lambda 심볼들: {},
+        "국내_ETF정보": lambda 코드들: {},
         "미국_SEC": lambda: 부름.append("sec") or {"at": time.time(), "year": 2025, "v": sources.SEC_판, "rows": {"AAA": {
             "eps": 4.0, "fin_years": [2024, 2025], "rev_hist": [10, 20], "eps_hist": [3.0, 4.0]}}},
         "미국_한글이름": lambda: 부름.append("ko") or {"at": time.time(), "rows": {"AAA": "에이"}},
@@ -1357,6 +1371,8 @@ class Test원천:
         """몇백 곳씩 몇 분마다 받는다 — 받을 때마다 수천 곳을 통째로 DB 에 쓰지 않는다"""
         남김: list = []
         monkeypatch.setattr(store, "남기기", lambda 열쇠, 값: 남김.append(열쇠) or True)
+        for 칸 in ("kr_naver", "us_px"):
+            monkeypatch.setitem(S._원천, 칸, pd.DataFrame({"at": [1.0]}, index=["AAA"]))
         S._쌓임["kr_naver"] = [S._남길수 - 1, time.time()]
         S._남기기("kr_naver", {"rows": {}})
         assert 남김 == []
@@ -1641,9 +1657,10 @@ class Test한종목_원천:
         가짜시장["기초"] = [{"symbol": s, "price": 1.0, "market_cap": c} for s, c in (("AAA", 3.0), ("BBB", 2.0), ("CCC", 1.0))]
         S.표("KR")
         지금 = time.time()
-        S._원천["kr_naver_rows"] = {"AAA": {"per": 9.0, "at": 지금},                       # 옛 판(연간 실적 없음)
-                                   "BBB": {"per": 8.0, "at": 지금, "v": sources.네이버_판},  # 새 판 — 건너뛴다
-                                   "CCC": {"per": 7.0, "at": 지금 - S.네이버_수명 - 1, "v": sources.네이버_판}}
+        S._원천["kr_naver"] = 원천표("kr_naver", {
+            "AAA": {"per": 9.0, "at": 지금},                       # 옛 판(연간 실적 없음)
+            "BBB": {"per": 8.0, "at": 지금, "v": sources.네이버_판},  # 새 판 — 건너뛴다
+            "CCC": {"per": 7.0, "at": 지금 - S.네이버_수명 - 1, "v": sources.네이버_판}})
         assert S._돌아가며_받기("kr_naver")["rows"]["AAA"]["v"] == sources.네이버_판
         assert [x[1] for x in 원천켜기 if isinstance(x, tuple) and x[0] == "naver"][-1] == ["AAA", "CCC"]
 
@@ -1710,6 +1727,7 @@ class Test한종목_원천:
         S._표판["US"] = S._풍부("US")[1]
         monkeypatch.setitem(S._표, "KR", 만들기("KR", [], []))
         monkeypatch.setattr(sources, "야후_연간재무", lambda 심볼들: {})
+        S._넣기("us_q", {"rows": {s: {"at": 지금, "v": sources.호가_판} for s in ("묵음", "없음", "옛판", "새것")}}, 지금)
         S.원천_돌리기(빈것만=True)
         _원천_끝까지()
         assert 원천켜기 == [("px", ["없음", "옛판"])], "못 받은 종목과 옛 받는 법으로 받은 종목만"

@@ -349,7 +349,9 @@ class TestETF탭:
                            {"symbol": "069500", "market": "KR", "price": 1.0, "market_cap": 2.0},
                            {"symbol": "0091C0", "market": "KR", "price": 1.0, "market_cap": 1.0}], [])
         monkeypatch.setitem(S._표, "ETF", 표)
-        monkeypatch.setitem(S._원천, "etf_px_rows", {})
+        monkeypatch.setitem(S._원천, "etf_px", None)
+        monkeypatch.setattr(sources, "국내_베타", lambda 거래소: {c: {"beta": 1.0, "months": 40} for c in 거래소})
+        monkeypatch.setattr(sources, "미국_베타", lambda 심볼들: {})
         물음 = {}
         monkeypatch.setattr(sources, "국내_시세흐름", lambda 거래소: 물음.update(국내=dict(거래소)) or {
             c: {"rsi": 40.0, "at": time.time()} for c in 거래소})
@@ -358,6 +360,7 @@ class TestETF탭:
         받음 = S._돌아가며_받기("etf_px")
         assert 물음 == {"국내": {"069500": "KOSPI", "0091C0": "KOSPI"}, "미국": ["SPY"]}
         assert set(받음["rows"]) == {"SPY", "069500", "0091C0"}
+        assert 받음["rows"]["069500"]["beta"] == 1.0 and "beta" not in 받음["rows"]["SPY"], "베타도 같이 — 못 받으면 비운다"
 
     def test_ETF_표는_미리_짓지_않고_있을_때만_원천을_돌린다(self, monkeypatch):
         지음, 챙김 = [], []

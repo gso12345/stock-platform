@@ -427,6 +427,7 @@ class Test_돌아가며_받기:
     def _준비(self, monkeypatch, 물음, 못받음=()):
         monkeypatch.setattr(sources, "야후_연간재무", lambda 심볼들: 물음.append(list(심볼들)) or {
             s: _줄(at=time.time()) for s in 심볼들 if s not in 못받음})
+        monkeypatch.setattr(sources, "미국_업종", lambda 심볼들: {})
         기초 = [{"symbol": s, "price": 10.0, "market_cap": m, "name_en": 이름, "country": "Germany"} for s, m, 이름 in (
             ("AAPL", 9e12, "Apple"), ("SAP", 3e11, "SAP SE"), ("NVO", 2e11, "Novo Nordisk"), ("SKHY", 1.5e11, "SK hynix"),
             ("ASML", 1.2e11, "ASML"), ("SONY", 1e11, "Sony"), ("BAC-PL", 9e10, "Bank of America 7.25% Preferred Stock"),
@@ -445,7 +446,8 @@ class Test_돌아가며_받기:
         monkeypatch.setattr(sources, "최근값만", lambda 줄: {"earnings_now": 줄["earnings"]})
         값 = S._돌아가며_받기("us_fin")
         assert 물음 == [["AAPL", "SAP", "NVO", "ASML", "SONY", "KB"]], "상위 다섯은 있어도, 그 밖은 빈 곳만(우선주·국내 ADR 은 빼고)"
-        assert set(값["rows"]["AAPL"]) == {"earnings_now", "at", "v"}, "SEC 에 있는 회사는 최근 값만 든다(메모리)"
+        assert set(값["rows"]["AAPL"]) == {"earnings_now", "fin_years", "rev_hist", "ni_hist", "at", "v"}, \
+            "SEC 에 있는 회사는 최근 값과 네 해 흐름만 든다(메모리)"
         assert "rev_hist" in 값["rows"]["ASML"] and "rev_hist" in 값["rows"]["SAP"], "SEC 에 없는 회사는 통째로"
 
     def test_빈_회사만_시가총액_큰_것부터(self, monkeypatch, 서비스):
@@ -463,7 +465,7 @@ class Test_돌아가며_받기:
         S._넣기("us_fin", S._돌아가며_받기("us_fin"), time.time())
         S._표["US"] = 만들기("US", [{"symbol": "SAP", "price": 10.0, "market_cap": 3e11}], [], S._원천_모음())
         assert S._표["US"].한줄("SAP")["revenue"] and S._돌아가며_받기("us_fin") is None
-        S._원천["us_fin_rows"]["SAP"]["at"] -= S.재무_수명
+        S._원천["us_fin"].loc["SAP", "at"] -= S.재무_수명
         S._돌아가며_받기("us_fin")
         assert 물음[-1] == ["SAP"], "제가 채운 값 때문에 '이미 찬 곳' 으로 보고 다시는 안 물으면 안 된다"
 

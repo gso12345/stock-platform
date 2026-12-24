@@ -1,29 +1,60 @@
 """스크리닝 원천 — 전 종목을 한 번에(또는 조금씩 돌아가며) 주는 곳들. 받기만 한다 — 언제 받을지는
-service 가 정한다. 모두 {"at": 받은 때, "rows": {종목: {칸: 값}}} 꼴로 돌려주고(남길 때도 이 꼴),
-못 받으면 None. 관리자 화면(시스템 → 바깥 원천)에 이름마다 성공·실패가 남는다 — 운영에서 어느 원천이
-되는지는 거기서 본다(검사 환경은 바깥에 못 나가서 실제 응답을 여기서 확인할 수 없었다).
+service 가 정한다. 통째로 받는 것은 {"at": 받은 때, "rows": {종목: {칸: 값}}} 꼴로(못 받으면 None), 돌아가며 받는 것은
+{종목: {칸: 값, "at": 받은 때}} 로 돌려준다. 관리자 화면(시스템 → 바깥 원천)에 이름마다 성공·실패가 남는다 — 운영에서
+어느 원천이 되는지는 거기서 본다(검사 환경은 바깥에 못 나가서 실제 응답을 여기서 확인할 수 없었다).
+
+여기 있는 것은 KRX·GitHub·네이버·DART·SEC·환율이고, 나머지는 갈래마다 파일이 따로 있다. service 는 모두 sources 를 거쳐 부른다:
+  prices      1년 시세의 지표와 베타(야후 spark · 네이버 차트)
+  statements  야후 연간 재무(해외·국내)
+  quotes      예상 EPS·배당·ETF 총보수(야후 묶음 호가 · 네이버), 업종(야후 검색)
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date
 
 from app.core import health
-from app.core.cpu import 낮은_우선순위
+from app.services.screening.prices import (  # noqa: F401 — service·검사가 sources 를 거쳐 부른다
+    국내_베타,
+    국내_시세흐름,
+    미국_베타,
+    미국_시세흐름,
+    시세_판,
+    시세흐름_지표,
+    야후꼬리,
+    이름_국내시세,
+    이름_베타,
+    이름_시세,
+    일년_최소거래일,
+)
+from app.services.screening.quotes import (  # noqa: F401
+    ETF정보_판,
+    국내_ETF정보,
+    미국_ETF정보,
+    미국_묶음호가,
+    미국_업종,
+    이름_호가,
+    호가_판,
+)
+from app.services.screening.statements import (  # noqa: F401
+    국내_연간재무,
+    야후_연간재무,
+    야후재무_판,
+    연간재무_줄,
+    이름_국내재무,
+    이름_야후재무,
+    최근값만,
+)
 
 log = logging.getLogger(__name__)
 
 이름_KRX = "스크리닝 · 국내 지표(KRX)"
 이름_깃헙 = "스크리닝 · 국내 산업·수익률(GitHub)"
 이름_네이버 = "스크리닝 · 국내 지표(네이버 종목별)"
-이름_시세 = "스크리닝 · 해외 52주·수익률(야후 1년 시세)"
-이름_국내시세 = "스크리닝 · 국내 1년 수익률·RSI(야후 1년 시세)"
 이름_DART = "스크리닝 · 국내 재무(DART)"
 이름_SEC = "스크리닝 · 미국 재무(SEC)"
-이름_야후재무 = "스크리닝 · 해외 회사 연간 재무(야후)"
 이름_한글 = "스크리닝 · 해외 한글 이름(네이버)"
 이름_환율 = "스크리닝 · 해외 회사 장부 돈 환율(야후 시세)"
 이름_국내ETF = "스크리닝 · 국내 ETF 목록(네이버)"
@@ -35,16 +66,6 @@ SEC_판 = 2
 #: 3(2026-12): 네이버가 EPS·BPS·예상 EPS 를 '31,809원' 처럼 '원' 을 붙여 줘서 못 읽던 것을 읽는다(price_fetcher._parse_kr_num)
 #: — 옛 판 줄은 그 칸들이 비어 있다
 네이버_판 = 3
-#: 1년 시세 줄의 판 — 6개월 수익률·200일선 이격도·변동성이 붙은 줄(퀀트 점수가 전 종목 분포로 쓴다). 국내 1년
-#: 수익률도 이 판부터 나온다(아래 일년_최소거래일). 옛 판 줄은 받은 지 20시간이 안 됐어도 먼저 다시 받는다
-시세_판 = 2
-#: 야후 재무 줄의 판. 2 — 최근 분기의 주식 수·전체 자본(남의 몫까지)을 같이 받고, SEC 에 있는 회사도 받는다
-야후재무_판 = 2
-#: 1년 수익률을 '받은 첫날 대비' 로 낼 만큼 긴가(거래일). 받는 기간(1y)이 1년이라 첫날이 곧 1년 전이다 — 상장한 지
-#: 1년이 안 된 종목만 첫날이 상장일이라 거른다. 예전엔 245 였는데 국내 증시는 휴장일이 많아 1년 거래일이 244일
-#: 안팎이다(2026년: 평일 261 − 휴장 17). 그래서 국내 주식은 거의 다 1년 수익률이 비었고, 퀀트의 12-1 모멘텀을
-#: 주요 종목 281곳끼리만 견줬다(운영 확인)
-일년_최소거래일 = 235
 
 #: 미국에 상장한 해외 회사(ADR·20-F)가 장부를 쓰는 돈 — 그 재무를 달러로 바꾼다(TSMC 대만 달러, ASML 유로 …)
 장부돈들 = ("TWD", "EUR", "JPY", "CNY", "KRW", "GBP", "DKK", "CHF", "INR", "BRL", "CAD", "AUD", "HKD", "SEK",
@@ -298,69 +319,6 @@ def 국내_네이버(코드들: list[str], 동시: int = 4) -> dict[str, dict]:
     return out
 
 
-def 시세흐름_지표(종가들: list[float]) -> dict:
-    """일별 종가(오래된 날부터, 1년 남짓) → 52주 고저·1/3/6/12개월 수익률·RSI(14)·200일선 이격도·연환산 변동성.
-    거래일로 센다(21·63·126·252일). 200일선·변동성은 퀀트 점수가 한 종목을 매길 때와 같은 셈
-    (quant_score.compute_momentum_volatility) — 전 종목 분포와 한 종목의 값이 같은 정의여야 견줄 수 있다"""
-    if len(종가들) < 15:
-        return {}
-    import pandas as pd
-
-    from app.services.market.yf_service.screening_row import _rsi14
-    from app.services.quant.quant_score import compute_momentum_volatility
-    끝 = 종가들[-1]
-    일년 = 종가들[-252:]
-    out = {"high_52w": round(max(일년), 4), "low_52w": round(min(일년), 4), "rsi": _rsi14(pd.Series(종가들))}
-    for 칸, 날 in (("return_1m", 21), ("return_3m", 63), ("return_6m", 126), ("return_1y", 252)):
-        자리 = len(종가들) - 1 - 날
-        if 칸 == "return_1y" and 자리 < 0 and len(종가들) >= 일년_최소거래일:
-            자리 = 0                                   # 휴장일만큼 모자란 1년 — 첫날로
-        if 자리 >= 0 and 종가들[자리] > 0:
-            out[칸] = round((끝 / 종가들[자리] - 1) * 100, 2)
-    셈 = compute_momentum_volatility(list(종가들))
-    for 칸 in ("ma200_dev", "volatility"):
-        if 셈.get(칸) is not None:
-            out[칸] = 셈[칸]
-    return {k: v for k, v in out.items() if v is not None}
-
-
-def _시세흐름(심볼들: list[str], 이름: str) -> dict[str, dict]:
-    """야후 종목들의 1년 일별 종가(spark) → {야후 종목: {52주 고저·수익률·RSI, "at"}} — 받은 것만"""
-    if not 심볼들:
-        return {}
-    from app.services.market.price_fetcher import fetch_yf_closes
-    시작 = time.time()
-    try:
-        받음 = asyncio.run(fetch_yf_closes(심볼들))
-    except Exception as e:
-        health.record_fail(이름, f"{type(e).__name__}")
-        return {}
-    지금 = time.time()
-    out = {s: {**지표, "at": 지금} for s, v in 받음.items() if (지표 := 시세흐름_지표(v))}
-    if out:
-        health.record_ok(이름, _재기(시작), f"{len(out)}/{len(심볼들)}종목")
-    else:
-        health.record_fail(이름, f"{len(심볼들)}종목 중 하나도 못 받음(spark 가 막혔거나 쉬는 중)")
-    return out
-
-
-def 미국_시세흐름(심볼들: list[str]) -> dict[str, dict]:
-    """미국 종목들의 1년 시세 → {종목: {52주 고저·수익률·RSI, "at"}}. 주요 500여 곳 밖의 전 종목은 종목별 야후 줄이
-    없어 52주 고점 대비·수익률·RSI 가 비었다 — service 가 시가총액 큰 것부터 나눠 부른다"""
-    return _시세흐름(심볼들, 이름_시세)
-
-
-#: 국내 거래소 → 야후 종목 꼬리. 코넥스는 야후에 없다
-야후꼬리 = {"KOSPI": ".KS", "KOSDAQ": ".KQ"}
-
-
-def 국내_시세흐름(거래소: dict[str, str]) -> dict[str, dict]:
-    """국내 종목들(코드 → KOSPI·KOSDAQ)의 1년 시세(야후 005930.KS·247540.KQ) → {코드: {52주 고저·수익률·RSI, "at"}}.
-    KRX 가 로그인을 요구한 뒤로 1년 수익률·RSI 는 주요 종목(야후 줄)에만 있었다(GitHub 에는 1년 전 표가 없다)"""
-    야후 = {f"{c}{야후꼬리[x]}": c for c, x in 거래소.items() if x in 야후꼬리}
-    return {야후[s]: v for s, v in _시세흐름(list(야후), 이름_국내시세).items() if s in 야후}
-
-
 #: 네이버 국내 ETF 목록 — 한 번에 국내 상장 ETF 전부(1,200곳 남짓)
 NAVER_ETF = "https://finance.naver.com/api/sise/etfItemList.nhn"
 
@@ -482,137 +440,6 @@ def 미국_SEC() -> dict | None:
     health.record_ok(이름_SEC, _재기(시작), f"{len(줄들):,}종목(해외 {해외:,}) · {해}년"
                      + ("" if 달러 else " · 환율을 못 받아 자기 나라 돈으로 적는 회사는 빠짐"))
     return {"at": time.time(), "year": 해, "rows": 줄들, "v": SEC_판}
-
-
-#: 표의 칸 → 야후 재무의 항목들(앞의 것이 먼저). 벌고 쓴 돈(흐름)과 쌓인 돈(잔액)
-_야후흐름칸 = {
-    "revenue": ("TotalRevenue", "OperatingRevenue"),
-    "earnings": ("NetIncomeCommonStockholders", "NetIncome"),
-    "op_income": ("OperatingIncome", "TotalOperatingIncomeAsReported"),
-    "ocf": ("OperatingCashFlow",), "capex": ("CapitalExpenditure",),
-    "dividends": ("CommonStockDividendPaid", "CashDividendsPaid"),
-}
-_야후잔액칸 = {
-    "equity": ("CommonStockEquity", "StockholdersEquity"),
-    "liabilities": ("TotalLiabilitiesNetMinorityInterest",), "assets": ("TotalAssets",),
-    #: 남의 몫(비지배지분)까지 든 자본, 그때의 주식 수 — 주당 값을 낼 주식 수를 고르는 데 쓴다(table._주당_주식수)
-    "equity_all": ("TotalEquityGrossMinorityInterest",), "shares": ("OrdinarySharesNumber", "ShareIssued"),
-}
-
-
-def _야후항목들(앞: str, 칸들: dict) -> list[str]:
-    return [앞 + 이름 for 이름들 in 칸들.values() for 이름 in 이름들]
-
-
-#: 요청 하나로 받는 항목 — 연간 모두, 최근 1년(trailing)의 흐름, 분기의 잔액. 총비용은 총매출을 되살릴 때 쓴다(야후재무._모으기)
-_야후재무항목 = (*_야후항목들("annual", {**_야후흐름칸, **_야후잔액칸}), "annualTotalExpenses",
-            *_야후항목들("trailing", _야후흐름칸), "trailingTotalExpenses", *_야후항목들("quarterly", _야후잔액칸))
-#: 마지막 회계연도가 이보다 오래됐으면(날) 재무제표를 더 안 내는 회사다 — 몇 해 묵은 이익으로 PER 을 내지 않는다
-_재무_묵음 = 800
-#: SEC 에 연간 재무가 있는 회사는 이보다 새 값이 있을 때만 야후 것을 얹는다(날) — 더 묵었으면 SEC 의 지난해와 다를 게 없다
-_최근_묵음 = 300
-
-
-def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
-    """야후 재무 값(골라받기 — {항목: {기간 끝: (값, 돈)}}) → SEC 줄과 같은 꼴(달러로, 지금 환율). 매출도 순이익도 없으면(펀드·
-    우선주) 빈 것. 환율을 못 받으면 예외 — 틀린 돈으로 적느니 다음에 다시 묻는다.
-
-    마지막 회계연도 뒤의 최근 1년 실적·최근 분기 재무상태가 있으면 '…_now' 칸에 따로 넣는다. 표는 그것으로 PER·PBR 을 낸다 —
-    종목 상세(야후)와 같은 기준이고, 지난해 이익이 거의 없던 회사가 PER 2,100배(BP — 최근 1년으로는 12.7배)로 서지 않는다.
-    성장률·흐름은 회계연도끼리 견준다.
-    EPS 는 안 넣는다 — 원주 1주의 값이라 ADR 1주와 다르다. 표가 순이익 × 시세 ÷ 시가총액으로 낸다(table._시세주_EPS)"""
-    from app.services.market import yahoo_financials as 야후재무
-    배들: dict[str | None, float] = {}                 # 돈 → 달러(장부 돈을 바꾼 회사는 해마다 다르다)
-
-    def 칸별(앞: str, 칸들: dict) -> dict[str, dict]:
-        """{칸: {기간 끝: (값, 돈)}} — 앞의 항목이 덮는다"""
-        return {칸: {날: 짝 for 이름 in reversed(이름들) for 날, 짝 in (값들.get(앞 + 이름) or {}).items()}
-                for 칸, 이름들 in 칸들.items()}
-
-    def 달러(표: dict, 칸: str, 날: str) -> float | None:
-        if (짝 := 표.get(칸, {}).get(날)) is None:
-            return None
-        v, 돈 = 짝
-        if 칸 == "shares":
-            return round(v)                             # 주식 수 — 돈 이름이 같이 오지만 돈이 아니다
-        if 돈 not in 배들:
-            if (배 := 야후재무.환율(돈, "USD")) is None:
-                raise OSError(f"환율을 못 받았다: {돈}")
-            배들[돈] = 배
-        v = round(v * 배들[돈])
-        return abs(v) if 칸 in ("capex", "dividends") else v       # 나간 돈이라 음수로 온다 — SEC 는 양수로 적는다
-
-    해표 = 칸별("annual", {**_야후흐름칸, **_야후잔액칸})
-    해들 = sorted({*해표["revenue"], *해표["earnings"]})[-4:]
-    if not 해들 or date.fromisoformat(해들[-1]) < (오늘 or date.today()) - timedelta(days=_재무_묵음):
-        return {}
-    끝 = 해들[-1]
-    #: 52·53주로 세는 회사는 한 해가 1월 초에 끝나기도 한다(2026-01-03 → 2025년)
-    햇수들 = [(date.fromisoformat(날) - timedelta(days=7)).year for 날 in 해들]
-    줄: dict = {칸: v for 칸 in 해표 if (v := 달러(해표, 칸, 끝)) is not None}
-    if 햇수들[-2:-1] == [햇수들[-1] - 1]:              # 바로 앞 해가 비면 두 해 성장이 '전년 대비' 가 된다
-        줄.update({f"{칸}_prev": v for 칸 in ("earnings", "op_income") if (v := 달러(해표, 칸, 해들[-2])) is not None})
-    줄.update(fin_year=햇수들[-1], fin_years=햇수들, foreign=1.0,
-             rev_hist=[달러(해표, "revenue", 날) for 날 in 해들], ni_hist=[달러(해표, "earnings", 날) for 날 in 해들])
-    if (돈 := next(칸들[끝][1] for 칸들 in (해표["revenue"], 해표["earnings"]) if 끝 in 칸들)) not in (None, "USD"):
-        줄["fin_fx"] = 돈
-
-    # 마지막 회계연도 뒤의 값 — 한 때의 것끼리만(매출만 최근 1년이고 순이익은 지난해면 이익률이 어긋난다)
-    줄["fin_end"] = int(끝.replace("-", ""))
-    for 표, 있어야 in ((칸별("trailing", _야후흐름칸), [칸 for 칸 in ("revenue", "earnings") if 칸 in 줄]),
-                    (칸별("quarterly", _야후잔액칸), ["equity"])):
-        때들 = set.intersection(*({날 for 날 in 표[칸] if 날 > 끝} for 칸 in 있어야))
-        새 = {칸: v for 칸 in 표 if (v := 달러(표, 칸, max(때들))) is not None} if 때들 else {}
-        if "revenue" in 새 or "earnings" in 새:
-            줄["fin_end"] = int(max(때들).replace("-", ""))
-        if ("ocf" in 새) != ("capex" in 새):            # 잉여현금흐름은 둘의 차다
-            새.pop("ocf", None), 새.pop("capex", None)
-        줄.update({f"{칸}_now": v for 칸, v in 새.items()})
-    return 줄
-
-
-def 최근값만(줄: dict, 오늘: date | None = None) -> dict:
-    """SEC 에 연간 재무가 있는 회사의 야후 줄에서 가장 최근 값만 → {칸_now: 값, 장부가 달러가 아니면 "fin_fx": 그 돈}. 해마다의
-    값·성장률은 SEC 것을 쓰니 들고 있지 않는다(3천 줄이면 몇 MB). 야후의 마지막 값이 묵었으면 빈 것 — SEC 의 지난해를 쓴다"""
-    끝 = 줄.get("fin_end")
-    if not 끝 or date(끝 // 10000, 끝 // 100 % 100, 끝 % 100) < (오늘 or date.today()) - timedelta(days=_최근_묵음):
-        return {}
-    값 = {f"{칸}_now": v for 칸 in (*_야후흐름칸, *_야후잔액칸) if (v := 줄.get(f"{칸}_now", 줄.get(칸))) is not None}
-    return {**값, "fin_fx": 줄["fin_fx"]} if 값 and 줄.get("fin_fx") else 값
-
-
-def 야후_연간재무(심볼들: list[str], 동시: int = 3) -> dict[str, dict]:
-    """SEC 에 연간 재무가 없는 종목 → {종목: {**연간재무_줄, "at"}} — 받은 것만(재무제표가 없는 종목은 "at" 만).
-
-    국제회계기준으로 적는 해외 회사(SAP·노보노디스크·소니·HSBC·셸 …)가 그렇다 — SEC 의 묶음 자료(frames)에는 미국 회계기준만
-    있다. 그래서 스크리닝 해외 상위 2천 곳 가운데 해외 회사 387곳의 절반(204곳)이 PER·PBR 도 매출도 비어 있었다(운영 확인
-    2026-12-24; 사용자: "스크리닝 지표가 아예 안나오는 종목이 있어"). 재무제표 탭과 같은 곳에 종목마다 요청 하나로
-    묻는다 — service 가 시가총액 큰 것부터 나눠 부른다. 처음 열 곳이 다 막히면 그만 묻는다"""
-    from app.services.market import yahoo_financials as 야후재무
-    시작, out, 까닭 = time.time(), {}, ""
-
-    def 하나(s: str):
-        try:
-            return 연간재무_줄(야후재무.골라받기(s, _야후재무항목))
-        except Exception as e:
-            return e
-
-    with ThreadPoolExecutor(max_workers=동시, thread_name_prefix="yf-fin", initializer=낮은_우선순위) as 일꾼:
-        for i in range(0, len(심볼들), 10):
-            묶음 = 심볼들[i:i + 10]
-            for s, 줄 in zip(묶음, 일꾼.map(하나, 묶음)):
-                if isinstance(줄, dict):
-                    out[s] = {**줄, "at": time.time()}
-                else:
-                    까닭 = f"{type(줄).__name__} {줄}"[:80]
-            if not out:
-                break
-    if out:
-        health.record_ok(이름_야후재무, _재기(시작), f"{len(out)}/{len(심볼들)}종목 · 재무제표 있음 "
-                                            f"{sum('foreign' in v for v in out.values())}")
-    elif 심볼들:
-        health.record_fail(이름_야후재무, f"{len(심볼들)}종목 중 하나도 못 받음 — {까닭}")
-    return out
 
 
 def 환율들(돈들: tuple[str, ...] = 장부돈들) -> dict | None:

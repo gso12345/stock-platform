@@ -23,8 +23,8 @@
 """
 from .build import 만들기
 from .columns import 업종_한글, 최근칸
-from .corrections import EPS_어긋남, 재무있음, 주식수_고침, 주식수_채움
-from .history import 원천표
+from .corrections import EPS_어긋남, 보통주, 재무있음, 주식수_고침, 주식수_채움
+from .history import 덮어쓴표, 원천표
 from .table import 스크리닝표
 
-__all__ = ["최근칸", "업종_한글", "원천표", "EPS_어긋남", "재무있음", "주식수_고침", "주식수_채움", "스크리닝표", "만들기"]
+__all__ = ["최근칸", "업종_한글", "덮어쓴표", "원천표", "EPS_어긋남", "보통주", "재무있음", "주식수_고침", "주식수_채움", "스크리닝표", "만들기"]

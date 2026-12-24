@@ -11,7 +11,13 @@
 from .fx import get_eurkrw, get_usdkrw
 from .krx_index import fetch_pykrx_index, fetch_pykrx_index_ohlcv
 from .naver_index import fetch_naver_index_ohlcv, fetch_naver_indices, 지수쉼표
-from .naver_stocks import NAVER_HEADERS, fetch_naver_prices_light, fetch_naver_stock, fetch_naver_stocks
+from .naver_stocks import (
+    NAVER_HEADERS,
+    fetch_naver_closes,
+    fetch_naver_prices_light,
+    fetch_naver_stock,
+    fetch_naver_stocks,
+)
 from .yahoo_quotes import (
     fetch_yf_index_quotes,
     fetch_yf_quote_extended,
@@ -21,7 +27,7 @@ from .yahoo_quotes import (
 from .yahoo_spark import fetch_yf_closes, 날짜종가들_읽기
 
 __all__ = [
-    "NAVER_HEADERS", "fetch_naver_stock", "fetch_naver_prices_light", "fetch_naver_stocks", "지수쉼표",
+    "NAVER_HEADERS", "fetch_naver_stock", "fetch_naver_prices_light", "fetch_naver_stocks", "fetch_naver_closes", "지수쉼표",
     "fetch_naver_indices", "fetch_naver_index_ohlcv", "fetch_pykrx_index", "fetch_pykrx_index_ohlcv", "날짜종가들_읽기",
     "fetch_yf_closes", "fetch_yf_quotes", "fetch_yf_quote_extended", "fetch_yf_index_quotes",
     "fetch_yf_quotes_with_fallback", "get_usdkrw", "get_eurkrw",
