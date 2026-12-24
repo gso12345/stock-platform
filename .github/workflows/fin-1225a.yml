@@ -1,0 +1,35 @@
+name: "점검(임시) — 배포 뒤 확인"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/fin-1225a.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - run: npm init -y >/dev/null && npm i --silent playwright@1.56.1
+      - name: 보기
+        run: |
+          cat > check.js <<'JS'
+          // 운영 화면을 열어 본다. 읽기만 한다(로그인하지 않고, 아무것도 만들지 않는다)
+          const { chromium } = require('playwright');
+          const W = 'https://stock-platform-one.vercel.app', A = 'https://stock-platform-ksmu.onrender.com';
+          const 시 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 19); const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
+          const 글 = async (u, 머리 = {}) => { const t = Date.now(); try { const r = await fetch(u, { headers: { 'User-Agent': 'deploy-check', ...머리 }, signal: AbortSignal.timeout(70000) }); return [r.status, await r.text(), r.headers, Date.now() - t]; } catch (e) { return [String(e).slice(0, 60), '', new Map(), Date.now() - t]; } };
+          (async () => {
+            for (let i = 0; i < 3; i++) { const [c, t, , ms] = await 글(A + '/health'); console.log('@@', 시(), '/health', c, ms + 'ms', t.slice(0, 260)); await 쉼(1500); }
+            for (const u of ['/api/v1/dashboard/us/rates', '/api/v1/dashboard/kr/indices', '/api/v1/stocks/KR/005930/detail', '/api/v1/stocks/KR/005930/disclosures', '/api/v1/search?q=' + encodeURIComponent('삼성'), '/api/v1/community/feed', '/api/v1/gurus', '/api/v1/ipo']) { const [c, t, h, ms] = await 글(A + u, { Origin: W }); let 몇 = ''; try { const d = JSON.parse(t); 몇 = Array.isArray(d) ? d.length + '개' : Object.keys(d).slice(0, 6).join(','); } catch {} console.log('@@', 시(), u, c, ms + 'ms', '허용', h.get('access-control-allow-origin'), 몇); await 쉼(700); }
+            const b = await chromium.launch({ channel: 'chrome' }); const 판 = b.version();
+            const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul', serviceWorkers: 'block', userAgent: `Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` });
+            const 열기 = async (길, 일) => { const p = await c.newPage(); p.setDefaultTimeout(30000); const 탈 = []; p.on('pageerror', (e) => 탈.push('화면오류 ' + e.message.slice(0, 140))); p.on('response', (r) => { if (r.status() >= 400 && /onrender|vercel\.app/.test(r.url())) 탈.push(r.status() + ' ' + r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 80)); }); p.on('requestfailed', (r) => { if (/onrender/.test(r.url())) 탈.push('실패 ' + r.failure()?.errorText + ' ' + r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 80)); });
+              const t = Date.now(); let 말; try { await p.goto(W + 길, { waitUntil: 'domcontentloaded' }); 말 = await 일(p); } catch (e) { 말 = '!! ' + e.message.split('\n')[0].slice(0, 160); }
+              console.log('@@', 시(), 길, JSON.stringify(말), Date.now() - t + 'ms', '가로넘침', await p.evaluate(() => document.documentElement.scrollWidth - innerWidth).catch(() => null), '탈', JSON.stringify([...new Set(탈)].slice(0, 5)));
+              await p.close(); };
+            await 열기('/privacy', async (p) => { await p.getByText(/최종 수정일/).first().waitFor(); const t = await p.evaluate(() => document.body.innerText); return { 메일주소: /@[a-z0-9-]+\.[a-z]/i.test(t), 수정일: (t.match(/최종 수정일[^\n]*/) || [])[0], 문의: (t.match(/개인정보 처리에 관한 문의[^\n]*/) || [])[0] }; });
+            await 열기('/terms', async (p) => { await p.getByText(/최종 수정일/).first().waitFor(); const t = await p.evaluate(() => document.body.innerText); return { 메일주소: /@[a-z0-9-]+\.[a-z]/i.test(t), 수정일: (t.match(/최종 수정일[^\n]*/) || [])[0], 삭제: (t.match(/보관 중인 기록의 삭제는[^\n]*/) || [])[0] }; });
+            await 열기('/stocks/KR/000660', async (p) => { await p.getByTestId('등락').waitFor(); await p.getByRole('tab', { name: /퀀트/ }).first().click(); await p.getByText('세부 지표').first().waitFor(); await p.waitForTimeout(4000); const t = await p.evaluate(() => document.body.innerText); const 값 = t.match(/-?[\d,]+(\.\d+)?(배|%)/g) || []; return { 배: 값.filter((x) => x.endsWith('배')), 긴것: 값.filter((x) => /\.\d{3,}/.test(x)) }; });
+            await 열기('/stocks/KR/005930', async (p) => { await p.getByTestId('등락').waitFor(); await p.getByRole('tab', { name: /뉴스|공시/ }).first().click(); await p.waitForTimeout(1500); await p.getByText(/공시·실적/).first().click(); await p.waitForTimeout(4000); const t = await p.evaluate(() => document.body.innerText); const i = t.indexOf('공시·실적'); return t.slice(i, i + 260).replace(/\n+/g, ' | '); });
+            await 열기('/', async (p) => { await p.getByText(/005930/).first().waitFor(); await p.waitForTimeout(1500); return '대시보드 뜸'; });
+            await b.close(); console.log('@@', 시(), '끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e).slice(0, 300)); process.exit(1); });
+          JS
+          node check.js
