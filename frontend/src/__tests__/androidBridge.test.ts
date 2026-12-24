@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { csv내려받기 } from "@/utils/csv";
-import { 글공유 } from "@/utils/share";
+import { 글공유, 링크복사 } from "@/utils/share";
 import { 서버원문 } from "@/test/serverSource";
 
 const 다리 = fs.readFileSync(path.resolve(__dirname, "../../../android/app/src/main/assets/bridge.js"), "utf-8")
@@ -27,6 +27,7 @@ describe("안드로이드 앱의 다리", () => {
     URL.revokeObjectURL = () => {};
     (globalThis as { ScreenOrientation?: unknown }).ScreenOrientation = class {};
     document.elementsFromPoint = () => [document.body, document.documentElement];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("Write permission denied.")) } });
 
     다리넣기();                                         // 브라우저에서는 아무것도 바꾸지 않는다
     expect(navigator.share).toBeUndefined();
@@ -45,6 +46,11 @@ describe("안드로이드 앱의 다리", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     expect(await 글공유(`${location.origin}/post/7`, "제목")).toBe("공유");
     expect(마지막("share")).toEqual({ type: "share", title: "제목", text: "", url: `${location.origin}/post/7` });
+  });
+
+  it("복사는 앱이 한다 — 옛 휴대폰의 앱 속 화면은 사이트의 복사를 거절한다", async () => {
+    expect(await 링크복사("https://example.com/post/7")).toBe("복사");
+    expect(마지막("copy")).toEqual({ type: "copy", text: "https://example.com/post/7" });
   });
 
   it("표 내려받기는 내용째 앱에 넘긴다 — 사이트가 주소를 바로 지워도", async () => {
@@ -141,5 +147,16 @@ describe("안드로이드 앱의 다리", () => {
     const 관심 = 서버원문("app/api/routes/watchlist");
     for (const 길 of ["/prices", "/folders", "/items"]) expect(관심).toContain(`@router.get("${길}"`);
     expect(관심).toMatch(/len\(raw_syms\) > 50/);         // Quotes.한번에
+  });
+});
+
+describe("링크를 앱으로 여는 글(assetlinks.json)", () => {
+  it("앱의 고유 이름과 맞는다 — 어긋나면 사이트 링크가 앱으로 안 열린다", () => {
+    const 읽기 = (길: string) => fs.readFileSync(path.resolve(__dirname, "../../..", 길), "utf-8");
+    const 고유이름 = /^app\.id=(.+)$/m.exec(읽기("android/gradle.properties"))![1].trim();
+    const [글] = JSON.parse(읽기("frontend/public/.well-known/assetlinks.json"));
+    expect(글.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
+    expect(글.target.package_name).toBe(고유이름);
+    for (const 지문 of 글.target.sha256_cert_fingerprints) expect(지문).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   });
 });

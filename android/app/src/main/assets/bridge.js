@@ -22,6 +22,11 @@
     return Promise.resolve();
   };
 
+  /* ── 복사 — 옛 WebView 는 사이트가 복사하는 것을 거절한다 ── */
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText = (글) => { 넘기기("copy", { text: String(글) }); return Promise.resolve(); };
+  }
+
   /* ── 화면 방향 — 앱은 전체 화면이 아니어도 고정할 수 있다 ── */
   if (window.ScreenOrientation) {
     ScreenOrientation.prototype.lock = (value) => { 넘기기("orientation", { value }); return Promise.resolve(); };

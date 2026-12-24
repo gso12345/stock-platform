@@ -1,6 +1,8 @@
 package kr.stockplatform.app
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +52,7 @@ internal class Bridge(private val 화면: MainActivity) {
             "bars" -> 화면.막대색(말.optString("top"), 말.optString("bottom"), 말.optBoolean("dark"))
             "orientation" -> 화면.방향(말.optString("value"))
             "share" -> 공유(말.optString("title"), listOf(말.optString("text"), 말.optString("url")).filter { it.isNotEmpty() }.joinToString("\n"))
+            "copy" -> 화면.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, 말.optString("text")))
             "save" -> 저장(말.optString("name"), 말.optString("mime"), 말.optString("data"))
             "watchlist" -> if (WidgetStore(화면).관심받기(말)) Schedule.지금받기(화면)
             "pin" -> 화면.startActivity(Intent(화면, PinWidgetActivity::class.java))

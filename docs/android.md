@@ -71,20 +71,14 @@ jarsigner -keystore my.jks app-release.aab app                         # 구글�
 
 ## 사이트 주소를 눌렀을 때 앱으로 열기
 
-앱은 사이트 주소를 받을 준비가 되어 있고, 사이트가 "이 앱이 내 앱" 이라고 알려 주면 켜집니다. `frontend/public/.well-known/assetlinks.json` 을 만들어 배포합니다.
+사이트가 "이 앱이 내 앱" 이라고 알려 주면 휴대폰이 사이트 주소를 앱으로 엽니다. 그 글이 `frontend/public/.well-known/assetlinks.json` 입니다. 두 칸이 앱과 맞아야 합니다.
 
-```json
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "app.id 의 값",
-    "sha256_cert_fingerprints": ["서명 열쇠의 SHA-256 지문"]
-  }
-}]
-```
+| 칸 | 값 |
+|---|---|
+| `package_name` | `app.id` 와 같은 이름 |
+| `sha256_cert_fingerprints` | 서명 열쇠의 SHA-256 지문. `keytool -list -v -keystore my.jks` 에 나옵니다 |
 
-지문은 `keytool -list -v -keystore my.jks -alias app` 에 나옵니다. 구글플레이로 내보내면 구글이 다시 서명하므로, 플레이 콘솔 › 앱 무결성에 나오는 지문도 함께 넣습니다.
+구글플레이로 내보내면 구글이 다시 서명합니다. 플레이 콘솔 › 앱 무결성에 나오는 지문을 **하나 더** 넣습니다(먼저 것도 그대로 둡니다).
 
 ## 코드
 

@@ -121,6 +121,18 @@ describe("실제 연결에 붙어 있다", () => {
   });
 });
 
+describe("브라우저가 주소를 받지 않으면", () => {
+  it("실시간 시세만 없을 뿐 화면은 그대로다 — 다시 두드리지도 않는다", () => {
+    let 만들려한수 = 0;
+    vi.stubGlobal("WebSocket", class { constructor() { 만들려한수++; throw new DOMException("The URL's scheme must be either 'ws' or 'wss'.", "SyntaxError"); } });
+    const { result, unmount } = renderHook(() => useWebSocket("https://x/ws", () => {}));
+    expect(result.current.status).toBe("disconnected");
+    act(() => { vi.advanceTimersByTime(120_000); });
+    expect(만들려한수).toBe(1);
+    unmount();
+  });
+});
+
 describe("지수 연결 표시", () => {
   it("연결 상태를 알리고, 대시보드를 떠나면 '끊김' 으로 되돌린다", () => {
     useWSStore.getState().setIndicesStatus("disconnected");
@@ -131,6 +143,11 @@ describe("지수 연결 표시", () => {
     unmount();
     /* 예전엔 다른 화면으로 가도 사이드바가 '실시간 연결됨' 을 계속 띄웠다(소켓은 0개) */
     expect(useWSStore.getState().indicesStatus).toBe("disconnected");
+  });
+
+  it("옛 브라우저도 받는 주소로 붙는다", () => {
+    renderHook(() => useIndicesStream(() => {}));
+    expect(마지막().url).toMatch(/^wss?:\/\/[^/ ]+\/ws\/indices\?/);
   });
 
   it("지수 메시지만 넘긴다", () => {

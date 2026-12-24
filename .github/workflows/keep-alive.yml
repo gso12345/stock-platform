@@ -28,6 +28,11 @@
 ##   GitHub 의 예약 트리거는 약속이 아니다. 위에서 본 36시간 공백처럼 통째로
 ##   멈추면 이 파일 안의 어떤 설정도 소용이 없다. 확실히 하려면 바깥에서
 ##   찔러 주는 것(UptimeRobot, cron-job.org 등 무료)을 같이 걸어 두는 게 맞다.
+##
+## 멈추면 알린다
+##   다섯 번 잇달아(약 5분) 못 닿으면 저장소에 이슈를 열어 주인에게 맡긴다 — GitHub 가 메일과 앱 알림을 보낸다.
+##   다시 닿으면 얼마나 멈췄는지 적고 닫는다. 서버를 새로 올리거나 Render 가 다시 켜는 1~2분은 알리지 않는다.
+##   서버가 켜져 있어도 DB 에 못 닿으면 로그인·관심종목이 안 되므로 그것도 본다(/health/db).
 name: Keep Render Alive
 
 on:
@@ -42,6 +47,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write        # 멈췄을 때 이슈를 연다
 
 env:
   # 서버 주소 — 저장소 변수 BACKEND_URL(Settings › Secrets and variables › Actions › Variables)이 있으면 그것
@@ -53,13 +59,18 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: 서버 깨우고 5시간 50분 동안 4분마다 지킨다
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 서버에 문제가 생겼어요
         run: |
           set -uo pipefail
 
           # 첫 요청은 자고 있던 서버를 깨우는 몫이라 오래 걸린다.
           # 넉넉히 기다려 준다 — 여기서 끊으면 깨우다 만 셈이 된다
           echo "::group::깨우기"
-          curl -sS --max-time 90 -o /dev/null -w '%{http_code} %{time_total}s\n' "$BASE/health" || echo "첫 응답 없음"
+          fails=0         # 잇달아 못 닿은 횟수
+          down_at=0       # 처음 못 닿은 때
+          curl -sSf --max-time 90 -o /dev/null -w '%{http_code} %{time_total}s\n' "$BASE/health" || { echo "첫 응답 없음"; fails=1; down_at=$SECONDS; }
           echo "::endgroup::"
 
           # 캐시는 프로세스 안에 있어서 깰 때마다 비어 있다. 사람이 오기 전에
@@ -96,14 +107,46 @@ jobs:
           KEEP=/api/v1/dashboard/us/rates
           ok=0
           bad=0
+          # 거절당하면 gh 는 번호 대신 오류 글을 내놓는다 — 숫자가 아니면 버린다
+          number() { case "$1" in ''|*[!0-9]*) ;; *) echo "$1" ;; esac; }
+          # 앞 실행이 열어 둔 알림이 있으면 이어받는다 — 다시 닿으면 이 실행이 닫는다
+          told=$(number "$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=50" \
+            --jq '[.[] | select(.title == env.TITLE and .user.type == "Bot")][0].number // empty' || true)")
+
+          tell() {
+            told=$(number "$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f "assignees[]=$GITHUB_REPOSITORY_OWNER" \
+              -f body="$1 이유는 Render › 서비스 › Logs 에서 볼 수 있고, 다시 켜려면 Manual Deploy › Restart service 를 누르세요. 다시 되면 이 알림은 저절로 닫혀요." \
+              --jq .number || true)")
+            if [ -z "$told" ]; then echo "::warning::알림을 못 보냈다"; fi
+          }
+          back() {
+            note="다시 돼요."
+            if [ "$down_at" -gt 0 ]; then note="다시 돼요. 멈춘 시간은 약 $(( (SECONDS - down_at) / 60 ))분이에요."; fi
+            gh api "repos/$GITHUB_REPOSITORY/issues/$told/comments" -f body="$note" --silent || true
+            if gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$told" -f state=closed --silent; then told=""; fi
+          }
+
           deadline=$((SECONDS + 350 * 60))
           while [ "$SECONDS" -lt "$deadline" ]; do
-            sleep 240
-            if curl -sSf --max-time 30 -o /dev/null "$BASE$KEEP"; then
+            # 못 닿은 뒤에는 1분마다 다시 본다
+            if [ "$fails" -eq 0 ]; then sleep 240; else sleep 60; fi
+            what=""
+            if ! curl -sSf --max-time 30 -o /dev/null "$BASE$KEEP"; then
+              what="서버가 몇 분째 응답하지 않아요."
+            elif ! curl -sSf --max-time 30 -o /dev/null "$BASE/health/db"; then
+              what="서버는 켜져 있는데 DB 에 닿지 못해요. 로그인·관심종목이 안 될 수 있으니 Supabase 도 봐 주세요."
+            fi
+            if [ -z "$what" ]; then
               ok=$((ok + 1))
+              if [ -n "$told" ]; then back; fi
+              fails=0
+              down_at=0
             else
               bad=$((bad + 1))
-              echo "핑 실패 (누적 ${bad}회)"
+              fails=$((fails + 1))
+              if [ "$fails" -eq 1 ]; then down_at=$SECONDS; fi
+              echo "핑 실패 (잇달아 ${fails}번, 누적 ${bad}번)"
+              if [ "$fails" -ge 5 ] && [ -z "$told" ]; then tell "$what"; fi
             fi
           done
 
