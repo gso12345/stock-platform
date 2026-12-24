@@ -15,7 +15,9 @@ import pytest
 
 from app.core import fetchcache, pykrx_light
 from app.core.cache import cache
-from app.services.market import market_extras as M
+from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 
 @pytest.fixture(autouse=True)

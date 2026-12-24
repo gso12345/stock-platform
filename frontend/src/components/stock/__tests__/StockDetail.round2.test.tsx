@@ -7,8 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { 서버원문 } from "@/test/serverSource";
 import { 종목상세원문 as 원본, 종목상세본문 } from "./stockDetailSource";
 import 수급원본 from "../SupplyDemandTab.tsx?raw";
 import 최근조회원본 from "../../../utils/recentlyViewed.ts?raw";
@@ -22,10 +21,10 @@ const 코드 = 코드만(원본);
 const 수급 = 코드만(수급원본);
 const 최근 = 코드만(최근조회원본);
 const 캐시 = 코드만(캐시원본);
-/* 백엔드는 vite 의 루트 밖이라 ?raw 로 못 읽는다 — 파일로 직접 읽는다 */
-const 설정원본 = readFileSync(join(process.cwd(), "../backend/app/core/config.py"), "utf8");
+/* 백엔드는 vite 의 루트 밖이라 ?raw 로 못 읽는다 */
+const 설정원본 = 서버원문("app/core/config");
 const 설정 = 설정원본.replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
-const 본체 = readFileSync(join(process.cwd(), "../backend/app/main.py"), "utf8")
+const 본체 = 서버원문("app/main")
   .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
 
 describe("잘못된 정보를 보여 주지 않는다", () => {

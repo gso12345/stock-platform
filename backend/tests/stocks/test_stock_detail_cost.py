@@ -149,8 +149,8 @@ class Test요청마다_새_스레드풀을_안_만든다:
     시한을 넘긴 작업의 스레드가 그대로 쌓인다."""
 
     def test_공용_풀만_쓴다(self):
-        from helpers import 종목라우트_원문
-        나무 = ast.parse(종목라우트_원문())
+        from helpers import 원문
+        나무 = ast.parse(원문("app.api.routes.stocks"))
         만듦 = [ast.unparse(n) for n in ast.walk(나무)
                 if isinstance(n, ast.Call) and "ThreadPoolExecutor" in ast.unparse(n.func)]
         assert not 만듦, 만듦

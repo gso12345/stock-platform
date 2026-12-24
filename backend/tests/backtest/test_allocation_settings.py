@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from app.main import app
+from helpers import 한몸
 
 
 시작일 = date(2016, 1, 4)
@@ -50,7 +51,7 @@ def _횟수제한_지우기():
 
 
 def _리셋():
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     try:
         R.limiter._storage.reset()
     except Exception:
@@ -107,7 +108,7 @@ def 봉들(심볼: str) -> list[dict]:
 
 @pytest.fixture(autouse=True)
 def _가짜시세(monkeypatch):
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     from app.services.portfolio import dividend_service as DV
 
     def 시세(symbol, period, interval, market):
@@ -169,7 +170,7 @@ class Test담을_수_있는_자산_수:
     """
 
     def test_요청_상한과_엔진_상한이_같다(self):
-        from app.api.routes.backtest import 자산배분요청
+        from app.api.routes.backtest.schemas import 자산배분요청
         from app.services.backtest.portfolio_backtest import 최대자산
         칸 = 자산배분요청.model_fields["assets"]
         위 = next(m for m in 칸.metadata if hasattr(m, "max_length"))
@@ -406,7 +407,7 @@ class Test월_데이터는_없앴다:
         assert "data_interval" not in d,             "없앤 설정이 응답에 아직 남아 있다 — 화면이 그걸 믿고 그린다"
 
     def test_요청_모델에도_없다(self):
-        from app.api.routes.backtest import 자산배분요청
+        from app.api.routes.backtest.schemas import 자산배분요청
         assert "data_interval" not in 자산배분요청.model_fields
 
 
@@ -499,7 +500,7 @@ class Test벤치마크:
         아니므로 오류도 안 나고, 벤치마크 줄만 **조용히** 사라진다.
         (위의 가짜 시세는 이 함수 뒤에 끼어들므로 여기서 따로 본다.)
         """
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("005930", "KS") == "005930.KS"
         assert _resolve_kr_symbol("069500", "KS") == "069500.KS"
         assert _resolve_kr_symbol("^KS11", "KS") == "^KS11", "코스피 지수에 .KS 를 붙였다"

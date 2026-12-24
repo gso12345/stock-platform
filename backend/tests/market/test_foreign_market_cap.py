@@ -15,9 +15,11 @@ import pytest
 
 from app.core import health
 from app.services.market import foreign_cap as F
-from app.services.market import ranking_service as R
 from app.services.screening import service as S
 from app.services.screening.table import 만들기, 원천표
+from helpers import 한몸
+
+R = 한몸("app.services.market.ranking_service")
 
 
 # ── 규칙(foreign_cap) ─────────────────────────────────────────
@@ -488,7 +490,7 @@ def _시세():
 
 
 def test_장부_돈을_모르면_비우고_막힌_회차가_알던_돈을_덮지_않는다():
-    from app.services.market.yf_service import 스크리닝줄, _줄_잇기
+    from app.services.market.yf_service.screening_row import 스크리닝줄, _줄_잇기
     옛 = 스크리닝줄("TOELY", "US", {"financialCurrency": "JPY", "currency": "USD", "longName": "Tokyo Electron",
                                    "marketCap": 12.38e12}, _시세())
     새 = 스크리닝줄("TOELY", "US", {}, _시세())
@@ -500,7 +502,7 @@ def test_장부_돈을_모르면_비우고_막힌_회차가_알던_돈을_덮지
 
 def test_꼬리_없는_국내_코드는_종목_목록으로_코스닥을_가린다(monkeypatch):
     """스크리닝 표에서 담은 종목은 6자리만 온다 — 예전엔 늘 '.KS' 라 코스닥 종목의 배당이 비었다"""
-    from app.services.market import yf_service as Y
+    Y = 한몸("app.services.market.yf_service")
     from app.services.portfolio import dividend_service as D
     monkeypatch.setattr(Y, "_국내꼬리", lambda c: ".KQ" if c == "247540" else ".KS")
     assert D._야후심볼("247540", "KR") == "247540.KQ"

@@ -467,7 +467,7 @@ def _뒤늦은_손질() -> None:
     # 빈 것을 알아챈다. 한 묶음만 하고 나머지는 다음 시작 때 이어서 한다 —
     # 0.15 CPU 에서 수천 건을 한꺼번에 올리지 않는다.
     try:
-        from app.api.routes.community import 시작할때_검색문장_채우기
+        from app.api.routes.community.content import 시작할때_검색문장_채우기
         _n = 시작할때_검색문장_채우기()
         if _n:
             _startup_log.info(f"검색문장 채움: {_n}건 (남은 것은 다음 시작 때)")

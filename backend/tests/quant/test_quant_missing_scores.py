@@ -19,6 +19,7 @@ import pytest
 from app.core import fetchcache as F
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS_열쇠
+from helpers import 한몸
 
 비교 = "/api/v1/stocks/quant-score/compare"
 
@@ -60,7 +61,7 @@ _재무 = [{"year": 2023, "revenue": 100, "net_income": 10, "op_income": 12, "ep
 def 원천(monkeypatch):
     """펀더멘털·재무제표·2년 시세를 가짜로 준다(늦게 줄 수도 있다). DB 는 건너뛴다."""
     from app.services.fundamentals import fundamentals_service as FS
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
     상태 = {"펀더_늦음": 0.0, "재무_늦음": 0.0, "펀더_횟수": 0, "재무_횟수": 0,
             "펀더": dict(_펀더), "시세": list(_시세)}
 
@@ -334,23 +335,23 @@ class Test국내_꼬리:
     """꼬리 없는 6자리 코드(스크리닝 표의 관심종목 담기 등이 이렇게 보낸다) — 종목 목록에서 시장을 찾는다."""
 
     def test_코스닥_종목에는_KQ_를_붙인다(self):
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("247540", "KS") == "247540.KQ", "에코프로비엠(코스닥)에 .KS 를 붙였다"
         assert _resolve_kr_symbol("005930", "KS") == "005930.KS"
 
     def test_모르는_코드는_예전처럼_KS(self):
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("999998", "KS") == "999998.KS"
 
     def test_꼬리가_있으면_그대로_둔다(self):
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("247540.KS", "KS") == "247540.KS"
         assert _resolve_kr_symbol("005930.KQ", "KS") == "005930.KQ"
 
     def test_새로_읽은_종목_목록을_따른다(self, monkeypatch):
         """내장 목록에 없는 코스닥 종목 — DB·pykrx 로 읽은 목록이 바뀌면 표도 다시 만든다."""
         from app.services.listings import ticker_service as T
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("990001", "KS") == "990001.KS"
         monkeypatch.setattr(T, "_kr_db", [
             {"s": "990001.KQ", "n": "가짜코스닥", "x": "KOSDAQ", "m": "KR", "c": "990001"},
@@ -363,7 +364,7 @@ class Test국내_꼬리:
 
     def test_목록을_못_읽어도_스크리닝_국내_목록은_맞힌다(self, monkeypatch):
         from app.services.listings import ticker_service as T
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         monkeypatch.setattr(T, "_kr_db", [])
         monkeypatch.setattr(T, "KR_TICKERS_BUILTIN", [])
         assert _resolve_kr_symbol("247540", "KS") == "247540.KQ"
@@ -372,7 +373,7 @@ class Test국내_꼬리:
     def test_2년_시세를_코스닥_이름으로_받는다(self, monkeypatch):
         """모멘텀은 2년 시세에서 나온다 — 코스닥에 .KS 를 붙이면 야후가 빈손이다."""
         import pandas as pd
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         받은이름 = []
 
         class 가짜종목:
@@ -393,7 +394,7 @@ class Test국내_꼬리:
     def test_펀더멘털도_코스닥_이름으로_받는다(self, monkeypatch):
         from app.services.fundamentals import fundamentals_service as FS
         from app.services.market import price_fetcher as PF
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
         받은이름 = []
 
         async def 네이버(_code):

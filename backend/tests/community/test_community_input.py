@@ -12,11 +12,10 @@
 import pytest
 from pydantic import ValidationError
 
-from app.api.routes.community import (
-    PostCreate, PostUpdate, CommentCreate, CommentUpdate,
-    encode_content, decode_content, _plain,
-    _BODY_MAX, _TITLE_MAX, _COMMENT_MAX, _TAGS_MAX,
+from app.api.routes.community.schemas import (
+    PostCreate, PostUpdate, CommentCreate, CommentUpdate, _BODY_MAX, _TITLE_MAX, _COMMENT_MAX, _TAGS_MAX,
 )
+from app.api.routes.community.content import encode_content, decode_content, _plain
 
 TAG  = {"symbol": "005930", "market": "KR", "name": "삼성전자"}
 POLL = {"question": "오를까?", "options": ["예", "아니오"]}

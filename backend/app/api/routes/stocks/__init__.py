@@ -7,7 +7,7 @@
 탭 단위로 갈랐다. 경로도 화면도 그 단위로 나뉘어 있어서, 무엇을
 고치려는지 알면 어느 파일을 열지 바로 나온다.
 
-  _공용    시세 폴백(국내·해외), 시한 처리, 심볼 형식
+  _common  시세 폴백(국내·해외), 시한 처리, 심볼 형식
   price    시세·차트·상세·재무지표
   quant    퀀트 점수와 가중치
   metrics  재무지표 추이·컨센서스
@@ -25,10 +25,19 @@
 from fastapi import APIRouter
 
 from app.api.fast_include import 길_붙이기
-from . import price, quant, metrics, news, analyst, flows, valuation
-from ._common import (                       # noqa: F401  — 예전 이름 유지
-    limiter, cache, yf_service, _SYMBOL_PATTERN, _run, _시한내결과,
-    get_kr_price, get_us_price, QMETRICS_TTL, _퀀트지표_뒤로미루기,
+
+from . import analyst, flows, metrics, news, price, quant, valuation
+from ._common import (  # noqa: F401  — 예전 이름 유지
+    _SYMBOL_PATTERN,
+    QMETRICS_TTL,
+    _run,
+    _시한내결과,
+    _퀀트지표_뒤로미루기,
+    cache,
+    get_kr_price,
+    get_us_price,
+    limiter,
+    yf_service,
 )
 
 router = APIRouter(prefix="/stocks", tags=["종목"])

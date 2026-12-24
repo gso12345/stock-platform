@@ -303,7 +303,7 @@ def 시세흐름_지표(종가들: list[float]) -> dict:
     if len(종가들) < 15:
         return {}
     import pandas as pd
-    from app.services.market.yf_service import _rsi14
+    from app.services.market.yf_service.screening_row import _rsi14
     from app.services.quant.quant_score import compute_momentum_volatility
     끝 = 종가들[-1]
     일년 = 종가들[-252:]

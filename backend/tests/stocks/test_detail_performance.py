@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.cache import cache
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -155,7 +156,7 @@ class Test마감_하나:
         assert 걸린 < 0.5, f"{걸린:.2f}초 — 마감이 작업마다 새로 시작한다"
 
     def test_야후_요청마다_시한(self):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         YfData = Y.yf.data.YfData          # 처음 쓸 때 읽고, 읽은 바로 뒤 시한을 건다(core/lazy_modules)
         assert Y._시한_줄이기(None) == Y.YF_요청시한
         assert Y._시한_줄이기(Y.YF_요청시한 + 20) == Y.YF_요청시한
@@ -166,7 +167,7 @@ class Test마감_하나:
     def test_나중에_끼운_세션에도_시한(self):
         """yf.download 는 부를 때마다 새 세션을 지어 YfData 에 끼운다 — 그 세션에도 시한이 붙어야 한다"""
         from yfinance._http import new_session
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         YfData = Y.yf.data.YfData
         옛세션 = YfData()._session
         새 = new_session()
@@ -237,7 +238,7 @@ class Test눌러_둔_차트:
 # ── 17) 분봉 · Finnhub 캔들 ───────────────────────────────────
 class Test분봉과_핀허브:
     def test_분봉은_1분만_담는다(self, monkeypatch):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         분봉들 = ("1m", "2m", "5m", "15m", "30m", "60m", "90m")
         monkeypatch.setattr(Y, "_야후일봉", lambda s, **k: _표(5, k.get("interval") in 분봉들))
         for 열쇠 in ("ohlcv:ZIN1:60d:5m", "ohlcv:ZIN1:6mo:1wk"):
@@ -482,7 +483,7 @@ class Test펀더멘털_DB:
 # ── 22) 일봉 나눠 쓰기 · 한 번만 받기 · 가치 위치 시한 ─────────
 class Test일봉_나눠쓰기:
     def test_더_긴_일봉에서_잘라_쓴다(self, monkeypatch):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
 
         def 안됨(*a, **k):
             raise AssertionError("잘라 쓸 수 있는데 야후에 물었다")
@@ -501,7 +502,7 @@ class Test일봉_나눠쓰기:
         assert [b["close"] for b in 닷새] == [4, 3, 2, 1, 0]
 
     def test_같은_차트를_한꺼번에_받으면_야후는_한_번(self, monkeypatch):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         불림 = []
 
         def 느린(symbol, **k):

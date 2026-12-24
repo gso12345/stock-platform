@@ -5,8 +5,8 @@ from typing import Optional
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field, model_validator
 from slowapi import Limiter
-from app.core.rate_limit_key import 제한열쇠
 
+from app.core.rate_limit_key import 제한열쇠
 from app.services import ipo_calendar, ipo_service
 
 router = APIRouter(prefix="/ipo", tags=["공모주"])

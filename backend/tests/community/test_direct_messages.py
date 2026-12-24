@@ -22,6 +22,7 @@ from app.core.security import create_access_token, hash_password
 from app.models.user import User
 from app.models import community as C
 from app.services.account_delete import 회원지우기
+from helpers import 한몸
 
 API = "/api/v1/community"
 이름들 = ["dm_ga_x", "dm_na_x", "dm_da_x", "dm_admin_x"]
@@ -83,7 +84,7 @@ def 알림(monkeypatch):
 def client(알림):
     """요청 제한은 검사마다 새로 — 앞 검사가 쓴 몫을 비운다(커뮤니티 것과 앞문의 분당 300)"""
     from app.main import limiter as 앞문
-    from app.api.routes import community as 커뮤니티
+    커뮤니티 = 한몸("app.api.routes.community")
     for 제한 in (커뮤니티.limiter, 앞문):
         try:
             제한._storage.reset()
@@ -691,7 +692,8 @@ _제한 = {
 
 @pytest.mark.parametrize("함수명, 제한들", sorted(_제한.items()))
 def test_쓰기에는_요청_제한이_걸려_있다(함수명, 제한들):
-    from app.api.routes import community as 커뮤니티, dm as D
+    from app.api.routes import dm as D
+    커뮤니티 = 한몸("app.api.routes.community")
     등록 = 커뮤니티.limiter._route_limits.get(f"app.api.routes.dm.{함수명}")
     assert 등록, f"{함수명}에 요청 제한이 없다"
     def 글(x):

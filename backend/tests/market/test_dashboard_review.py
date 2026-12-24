@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api.websocket import price_stream as P
 from app.core.cache import cache
 from app.main import app
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -109,7 +110,7 @@ class Test웹소켓:
 def 차트(monkeypatch):
     """지수 차트 원천을 가짜로 — 야후·KRX 를 몇 번 불렀나 센다"""
     from app.api.routes import dashboard as D
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
     부름 = {"야후": 0, "krx": 0, "네이버": 0}
     상태 = {"야후": lambda name, period, interval: [], "krx": lambda name, period: [],
             "네이버": lambda name, period: []}
@@ -299,7 +300,7 @@ class Test공개_길:
 
     def test_묶음_카드의_VKOSPI_는_캐시만_읽는다(self, monkeypatch):
         """요청을 처리하는 자리에서 네이버·KRX 를 동기로 물어 서버 전체가 몇 초씩 멈췄다"""
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         from app.api.routes import dashboard as D
         monkeypatch.setattr(M, "_fetch_vkospi_naver", lambda: (_ for _ in ()).throw(AssertionError("네이버를 물었다")))
         monkeypatch.setattr(M, "_fetch_vkospi_pykrx", lambda: (_ for _ in ()).throw(AssertionError("KRX 를 물었다")))
@@ -317,7 +318,7 @@ class Test공개_길:
 class Test서버_오류:
     def test_선물이_없다는_답도_담아_둔다(self, monkeypatch):
         """빈 목록을 '못 찾음' 으로 읽어 대시보드를 부를 때마다 다시 받았다"""
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         부름 = []
         monkeypatch.setattr(M, "_fetch_futures_yf", lambda: 부름.append(1) or [])
         monkeypatch.setattr(M.settings, "KIS_APP_KEY", "")
@@ -386,7 +387,7 @@ class Test서버_오류:
 
     def test_미국_순위는_한_번에_하나만_세운다(self, monkeypatch):
         import threading, time as _t
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         세움 = []
 
         def 표():
@@ -415,7 +416,7 @@ class Test서버_오류:
     def test_얇은_미국_순위는_10분에_한_번만_전_종목을_다시_훑는다(self, monkeypatch):
         from app.api.routes import dashboard as D
         from app.core import memory
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         훑음 = []
 
         async def 훑기():
@@ -436,7 +437,7 @@ class Test서버_오류:
         """1,500 종목을 훑으면 메모리가 크게 튄다 — 빠듯하면 안 하고, 다음 기회(간격)도 막지 않는다"""
         from app.api.routes import dashboard as D
         from app.core import memory
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         훑음 = []
 
         async def 훑기():
@@ -456,7 +457,7 @@ class Test서버_오류:
     def test_미국_순위_줄에_ETF_를_적는다(self, monkeypatch):
         """예전엔 순위에서 QQQ 를 누르면 /stocks/US/QQQ 로 열려 종목 상세가 ETF 를 못 알아봤다(재무제표 탭을 그렸다)"""
         from app.services.listings import ticker_service as TS
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(TS, "get_us_db", lambda: [{"s": "QQQ", "m": "ETF"}, {"s": "AAPL", "m": "Q"}])
         monkeypatch.setattr(rs, "us_universe", lambda: ["QQQ", "AAPL"])
         cache.set("price:QQQ", {"price": 500.0, "volume": 10}, 60)
@@ -471,7 +472,7 @@ class Test서버_오류:
     def test_분류_DB_가_터지면_읽기는_모름_쓰기는_빈_것(self, monkeypatch):
         """읽다 실패한 것은 '분류 없음' 이 아니다 — None 이라야 부르는 쪽이 조금 뒤에 다시 읽는다"""
         import app.db.database as DB
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
 
         class 터지는:
             def get(self, *a, **k):
@@ -487,7 +488,7 @@ class Test서버_오류:
         assert rs._분류_db(쓰기={"AAA": ("기술", "반도체", "미국")}) == {}
 
     def test_상장한_해도_못_읽으면_조금_뒤에_다시(self, monkeypatch):
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         부름 = []
         monkeypatch.setattr(rs, "_분류_db", lambda *a, **k: 부름.append(k.get("칸")) or None)
         monkeypatch.setattr(rs, "_나스닥_상장해", {})
@@ -517,7 +518,7 @@ class Test서버_오류:
     def test_DB_를_못_읽으면_조금_뒤에_다시_읽는다(self, monkeypatch):
         """예전엔 읽기 전에 '읽었다' 를 표시해, 서버가 뜰 때 DB 가 잠깐 안 되면 이 프로세스 내내 나스닥 분류(해외 회사
         시가총액 바로잡기)와 해외 순위 사진을 다시 안 읽었다"""
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
         부름 = []
         상태 = {"실패": True}
 
@@ -551,7 +552,7 @@ class Test차트_원천:
         import numpy as np
         import pandas as pd
         from app.core.cache import cache
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
 
         날 = pd.DatetimeIndex(["2026-12-01", "2026-12-02", "2026-12-03"], tz="America/New_York")
         표 = pd.DataFrame({"Open": [1.0, np.nan, 3.0], "High": [1.5, 2.5, 3.5], "Low": [0.5, 1.5, 2.5],

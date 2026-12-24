@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services.listings import ticker_service as ts
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -164,7 +165,9 @@ def test_점_꼴_기호도_줄표_꼴과_같은_한글_이름(네이버, monkeyp
 
 
 def test_담아_둔_영문_이름도_읽을_때_한글로(네이버):
-    from app.api.routes import admin, community, portfolio
+    from app.api.routes import portfolio
+    admin = 한몸("app.api.routes.admin")
+    community = 한몸("app.api.routes.community")
     t = NS(id=1, portfolio_id=1, item_id=1, symbol="KHC", market="US", name="Kraft Heinz Co", currency="USD",
            side="buy", shares=1.0, price=30.0, fx=None, fee=0, avg_cost=None, avg_fx=None, realized=None,
            trade_date=None, note=None)

@@ -18,7 +18,9 @@ import pandas as pd
 
 from app.core import pykrx_light
 from app.core.cache import cache
-import app.services.market.market_extras as M
+from helpers import 한몸
+
+M = 한몸("app.services.market.market_extras")
 
 
 # pykrx 문서(website/krx/bond/wrap.py)에 적힌 표 그대로
@@ -409,7 +411,7 @@ class Test이미_나가는_금리를_못받았다고_하지_않는가:
     '못 받았다' 가 되고, 결과를 보면 '받았다' 가 된다."""
 
     def test_나가는_금리는_못받은_목록에서_빠진다(self, monkeypatch):
-        from app.api.routes import admin
+        admin = 한몸("app.api.routes.admin")
         # 콜금리 후보를 전부 쉬게 만든다 (모바일 API 는 실제로 죽어 있다)
         M.금리쉼표.잊기()
         for _, _, 코드들 in M._네이버_금리후보:
@@ -426,7 +428,7 @@ class Test이미_나가는_금리를_못받았다고_하지_않는가:
 
     def test_정말_못_받은_것은_그대로_남는다(self, monkeypatch):
         """빼는 데만 급해서 다 지워 버리면 화면이 쓸모없어진다."""
-        from app.api.routes import admin
+        admin = 한몸("app.api.routes.admin")
         M.금리쉼표.잊기()
         for _, _, 코드들 in M._네이버_금리후보:
             for c in 코드들:

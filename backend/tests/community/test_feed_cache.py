@@ -17,8 +17,10 @@ import inspect
 
 import pytest
 
-from app.api.routes import community
 from app.core.cache import cache
+from helpers import 한몸
+
+community = 한몸("app.api.routes.community")
 
 
 @pytest.fixture(autouse=True)

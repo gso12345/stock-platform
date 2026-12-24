@@ -234,14 +234,14 @@ class Test상주_데이터:
 
 class Test관리자_화면_연결:
     def test_runtime이_라이브러리와_데이터를_함께_준다(self):
-        from app.api.routes.admin import get_runtime
+        from app.api.routes.admin.system import get_runtime
         상태 = get_runtime(_=None)
         assert "libraries" in 상태 and "data_stores" in 상태
         assert 상태["libraries"]["measured_mb"] >= 0
         assert len(상태["data_stores"]) > 0
 
     def test_고정값이_아니라_계측_모듈을_읽는다(self):
-        from app.api.routes.admin import get_runtime
+        from app.api.routes.admin.system import get_runtime
         tree = ast.parse(inspect.getsource(get_runtime))
         호출 = {
             f"{n.func.value.id}.{n.func.attr}"

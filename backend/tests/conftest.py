@@ -13,6 +13,7 @@
 것보다 낫다.
 """
 import pytest
+from helpers import 한몸
 
 
 #: 아래 두 가지는 monkeypatch 를 빌리지 않고 직접 바꾸고 되돌린다. 모든
@@ -31,7 +32,7 @@ def _해외순위_사진_끄기():
     그것을 캐시에 깐다 — 단독으로는 통과하고 전체로 돌리면 깨진다.
     사진을 보는 검사(test_us_ranking_recovery)는 임시 DB 로 직접 켠다."""
     try:
-        from app.services.market import ranking_service as rs
+        rs = 한몸("app.services.market.ranking_service")
     except Exception:
         yield
         return
@@ -180,7 +181,7 @@ def _대가_야후분할_끄기():
     """투자 대가 분할 증거의 야후 묻기(야후분할)는 검사에서 하지 않는다 — 바깥에 나갈 수 있는 곳(CI)에서는 받기를
     부르는 검사마다 야후에 몇 십 번씩 묻는다. 묻는 일을 보는 검사는 가짜를 직접 넣는다"""
     try:
-        from app.services.market import gurus as G
+        G = 한몸("app.services.market.gurus")
     except Exception:
         yield
         return
@@ -208,7 +209,7 @@ def _국내금리_새주소_끄기():
     금리가 와서, 옛 원천·쉼표·고정값을 보는 검사가 그 길에 닿지 못한다. 새 주소를 보는 검사(test_kr_rates_naver_api)는
     진짜 함수를 따로 들고 있다가 직접 부른다"""
     try:
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
     except Exception:
         yield
         return

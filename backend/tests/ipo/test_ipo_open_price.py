@@ -16,7 +16,9 @@ import pytest
 from urllib.parse import parse_qs, urlparse
 
 from app.core import health
-from app.services import ipo_service as S
+from helpers import 한몸
+
+S = 한몸("app.services.ipo_service")
 
 
 @pytest.fixture(autouse=True)

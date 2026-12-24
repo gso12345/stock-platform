@@ -244,7 +244,7 @@ class IpoSnapshot(Base):
 
 class GuruSnapshot(Base):
     """투자 대가 13F — 대가마다 최근 두 분기를 견준 것(key 'guru:buffett' …)과 CUSIP→티커 표(key 'tickers').
-    서버가 다시 떠도 SEC 에 다시 묻지 않고 바로 보여 준다(services/market/gurus.py)."""
+    서버가 다시 떠도 SEC 에 다시 묻지 않고 바로 보여 준다(services/market/gurus/store.py)."""
     __tablename__ = "guru_snapshots"
 
     key        = Column(String(40), primary_key=True)

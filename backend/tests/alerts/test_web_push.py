@@ -25,6 +25,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core import webpush as W
 from app.services import push_service as P
+from helpers import 한몸
 
 
 # ── 받는 쪽 흉내 — 휴대폰(브라우저)이 하는 일 ────────────────────
@@ -424,7 +425,7 @@ class Test보내기:
 # ── 알림이 생기는 곳에서 부른다 ──────────────────────────────────
 class Test부르는_곳:
     def test_커뮤니티_알림은_커밋한_뒤에_푸시로(self, 메모리DB, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         from app.models.community import Notification
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(list(ids)))
@@ -437,7 +438,7 @@ class Test부르는_곳:
         assert 불림 == [[n.id]]
 
     def test_끈_종류는_푸시도_없다(self, 메모리DB, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         from app.models.community import UserProfile
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(ids))
@@ -448,7 +449,7 @@ class Test부르는_곳:
         assert 불림 == []
 
     def test_알림이_못_남으면_푸시도_없다(self, monkeypatch):
-        from app.api.routes import community as C
+        C = 한몸("app.api.routes.community")
         불림 = []
         monkeypatch.setattr(P, "알림_보내기", lambda ids: 불림.append(ids))
 
@@ -563,7 +564,7 @@ class Test공모주_아침:
         assert (c["url"], c["tag"]) == ("/ipo", "ipo-2026-11-03")
 
     def test_켠_기기에_고른_증권사_것만(self, 메모리DB, 푸시서버, monkeypatch):
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         받은, _ = 푸시서버
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         uid = _사람(메모리DB)
@@ -580,7 +581,7 @@ class Test공모주_아침:
         assert "다라테크" in json.loads(모두.풀기(간곳[모두.endpoint].content))["body"]
 
     def test_오늘_청약이_없으면_DB_도_안_본다(self, monkeypatch):
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         import app.db.database as D
         monkeypatch.setattr(D, "SessionLocal", lambda: pytest.fail("청약이 없는데 DB 를 봤다"))
@@ -610,7 +611,7 @@ class Test공모주_아침:
 
     def test_청약_마감_오후_4시까지_들고_있다(self, 메모리DB, 푸시서버, monkeypatch):
         """휴대폰이 꺼져 있어도 푸시 서버가 이만큼 들고 있다가 켜지면 준다 — 8:30 에 보내면 4시까지"""
-        from app.services import ipo_service
+        ipo_service = 한몸("app.services.ipo_service")
         받은, _ = 푸시서버
         monkeypatch.setattr(ipo_service, "기록들", lambda: self.기록)
         d = 기기()

@@ -17,10 +17,10 @@ import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import fs from "fs";
 import path from "path";
+import { 서버원문 } from "@/test/serverSource";
 import { 뉴스썸네일 } from "../Dashboard";
 
 const 뿌리 = path.resolve(__dirname, "../..");
-const 백엔드 = path.resolve(__dirname, "../../../../backend");
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const 화면 = 코드만(fs.readFileSync(path.join(뿌리, "pages/Dashboard.tsx"), "utf-8"));
@@ -34,9 +34,9 @@ describe("KRX300 은 어디에도 안 남았다", () => {
   });
 
   it("서버 어디에도 없다", () => {
-    const 파일들 = ["app/api/routes/dashboard.py", "app/services/scheduler.py"];
+    const 파일들 = ["app/api/routes/dashboard", "app/services/scheduler"];
     for (const f of 파일들) {
-      const s = fs.readFileSync(path.join(백엔드, f), "utf-8")
+      const s = 서버원문(f)
         .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
       expect(s).not.toContain("KRX300");
     }
@@ -170,9 +170,7 @@ describe("뉴스는 사진 있는 기사만", () => {
     /* 한때 '100건에 모자라면 사진 없는 기사를 뒤에 붙인다' 로 바꿔 본
        적이 있다. 부탁을 고쳐 읽은 것이었고, 그래서 "이미지 안 나오는
        기사가 있다" 는 말을 다시 들었다. */
-    const 백엔드 = path.resolve(__dirname, "../../../../backend");
-    const 서버 = fs.readFileSync(
-      path.join(백엔드, "app/api/routes/dashboard.py"), "utf-8")
+    const 서버 = 서버원문("app/api/routes/dashboard")
       .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
     expect(서버).not.toContain("모자란수");
     expect(서버).toMatch(/있는것 = \[a for a in articles if a\.get\("image"\)\]/);

@@ -17,6 +17,7 @@ from app.api.routes.stocks import news as N
 from app.core.cache import cache
 from app.main import app
 from app.services import news_service as NS
+from helpers import 원문, 한몸
 
 지금 = time.time()
 
@@ -189,7 +190,7 @@ class Test국내지표:
     def test_PER_이_없어도_KRX_에_안_묻는다(self, monkeypatch):
         import sys
         from app.core import pykrx_light
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
 
         class 종목:
             info = {"sector": "Technology", "marketCap": 1e12, "totalDebt": 1e11, "bookValue": 1000, "currentPrice": 900}
@@ -232,7 +233,7 @@ class Test야후저장소:
     def test_먼저_열어_둔다(self, 새디스크):
         """여러 스레드가 한꺼번에 처음 쓰면 폴더 만들기에서 진 쪽이 저장소를 영영 안 쓴다(실측 12번 중 8~11번)"""
         from yfinance import cache as C
-        from app.services.market.yf_service import 야후저장소_준비
+        from app.services.market.yf_service.session import 야후저장소_준비
         assert 야후저장소_준비() and 새디스크.is_dir()
         쿠키, 시간대 = C.get_cookie_cache(), C.get_tz_cache()
         assert not getattr(쿠키, "dummy", False) and not getattr(시간대, "dummy", False)
@@ -243,13 +244,11 @@ class Test야후저장소:
 
     def test_yfinance_를_읽자마자_한다(self):
         """누가 쓰기 전에 — 늦게 열면 이미 제비뽑기가 끝났다"""
-        import inspect
-        from app.services.market import yf_service as Y
-        assert "\nyf.읽은뒤(야후저장소_준비)\n" in inspect.getsource(Y)
+        assert "\nyf.읽은뒤(야후저장소_준비)\n" in 원문("app.services.market.yf_service")
 
     def test_못_열어도_조용히_예전처럼(self, monkeypatch):
         import os
-        from app.services.market.yf_service import 야후저장소_준비
+        from app.services.market.yf_service.session import 야후저장소_준비
 
         def 못만듦(*a, **k):
             raise PermissionError("읽기 전용 디스크")
@@ -262,7 +261,7 @@ class Test야후저장소:
         import pandas as pd
         import yfinance
         from yfinance.data import YfData
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         받은 = []
         monkeypatch.setattr(yfinance, "download", lambda *a, **k: 받은.append(k) or pd.DataFrame())
         M._batch_close(["^TNX", "KRW=X"])

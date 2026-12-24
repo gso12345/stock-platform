@@ -16,8 +16,10 @@ import inspect
 
 from sqlalchemy import inspect as sa_inspect
 
-from app.api.routes import community as C
 from app.models.community import StockPostLike
+from helpers import 한몸
+
+C = 한몸("app.api.routes.community")
 
 
 class Test한_사람이_한_번만:

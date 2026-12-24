@@ -15,7 +15,7 @@ import pytest
 
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
-from app.services.market.yf_service import 야후값, 야후손익
+from app.services.market.yf_service.income import 야후값, 야후손익
 
 _해들 = [pd.Timestamp("2025-12-31"), pd.Timestamp("2024-12-31")]
 

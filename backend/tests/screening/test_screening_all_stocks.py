@@ -33,6 +33,7 @@ from app.main import app
 from app.services.screening import service as S
 from app.services.screening import sources, store
 from app.services.screening.table import 만들기, 원천표
+from helpers import 한몸
 
 
 class 응답:
@@ -465,7 +466,7 @@ def test_DART_매출은_사업보고서의_전기_전전기까지_흐름으로()
 
 class Test_나스닥_분류:
     def test_업종_산업_국가를_따로_읽는다(self):
-        from app.services.market.ranking_service import 나스닥_분류_읽기
+        from app.services.market.ranking_service.us_nasdaq import 나스닥_분류_읽기
         j = {"data": {"rows": [
             {"symbol": "NVDA", "sector": "Technology", "industry": "Semiconductors", "country": "United States"},
             {"symbol": "BRK/B", "sector": "Finance", "industry": "Insurance", "country": "United States"},
@@ -475,7 +476,7 @@ class Test_나스닥_분류:
                                      "BRK-B": ("Finance", "Insurance", "United States")}
 
     def test_받은_분류는_DB_에_남겨_서버가_깨도_쓴다(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.db.database import Base, engine
         Base.metadata.create_all(engine)
         R._분류_db({"NVDA": ("Technology", "Semiconductors", "United States")}, {"SPCX": 2026})
@@ -488,14 +489,14 @@ class Test_나스닥_분류:
 
     def test_상장한_해를_읽는다(self):
         """새로 상장한 종목(스페이스X 2026)은 첫 연간 공시 전이라 재무 칸이 빈다 — 화면이 그 까닭을 알린다"""
-        from app.services.market.ranking_service import 나스닥_상장해_읽기
+        from app.services.market.ranking_service.us_nasdaq import 나스닥_상장해_읽기
         j = {"data": {"rows": [{"symbol": "SPCX", "ipoyear": "2026"}, {"symbol": "BRK/B", "ipoyear": "1996"},
                                {"symbol": "OLD", "ipoyear": ""}, {"symbol": "BAD", "ipoyear": "20x6"}, {"ipoyear": "2020"}]}}
         assert 나스닥_상장해_읽기(j) == {"SPCX": 2026, "BRK-B": 1996}
         assert 나스닥_상장해_읽기(None) == {}
 
     def test_기초_줄과_표에_상장한_해(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service as T
         cache.set(R.US_ROWS_CK, [{"symbol": "SPCX", "name": "SpaceX", "price": 161.0, "market_cap": 2e12}], 60)
         monkeypatch.setattr(T, "_us_db", [{"s": "SPCX", "n": "Space Exploration Technologies", "x": "NASDAQ", "m": "US"}])
@@ -1019,7 +1020,7 @@ class Test표_공통:
 
 class Test기초줄:
     def test_국내는_코드에서_꼬리를_떼고_거래소를_단다(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_build_all_kr_rows", lambda: [
             {"symbol": "005930.KS", "name": "삼성전자", "market": "KOSPI", "price": 70000, "change_rate": 1.0,
              "volume": 10, "market_cap": 4e14},
@@ -1029,7 +1030,7 @@ class Test기초줄:
             "가격 모르는 종목은 뺀다"
 
     def test_미국은_주식만_한글_이름_나스닥_분류(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service as T
         cache.set(R.US_ROWS_CK, [
             {"symbol": "NVDA", "name": "NVIDIA", "price": 100.0, "market_cap": 2e12},
@@ -1058,7 +1059,7 @@ class Test기초줄:
         assert 줄들["TINY"]["name"] == "Tiny Inc", "이름이 티커와 같으면 종목 목록의 이름"
 
     def test_못_만들면_빈_것(self, monkeypatch):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
 
         def 터짐():
             raise RuntimeError("x")
@@ -1151,7 +1152,7 @@ class Test표_들고있기:
     @pytest.mark.parametrize("시장", ["US", "ETF"])
     def test_지난번에_찬_전_종목_표부터_깔고_짓는다(self, 가짜시장, monkeypatch, 시장):
         """서버가 막 떴을 때 처음 연 사람도 몇백 종목이 아니라 전 종목을 본다. 깐 표가 다 찬 것이면 한 번 더 짓지도 않는다"""
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_한바퀴", False)
 
         def 깔기():
@@ -1571,8 +1572,8 @@ def test_DART_해는_사업보고서가_다_나온_해():
 # ── 야후 줄이 비어 와도 멀쩡하던 값을 안 지운다 ─────────────────────
 
 def test_새로_받은_야후_줄에_빠진_칸은_지난_값으로(monkeypatch):
-    from app.services.market import yf_service as 모듈
-    from app.services.market.yf_service import yf_service
+    모듈 = 한몸("app.services.market.yf_service")
+    from app.services.market.yf_service.screening_scan import yf_service
     monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA", "005930.KS"])
     모듈.스크리닝_사진_비우기()
     monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: {
@@ -1786,7 +1787,7 @@ class Test한종목_원천:
 
     @pytest.mark.parametrize("시장", ["US", "ETF"])
     def test_목록이_다_차면_아무도_안_써도_다시_짓는다(self, 가짜시장, monkeypatch, 시장):
-        from app.services.market import ranking_service as R
+        R = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(R, "_한바퀴", False)
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         S.표(시장)
@@ -1935,7 +1936,7 @@ class Test라우트:
         assert [x["symbol"] for x in r["results"]] == ["247540"]
 
     def test_기초_줄이_있으면_야후_줄을_처음_받는_중이어도_받는_중이라고_안_알린다(self, 손님, 가짜시장, monkeypatch):
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
         monkeypatch.setattr(yf_service, "스크리닝_짓는중", lambda m: {"done": 3, "total": 545})
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         r = 손님.post("/api/v1/screening/run", json={"market": "US"}).json()
@@ -1973,7 +1974,7 @@ class Test라우트:
 
     def test_시세를_새로_받는_동안에도_곧_낡는_답이라고_알리고_남기지_않는다(self, 손님, 가짜시장, monkeypatch):
         """한참 만에 연 사람 — 표를 먼저 새로 지어도 가격은 아직 지난 사진의 것이다. 다 받으면 다시 물어 새 가격을 본다"""
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         묻기 = lambda: 손님.post("/api/v1/screening/run", json={"market": "US"}).json()
         monkeypatch.setattr(Y, "_스크리닝_새로찍는중", {"US"})

@@ -118,7 +118,7 @@ class Test자본잠식:
 
     def _모으기(self, monkeypatch, 펀더, 해마다, 줄=None):
         from app.services.fundamentals import fundamentals_service as FS
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
 
         async def 펀더받기(symbol, market, 기다림=None):
             return dict(펀더)
@@ -688,7 +688,7 @@ class Test시세_지표는_표에서:
         assert "ma200_dev" not in 짧은 and "volatility" in 짧은 and "return_6m" in 짧은
 
     def test_야후_줄에도_같은_칸(self):
-        from app.services.market.yf_service import 스크리닝줄
+        from app.services.market.yf_service.screening_row import 스크리닝줄
         값 = 100.0 * (1.001 ** np.arange(300)) * np.where(np.arange(300) % 7 == 0, 1.02, 1.0)
         hist = pd.DataFrame({"Close": 값, "Volume": np.arange(300) + 1000},
                             index=pd.bdate_range(end=pd.Timestamp("2026-09-25"), periods=300))

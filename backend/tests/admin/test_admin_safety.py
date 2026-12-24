@@ -11,11 +11,11 @@
     밀어낼 수 있다는 뜻이다.
 """
 import ast
-import pathlib
 import re
 
-_소스 = (pathlib.Path(__file__).resolve().parents[2]
-         / "app" / "api" / "routes" / "admin.py").read_text(encoding="utf-8")
+from helpers import 원문
+
+_소스 = 원문("app.api.routes.admin")
 
 
 def _코드만(본문: str) -> str:

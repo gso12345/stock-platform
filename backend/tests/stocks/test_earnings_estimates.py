@@ -82,7 +82,7 @@ def 야후(monkeypatch):
     monkeypatch.setattr(FS, "_db_set", lambda *a, **k: None)
     monkeypatch.setattr(스크리닝, "한종목", 표에서)
     from app.services.market.finnhub_service import finnhub_service
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
     monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **k: {})
     monkeypatch.setattr(finnhub_service, "get_price_target", lambda *a, **k: None)
     monkeypatch.setattr(finnhub_service, "get_recommendation_trends", lambda *a, **k: None)

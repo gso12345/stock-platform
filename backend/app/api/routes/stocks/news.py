@@ -1,7 +1,7 @@
 """공시와 뉴스.
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
-공용 폴백·시한 처리는 _공용 에 있다.
+공용 폴백·시한 처리는 _common 에 있다.
 """
 import asyncio
 import re
@@ -11,10 +11,10 @@ from fastapi import HTTPException, Path, Query, Request, Response
 
 from app.core import fetchcache
 from app.core.cache import cache
-from app.services.fundamentals.dart_service import dart_service
 from app.services.demo_data import DEMO_PRICES
+from app.services.fundamentals.dart_service import dart_service
 
-from ._common import _run, _SYMBOL_PATTERN, limiter, router_새로, 바깥_허락, 예산_쓰기
+from ._common import _SYMBOL_PATTERN, _run, limiter, router_새로, 바깥_허락, 예산_쓰기
 
 router = router_새로()
 
@@ -34,8 +34,8 @@ async def get_disclosures(request: Request, market: Literal["KR","US","ETF"], sy
     있다 — 공용 _run(15초)이 아닌 넉넉한 시한을 쓴다. 상장 목록에 없는 종목은 바깥에 안 묻는다."""
     if market != "KR":
         return []
-    from app.core.single_flight import 한번만
     from app.core.external_budget import 예산다씀
+    from app.core.single_flight import 한번만
     from app.services.listings.ticker_service import 상장됐나
     코드 = symbol.upper()
     ck = dart_service.공시열쇠(코드)
@@ -178,7 +178,12 @@ def _구글뉴스(검색어: str, 한국어: bool = True, 최대: int = 100, 기
 
     from app.core.http import SSL
     from app.services.news_service import (
-        _FEED_HEADERS, _FEED_TIMEOUT, _clean_text, _extract_thumbnail, _safe_url, 피드읽기,
+        _FEED_HEADERS,
+        _FEED_TIMEOUT,
+        _clean_text,
+        _extract_thumbnail,
+        _safe_url,
+        피드읽기,
     )
     from app.services.portfolio.portfolio_news import _제목열쇠
 
@@ -296,7 +301,7 @@ def _네이버종목뉴스(code6: str, 최대: int = 50) -> list[dict]:
 
 def _to_kst_published(value, short_mmdd: bool = False) -> str:
     """다양한 형식의 발행시각을 'YYYY/MM/DD HH:MM' (KST) 문자열로 정규화"""
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timedelta, timezone
     KST = timezone(timedelta(hours=9))
     try:
         if short_mmdd:
@@ -493,7 +498,13 @@ async def get_stock_news(
     if (지난 := 예산_쓰기(request, "news", cache.get_stale(ck))) is not None:
         return _응답(지난, sort)
 
-    from app.services.news_service import _add_trending_score, get_kr_news, get_us_news, 종합뉴스_담겼나, _safe_url
+    from app.services.news_service import (
+        _add_trending_score,
+        _safe_url,
+        get_kr_news,
+        get_us_news,
+        종합뉴스_담겼나,
+    )
     code6 = symbol.replace(".KS","").replace(".KQ","")
 
     if market == "KR":

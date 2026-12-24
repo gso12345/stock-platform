@@ -1,21 +1,21 @@
-from datetime import datetime
-
-from fastapi import APIRouter, Depends, HTTPException, Path, Body, Query
-from sqlalchemy import func
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-from pydantic import BaseModel, Field
-from typing import Optional
 import logging
+from datetime import datetime
+from typing import Optional
 
-from app.db.database import get_db
-from app.models.stock import Portfolio, PortfolioItem, PortfolioTrade
-from app.services.portfolio import trades as 매매
-from app.models.user import User
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app.core import inputs as 한도
 from app.core.deps import require_user
+from app.db.database import get_db
+from app.models.stock import Portfolio, PortfolioItem, PortfolioTrade
+from app.models.user import User
 from app.services.listings.ticker_service import get_display_name
 from app.services.market.cached_prices import 받아둔시세 as _받아둔시세  # noqa: F401 — 예전 이름
+from app.services.portfolio import trades as 매매
 
 log = logging.getLogger(__name__)
 
@@ -273,6 +273,7 @@ def 자산흐름(
     점이 생기면, 방금 종목을 담은 사람에게는 그래프가 고장 나 보인다.
     """
     from datetime import timedelta as _td
+
     from app.models.stock import PortfolioSnapshot
     from app.services.portfolio import portfolio_snapshot as PS
 

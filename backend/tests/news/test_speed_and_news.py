@@ -14,16 +14,14 @@
      글이 바뀔 때 캐시를 직접 비우고 있으므로 수명은 길게 잡아도 된다.
 """
 import ast
-import pathlib
 import re
 
-from helpers import 종목라우트_원문
+from helpers import 원문
 
 # 종목 라우트는 파일 일곱 개로 쪼개져 있다. 조각 하나만 보면 나머지에서
 # 되살아난 것을 놓친다 — 전부 이어 붙여서 본다
-_주식 = 종목라우트_원문()
-_커뮤 = (pathlib.Path(__file__).resolve().parents[2]
-         / "app" / "api" / "routes" / "community.py").read_text(encoding="utf-8")
+_주식 = 원문("app.api.routes.stocks")
+_커뮤 = 원문("app.api.routes.community")
 
 
 def _코드만(본문: str) -> str:

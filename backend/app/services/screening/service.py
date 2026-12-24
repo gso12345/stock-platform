@@ -140,7 +140,7 @@ def 원천_다시(칸: str) -> None:
 
 # ── 기초 줄 ────────────────────────────────────────────────
 def _국내기초() -> list[dict]:
-    from app.services.market.ranking_service import _build_all_kr_rows
+    from app.services.market.ranking_service.kr import _build_all_kr_rows
     out = []
     for r in _build_all_kr_rows():
         code = str(r.get("symbol") or "").split(".")[0]

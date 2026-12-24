@@ -1,7 +1,7 @@
 """시세·차트·상세·재무지표 — 종목 상세를 열면 가장 먼저 뜨는 것들.
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
-공용 폴백·시한 처리는 _공용 에 있다.
+공용 폴백·시한 처리는 _common 에 있다.
 """
 import asyncio
 import gzip
@@ -11,7 +11,8 @@ from typing import Literal
 
 from fastapi import Path, Query, Request, Response
 
-from app.core import fetchcache, single_flight as 겹침
+from app.core import fetchcache
+from app.core import single_flight as 겹침
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.demo_data import get_demo_ohlcv
@@ -20,8 +21,18 @@ from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service
 
-from ._common import (_run, _SYMBOL_PATTERN, get_kr_price, get_us_price, limiter, router_새로,
-                   바깥_허락, 예산_쓰기, 네이버_상세, 네이버_받는중인가)
+from ._common import (
+    _SYMBOL_PATTERN,
+    _run,
+    get_kr_price,
+    get_us_price,
+    limiter,
+    router_새로,
+    네이버_받는중인가,
+    네이버_상세,
+    바깥_허락,
+    예산_쓰기,
+)
 
 router = router_새로()
 
@@ -461,7 +472,9 @@ async def _상세(market: str, symbol: str) -> dict:
                 오염된 캐시 탓에 /fundamentals 도 EPS 를 못 주고, 기본정보
                 EPS 가 끝까지 빈다 — 이번 문의의 뿌리 중 하나다."""
                 try:
-                    from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
+                    from app.services.fundamentals.fundamentals_service import (
+                        get_fundamentals as _정식,
+                    )
                     await asyncio.wait_for(_정식(symbol, "KR"), timeout=20)
                 except Exception:
                     pass
@@ -581,7 +594,9 @@ async def _상세(market: str, symbol: str) -> dict:
                                 # 공유 캐시(fund:*)를 덮으면 /fundamentals 가 그걸 그대로
                                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                                 try:
-                                    from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
+                                    from app.services.fundamentals.fundamentals_service import (
+                                        get_fundamentals as _정식,
+                                    )
                                     await asyncio.wait_for(_정식(_sym_fund, market), timeout=20)
                                 except Exception:
                                     pass
@@ -608,7 +623,9 @@ async def _상세(market: str, symbol: str) -> dict:
                 # 공유 캐시(fund:*)를 덮으면 /fundamentals 가 그걸 그대로
                 # 돌려주게 되고, 보완 경로가 영영 안 돈다
                 try:
-                    from app.services.fundamentals.fundamentals_service import get_fundamentals as _정식
+                    from app.services.fundamentals.fundamentals_service import (
+                        get_fundamentals as _정식,
+                    )
                     await asyncio.wait_for(_정식(_sym_f2, market), timeout=20)
                 except Exception:
                     pass

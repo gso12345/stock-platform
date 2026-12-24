@@ -22,6 +22,7 @@ import pytest
 
 
 from app.core import memory
+from helpers import 원문, 한몸
 
 
 # ── 힙 나눔 상한 ───────────────────────────────────────────
@@ -92,14 +93,14 @@ def test_main_이_맨_앞에서_건다():
 
 # ── 시작 시 훑는 양 ────────────────────────────────────────
 def test_시작할_때는_더_적게_훑는다():
-    from app.services.market import ranking_service as rs
+    rs = 한몸("app.services.market.ranking_service")
     assert rs.US_STARTUP_SWEEP < rs.US_SWEEP
 
 
 def test_훑을_양을_인자로_받는다():
     """시작 경로와 주기 경로가 같은 양을 훑으면 나눈 의미가 없다."""
     import inspect
-    from app.services.market import ranking_service as rs
+    rs = 한몸("app.services.market.ranking_service")
     assert "sweep" in inspect.signature(rs.refresh_us_rows).parameters
 
 
@@ -116,8 +117,7 @@ def test_시작_프리페치가_여유를_먼저_본다():
 def test_묶음마다_여유를_본다():
     """한 번 시작하면 끝까지 가던 것 — 15묶음을 쉬지 않고 돌면 그 사이에
     한도를 넘는다."""
-    본문 = open(os.path.join(os.path.dirname(__file__), "..", "..",
-                             "app", "services", "market", "ranking_service.py"), encoding="utf-8").read()
+    본문 = 원문("app.services.market.ranking_service")
     몸통 = 본문[본문.index("async def refresh_us_rows"):]
     몸통 = 몸통[:몸통.index("def ", 10)] if "def " in 몸통[10:] else 몸통
     루프 = 몸통[몸통.index("for i in range(0, len(훑을것), US_BATCH):"):]
@@ -127,8 +127,7 @@ def test_묶음마다_여유를_본다():
 
 def test_멈춘_자리를_커서에_남긴다():
     """멈춘 다음 회차가 처음부터 다시 훑으면 뒤쪽은 영영 안 받는다."""
-    본문 = open(os.path.join(os.path.dirname(__file__), "..", "..",
-                             "app", "services", "market", "ranking_service.py"), encoding="utf-8").read()
+    본문 = 원문("app.services.market.ranking_service")
     루프 = 본문[본문.index("for i in range(0, len(훑을것), US_BATCH):"):]
     멈추는곳 = 루프[:루프.index("break") + 5]
     assert "_us_cursor" in 멈추는곳

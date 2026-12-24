@@ -1,7 +1,7 @@
 """실적과 투자의견.
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
-공용 폴백·시한 처리는 _공용 에 있다.
+공용 폴백·시한 처리는 _common 에 있다.
 
 ── 캐시 열쇠에 시장을 넣는다 ────────────────────────────────────
 예전 열쇠는 `earnings:{symbol}` · `analyst:v3:{symbol}` 이었다. 로그인 없이 `/stocks/KR/AAPL/earnings` 를 한 번
@@ -21,10 +21,19 @@ from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
-from app.services.market.yf_service import _resolve_kr_symbol, yf_service
 from app.services.market.foreign_targets import 목표주가 as 해외_목표주가
+from app.services.market.yf_service.symbols import _resolve_kr_symbol
+from app.services.market.yf_service import yf_service
 
-from ._common import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
+from ._common import (
+    _SYMBOL_PATTERN,
+    DB에서,
+    _run,
+    limiter,
+    router_새로,
+    시한내결과들,
+    예산_쓰기,
+)
 
 router = router_새로()
 
@@ -109,7 +118,7 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
     예전엔 야후가 15초를 넘기면 500 이 났고(화면 머리의 실적 D-day 배지가 모든 탭에서 이걸 부른다), 그때는 아무것도
     안 담아 다음 사람도 15초를 기다렸다. 빈 결과도 기억하지 않아 실적이 없는 종목은 매번 야후에 갔다."""
     from app.models.stock import EarningsCache
-    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기
     ck = 실적열쇠(symbol, market)
     빈값 = {"history": [], "upcoming": []}
     if c := cache.get(ck):
@@ -225,7 +234,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     빈 결과는 한 시간 '빈손 표시' 로만 기억한다 — 예전엔 아무것도 안 담아, 컨센서스가 없는 종목은 열 때마다
     야후 여섯 가지(최악 72초)를 다시 물었다. 바깥 조회는 주소마다 분당 10번(core/external_budget)."""
     from app.models.stock import AnalystCache
-    from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
+    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기
     ck = 투자의견열쇠(symbol, market)
     if c := cache.get(ck):
         return c
@@ -414,7 +423,10 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
         """네이버 통합(integration) API의 totalInfos에서 목표주가·투자의견 항목을 값의
         패턴으로 탐지해 조회한다 (전용 consensusOpinion/opinion/consensus 엔드포인트는
         더 이상 응답하지 않아 제거됨 — 가격 조회에도 쓰이는 integration 엔드포인트를 재사용)"""
-        import httpx, math
+        import math
+
+        import httpx
+
         from app.core.http import SSL
         headers = {
             "User-Agent": "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/80.0 Mobile Safari/537.36",

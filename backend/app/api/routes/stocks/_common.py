@@ -23,13 +23,13 @@ import time
 
 from fastapi import APIRouter
 from slowapi import Limiter
-from app.core.rate_limit_key import 제한열쇠
 
 from app.core.cache import cache
 from app.core.config import settings
+from app.core.rate_limit_key import 제한열쇠
+from app.services.listings.ticker_service import get_fdr_price
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
-from app.services.listings.ticker_service import get_fdr_price
 from app.services.market.yf_service import yf_service
 
 log = logging.getLogger(__name__)
@@ -81,6 +81,7 @@ def _퀀트지표_뒤로미루기(sym: str, mkt: str, ck: str) -> None:
     def _받기():
         try:
             import asyncio as _a
+
             from app.services.quant.quant_score import collect_quant_metrics as _c
             m = _a.run(_c(sym, mkt, fetch_ohlcv=True))
             퀀트지표_담기(ck, dict(m), mkt)

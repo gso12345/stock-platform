@@ -14,13 +14,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 
-from app.api.routes import community as C
 from app.core.cache import cache
 from app.core.security import create_access_token
 from app.db.database import SessionLocal, engine
 from app.main import app
 from app.models.community import StockComment, StockPost, StockPostPollVote, UserProfile
 from app.models.user import User
+from helpers import 한몸
+
+C = 한몸("app.api.routes.community")
 
 사진 = "data:image/png;base64," + "A" * 4000
 

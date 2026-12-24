@@ -630,7 +630,7 @@ def test_DART_영업이익_순이익은_전기_값도():
 
 def _퀀트_원천(monkeypatch, 펀더=None, 재무=None):
     from app.services.fundamentals import fundamentals_service as FS
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
 
     async def 펀더받기(symbol, market, 기다림=None):
         return dict(펀더 or {})
@@ -665,7 +665,7 @@ def test_퀀트는_표의_값을_먼저_쓰고_2년_시세로만_나오는_지�
     import asyncio
     from app.services.quant import quant_score as QS
     _퀀트_원천(monkeypatch, 펀더={"per": 9.0, "roe": 33.0, "sector": "IT"})
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
     monkeypatch.setattr(yf_service, "get_ohlcv", lambda *a, **k: [])
     S._표["US"] = _미국표()
     try:

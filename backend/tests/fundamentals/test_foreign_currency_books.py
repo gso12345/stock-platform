@@ -22,10 +22,13 @@ from app.core import fetchcache
 from app.core.cache import cache
 from app.main import app
 from app.services.fundamentals import fundamentals_service as FS
-from app.services.market import yf_service as YS, yahoo_financials as Y
+from app.services.market import yahoo_financials as Y
 from app.services.market.finnhub_service import FinnhubService, _미국시세_것만, finnhub_service
 from app.services.screening import service as 스크리닝, table
 from test_yahoo_financials import _가짜야후, _분기들, _시계열답, _초, _한벌, _해들
+from helpers import 한몸
+
+YS = 한몸("app.services.market.yf_service")
 
 _TWD = {"TWDUSD=X": [(_초("2025-12-01"), 0.02), (_초("2026-09-01"), 0.025), (_초("2026-12-01"), 0.03)]}
 

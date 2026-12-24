@@ -9,8 +9,10 @@ from datetime import date, datetime, timezone
 
 import httpx
 import pytest
+from helpers import 한몸
 
-from app.services.market import gurus as g
+g = 한몸("app.services.market.gurus")
+
 
 
 def _표(*줄들, ns='xmlns="http://www.sec.gov/edgar/document/thirteenf/informationtable"', 접두=""):

@@ -17,7 +17,8 @@ from datetime import datetime, timedelta, timezone
 from app.core.cache import cache
 from app.core.single_flight import 한번만_스레드
 from app.core.lazy_modules import yf
-from app.services.market import yf_service  # noqa: F401 — 야후 세션에 시한을 걸고 쿠키 저장소를 여는 일이 여기 걸려 있다
+# yf_service 를 들여오면 야후 세션에 시한이 걸리고 쿠키 저장소가 먼저 열린다(yf_service/session.py)
+from app.services.market.yf_service.income import 되살린_총매출
 
 _기둥 = "https://query2.finance.yahoo.com"
 
@@ -111,7 +112,7 @@ def _값들(줄들: list):
 
 
 def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]":
-    """시계열 목록 → {항목: {날: (수, 돈)}}. 야후가 뺀 총매출('…TotalRevenue')은 되살려 넣는다(yf_service.되살린_총매출).
+    """시계열 목록 → {항목: {날: (수, 돈)}}. 야후가 뺀 총매출('…TotalRevenue')은 되살려 넣는다(되살린_총매출).
 
     연간·분기·최근 1년을 따로 본다 — 어긋난 기간이 하나라도 있으면 그 줄을 통째로 되살린 것으로 바꾸고(총비용이 없는 기간은
     빈칸 — 뜻이 다른 매출을 한 줄에 섞지 않게), 없으면 야후의 'OperatingRevenue' 를 그대로 둔다. 연간은 맞는데 분기만 틀린
@@ -124,7 +125,7 @@ def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]"
 
     for 앞 in ("annual", "quarterly", "trailing"):
         셋 = [값.get(앞 + 이름) or {} for 이름 in ("OperatingRevenue", "OperatingIncome", "TotalExpenses")]
-        되살린, 어긋남 = yf_service.되살린_총매출(*({날: v for 날, (v, _) in 줄.items()} for 줄 in 셋))
+        되살린, 어긋남 = 되살린_총매출(*({날: v for 날, (v, _) in 줄.items()} for 줄 in 셋))
         if 어긋남:
             값[f"{앞}TotalRevenue"] = {날: (v, 셋[0][날][1]) for 날, v in 되살린.items()}
             del 값[f"{앞}OperatingRevenue"]

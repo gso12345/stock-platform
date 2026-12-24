@@ -1,7 +1,7 @@
 """수급(외국인·기관·개인)과 ETF 구성.
 
 원래 stocks.py 한 파일에 있던 것을 탭 단위로 가른 조각이다.
-공용 폴백·시한 처리는 _공용 에 있다.
+공용 폴백·시한 처리는 _common 에 있다.
 """
 import asyncio
 
@@ -11,7 +11,7 @@ from app.core.cache import cache
 from app.services.listings.krx_listing import KRX로그인필요
 from app.services.listings.ticker_service import get_display_name
 
-from ._common import _run, _SYMBOL_PATTERN, limiter, log, router_새로
+from ._common import _SYMBOL_PATTERN, _run, limiter, log, router_새로
 
 router = router_새로()
 
@@ -157,6 +157,7 @@ async def get_etf_holdings(request: Request, symbol: str = Path(..., pattern=_SY
           2) MDCSTAT05001  PDF(구성종목)      → 종목·비중·금액
         """
         import httpx
+
         from app.core.http import SSL
 
         # 영문이 섞인 새 코드(0193W0)도 국내다 — 숫자만 보면 놓친다

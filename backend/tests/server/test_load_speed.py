@@ -8,6 +8,7 @@ import json
 
 import pytest
 from starlette.middleware.gzip import GZipMiddleware
+from helpers import 원문, 한몸
 
 
 class Test압축:
@@ -119,7 +120,7 @@ class Test봉목록_만들기:
 
     @pytest.fixture
     def 야후(self, monkeypatch):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         from app.core.cache import cache
         담기 = {}
 
@@ -215,7 +216,7 @@ class _풀린표:
 
 def test_거래량이_실수로_와도_정수로(monkeypatch):
     """야후는 거래량을 실수(1234.0)로 줄 때가 있다 — 화면은 정수를 기대한다."""
-    from app.services.market import yf_service as Y
+    Y = 한몸("app.services.market.yf_service")
     표 = Test봉목록_만들기._가격표(줄수=50)
     표["Volume"] = 표["Volume"].astype(float)
     줄들 = Y._봉목록(표, lambda v: round(float(v), 2), Y._일자들(표.index))
@@ -315,7 +316,7 @@ class Test깨어날때:
     def test_미국_금리_배치는_동시에_불러도_한_번만_돈다(self, monkeypatch):
         import threading
         import time
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         from app.core.cache import cache
         횟수 = {"n": 0}
 
@@ -335,7 +336,7 @@ class Test깨어날때:
         assert 결과 == [[{"name": "원/달러", "value": 1380.0}]] * 4
 
     def test_끝나면_다음_사람은_새로_받는다(self, monkeypatch):
-        from app.services.market import market_extras as M
+        M = 한몸("app.services.market.market_extras")
         횟수 = {"n": 0}
         monkeypatch.setattr(M, "_us_rates_받기", lambda: 횟수.__setitem__("n", 횟수["n"] + 1) or [])
         M._do_fetch_us_rates()
@@ -347,7 +348,8 @@ class Test깨어날때:
         """시작 프리페치가 부르는 것들을 가짜로 바꾸고 부른 순서를 남긴다."""
         import asyncio
         from app.services import scheduler as S, news_service
-        from app.services.market import ranking_service, market_extras
+        market_extras = 한몸("app.services.market.market_extras")
+        ranking_service = 한몸("app.services.market.ranking_service")
         from app.services.listings import ticker_service
         순서: list[str] = []
 
@@ -405,7 +407,7 @@ class Test깨어날때:
             await asyncio.sleep(1.0)
             순서.append("순위:끝")
 
-        from app.services.market import ranking_service
+        ranking_service = 한몸("app.services.market.ranking_service")
         monkeypatch.setattr(ranking_service, "refresh_kr_rankings_from_naver", 멈춘순위)
         monkeypatch.setattr(S, "STARTUP_FIRST_WAIT", 0.2)
         asyncio.run(S.run_startup_prefetch())
@@ -1256,7 +1258,7 @@ class Test프로필사진은_주소로:
         from app.db.database import SessionLocal, Base, engine
         from app.models.user import User
         from app.models.community import StockPost, UserProfile
-        from app.api.routes.community import encode_content
+        from app.api.routes.community.content import encode_content
         from app.core.cache import cache
         Base.metadata.create_all(engine)
         db = SessionLocal()
@@ -1300,7 +1302,7 @@ class Test프로필사진은_주소로:
         assert r.headers.get("content-encoding", "identity") == "identity"
 
     def test_사진이_없으면_주소도_없다(self, 사람과_글):
-        from app.api.routes.community import _사진주소
+        from app.api.routes.community._common import _사진주소
         from types import SimpleNamespace as 칸
         assert _사진주소(None) is None
         assert _사진주소(칸(user_id=1, avatar_url=None, updated_at=None)) is None
@@ -1310,16 +1312,14 @@ class Test프로필사진은_주소로:
         assert c.get("/api/v1/community/users/987654321/avatar").status_code == 404
 
     def test_사진을_바꾸면_서버가_들고_있던_것도_버린다(self, 사람과_글):
-        import inspect
-        from app.api.routes import community as C
-        본문 = inspect.getsource(C)
+        본문 = 원문("app.api.routes.community")
         i = 본문.index("p.avatar_url = body.avatar_url or None")
         assert 'cache.delete(f"avatar:{p.user_id}")' in 본문[i:i + 200]
 
 
 def test_댓글과_알림도_사진은_주소로():
     import inspect
-    from app.api.routes import community as C
+    C = 한몸("app.api.routes.community")
     for 함수 in (C._ser_comment, C.list_notifications):
         본문 = inspect.getsource(함수)
         assert "_사진주소(" in 본문, f"{함수.__name__} 가 주소를 안 쓴다"
@@ -1334,7 +1334,7 @@ class Test스크리닝_사진:
     def 야후(self, monkeypatch):
         import threading
         import time
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         Y.스크리닝_사진_비우기()
         불림 = {"n": 0, "늦음": 0.0, "값": 1.0}
         잠금 = threading.Lock()
@@ -1490,7 +1490,7 @@ class Test공지와_팝업:
 
     def test_관리자가_바꾸면_곧바로_버린다(self):
         import inspect
-        from app.api.routes import admin as A
+        A = 한몸("app.api.routes.admin")
         for 함수 in (A.create_popup, A.update_popup, A.delete_popup):
             assert "cache.delete(_팝업_열쇠)" in inspect.getsource(함수), 함수.__name__
         assert "cache.delete(_공지_열쇠)" in inspect.getsource(A.set_announcement)
@@ -1524,7 +1524,7 @@ def test_신호_백테스트_계산은_이벤트_루프_밖에서(monkeypatch):
     import asyncio
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
     from app.services.backtest.backtest_engine import backtest_engine as E
     import pandas as pd
     날 = pd.bdate_range("2023-01-02", periods=300)
@@ -1559,7 +1559,7 @@ def test_자산배분은_환율과_벤치마크_시세를_처음부터_같이_�
     from datetime import date, timedelta
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
 
     날 = [date(2020, 1, 1) + timedelta(days=i) for i in range(1500) if (date(2020, 1, 1) + timedelta(days=i)).weekday() < 5]
     기록 = []
@@ -1595,7 +1595,7 @@ def test_미리_받은_벤치마크도_내_포트폴리오가_잰_구간으로_�
     from datetime import date, timedelta
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.routes import backtest as R
+    R = 한몸("app.api.routes.backtest")
 
     def 날들(시작):
         return [시작 + timedelta(days=i) for i in range(2000)
