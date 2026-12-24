@@ -5,25 +5,19 @@
 등록을 누르면 "게시글 작성에 실패했습니다"만 뜨고, 쓴 내용이 왜 막혔는지 알 수
 없었다. 두 숫자가 각자 파일에 흩어져 있어서 생긴 일이라, 어긋나면 여기서 걸린다.
 
-프런트엔드 소스를 읽는 유일한 테스트다. 언어가 달라 타입으로는 묶을 수 없고,
+화면 쪽 글을 직접 읽는다(helpers.화면글). 언어가 달라 타입으로는 묶을 수 없고,
 어긋나도 오류가 나지 않아 사람이 알아채기 어려운 종류이기 때문이다.
 """
 import re
-from pathlib import Path
 
 import pytest
-from helpers import 한몸
+from helpers import 한몸, 화면글
 
 C = 한몸("app.api.routes.community")
 
 
-_TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "constants" / "community.ts"
-
-
 def _frontend_limits() -> dict:
-    if not _TS.exists():
-        pytest.skip(f"프런트엔드 상수 파일이 없다: {_TS}")
-    src = _TS.read_text(encoding="utf-8")
+    src = 화면글("constants/community.ts")
     return {m.group(1): int(m.group(2))
             for m in re.finditer(r"export const (\w+)\s*=\s*(\d+);", src)}
 
@@ -64,10 +58,7 @@ def test_투표_보기_개수가_서버와_같다(화면):
 def test_알림_종류가_화면과_같다():
     """서버에만 종류를 추가하면 설정에서 끌 수 없는 알림이 생기고,
     화면에만 추가하면 켜도 오지 않는 스위치가 생긴다. 둘 다 오류가 나지 않는다."""
-    ts = (Path(__file__).resolve().parents[3] / "frontend" / "src" / "constants" / "notifications.ts")
-    if not ts.exists():
-        pytest.skip("프런트엔드 notifications.ts가 없다")
-    src = ts.read_text(encoding="utf-8")
+    src = 화면글("constants/notifications.ts")
     m = re.search(r"NOTIFICATION_KINDS:\s*NotificationKind\[\]\s*=\s*\[(.*?)\]", src, re.S)
     assert m, "NOTIFICATION_KINDS를 찾지 못했다"
     화면 = [x.strip().strip('"') for x in m.group(1).split(",") if x.strip()]
@@ -79,10 +70,7 @@ def test_알림_종류가_화면과_같다():
 
 
 def test_첨부_이미지_상한이_화면과_같다():
-    ts = (Path(__file__).resolve().parents[3] / "frontend" / "src" / "utils" / "image.ts")
-    if not ts.exists():
-        pytest.skip("프런트엔드 image.ts가 없다")
-    m = re.search(r"IMAGE_MAX_CHARS\s*=\s*([\d_]+)", ts.read_text(encoding="utf-8"))
+    m = re.search(r"IMAGE_MAX_CHARS\s*=\s*([\d_]+)", 화면글("utils/image.ts"))
     assert m, "IMAGE_MAX_CHARS를 찾지 못했다"
     assert int(m.group(1).replace("_", "")) == C._IMAGE_MAX_CHARS, (
         "화면이 서버보다 큰 사진을 만들어 보내면, 글을 다 쓰고 등록할 때 실패한다"

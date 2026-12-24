@@ -28,7 +28,7 @@ from typing import get_args
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from helpers import 한몸
+from helpers import 한몸, 화면글
 
 from app.core.cache import cache
 from app.main import app
@@ -586,50 +586,39 @@ class Test같이_쓰는_연결:
 
 
 # ── 화면이 보내는 차트 값 ─────────────────────────────────────
-_화면 = Path(__file__).resolve().parents[3] / "frontend" / "src"
-
-
-def _읽기(상대: str) -> str:
-    p = _화면 / 상대
-    if not p.exists():
-        pytest.skip(f"화면 파일이 없다: {상대}")
-    return p.read_text(encoding="utf-8")
-
-
 def _화면이_부르는_짝들() -> set:
     """화면이 /ohlcv 에 보내는 (기간, 간격) — 화면 모양이 바뀌어 못 읽으면 조용히 넘어가지 않고 실패한다"""
     짝 = set()
-    추세 = _읽기("components/stock/PriceTrend.tsx")
+    추세 = 화면글("components/stock/PriceTrend.tsx")
     표짝 = re.findall(r'기간:\s*"([^"]+)",\s*간격:\s*"([^"]+)"', 추세)
     assert len(표짝) >= 5, "기간표를 못 읽었다 — 화면 모양이 바뀌었으면 이 시험의 정규식도 고친다"
     짝 |= set(표짝)
 
-    일별 = _읽기("components/stock/DailyTab.tsx")
+    일별 = 화면글("components/stock/DailyTab.tsx")
     사다리 = re.search(r"일별사다리\s*=\s*\[(.*?)\]", 일별, re.S)
     간격 = re.search(r'getOHLCV\([^()]*단계\.기간,\s*"([^"]+)"\)', 일별)
     assert 사다리 and 간격, "일별 사다리를 못 읽었다"
     짝 |= {(p, 간격.group(1)) for p in re.findall(r'기간:\s*"([^"]+)"', 사다리.group(1))}
 
-    캔들 = _읽기("components/chart/candles.ts")
+    캔들 = 화면글("components/chart/candles.ts")
     최대 = dict(re.findall(r'"(\w+)"\s*:\s*"(\w+)"', re.search(r"CANDLE_MAX_PERIOD[^{]*\{(.*?)\}", 캔들, re.S).group(1)))
     봉들 = re.findall(r'value:\s*"([^"]+)"', re.search(r"CANDLE_GROUPS\s*=\s*\[(.*?)\n\]", 캔들, re.S).group(1))
     assert len(봉들) >= 10 and 최대, "캔들 봉 목록을 못 읽었다"
     짝 |= {(최대.get(b, "max"), b) for b in 봉들}
-    차트 = _읽기("components/stock/ChartTab.tsx")
+    차트 = 화면글("components/stock/ChartTab.tsx")
     캔들기간 = re.search(r"function 캔들기간\(.*?\n\}", 차트, re.S)
     assert 캔들기간, "캔들기간 을 못 읽었다"
     짝 |= {(기간, 봉) for 봉, 기간 in re.findall(r'봉 === "([^"]+)"[^)]*\)\s*return "([^"]+)"', 캔들기간.group(0))}
 
-    미리 = _읽기("hooks/usePortfolioPreview.ts")
+    미리 = 화면글("hooks/portfolio/usePortfolioPreview.ts")
     짝.add((re.search(r'미리보기_기간\s*=\s*"([^"]+)"', 미리).group(1),
            re.search(r'getOHLCV\([^()]*미리보기_기간,\s*"([^"]+)"\)', 미리).group(1)))
 
-    api = _읽기("api/stocks.ts")
+    api = 화면글("api/stocks.ts")
     짝.add(re.search(r'getOHLCV:\s*\([^)]*period\s*=\s*"([^"]+)",\s*interval\s*=\s*"([^"]+)"', api).groups())
 
-    for p in _화면.rglob("*"):                           # 글자 그대로 부르는 곳(종목 상세의 미리 받기 따위)
-        if p.suffix in (".ts", ".tsx") and ".test." not in p.name:
-            짝 |= set(re.findall(r'getOHLCV\([^()]*?,\s*"([^"]+)",\s*"([^"]+)"\)', p.read_text(encoding="utf-8")))
+    # 글자 그대로 부르는 곳(종목 상세의 미리 받기 따위)
+    짝 |= set(re.findall(r'getOHLCV\([^()]*?,\s*"([^"]+)",\s*"([^"]+)"\)', 화면글(".")))
     return 짝
 
 

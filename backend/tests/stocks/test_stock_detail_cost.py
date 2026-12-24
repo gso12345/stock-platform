@@ -12,6 +12,7 @@ import ast
 import inspect
 
 import pytest
+from helpers import 화면글
 
 from app.api.routes import stocks
 
@@ -164,13 +165,10 @@ class Test화면이_안_볼_것까지_미리_받지_않는다:
     안 열어본 탭까지 미리 받으면 0.15 CPU 에서 그대로 느려진다."""
 
     def test_탭을_지정하지_않은_선제_수집_분기가_없다(self):
-        from pathlib import Path
-        본문 = Path(__file__).resolve().parents[3].joinpath(
-            "frontend/src/pages/StockDetail.tsx").read_text(encoding="utf-8")
+        본문 = 화면글("pages/StockDetail.tsx", "hooks/stock")
         i = 본문.index("const prefetchSecondaryData")
-        j = 본문.index("const { data: detail", i)
-        블록 = 본문[i:j]
-        assert 'tab === ""' not in 블록.replace(
-            "(예전에는 tab === \"\" 일 때 전부 받는 분기가 있었는데, 실제로는 아무도", ""), (
+        블록 = 본문[i:본문.index("\n  }, [", i)]
+        assert 'tab === "financial"' in 블록, "엉뚱한 토막을 보고 있다"
+        assert 'tab === ""' not in 블록, (
             "탭을 지정하지 않으면 전부 받는 분기가 있다 — "
             "안 볼 탭까지 미리 받게 된다")

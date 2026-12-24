@@ -13,13 +13,12 @@
   ⑤ 값 없는 종목이 정렬 맨 앞에 깔리지 않는가
 """
 import re
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from helpers import 한몸
+from helpers import 한몸, 화면글
 
 from app.api.routes import screening as 라우트
 from app.core.cache import cache
@@ -31,7 +30,7 @@ from app.services.market.yf_service.screening_scan import yf_service
 모듈 = 한몸("app.services.market.yf_service")
 
 #: 화면의 칸·조건·조건 묶음은 이 파일 한 곳에 모여 있다
-화면 = Path(__file__).resolve().parents[3] / "frontend" / "src" / "components" / "screening" / "screeningDefs.ts"
+화면 = "components/screening/screeningDefs.ts"
 
 
 @pytest.fixture(autouse=True)
@@ -93,7 +92,7 @@ def _연간표(매출=(100.0, 120.0, 150.0, 200.0), eps=(1.0, 1.5, 2.0, 3.0), �
 # ── ① 화면과 서버가 같은 키를 쓰는가 ─────────────────────────────
 
 def _블록(시작: str, 끝: str = "\n];") -> str:
-    src = 화면.read_text(encoding="utf-8")
+    src = 화면글(화면)
     assert 시작 in src, f"화면 설정에서 {시작} 을 못 찾았다 — 검사가 헛돈다"
     return src.split(시작, 1)[1].split(끝, 1)[0]
 

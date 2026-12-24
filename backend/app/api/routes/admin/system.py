@@ -21,11 +21,38 @@ router = APIRouter()
 _STARTED_AT = time.time()
 
 
+def _사람글크기(바이트: int) -> str:
+    """pg_size_pretty 처럼 — 12 MB, 340 kB"""
+    for 단위, 크기 in (("GB", 1024 ** 3), ("MB", 1024 ** 2), ("kB", 1024)):
+        if 바이트 >= 크기 * 10 or (단위 == "kB" and 바이트 >= 크기):
+            return f"{바이트 / 크기:.0f} {단위}"
+    return f"{바이트} bytes"
+
+
+def _sqlite_용량(conn) -> dict:
+    """개발용 DB(sqlite) — 파일 크기와 표마다 차지하는 크기. 표 크기(dbstat)는 sqlite 를 만들 때 켠 곳에만 있다"""
+    전체 = conn.execute(text("PRAGMA page_count")).scalar() * conn.execute(text("PRAGMA page_size")).scalar()
+    try:
+        표들 = conn.execute(text("""
+            SELECT m.tbl_name, SUM(s.pgsize) FROM dbstat s JOIN sqlite_master m ON m.name = s.name
+            GROUP BY m.tbl_name ORDER BY 2 DESC LIMIT 8
+        """)).fetchall()
+    except Exception:
+        표들 = []
+    return {
+        "total_bytes":  전체,
+        "total_pretty": _사람글크기(전체),
+        "tables": [{"name": 이름, "bytes": 크기, "pretty": _사람글크기(크기)} for 이름, 크기 in 표들],
+    }
+
+
 @router.get("/db-stats")
 def get_db_stats(_: User = Depends(require_admin)):
-    """PostgreSQL DB 용량 현황"""
+    """DB 용량 현황 — 전체와 큰 표 여덟"""
     try:
         with engine.connect() as conn:
+            if engine.dialect.name == "sqlite":
+                return _sqlite_용량(conn)
             size_row = conn.execute(text(
                 "SELECT pg_database_size(current_database()), "
                 "pg_size_pretty(pg_database_size(current_database()))"
