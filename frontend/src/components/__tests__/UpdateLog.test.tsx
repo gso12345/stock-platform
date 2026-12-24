@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
-  업데이트내역, 업데이트종류들, type 업데이트,
+  업데이트내역, 업데이트종류들, 제목최대폭, type 업데이트,
 } from "@/constants/업데이트내역";
 import UpdateLogTab, { 날짜글, 처음보일수 } from "@/components/admin/UpdateLogTab";
 import { 관리자원문 } from "./관리자원문";
@@ -62,6 +62,15 @@ describe("자료", () => {
         expect(h.글.trim().length, `${u.날짜} ${h.종류}`).toBeGreaterThan(5);
       }
     }
+  });
+
+  it("제목은 휴대폰 한 줄에 들어온다", () => {
+    /* 사용자: "최근 업데이트 내역 제목이 너무 길어" — 그날 바뀐 것을 제목에 다 적어 200자까지 늘어났었다.
+       제목은 큰 것 한둘만, 나머지는 항목으로. 한글 1 · 영문과 숫자 0.6 · 빈칸과 가운뎃점 0.35 로 폭을 어림한다 */
+    const 폭 = (글: string) =>
+      [...글].reduce((a, c) => a + (c.charCodeAt(0) > 0x2000 ? 1 : " ·.".includes(c) ? 0.35 : 0.6), 0);
+    const 긴것 = 업데이트내역.filter((u) => 폭(u.제목) > 제목최대폭).map((u) => `${u.날짜} ${u.제목}`);
+    expect(긴것).toEqual([]);
   });
 
   it("12월 10일 배포한 것이 적혀 있다", () => {
