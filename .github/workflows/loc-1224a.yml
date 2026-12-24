@@ -1,0 +1,14 @@
+name: "점검(임시) — 주소 넘김"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/loc-1224a.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 묻기
+        run: |
+          for p in /api/v1/watchlist /api/v1/gurus/ /health/; do
+            echo "@@ 1 $p $(curl -sS -m 60 -A deploy-check -o /dev/null -D - "https://stock-platform-ksmu.onrender.com$p" | tr -d '\r' | grep -iE '^HTTP|^location|^x-render|^rndr' | tr '\n' ' ')"
+            sleep 1
+          done
