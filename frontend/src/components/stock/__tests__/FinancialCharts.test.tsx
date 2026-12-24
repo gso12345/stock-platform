@@ -492,14 +492,14 @@ describe("고른 칩 — 어둡게 섞은 바탕에 흰 글자", () => {
   it("기본 지표 칩은 칩바탕(계열 색 62% + 검정)", () => {
     그리기({ finSubTab: "basic", 연간: [{ period: "2025", revenue: 1 }] });
     const 매출 = screen.getByRole("button", { name: "매출" });
-    expect(매출.getAttribute("style")).toContain("background: color-mix(in srgb, var(--chart-1) 62%, black)");
+    expect(매출.getAttribute("style")).toContain("background: linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), var(--chart-1)");
     expect(매출.className).toMatch(/text-white/);
   });
 
   it("사용자 지표 칩도 칩바탕", () => {
     그리기({ finSubTab: "custom", customMetricKeys: ["revenue", "op_income"], 연간: [{ period: "2025", revenue: 1e12, op_income: 1e11 }] });
     expect(screen.getByRole("button", { name: "영업이익 빼기" }).getAttribute("style"))
-      .toContain("background: color-mix(in srgb, var(--chart-2) 62%, black)");
+      .toContain("background: linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), var(--chart-2)");
   });
 });
 

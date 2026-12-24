@@ -109,7 +109,7 @@ describe("손가락 크기와 읽히는 글자", () => {
     await u.click(screen.getByRole("button", { name: /지표 추가/ }));
     const 매출 = screen.getByRole("button", { name: "매출" });
     expect(매출.className).toMatch(/text-white/);
-    expect(매출.getAttribute("style")).toContain("background: color-mix(in srgb, var(--chart-4) 62%, black)");
+    expect(매출.getAttribute("style")).toContain("background: linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), var(--chart-4)");
     // 고르지 않은 칩은 바탕이 없다
     expect(screen.getByRole("button", { name: "ROE" }).getAttribute("style") ?? "").toBe("");
   });
@@ -119,7 +119,7 @@ describe("손가락 크기와 읽히는 글자", () => {
     그리기(["roe"]);
     await u.click(screen.getByRole("button", { name: /지표 추가/ }));
     expect(screen.getByRole("button", { name: "ROE" }).getAttribute("style"))
-      .toContain("color-mix(in srgb, var(--chart-other) 62%, black)");
+      .toContain("linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), var(--chart-other)");
   });
 });
 

@@ -378,7 +378,7 @@ export default function AssetHistory({ 켜짐 = true, 미리보기, 받는중, p
               /* 칩 색을 그 지수의 선 색과 맞춘다. 선이 넷이면 범례를
                  한 번 더 읽는 대신 색으로 바로 잇는다 */
               style={켬
-                ? { borderColor: b.색, color: b.색, background: `color-mix(in srgb, ${b.색} 10%, transparent)` }
+                ? { borderColor: b.색, color: b.색, background: `rgb(var(${b.색이름}-rgb) / 10%)` }
                 : { borderColor: "var(--border-default)", color: "var(--text-muted)" }}
             >{b.label}</button>
           );

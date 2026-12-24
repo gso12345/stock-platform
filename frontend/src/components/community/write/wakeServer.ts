@@ -1,3 +1,5 @@
+import { API_BASE } from "@/api/client";
+
 /** 잠든 서버를 깨워 가며 글 올리기.
  *
  *  Render 무료 플랜은 15분 비활성 후 슬립 → POST가 502/CORS 오류로 실패한다. 그래서 GET ping 으로 먼저 서버를 깨우고,
@@ -5,8 +7,7 @@
 
 /** Authorization 헤더 없는 단순 GET → CORS preflight 없이 슬립 서버에 바로 전달된다 */
 export function 서버깨우기() {
-  const apiRoot = import.meta.env.VITE_API_URL || "";
-  fetch(`${apiRoot}/api/v1/dashboard/indices`).catch(() => {});
+  fetch(`${API_BASE}/dashboard/indices`).catch(() => {});
 }
 
 /** Render가 깨어나는 데 보통 15~45초 소요. 3단계로 재시도 — 각 대기 초 */

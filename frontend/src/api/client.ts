@@ -1,9 +1,8 @@
 import { 요청, 요청오류, type 요청설정, type 응답 } from "./http";
 import { 사람칸_모두지우기 } from "./queryPersist";
+import { 서버주소 } from "@/utils/serverUrl";
 
-const BASE = import.meta.env.VITE_API_URL
-  ? `${import.meta.env.VITE_API_URL}/api/v1`
-  : "/api/v1";
+const BASE = `${서버주소}/api/v1`;
 
 export const API_BASE = BASE;
 

@@ -27,9 +27,9 @@ export const 표머리칸 = "text-right font-medium px-3 py-2.5 whitespace-nowra
 export const 붙박이머리 = "sticky left-0 z-30 bg-bg-secondary text-left font-medium px-3 py-2.5";
 export const 표줄 = "group/row border-b border-border/30 hover:bg-bg-hover/50 transition-colors";
 /* 붙박이 칸은 바탕이 불투명해야 밀리는 칸이 비치지 않는다 — 줄에 올렸을 때도 나머지 칸(카드 위에
-   반투명 hover)과 같은 색이 되게 섞어 칠한다 */
+   반투명 hover)과 같은 색이 되게 섞어 칠한다. 색을 못 섞는 옛 브라우저에서는 카드 색 그대로 둔다 */
 export const 붙박이칸 =
-  "sticky left-0 z-10 bg-bg-card group-hover/row:bg-[color-mix(in_srgb,var(--bg-hover)_50%,var(--bg-card))] transition-colors px-3 py-2";
+  "sticky left-0 z-10 bg-bg-card supports-[color:color-mix(in_srgb,red,red)]:group-hover/row:bg-[color-mix(in_srgb,var(--bg-hover)_50%,var(--bg-card))] transition-colors px-3 py-2";
 export const 표칸 = "px-3 py-2 text-right whitespace-nowrap";
 
 /** 회사 로고 — 회사 누리집(서버가 주는 domain)의 아이콘을 구글의 아이콘 창고에서 받는다.

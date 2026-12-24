@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useWSStore } from "@/store/wsStore";
+import { 서버주소, 실시간주소 } from "@/utils/serverUrl";
 
 type WSStatus = "connecting" | "connected" | "disconnected";
 
@@ -62,7 +63,14 @@ export function useWebSocket<T>(
 
     const open = () => {
       if (disposed) return;
-      const ws = new WebSocket(url);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(url);
+      } catch {
+        // 브라우저가 이 주소를 받지 않는다. 실시간 시세만 없을 뿐이니 화면은 그대로 둔다
+        setStatus("disconnected");
+        return;
+      }
       sock = ws;
       setStatus("connecting");
 
@@ -116,20 +124,12 @@ export function 다시붙을때(기본: number, 몇번째: number, 닫힌까닭?
 }
 
 
-function getWsBase(): string {
-  const apiUrl = import.meta.env.VITE_API_URL;
-  if (apiUrl) {
-    return apiUrl.replace(/^https/, "wss").replace(/^http/, "ws");
-  }
-  return "ws://localhost:8000";
-}
-
 export function useIndicesStream(
   onUpdate: (data: { kr: any[]; us: any[] }) => void,
   interval = 10
 ) {
   const setIndicesStatus = useWSStore((s) => s.setIndicesStatus);
-  const wsUrl = `${getWsBase()}/ws/indices?interval=${interval}`;
+  const wsUrl = `${실시간주소(서버주소)}/ws/indices?interval=${interval}`;
   const result = useWebSocket<{ type: string; data: any }>(wsUrl, (msg) => {
     if (msg.type === "indices") onUpdate(msg.data);
   });
@@ -173,7 +173,7 @@ export function usePricesStream(
     pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const symbolsKey = pairs.map((p) => p[0]).join(",");
     const marketsKey = pairs.map((p) => p[1]).join(",");
-    return `${getWsBase()}/ws/prices?symbols=${symbolsKey}&markets=${marketsKey}&interval=${interval}`;
+    return `${실시간주소(서버주소)}/ws/prices?symbols=${symbolsKey}&markets=${marketsKey}&interval=${interval}`;
   }, [rawSymbols, rawMarkets, interval]);
 
   const enabled = symbols.length > 0;
