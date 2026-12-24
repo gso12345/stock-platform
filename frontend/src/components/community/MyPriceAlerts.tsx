@@ -26,7 +26,7 @@ import { Link } from "react-router-dom";
 import { BellRing, ChevronDown, ChevronRight, X } from "lucide-react";
 import { alertsApi, type 가격알림 } from "@/api/stocks";
 import { 바꾸기실패말 } from "@/api/queryError";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 
 /** 알림 목록의 열쇠 — **종목 상세의 종과 같은 것을 쓴다.**
  *
@@ -41,7 +41,7 @@ import { 종목주소 } from "@/utils/종목주소";
  *  같은 것은 같은 열쇠로 담는다. */
 export { 알림열쇠 as 내알림열쇠 } from "@/components/stock/AlertButton";
 import { 알림열쇠 } from "@/components/stock/AlertButton";
-import { 꺼진스위치 } from "@/utils/디자인모양";
+import { 꺼진스위치 } from "@/utils/designClasses";
 
 interface 알림응답 { items: 가격알림[]; limit: number }
 

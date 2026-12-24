@@ -7,7 +7,7 @@
 import asyncio
 import math
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app.db.database import SessionLocal
 from app.models.stock import FundamentalsCache, FinancialsCache
@@ -15,7 +15,7 @@ from app.core.cache import cache
 from app.core import fetchcache
 from app.core.fetchcache import 캐시_우선_비동기
 from app.core.config import settings
-from app.core import 외부예산
+from app.core import external_budget as 외부예산
 
 log = logging.getLogger(__name__)
 
@@ -271,7 +271,7 @@ async def _fetch_fin_원천(symbol: str, market: str) -> dict:
 
 def _fmp_재무(fmp_service, symbol: str, market: str) -> dict:
     """FMP 재무제표를 시세 돈으로 — FMP 도 회사 장부의 돈 그대로 준다(줄마다 '돈' 칸)"""
-    from app.services.market import 야후재무
+    from app.services.market import yahoo_financials as 야후재무
     r = fmp_service.get_financials(symbol) or {}
     답 = {k: [dict(줄) for 줄 in r.get(k) or ()] for k in ("annual", "quarterly")}
     돈들 = {줄.get("period"): 줄.pop("돈", None) for 줄 in (*답["annual"], *답["quarterly"])}
@@ -279,7 +279,7 @@ def _fmp_재무(fmp_service, symbol: str, market: str) -> dict:
 
 
 async def _yf_financials(symbol: str, market: str) -> dict:
-    from app.services.market import 야후재무
+    from app.services.market import yahoo_financials as 야후재무
     from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
@@ -493,7 +493,7 @@ async def _마저_기다리기(ck: str, 기다림: "float | None") -> "dict | No
 async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
     """투자지표 — 종목별 원천(_투자지표)이 비운 칸은 스크리닝 표의 같은 종목 값으로(표로_채운_지표).
 
-    바깥허락 — 캐시(메모리·DB)에 없어 바깥에 물어야 할 때 한 번 부르는 것(요청의 바깥 조회 예산, core/외부예산).
+    바깥허락 — 캐시(메모리·DB)에 없어 바깥에 물어야 할 때 한 번 부르는 것(요청의 바깥 조회 예산, core/external_budget).
     거짓을 주면 지난 값이 있으면 그것을, 없으면 외부예산.예산다씀 을 낸다."""
     from app.services.screening import service as 스크리닝
     지표 = await _투자지표(symbol, market, 기다림, 바깥허락)

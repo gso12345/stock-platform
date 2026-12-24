@@ -1,4 +1,4 @@
-/** 뉴스·공시 탭 — 종목 상세의 '뉴스/공시'. 실적발표(일정·지난 실적)는 공시 쪽에 있다(실적발표.tsx).
+/** 뉴스·공시 탭 — 종목 상세의 '뉴스/공시'. 실적발표(일정·지난 실적)는 공시 쪽에 있다(EarningsCard.tsx).
  *
  * 원래 StockDetail.tsx 본문 안에 있었다. 화면 본체가 2,082줄이라
  * 값 하나를 고치려고 열면 어디를 봐야 하는지부터 찾아야 했다.
@@ -11,12 +11,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Newspaper, FileText, ExternalLink } from "lucide-react";
 import { Tabs, 못불러옴 } from "@/components/ui";
 import { stocksApi } from "@/api/stocks";
-import type { 돈표기 } from "@/utils/종목표기";
+import type { 돈표기 } from "@/utils/stockFormat";
 import { DisclosurePanel } from "@/components/stock/EtfHoldingsTab";
-import 실적발표 from "@/components/stock/실적발표";
+import 실적발표 from "@/components/stock/EarningsCard";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtNewsDateTime } from "@/utils/formatters";
-import { 한국기사인가 } from "@/utils/뉴스";
+import { 한국기사인가 } from "@/utils/news";
 import type { 뉴스항목 } from "@/types";
 
 /** 뉴스를 한 번에 몇 건씩 펴 보이나 — 서버는 최신순 80건까지 준다(routes/stocks/news 종목뉴스_최대) */

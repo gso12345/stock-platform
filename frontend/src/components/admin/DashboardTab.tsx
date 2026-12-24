@@ -8,7 +8,7 @@ import { useQuery, useMutation, type QueryClient } from "@tanstack/react-query";
 import { Users, RefreshCw, Activity, Database, Star, CheckCircle, TrendingUp, Zap, Clock, Folder, Wifi, Eye, Search, MessageSquare, Heart, KeyRound } from "lucide-react";
 import { Tabs, MarketBadge } from "@/components/ui";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 
 import { adminApi } from "@/components/admin/adminApi";
 

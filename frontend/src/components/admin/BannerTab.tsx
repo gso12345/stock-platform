@@ -20,7 +20,7 @@ export function AnnouncementTab({ annoText, setAnnoText, qc }: { annoText: strin
   });
   useEffect(() => {
     if (annoData && annoText === "") setAnnoText(annoData.text || "");
-  }, [annoData]);
+  }, [annoData]); // eslint-disable-line react-hooks/exhaustive-deps -- 받아 온 순간에 한 번만 채운다
 
   const saveMut = useMutation({
     mutationFn: (text: string) => adminApi.setAnnouncement(text),

@@ -141,7 +141,7 @@ export default function SearchBar() {
     }).catch(() => {});
     closeSearch();
     navigate(`/stocks/${item.market}/${encodeURIComponent(item.symbol)}`);
-  }, [navigate]);
+  }, [navigate, closeSearch]);
 
   const doAdd = useCallback(async (item: SR, folderId?: number | null) => {
     setFolderDropdown(null);

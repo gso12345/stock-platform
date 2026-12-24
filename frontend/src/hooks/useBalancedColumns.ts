@@ -38,6 +38,7 @@ export function use고른열<T extends HTMLElement = HTMLDivElement>(최소폭: 
   /* 그릴 때마다 센다. 같은 값이면 React 가 다시 그리지 않는다.
      화면에 칠하기 전에 돌아야 카드가 한 번 엉뚱한 줄에 섰다가 옮겨 가는
      모습이 안 보인다(그래서 useEffect 가 아니라 useLayoutEffect) */
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 일부러 그릴 때마다 돈다
   useLayoutEffect(() => {
     set개수(ref.current?.childElementCount ?? 0);
   });

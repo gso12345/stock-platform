@@ -23,7 +23,7 @@ import Avatar from "@/components/community/Avatar";
 import InstallAppButton from "@/components/layout/InstallAppButton";
 import SettingsModal from "@/components/account/SettingsModal";
 import { 더보기_메뉴 } from "@/constants/moreNav";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 function 줄({ to, onClick, icon: Icon, label, 설명, badge, 위험 }: {
   to?: string; onClick?: () => void; icon: typeof Star; label: string;

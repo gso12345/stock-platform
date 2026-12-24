@@ -143,12 +143,6 @@ export interface 관심폴더 {
   count: number;
 }
 
-export interface Watchlist {
-  id: number;
-  name: string;
-  items: WatchlistItem[];
-}
-
 /* 숫자 조건은 {min,max}, 섹터는 {eq}. 쓸 수 있는 키는 서버의
    스크리닝_숫자키 가 정한다 — 모르는 키는 서버가 422 로 돌려보낸다 */
 export type ScreeningFilter = Record<string, { min?: number; max?: number } | { eq: string }>;
@@ -272,7 +266,7 @@ export interface 실적응답 {
   pending?: boolean;
 }
 
-/** 재무제표(/financials) — 해(분기)마다 한 줄. 줄의 칸은 화면이 이름으로 꺼낸다(utils/재무표) */
+/** 재무제표(/financials) — 해(분기)마다 한 줄. 줄의 칸은 화면이 이름으로 꺼낸다(utils/financialTable) */
 export interface 재무제표응답 {
   annual: any[];
   quarterly: any[];

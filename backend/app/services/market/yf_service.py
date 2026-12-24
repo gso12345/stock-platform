@@ -11,10 +11,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe
-from app.core.느린모듈 import pd, yf
+from app.core.lazy_modules import pd, yf
 from app.core.cpu import 낮은_우선순위
-from app.core.겹침 import 한번만_스레드
-from app.services.market.야후열쇠 import 되는중인가 as 요약_되는중인가, 야후열쇠_걸기
+from app.core.single_flight import 한번만_스레드
+from app.services.market.yahoo_crumb import 되는중인가 as 요약_되는중인가, 야후열쇠_걸기
 
 log = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def 야후세션():
         return None
 
 
-# yfinance 는 처음 쓸 때 읽는다(core/느린모듈) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 열고 열쇠를 아끼게 한다
+# yfinance 는 처음 쓸 때 읽는다(core/lazy_modules) — 읽은 바로 뒤, 누가 쓰기 전에 시한을 걸고 저장소를 열고 열쇠를 아끼게 한다
 yf.읽은뒤(야후세션_시한_걸기)
 yf.읽은뒤(야후저장소_준비)
 yf.읽은뒤(야후열쇠_걸기)
@@ -1255,7 +1255,7 @@ class YFinanceService:
         if interval == "1d" and (잘린것 := _긴_일봉에서(symbol, period)) is not None:
             return 잘린것
         # 같은 것을 동시에 두 번 받지 않는다 — 탭 여럿·사람 여럿이 같은 차트를 한꺼번에 연다. 뒷사람은 앞사람이
-        # 받은 것을 쓴다(core/겹침)
+        # 받은 것을 쓴다(core/single_flight)
         return 한번만_스레드(ck, lambda: self._ohlcv_받기(symbol, period, interval, market, ck))
 
     def _ohlcv_받기(self, symbol: str, period: str, interval: str, market: str, ck: str) -> list:
@@ -1536,7 +1536,7 @@ class YFinanceService:
     def _자본찾기(self, 기호: str):
         """재무상태표의 자본을 달러로 물어 주는 함수(바로잡은_비율 의 자본찾기) — 부를 때만 묻는다. 못 받으면 None"""
         def 찾기() -> Optional[float]:
-            from app.services.market import 야후재무
+            from app.services.market import yahoo_financials as 야후재무
             try:
                 금액, 돈 = 야후재무.지금자본(기호) or (None, None)
             except Exception:
@@ -1561,9 +1561,6 @@ class YFinanceService:
             return cache.get_stale(ck) or (달러환율(원래) if 바꿀 == "USD" else None)
         cache.set(ck, v, 86400)
         return v
-
-    def screen_stocks(self, market: str, filters: dict) -> list:
-        return [r for r in self.스크리닝_전체(market) if self._apply_filters(r, filters)]
 
     def _스크리닝_전체_새로(self, market: str, 흐름채우기: bool = False) -> list:
         """시장 전체를 새로 훑는다. 잠금을 잡은 쪽만 부른다.
@@ -1826,21 +1823,6 @@ class YFinanceService:
         except Exception:
             pass
         return out
-
-    def _apply_filters(self, stock: dict, filters: dict) -> bool:
-        for key, condition in filters.items():
-            value = stock.get(key)
-            #: 값이 없는 종목은 조건을 **통과시키지 않는다.** PER 10 이하를
-            #  찾는데 PER 모르는 종목이 끼면 조건이 거짓말이 된다.
-            if value is None:
-                return False
-            if "eq" in condition and value != condition["eq"]:
-                return False
-            if "min" in condition and value < condition["min"]:
-                return False
-            if "max" in condition and value > condition["max"]:
-                return False
-        return True
 
 
 yf_service = YFinanceService()

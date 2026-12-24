@@ -20,8 +20,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
-import { 차트자리 } from "@/components/chart/차트상태";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/SeriesToggle";
+import { 차트자리 } from "@/components/chart/ChartState";
 import { 못불러옴 } from "@/components/ui";
 import { Users } from "lucide-react";
 import { stocksApi } from "@/api/stocks";
@@ -72,7 +72,7 @@ export default function SupplyDemandTab({ symbol, isMobile }: { symbol: string; 
     placeholderData: (앞) => 앞,
   });
 
-  const 행 = data ?? [];
+  const 행 = useMemo(() => data ?? [], [data]);
 
   const 누적 = useMemo(() => {
     const 합 = { foreign: 0, institution: 0, individual: 0 };

@@ -30,15 +30,14 @@ from __future__ import annotations
 import math
 from typing import NamedTuple, Optional
 
-from app.core.느린모듈 import np
+from app.core.lazy_modules import np
 from app.services.market.bars import 종가정리
 
 #: 1년(거래일) — 변동성·52주 고점을 재는 길이
 연일수 = 252
 #: 갈아타는 날 줄 세울 종목이 이보다 적으면 그날은 갈아타지 않는다(처음이면 그날부터 시작하지 않는다)
 최소종목 = 5
-#: 고를 몫 · 갈아타는 주기(달)
-몫들 = (0.1, 0.2, 0.3)
+#: 갈아타는 주기(달)
 주기달 = {"monthly": 1, "quarterly": 3}
 
 #: 팩터 — 열쇠 → (이름, 화면 설명). 신호가 클수록 '위쪽' 이다

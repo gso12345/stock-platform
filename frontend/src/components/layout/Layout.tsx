@@ -5,7 +5,7 @@ import Logo from "./Logo";
 import { useWSStore } from "@/store/wsStore";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { 테마적용 } from "@/utils/테마";
+import { 테마적용 } from "@/utils/appTheme";
 import SearchBar from "@/components/layout/SearchBar";
 import InstallAppButton from "@/components/layout/InstallAppButton";
 import LoadingProgressOverlay from "@/components/layout/LoadingProgressOverlay";
@@ -15,16 +15,16 @@ import { 더보기_경로, 내자산_경로, 대화방인가 } from "@/constants
 import { useState, useEffect, useRef, Suspense, lazy } from "react";
 import { 화면미리받기 } from "@/routes/pages";
 import { 앱준비됨 } from "@/components/layout/SplashScreen";
-import { 한가할때, 아껴쓰는중 } from "@/utils/한가할때";
-import { 원하는방향, 지켜보기 as 방향지켜보기 } from "@/utils/화면방향";
+import { 한가할때, 아껴쓰는중 } from "@/utils/whenIdle";
+import { 원하는방향, 지켜보기 as 방향지켜보기 } from "@/utils/screenOrientation";
 import { use증권사알림맞추기 } from "@/hooks/useWebPush";
-import { 맨위로 } from "@/utils/맨위로";
+import { 맨위로 } from "@/utils/scrollToTop";
 import { use밝은화면 } from "@/hooks/useThemeMode";
 import { use당겨서새로고침 } from "@/hooks/usePullToRefresh";
 import { use화면넘김 } from "@/hooks/usePageTransition";
 import { use인터넷 } from "@/hooks/useOnline";
-import { 지금화면자료 } from "@/utils/지금화면자료";
-import { 머리아이콘단추, 머리아이콘 } from "@/utils/디자인모양";
+import { 지금화면자료 } from "@/utils/currentScreenQueries";
+import { 머리아이콘단추, 머리아이콘 } from "@/utils/designClasses";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
 
@@ -68,7 +68,7 @@ const 아래탭아이콘 = (켜짐: boolean) =>
 /* 머리의 메시지 아이콘(안 읽은 수·푸시 듣기·메시지 API)은 따로 받는다 — 모든 화면이 처음에 반드시 받는 앱 틀을
    키우지 않게(src/__tests__/bundle.test.ts 의 첫 진입 한도). 받는 동안은 배지 없는 같은 아이콘을 그려 자리가
    흔들리지 않는다. 배지는 어차피 서버에 묻고 나서야 뜬다 */
-const 메시지아이콘 = lazy(() => import("@/components/dm/메시지아이콘"));
+const 메시지아이콘 = lazy(() => import("@/components/dm/MessagesIcon"));
 function 메시지아이콘자리() {
   return (
     <Link to="/messages" aria-label="메시지"
@@ -123,8 +123,8 @@ export default function Layout() {
 
   /* 앱이 고른 밝기를 브라우저에도 알린다 — 클래스·색 모드(color-scheme)·상태 표시줄 색을 한꺼번에. 색 모드를
      기기 설정에 맡겨 두었더니 브라우저 부품과 '웹사이트 어둡게' 덧칠이 기기 설정을 따라, 같은 다크모드인데 색이
-     달랐다(utils/테마.ts) */
-  /* 디자인도 같이 — 설정에서 '예전 디자인' 을 고르면 html 에 design-classic(utils/테마.ts) */
+     달랐다(utils/appTheme.ts) */
+  /* 디자인도 같이 — 설정에서 '예전 디자인' 을 고르면 html 에 design-classic(utils/appTheme.ts) */
   const 예전디자인 = useSettingsStore((s) => s.design) === "classic";
   useEffect(() => { 테마적용(isLight, 예전디자인); }, [isLight, 예전디자인]);
 
@@ -139,7 +139,7 @@ export default function Layout() {
 
   /* 화면 방향 고정 — 안드로이드는 전체 화면에서만 받아 주고, 전체 화면은 사람이 누른 그때만 들어갈 수
      있다. 그래서 설정이 바뀔 때(설정 창을 누른 그 손으로) 걸고, 앱을 새로 열었거나 전체 화면이
-     풀렸으면 다음에 화면을 누를 때 다시 건다(utils/화면방향 맨 위 설명) */
+     풀렸으면 다음에 화면을 누를 때 다시 건다(utils/screenOrientation 맨 위 설명) */
   useEffect(() => 방향지켜보기(), []);
   useEffect(() => { void 원하는방향(orientation); }, [orientation]);
 
@@ -151,7 +151,7 @@ export default function Layout() {
   const 본문 = useRef<HTMLElement>(null);
 
   /* 당겨서 새로고침 — 본문 맨 위에서 당기면 지금 화면이 쓰는 자료를 다시 받는다(hooks/usePullToRefresh).
-     다음 화면을 위해 미리 받아 두기만 하는 자료는 빼고(utils/지금화면자료) */
+     다음 화면을 위해 미리 받아 두기만 하는 자료는 빼고(utils/currentScreenQueries) */
   const qc = useQueryClient();
   const 당김표시 = useRef<HTMLDivElement>(null);
   const 새로받는중 = use당겨서새로고침(본문, 당김표시,
@@ -178,7 +178,7 @@ export default function Layout() {
 
   /* 새 디자인(A. 맑음) — 지금 화면은 파란 테두리 상자 대신 알약 + 굵은 글자. 밝은 화면은 옅은 회색 알약·먹색 글자로
      조용히, 다크는 파랗게 물든 알약·파란 글자(사용자: "다크모드에서는 색깔이 너무 없어서 좀 이상한거 같아" — index.css
-     --select-*). classic: 은 설정에서 예전 디자인을 고른 사람의 모양(파란 테두리 상자, 흐린 회색 글자 — utils/디자인모양.ts) */
+     --select-*). classic: 은 설정에서 예전 디자인을 고른 사람의 모양(파란 테두리 상자, 흐린 회색 글자 — utils/designClasses.ts) */
   const navItemCls = (isActive: boolean) =>
     `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ${
       isActive ? "bg-select-nav text-select-ink font-semibold classic:bg-accent-blue/15 classic:text-accent-blue classic:border classic:border-accent-blue/20 classic:shadow-card classic:font-medium"

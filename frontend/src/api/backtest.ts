@@ -132,7 +132,7 @@ export interface 유니버스결과 {
 }
 
 /** 저장한 전략에 같이 담는 '돌린 설정' — 불러오면 그 백테스트가 그대로 열린다. 화면이 넣고 화면이 가려 읽는다
- *  (결과공유 의 공유읽기 와 같은 검사 — 돌린설정읽기) */
+ *  (shareResult.ts 의 공유읽기 와 같은 검사 — 돌린설정읽기) */
 export interface 돌린설정저장 {
   kind: "single" | "universe";
   start_date: string;

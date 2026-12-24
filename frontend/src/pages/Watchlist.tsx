@@ -29,7 +29,7 @@ import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록, 관심씨앗시세열쇠 } from "@/hooks/useWatchlistItems";
 import { 시세열쇠 } from "@/constants/portfolioQuery";
 import { 시장글 } from "@/utils/etf";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 /* 시세를 조회할 수 있는 심볼 형식 — 서버의 검사와 같은 기준.
    '현금'·'금' 같은 자산은 시세가 없으므로 조회 대상이 아니다. */
 const PRICEABLE_SYMBOL = /^[A-Za-z0-9.\-]{1,20}$/;

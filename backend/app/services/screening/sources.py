@@ -516,7 +516,7 @@ def 연간재무_줄(값들: dict, 오늘: date | None = None) -> dict:
     종목 상세(야후)와 같은 기준이고, 지난해 이익이 거의 없던 회사가 PER 2,100배(BP — 최근 1년으로는 12.7배)로 서지 않는다.
     성장률·흐름은 회계연도끼리 견준다.
     EPS 는 안 넣는다 — 원주 1주의 값이라 ADR 1주와 다르다. 표가 순이익 × 시세 ÷ 시가총액으로 낸다(table._시세주_EPS)"""
-    from app.services.market import 야후재무
+    from app.services.market import yahoo_financials as 야후재무
     배들: dict[str | None, float] = {}                 # 돈 → 달러(장부 돈을 바꾼 회사는 해마다 다르다)
 
     def 칸별(앞: str, 칸들: dict) -> dict[str, dict]:
@@ -583,7 +583,7 @@ def 야후_연간재무(심볼들: list[str], 동시: int = 3) -> dict[str, dict
     있다. 그래서 스크리닝 해외 상위 2천 곳 가운데 해외 회사 387곳의 절반(204곳)이 PER·PBR 도 매출도 비어 있었다(운영 확인
     2026-12-24; 사용자: "스크리닝 지표가 아예 안나오는 종목이 있어"). 재무제표 탭과 같은 곳에 종목마다 요청 하나로
     묻는다 — service 가 시가총액 큰 것부터 나눠 부른다. 처음 열 곳이 다 막히면 그만 묻는다"""
-    from app.services.market import 야후재무
+    from app.services.market import yahoo_financials as 야후재무
     시작, out, 까닭 = time.time(), {}, ""
 
     def 하나(s: str):

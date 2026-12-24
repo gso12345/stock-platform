@@ -35,7 +35,7 @@ import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { use자판높이 } from "@/hooks/useSheet";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 /** 브라우저에 담아 두는 자리 이름 */
 const 임시본열쇠 = "feed-write-draft";

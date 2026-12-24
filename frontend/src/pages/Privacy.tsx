@@ -1,5 +1,5 @@
 import { BackButton } from "@/components/ui/BackButton";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const SECTIONS = [
   {

@@ -23,12 +23,12 @@ import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 import { 짧은돈 } from "@/utils/formatters";
 import type { 자산배분결과, 낙폭점, 낙폭구간 } from "@/api/stocks";
 import { AlertTriangle, Bookmark, ChevronDown, Download, Info, Share2 } from "lucide-react";
-import { 과와, 은는 } from "@/utils/조사";
+import { 과와, 은는 } from "@/utils/koreanParticles";
 import { csv내려받기 } from "@/utils/csv";
-import { 결과CSV } from "./결과내보내기";
-import { 달마다표 } from "./분석부품";
-import { 큰지표, 작은지표, 머리단추, 그래프범례, 견줌툴팁, 짧은날 } from "./결과부품";
-import { 자산마다칸, 상관칸, 롤링칸 } from "./배분분석";
+import { 결과CSV } from "./exportResult";
+import { 달마다표 } from "./AnalysisParts";
+import { 큰지표, 작은지표, 머리단추, 그래프범례, 견줌툴팁, 짧은날 } from "./ResultParts";
+import { 자산마다칸, 상관칸, 롤링칸 } from "./AllocationAnalysis";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 툴팁, 견줌색, 선커서, 면투명, 조각색, 원조각 } from "@/utils/chartTheme";
 

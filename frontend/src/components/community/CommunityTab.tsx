@@ -8,7 +8,7 @@ import {
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
-import { 갈수있는태그 } from "@/components/community/종목칩";
+import { 갈수있는태그 } from "@/components/community/StockChips";
 import api from "@/api/client";
 import PortfolioSnapshot from "@/components/portfolio/PortfolioSnapshot";
 import { 빈화면, ConfirmDialog, Button } from "@/components/ui";

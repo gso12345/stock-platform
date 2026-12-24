@@ -10,10 +10,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session
 from slowapi import Limiter
-from app.core.제한열쇠 import 제한열쇠
+from app.core.rate_limit_key import 제한열쇠
 
 from app.core.deps import require_user
-from app.core.입력 import 수량
+from app.core.inputs import 수량
 from app.db.database import get_db
 from app.models.stock import PriceAlert
 from app.services.listings.ticker_service import get_display_name
@@ -21,7 +21,7 @@ from app.services.listings.ticker_service import get_display_name
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/alerts", tags=["가격 알림"])
-# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)
 limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 한 사람이 걸 수 있는 알림 수.
@@ -33,7 +33,7 @@ limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 종목 꼴 — 종목 길과 같은 꼴(_SYMBOL_PATTERN: 글자·숫자로 시작). 예전 꼴은 '..'·'-' 처럼 점·붙임표만으로 된
 #  값도 받아, 그 값이 시세 받기(바깥 조회) 대상에 그대로 올라갔다(점검)
-from app.api.routes.stocks._공용 import _SYMBOL_PATTERN as _기호패턴  # noqa: E402
+from app.api.routes.stocks._common import _SYMBOL_PATTERN as _기호패턴  # noqa: E402
 
 _상한_문구 = f"알림은 {최대_알림수}개까지 걸 수 있어요. 안 쓰는 것을 지워 주세요."
 

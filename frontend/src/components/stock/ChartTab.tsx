@@ -13,7 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AreaChart, CandlestickChart, LineChart, Maximize2, RefreshCw, X } from "lucide-react";
 import { stocksApi } from "@/api/stocks";
 import { CANDLE_GROUPS, CANDLE_MAX_PERIOD, type ChartType } from "@/components/chart/candles";
-import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
+import { 차트자리, 차트빈자리 } from "@/components/chart/ChartState";
 import { use저장된값 } from "@/hooks/useSaved";
 import { 못불러옴 } from "@/components/ui";
 import { 빌때재촉 } from "@/utils/refetch";

@@ -21,7 +21,7 @@ from app.services.fundamentals import valuation
 from app.services.market.bars import 종가정리
 from app.services.market.yf_service import yf_service
 
-from ._공용 import _SYMBOL_PATTERN, limiter, router_새로, 예산_쓰기
+from ._common import _SYMBOL_PATTERN, limiter, router_새로, 예산_쓰기
 
 #: 가치 위치의 시세(일봉 여러 해) 기다림 상한(초). 예전엔 상한이 없어, 야후가 멈추면 이 요청이 풀 스레드와 함께
 #: 끝없이 붙잡혔다(점검). 넘기면 503 — 받기는 뒤에서 이어 가 캐시에 담기고 다음 요청이 그것을 쓴다

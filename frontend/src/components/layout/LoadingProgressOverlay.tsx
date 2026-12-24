@@ -6,8 +6,8 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { dashboardApi } from "@/api/stocks";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { use관심목록 } from "@/hooks/useWatchlistItems";
-import { 한가할때 } from "@/utils/한가할때";
-import { 미리받는열쇠 } from "@/constants/미리받기열쇠";
+import { 한가할때 } from "@/utils/whenIdle";
+import { 미리받는열쇠 } from "@/constants/prefetchKeys";
 import Logo from "./Logo";
 
 /**
@@ -116,7 +116,7 @@ export default function LoadingProgressOverlay() {
      화면은 어차피 자기 데이터를 곧바로 직접 묻는다. */
   const [미리받기, set미리받기] = useState(false);
   useEffect(() => 한가할때(() => set미리받기(true), 2_500), []);
-  /* 열쇠는 한곳(constants/미리받기열쇠)에 — 당겨서 새로고침이 이것만 지켜보는 자료는 다시 묻지 않는다 */
+  /* 열쇠는 한곳(constants/prefetchKeys)에 — 당겨서 새로고침이 이것만 지켜보는 자료는 다시 묻지 않는다 */
   useQuery({ queryKey: 미리받는열쇠.국내대시보드, queryFn: () => dashboardApi.getKR(), staleTime: 60_000, enabled: 미리받기 });
   useQuery({ queryKey: 미리받는열쇠.해외대시보드, queryFn: () => dashboardApi.getUS(), staleTime: 60_000, enabled: 미리받기 });
   useQuery({ queryKey: 미리받는열쇠.국내뉴스, queryFn: () => dashboardApi.getNews("kr", "latest"), staleTime: 300_000, enabled: 미리받기 });

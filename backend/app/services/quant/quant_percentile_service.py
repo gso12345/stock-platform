@@ -38,7 +38,7 @@ import logging
 import threading
 import time
 
-from app.core.느린모듈 import np, pd
+from app.core.lazy_modules import np, pd
 from app.db.database import SessionLocal
 from app.models.stock import QuantPercentileCache
 from app.core.cache import cache as mem_cache

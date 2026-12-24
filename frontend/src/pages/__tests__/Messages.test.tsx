@@ -17,8 +17,8 @@ import Messages, { 안읽음글 } from "@/pages/Messages";
 import { dmApi, type 대화방줄 } from "@/api/dm";
 import { communityApi } from "@/api/community";
 import { useAuthStore } from "@/store/authStore";
-import { 초안쓰기 } from "@/utils/대화초안";
-import { 사람합치기, 찾기맞나, type 팔로우사람 } from "@/components/dm/새대화창";
+import { 초안쓰기 } from "@/utils/chatDraft";
+import { 사람합치기, 찾기맞나, type 팔로우사람 } from "@/components/dm/NewChatModal";
 
 const api = vi.mocked(dmApi);
 const 커뮤 = vi.mocked(communityApi);

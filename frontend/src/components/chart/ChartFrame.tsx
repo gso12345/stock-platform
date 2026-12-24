@@ -28,7 +28,7 @@
  * 아래 내용이 밀려 내려가면서 읽던 자리를 잃는다.
  */
 import { useEffect, useState, type ReactElement } from "react";
-import { 차트자리 } from "./차트상태";
+import { 차트자리 } from "./ChartState";
 
 type Recharts = typeof import("recharts");
 

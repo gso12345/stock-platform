@@ -39,7 +39,7 @@ import { alertsApi, type 가격알림 } from "@/api/stocks";
 /* 목록 조회 실패는 사람말로, 걸기·켜기·고치기·지우기 실패는 바꾸기실패말 — 서버가 준 까닭('30개까지')을 살린다 */
 import { 사람말로, 바꾸기실패말 } from "@/api/queryError";
 import { use휴대폰알림켜짐 } from "@/hooks/useWebPush";
-import { 꺼진스위치 } from "@/utils/디자인모양";
+import { 꺼진스위치 } from "@/utils/designClasses";
 
 /** 알림 목록은 종목마다 따로 안 받는다 — 이 열쇠 하나를 온 화면이 같이 쓴다 */
 export const 알림열쇠 = ["price-alerts", "all"] as const;

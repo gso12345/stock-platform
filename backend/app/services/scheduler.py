@@ -229,7 +229,7 @@ async def refresh_kr_indices():
 @_한번에_하나
 async def refresh_us_indices():
     """미국 지수 갱신 — YF v7 → yfinance fast_info 폴백"""
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
 
     yf_symbols = list(US_INDEX_YF.values())
     data = await fetch_yf_index_quotes(yf_symbols)
@@ -640,8 +640,8 @@ async def _refresh_watched_once() -> tuple[int, int]:
 #: 받으려 했는데 값이 안 온 종목(상장 폐지·잘못 건 기호 등)은 이만큼(초) 쉰다. 묵은 순으로 고르면 '한 번도 못
 #  받은' 것이 늘 맨 앞이라, 그런 종목이 한 차례 상한(알림시세_한번에)을 채워 멀쩡한 종목이 밀렸다(점검)
 알림시세_쉼초 = 600
-#: (국내|해외, 종목) → 값이 안 온 때. 크기를 묶는다(core/상한사전)
-from app.core.상한사전 import 상한사전 as _상한사전  # noqa: E402
+#: (국내|해외, 종목) → 값이 안 온 때. 크기를 묶는다(core/bounded_dict)
+from app.core.bounded_dict import 상한사전 as _상한사전  # noqa: E402
 _알림시세_쉼: "_상한사전" = _상한사전(4096)
 
 
@@ -980,7 +980,7 @@ async def run_startup_prefetch():
         loop.run_in_executor(None, get_kr_rates),
         return_exceptions=True,
     )
-    # 여기까지 오면 큰 라이브러리도 다 읽었다(core/느린모듈) — 이제부터 쓰레기 청소가 그것들을 다시 훑지 않게 얼린다
+    # 여기까지 오면 큰 라이브러리도 다 읽었다(core/lazy_modules) — 이제부터 쓰레기 청소가 그것들을 다시 훑지 않게 얼린다
     얼린수 = await loop.run_in_executor(None, memory.얼리기)
     log.info(f"뜰 때 읽은 객체 {얼린수:,}개를 청소 대상에서 뺐습니다")
 
@@ -1356,8 +1356,8 @@ def start_background_tasks(app=None):
     _spawn(periodic_refresh(), "periodic-refresh")
     _spawn(refresh_watched_loop(), "watched-prices")
     _spawn(가격알림_루프(), "price-alerts")
-    # 무료 서버가 잠들지 않게 — Render 에서만(services/깨어있기)
-    from app.services import 깨어있기
+    # 무료 서버가 잠들지 않게 — Render 에서만(services/keep_awake)
+    from app.services import keep_awake as 깨어있기
     if 깨어있기.주소():
         _spawn(깨어있기.깨어있기_루프(깨어있기.주소()), "keep-awake")
     log.info("스케줄러 시작됨 — 백그라운드 루프 %d개", len(_tasks))

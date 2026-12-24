@@ -27,7 +27,7 @@
  */
 import { useMemo, useState } from "react";
 import { CalendarDays, CalendarPlus, ChevronDown } from "lucide-react";
-import { ics만들기, ics받기, type 일정 } from "@/utils/캘린더";
+import { ics만들기, ics받기, type 일정 } from "@/utils/calendarExport";
 import { type 배당줄 } from "@/api/stocks";
 import { use배당달력 } from "@/hooks/useDividendCalendar";
 import { Card, 못불러옴 } from "@/components/ui";
@@ -580,7 +580,6 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
   const [펼친것, set펼친것] = useState<Set<string>>(() => new Set());
   const 펴기 = (키: string) => set펼친것((앞) => {
     const 뒤 = new Set(앞);
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
     뒤.has(키) ? 뒤.delete(키) : 뒤.add(키);
     return 뒤;
   });

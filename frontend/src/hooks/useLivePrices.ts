@@ -113,7 +113,7 @@ export function useLivePrices(
     return () => clearTimeout(t);
   }, [status]);
 
-  const session = useMemo(() => overallSession(markets), [markets.join(",")]);
+  const session = useMemo(() => overallSession(markets), [markets.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps -- 배열은 내용으로 견준다
 
   return {
     status,

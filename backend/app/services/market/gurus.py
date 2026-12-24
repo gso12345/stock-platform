@@ -36,7 +36,7 @@ from datetime import date, datetime, timezone
 
 import httpx
 
-from app.core.받은파일 import xml_읽기
+from app.core.untrusted_files import xml_읽기
 
 log = logging.getLogger(__name__)
 
@@ -1808,7 +1808,7 @@ def 상세(대가id: str) -> "dict | None":
     return {**캐시[1], "refreshing": 갱신}
 
 
-#: 종목 기호 꼴 — 프론트(utils/종목주소)·서버(_공용._SYMBOL_PATTERN)와 같다
+#: 종목 기호 꼴 — 프론트(utils/stockPath)·서버(_공용._SYMBOL_PATTERN)와 같다
 _종목꼴 = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,19}$")
 
 

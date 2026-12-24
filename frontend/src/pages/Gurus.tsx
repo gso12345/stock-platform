@@ -9,19 +9,19 @@
  * 몇 초마다 다시 묻는다.
  */
 import { useState } from "react";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 import { fmtUSD } from "@/utils/formatters";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { gurusApi, type 대가목록, type 대가요약, type 모두의종목 } from "@/api/gurus";
 import { Badge, Card, ChipTabs, RowSkeleton, 못불러옴 } from "@/components/ui";
 import { 화면들 } from "@/routes/pages";
-import { 종목주소 } from "@/utils/종목주소";
-import { 공시안내, 분기이름, 비중글, 날짜글, use사고판색, 받지못함 } from "@/components/gurus/대가공통";
-import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/대가더보기";
+import { 종목주소 } from "@/utils/stockPath";
+import { 공시안내, 분기이름, 비중글, 날짜글, use사고판색, 받지못함 } from "@/components/gurus/GuruCommon";
+import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/GuruExtras";
 import { useExchangeRate } from "@/hooks/useExchangeRate";
 import { BellRing } from "lucide-react";
-import { 비중접기, 작은비중 } from "@/components/chart/비중원";
+import { 비중접기, 작은비중 } from "@/components/chart/WeightDonut";
 
 /** 여럿이 고른 종목은 처음에 이만큼만 — 대가 카드가 이 메뉴의 주인공이다 */
 const 처음줄수 = 5;

@@ -12,19 +12,19 @@ import React from "react";
  * 초록=매수·빨강=매도·노랑=보유라, 빨강/파랑을 쓰는 사람에게 빨강 막대가 '매도' 인지 '오름' 인지 헷갈렸고, 가운데
  * 노랑은 경고처럼 읽혔다. 그래프는 재무 탭과 같은 모양(utils/chartTheme)이다.
  *
- * 값을 적는 규칙은 종목 상세 한 자리(utils/종목표기)를 따른다 — 가격은 '₩71,500'·'$245.50'(예전 목표가는 소수를
+ * 값을 적는 규칙은 종목 상세 한 자리(utils/stockFormat)를 따른다 — 가격은 '₩71,500'·'$245.50'(예전 목표가는 소수를
  * 버려 '$245' 였다), 등급은 한국어('Overweight' → '비중확대'), 합의는 글자와 색이 같은 경계.
  */
 import type { 전망응답 } from "@/types";
 import { Tabs, 못불러옴 } from "@/components/ui";
 import { fmtKRW, fmtUSD } from "@/utils/formatters";
-import { 가격글, 배수글, 등급한글, 등급쪽, 의견변화, 합의점수, 합의이름, 합의쪽 } from "@/utils/종목표기";
+import { 가격글, 배수글, 등급한글, 등급쪽, 의견변화, 합의점수, 합의이름, 합의쪽 } from "@/utils/stockFormat";
 import { 격자, 축, 툴팁, 계열표, 막대, 막대묶음, 막대커서, 돈눈금, 기타색 } from "@/utils/chartTheme";
 import { useSettingsStore } from "@/store/settingsStore";
 import { 오름색, 내림색, usePnlColors } from "@/hooks/usePnlColors";
 import 차트틀 from "@/components/chart/ChartFrame";
-import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/계열토글";
-import { 차트자리, 차트빈자리 } from "@/components/chart/차트상태";
+import 계열토글, { use숨긴계열, 보이는계열 } from "@/components/chart/SeriesToggle";
+import { 차트자리, 차트빈자리 } from "@/components/chart/ChartState";
 import { StatCell, 원화단추 } from "@/components/stock/DetailBits";
 
 
@@ -67,7 +67,7 @@ export default function 투자의견탭({
     const reports: any[] = ad?.reports ?? [];
     const history: any[] = ad?.consensus_history ?? [];
 
-    /* 합의 등급 — 글자와 색이 **같은 경계**(종목표기의 합의이름·합의쪽). 매수 쪽은 오름 색, 매도 쪽은 내림 색,
+    /* 합의 등급 — 글자와 색이 **같은 경계**(stockFormat 의 합의이름·합의쪽). 매수 쪽은 오름 색, 매도 쪽은 내림 색,
        보유는 그냥 글자색(노랑은 경고처럼 읽혔다) */
     const { 점수: avgScore, 표수: totalVotes } = 합의점수(cs);
     const ratingLabel = 합의이름(avgScore) ?? "—";
@@ -102,7 +102,7 @@ export default function 투자의견탭({
       return { text: 글, color };
     };
 
-    /* 가격 — 종목표기의 가격글 한 규칙(원화로 보기를 켜면 환율을 곱한 원). 목표가도 현재가와 같은 자릿수로 적는다 —
+    /* 가격 — stockFormat 의 가격글 한 규칙(원화로 보기를 켜면 환율을 곱한 원). 목표가도 현재가와 같은 자릿수로 적는다 —
        예전 fmtPrice0 은 소수를 버려 '$245.50' 목표가가 '$245' 였다 */
     const 돈 = { isKR, 원화로: showKRW, 환율: exchangeRate };
     const fmtPrice = (v: number | null | undefined): string => 가격글(v, 돈) ?? "—";

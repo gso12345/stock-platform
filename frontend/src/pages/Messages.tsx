@@ -4,7 +4,7 @@
  *   · 최근에 말이 오간 방부터. 안 읽은 것이 있으면 이름을 굵게, 오른쪽에 빨간 수
  *   · 마지막 메시지 한 줄 — 내가 보낸 것이면 앞에 '나:'
  *   · 열려 있는 동안 15초마다 다시 묻는다(창이 뒤에 있으면 안 묻는다). 메시지 푸시가 오면 바로
- *   · 쓰다 만 글이 있는 방은 마지막 메시지 대신 '쓰던 글: …'(utils/대화초안)
+ *   · 쓰다 만 글이 있는 방은 마지막 메시지 대신 '쓰던 글: …'(utils/chatDraft)
  *
  * 대화는 상대 프로필의 '메시지' 로, 또는 위의 연필 단추(새 메시지)에서 팔로우로 이어진 사람을 골라 시작한다.
  * 아무나 찾아 먼저 말을 거는 길은 두지 않았다 — 모르는 사람에게서 오는 메시지를 늘리지 않으려고.
@@ -16,12 +16,12 @@ import { MessageCircle, SquarePen, UserX } from "lucide-react";
 import { dmApi, dm열쇠, type 대화방줄 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 import Avatar from "@/components/community/Avatar";
-import 차단목록창 from "@/components/dm/차단목록창";
-import 새대화창 from "@/components/dm/새대화창";
+import 차단목록창 from "@/components/dm/BlockedUsersModal";
+import 새대화창 from "@/components/dm/NewChatModal";
 import { RowSkeleton, 못불러옴, 빈화면, cn } from "@/components/ui";
-import { 목록시각 } from "@/utils/대화시각";
-import { 초안읽기 } from "@/utils/대화초안";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { 목록시각 } from "@/utils/chatTime";
+import { 초안읽기 } from "@/utils/chatDraft";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 /** 방 하나의 안 읽은 수 — 서버가 99 에서 세기를 멈춘다 */
 export function 안읽음글(n: number): string {
@@ -103,7 +103,7 @@ export default function Messages() {
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
           <UserX size={13} /> 차단한 사람
         </button>
-        {/* 새 메시지 — 팔로우로 이어진 사람을 골라 대화를 연다(components/dm/새대화창) */}
+        {/* 새 메시지 — 팔로우로 이어진 사람을 골라 대화를 연다(components/dm/NewChatModal) */}
         <button type="button" aria-label="새 메시지" onClick={() => set새로쓰기(true)}
           className="p-1.5 -mr-1.5 rounded-lg text-text-secondary hover:text-accent-blue hover:bg-bg-elevated transition-colors">
           <SquarePen size={20} />

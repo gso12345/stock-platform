@@ -18,13 +18,13 @@ import { PieChart } from "lucide-react";
 import { 읽을수있는오류, 요청실패말 } from "@/utils/errors";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { use알림 } from "@/hooks/useDialogs";
-import { 글공유, 공유알림 } from "@/utils/공유";
+import { 글공유, 공유알림 } from "@/utils/share";
 import 자산배분설정, { 첫설정, 못돌리는이유, 주기표, 벤치마크표, type 설정 } from "./AllocationForm";
 import 자산배분결과화면 from "./AllocationResult";
-import { 설정요약, 설정접기줄, use결과로, 기간말, 부드럽게가기, type 설정항목 } from "./설정부품";
-import { 읽는금액 } from "./설정값";
-import { 공유주소 } from "./결과공유";
-import { 진행막대, 서버아래말, 새열쇠, 깨우는초 } from "./진행막대";
+import { 설정요약, 설정접기줄, use결과로, 기간말, 부드럽게가기, type 설정항목 } from "./SettingParts";
+import { 읽는금액 } from "./settingValues";
+import { 공유주소 } from "./shareResult";
+import { 진행막대, 서버아래말, 새열쇠, 깨우는초 } from "./ProgressBar";
 
 /** 화면의 설정을 서버가 받는 모양으로. */
 export function 보낼것(s: 설정): 자산배분요청 {
@@ -64,8 +64,8 @@ export function 돌릴것(s: 설정): 자산배분요청 {
   return s.equal_weight ? 몸 : { ...몸, assets: 몸.assets.filter((a) => Number(a.weight) > 0) };
 }
 
-/* 진행 열쇠·어림 비율·걸린 시간 말은 세 탭(자산배분·단일 종목·유니버스)이 같이 쓴다 — 진행막대.tsx 로 옮겼다 */
-export { 새열쇠, 어림비율, 지난말 } from "./진행막대";
+/* 진행 열쇠·어림 비율·걸린 시간 말은 세 탭(자산배분·단일 종목·유니버스)이 같이 쓴다 — ProgressBar.tsx 로 옮겼다 */
+export { 새열쇠, 어림비율, 지난말 } from "./ProgressBar";
 
 /** 이 설정이면 얼마나 걸릴까 — **초** 단위 어림.
  *

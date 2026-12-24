@@ -4,7 +4,6 @@
 - 해외: Finnhub/yfinance (지수) → demo 폴백
 """
 from fastapi import APIRouter, Path, Query, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
 from slowapi import Limiter
 import asyncio
 import gzip as _gzip
@@ -15,7 +14,7 @@ import os
 import time
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service, INDEX_NAMES, INDEX_SYMBOLS
-from app.core.제한열쇠 import 제한열쇠
+from app.core.rate_limit_key import 제한열쇠
 from app.services.news_service import get_kr_news, get_us_news, pick_top_image_first, strip_internal_fields, 같은기사빼기
 from app.services.market.ranking_service import get_us_rankings
 from app.services.market.market_extras import get_kr_futures, get_kr_rates, get_us_rates
@@ -42,7 +41,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/dashboard", tags=["대시보드"])
 #: 무거운 길에만 따로 건다(앱 전체 기본은 길마다 분당 300번). 점검: 지수 차트 한 번이 0.15 CPU 로 1초 가까이 들어,
 #  한 사람이 1~2번/초로만 불러도 서버가 멈췄다 — 화면은 많아야 분당 몇 번 부른다
-# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)
 limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 #: 배경에서 채우는 중인 것 (표 → 시작한 때). 이보다 오래되면 멈춘 것으로 보고 다시 띄운다 —

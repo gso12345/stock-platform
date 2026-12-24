@@ -14,20 +14,20 @@ import { AlertTriangle, Crown, ExternalLink, Search, X } from "lucide-react";
 import { gurusApi, type 대가종목 } from "@/api/gurus";
 import { Card, ChipTabs, INPUT_CLASS, RowSkeleton, UnderlineTabs, cn, 못불러옴, 빈화면 } from "@/components/ui";
 import { BackButton } from "@/components/ui/BackButton";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 import { useExchangeRate } from "@/hooks/useExchangeRate";
 import { fmtUSD } from "@/utils/formatters";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 import { safeExternalUrl } from "@/utils/url";
 import {
   공시안내, 분기이름, 비중글, 날짜글, 변화표시, 분할표시, 비중막대, 받지못함,
-} from "@/components/gurus/대가공통";
+} from "@/components/gurus/GuruCommon";
 import {
   겹치는종목칸, 공시뒤수익률칸, 기호꼴, 대가비중칸, 분기흐름칸, 원화어림글, 팔로우단추, use내해외보유,
-} from "@/components/gurus/대가더보기";
+} from "@/components/gurus/GuruExtras";
 
 /* 담기 창(관심종목·내 포트폴리오)은 누를 때만 쓰인다 — 피드 글의 포트폴리오 담기처럼 따로 받는다 */
-const 대가담기 = lazy(() => import("@/components/gurus/대가담기"));
+const 대가담기 = lazy(() => import("@/components/gurus/SaveGuruPortfolio"));
 
 const 받는중_간격 = 5_000;
 const 한번에 = 50;

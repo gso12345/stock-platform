@@ -11,8 +11,8 @@ import { useSettingsStore } from "@/store/settingsStore";
 import type { ColorScheme, FontSize, Theme, Orientation, 디자인 } from "@/store/settingsStore";
 import { NotificationToggles } from "@/components/community/NotificationSettings";
 import { Modal } from "@/components/ui";
-import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/화면방향";
-import { 꺼진스위치 } from "@/utils/디자인모양";
+import { 원하는방향, 지원 as 방향고정지원, use고정상태, 방향안내 } from "@/utils/screenOrientation";
+import { 꺼진스위치 } from "@/utils/designClasses";
 
 /* 휴대폰 알림(푸시) 칸은 설정 창을 열 때 받는다 — 설정 창은 앱 틀(Layout)이 늘 들고 있어, 바로 가져오면 웹 푸시·공모주
    증권사 목록까지 모든 화면의 첫 진입에 실린다(피드·내 자산 첫 진입 +6KB) */
@@ -65,7 +65,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           </div>
 
           {/* 디자인 — 새 디자인(A. 맑음)과 그 전 디자인 가운데(사용자: "설정에서 전에 버전이랑 이번버전이랑 설정할 수
-              있도록 만들어주고"). 기능은 같고 겉모습만 다르다. 누르는 즉시 앱 전체가 바뀐다(utils/테마.ts) */}
+              있도록 만들어주고"). 기능은 같고 겉모습만 다르다. 누르는 즉시 앱 전체가 바뀐다(utils/appTheme.ts) */}
           <div>
             <p className="text-xs font-semibold text-text-muted mb-2">디자인</p>
             <div className="flex gap-2" role="radiogroup" aria-label="디자인">
@@ -155,7 +155,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           </div>
 
           {/* 화면 방향 — 어디서 되고 어디서 안 되는지(안드로이드는 전체 화면에서만, 아이폰은 안 됨)는
-              utils/화면방향 맨 위 설명. 예전에는 안 되는 곳에서도 눌리기만 하고 아무 말이 없었다 */}
+              utils/screenOrientation 맨 위 설명. 예전에는 안 되는 곳에서도 눌리기만 하고 아무 말이 없었다 */}
           <div>
             <p className="text-xs font-semibold text-text-muted mb-2">화면 방향</p>
             <div className="flex gap-2">

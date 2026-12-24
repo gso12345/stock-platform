@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
-from app.core.느린모듈 import np
+from app.core.lazy_modules import np
 
 
 def 종가정리(봉들: Optional[list]) -> tuple[list[str], np.ndarray]:

@@ -6,7 +6,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 import { useSettingsStore } from "@/store/settingsStore";
 import { cn, InlineSpinner } from "@/components/ui";

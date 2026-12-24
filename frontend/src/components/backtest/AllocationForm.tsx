@@ -25,12 +25,12 @@ import { 시세수명, 재촉주기, 재촉_횟수 } from "@/constants/portfolio
 import { use확인 } from "@/hooks/useDialogs";
 import { indexPricesBySymbol, lookupPrice } from "@/utils/prices";
 import { 평가금액원화, 비중매기기 } from "@/utils/holdings";
-import { 기간칸, 금액칸, 고급설정, 실행줄 } from "./설정부품";
+import { 기간칸, 금액칸, 고급설정, 실행줄 } from "./SettingParts";
 /* 다른 탭(단일 종목·유니버스)과 같이 쓰는 것은 따로 뺐다 — 예전 이름으로 부르는 곳을 위해 그대로 내보낸다 */
-export { 빠른기간, 기간에서날짜, 금액값들, 읽는금액 } from "./설정값";
-export { 칸제목 } from "./설정부품";
-import { 칸제목 } from "./설정부품";
-import { 기간에서날짜 } from "./설정값";
+export { 빠른기간, 기간에서날짜, 금액값들, 읽는금액 } from "./settingValues";
+export { 칸제목 } from "./SettingParts";
+import { 칸제목 } from "./SettingParts";
+import { 기간에서날짜 } from "./settingValues";
 
 /* 기간 슬라이더를 없애면서 최소년·최대년도 같이 지웠다.
    날짜를 직접 치므로 햇수 상한이라는 것이 아예 없다 — 1980년이든
@@ -961,7 +961,7 @@ export default function 자산배분설정({
   return (
     /* '신규 테스트' 제목과 밑줄을 뺐다 — 위의 탭 줄이 이미 무엇을 하는 화면인지 말한다(사용자가 고른 1번) */
     <Card className="flex flex-col gap-5">
-      {/* ── 테스트 기간 ── 칩이 먼저, 날짜 두 칸은 한 줄에(설정부품.기간칸). 날짜를 손으로 고치면 칩이 풀린다 */}
+      {/* ── 테스트 기간 ── 칩이 먼저, 날짜 두 칸은 한 줄에(SettingParts 의 기간칸). 날짜를 손으로 고치면 칩이 풀린다 */}
       <기간칸 시작={값.start_date} 끝={값.end_date} 고른년={값.years || null}
         바꾸기={({ 시작, 끝, 년 }) => 바꾸기({ ...값, start_date: 시작, end_date: 끝, years: 년 ?? 0 })} />
 

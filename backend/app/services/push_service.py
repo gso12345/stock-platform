@@ -22,7 +22,7 @@ import httpx
 from app.core import webpush
 from app.core.config import 앱주소
 from app.core.http import SSL
-from app.core.입력 import 알림기기_최대
+from app.core.inputs import 알림기기_최대
 
 log = logging.getLogger(__name__)
 

@@ -11,10 +11,10 @@ import { BarChart2, FileText } from "lucide-react";
 import api from "@/api/client";
 import { stocksApi, type ETF구성종목 } from "@/api/stocks";
 import { RowSkeleton, 못불러옴 } from "@/components/ui";
-import 비중원그래프, { type 비중보기 } from "@/components/chart/비중원";
+import 비중원그래프, { type 비중보기 } from "@/components/chart/WeightDonut";
 import { safeExternalUrl } from "@/utils/url";
 import { fmtDate } from "@/utils/formatters";
-import { 종목주소 } from "@/utils/종목주소";
+import { 종목주소 } from "@/utils/stockPath";
 import type { Market } from "@/types";
 
 /** 국내 종목 코드 — 6자리이고 숫자로 시작한다. 새로 상장하는 종목은 영문이 섞인다(0193W0·00680K).

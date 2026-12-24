@@ -204,10 +204,10 @@ describe("모달의 공유 주소", () => {
     const 시작 = 코드만.indexOf("const handleShare");
     expect(시작).toBeGreaterThan(-1);
     const 몸통 = 코드만.slice(시작, 코드만.indexOf("};", 시작));
-    /* 주소는 공용 도구(utils/공유 의 글주소)가 만든다 — 그 도구가 /post/{id} 를 주는지도 본다 */
+    /* 주소는 공용 도구(utils/share 의 글주소)가 만든다 — 그 도구가 /post/{id} 를 주는지도 본다 */
     expect(몸통).toContain("글주소(post.id)");
     expect(몸통).not.toContain("post.symbol");
-    const { 글주소 } = await import("@/utils/공유");
+    const { 글주소 } = await import("@/utils/share");
     expect(글주소(7)).toBe(`${window.location.origin}/post/7`);
   });
 });

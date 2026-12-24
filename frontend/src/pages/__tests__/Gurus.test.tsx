@@ -46,8 +46,8 @@ vi.mock("@/hooks/usePortfolioItems", () => ({
 
 import Gurus from "../Gurus";
 import GuruDetail from "../GuruDetail";
-import 이종목대가 from "@/components/gurus/이종목대가";
-import { 분기이름, 분할글 } from "@/components/gurus/대가공통";
+import 이종목대가 from "@/components/gurus/StockGuruHolders";
+import { 분기이름, 분할글 } from "@/components/gurus/GuruCommon";
 
 const 목록: 대가목록 = {
   basis_period: "2026-09-30",

@@ -4,7 +4,7 @@
  * 예전에는 일부를 팔면 '수정' 에서 수량을 손으로 고쳐야 했고, 판 이익은 어디에도 안 남았다.
  * 여기서 팔면 수량이 줄고 실현 손익이 '매매' 탭에 남는다. 더 사면 평단·매수 환율이 섞인다.
  *
- * 저장하기 전에 결과를 보여 준다 — '팔면 얼마 남나', '평단이 얼마가 되나'. 서버와 같은 셈이다(utils/매매).
+ * 저장하기 전에 결과를 보여 준다 — '팔면 얼마 남나', '평단이 얼마가 되나'. 서버와 같은 셈이다(utils/tradeMath).
  */
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { use돈 } from "@/hooks/useMoney";
 import { usePnlColors } from "@/hooks/usePnlColors";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { EnrichedItem } from "@/types/portfolio";
-import { 팔면, 사면 } from "@/utils/매매";
+import { 팔면, 사면 } from "@/utils/tradeMath";
 import { fmtShares } from "./HoldingRow";
 
 function 오늘(): string {

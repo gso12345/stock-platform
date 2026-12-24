@@ -19,7 +19,7 @@ import pytest
 #: 검사에 붙는(autouse) 것이 monkeypatch 를 받으면, monkeypatch 가 검사의
 #: 다른 준비물보다 먼저 서고 나중에 치워진다 — 그러면 검사가 가짜로 바꿔 둔
 #: 함수가 다른 준비물의 뒷정리 때까지 살아 있어 엉뚱한 데서 터진다
-#: (test_본인탈퇴 의 '중간에 터짐' 이 뒷정리의 회원 지우기에서 터졌다).
+#: (test_account_withdraw 의 '중간에 터짐' 이 뒷정리의 회원 지우기에서 터졌다).
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,7 @@ def _해외순위_사진_끄기():
     켜 두면 순위를 만드는 검사마다 가짜 종목(T0, T1 …)으로 만든 순위를
     검사용 DB 파일(stockplatform.db)에 써 두고, 다음 검사(다음 실행까지)가
     그것을 캐시에 깐다 — 단독으로는 통과하고 전체로 돌리면 깨진다.
-    사진을 보는 검사(test_해외순위_살리기)는 임시 DB 로 직접 켠다."""
+    사진을 보는 검사(test_us_ranking_recovery)는 임시 DB 로 직접 켠다."""
     try:
         from app.services.market import ranking_service as rs
     except Exception:
@@ -42,14 +42,14 @@ def _해외순위_사진_끄기():
     원래 = {k: getattr(rs, k) for k in 이름들}
     rs._사진_불러옴 = True
     rs._순위사진_남기기 = lambda 모두: None
-    # 국내 순위 사진도(test_순위_정확도 가 임시 DB 로 직접 켠다)
+    # 국내 순위 사진도(test_ranking_accuracy 가 임시 DB 로 직접 켠다)
     rs._국내사진 = {**원래["_국내사진"], "불러옴": True}
     rs._국내사진_남기기 = lambda 모두, 기준: None
     # 나스닥 전종목 목록도 — 순위표를 쌓는 검사마다 나스닥에 묻지 않게
     # (바깥에 나갈 수 있는 곳에서 돌리면 2MB 를 받아 공용 DB 에 쓴다)
     rs._주식수, rs._주식수_불러옴, rs._나스닥_시도때 = {}, True, time.time()
     rs._나스닥_장, rs._나스닥_줄수, rs._나스닥_실패수, rs._한바퀴 = None, 0, 0, False
-    # 전 종목 표도(test_해외순위_살리기 가 임시 DB 로 직접 켠다)
+    # 전 종목 표도(test_us_ranking_recovery 가 임시 DB 로 직접 켠다)
     rs._전종목_읽음, rs._전종목_남기기, rs._이어갈곳 = True, lambda rows: False, 0
     rs._확인한것, rs._안온수 = set(), {}
     yield
@@ -71,7 +71,7 @@ def _야후_쉼_풀기():
             pf._spark_막힌때 = 0.0
             pf._spark_판 = "v7"
             # 열쇠(crumb)도 — DB 에는 안 남긴다(검사용 DB 에 가짜 열쇠가 남으면 다음 검사가 그것을 쓴다)
-            from app.services.market import 야후열쇠
+            from app.services.market import yahoo_crumb as 야후열쇠
             야후열쇠.다시()
             야후열쇠.DB씀 = False
         except Exception:
@@ -104,7 +104,7 @@ def _요청제한_비우기():
 
     제한을 '길' 단위로 세고(key_style=endpoint) 한 사람 전체 상한(분당 600번)을 두면서, 검사들이 같은 손님
     주소(testclient)로 1분 안에 수천 번 부르는 것이 그대로 한 사람 몫으로 쌓인다 — 앞 검사가 쓴 몫 때문에 뒤
-    검사가 429 를 받는다(단독으로는 통과하고 전체로 돌리면 깨진다). 바깥 조회 예산(core/외부예산)도 같다.
+    검사가 429 를 받는다(단독으로는 통과하고 전체로 돌리면 깨진다). 바깥 조회 예산(core/external_budget)도 같다.
 
     종목이 상장됐나 확인(ticker_service.상장_확인)은 끈다 — 검사용 가짜 종목(QZA·FCST1 …)은 목록에 없어, 켜 두면
     바깥 조회를 건너뛰어 검사가 보려는 길이 안 돈다. 상장 확인을 보는 검사는 직접 켠다."""
@@ -145,7 +145,7 @@ def _제한_비우기() -> None:
 
 
 def _예산_비우기() -> None:
-    from app.core import 외부예산
+    from app.core import external_budget as 외부예산
     외부예산.비우기()
 
 
@@ -194,7 +194,7 @@ def _대가_야후분할_끄기():
 def _국내분기_받기_끄기():
     """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
     바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는
-    검사(test_국내_분기재무)는 가짜 주소를 직접 넣는다"""
+    검사(test_kr_quarterly)는 가짜 주소를 직접 넣는다"""
     from app.core.config import settings
     원래 = settings.KR_QUARTERLY_URL
     settings.KR_QUARTERLY_URL = ""
@@ -205,7 +205,7 @@ def _국내분기_받기_끄기():
 @pytest.fixture(autouse=True)
 def _국내금리_새주소_끄기():
     """국내 금리 1순위(네이버 시장지표 API)를 검사에서는 묻지 않는다 — 바깥에 나갈 수 있는 곳(CI)에서는 그날의 진짜
-    금리가 와서, 옛 원천·쉼표·고정값을 보는 검사가 그 길에 닿지 못한다. 새 주소를 보는 검사(test_국내금리_새주소)는
+    금리가 와서, 옛 원천·쉼표·고정값을 보는 검사가 그 길에 닿지 못한다. 새 주소를 보는 검사(test_kr_rates_naver_api)는
     진짜 함수를 따로 들고 있다가 직접 부른다"""
     try:
         from app.services.market import market_extras as M
@@ -220,10 +220,10 @@ def _국내금리_새주소_끄기():
 
 @pytest.fixture(autouse=True)
 def _야후재무_받기_끄기():
-    """야후 재무 시계열·월별 종가(services/market/야후재무)도 검사에서는 바깥에 묻지 않는다(= 못 받은 것).
+    """야후 재무 시계열·월별 종가(services/market/yahoo_financials)도 검사에서는 바깥에 묻지 않는다(= 못 받은 것).
     그 답을 보는 검사는 _받기 를 직접 가짜로 바꾼다"""
     try:
-        from app.services.market import 야후재무 as Y
+        from app.services.market import yahoo_financials as Y
     except Exception:
         yield
         return
@@ -240,7 +240,7 @@ def _야후재무_받기_끄기():
 def _스크리닝_원천_끄기():
     """스크리닝 원천(KRX·SEC·네이버·DART)은 검사에서 받지 않는다 — 바깥에 나가면 느리고, 받은 것이
     검사용 DB 에 남아 다음 검사의 표에 섞인다. 들고 있는 시장 표도 검사마다 버린다
-    (원천을 보는 검사는 test_스크리닝_전종목 이 가짜 원천으로 직접 켠다)."""
+    (원천을 보는 검사는 test_screening_all_stocks 이 가짜 원천으로 직접 켠다)."""
     try:
         from app.services.screening import service as S
     except Exception:

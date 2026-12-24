@@ -17,7 +17,7 @@ from app.db.database import get_db
 from app.models.stock import QuantScoreWeight
 from app.services.quant.quant_score import compute_quant_score, DEFAULT_WEIGHTS
 
-from ._공용 import (_SYMBOL_PATTERN, _퀀트갱신중, _퀀트지표_뒤로미루기, DB에서, limiter, QMETRICS_TTL, router_새로,
+from ._common import (_SYMBOL_PATTERN, _퀀트갱신중, _퀀트지표_뒤로미루기, DB에서, limiter, QMETRICS_TTL, router_새로,
                   예산_쓰기, 퀀트지표_담기)
 
 router = router_새로()
@@ -180,9 +180,9 @@ def _비교자리() -> asyncio.Semaphore:
 
 async def _비교지표_모으기(sym: str, mkt: str, metrics_ck: str) -> dict:
     """비교 화면이 처음 보는 종목의 지표를 모아 담고 남긴다. 같은 종목은 한 번만 — 화면이 '모으는 중' 을 보고 다시
-    물어도 새로 시작하지 않고 돌던 것을 기다린다(core/겹침)"""
+    물어도 새로 시작하지 않고 돌던 것을 기다린다(core/single_flight)"""
     from app.core.executor import db_executor
-    from app.core.겹침 import 한번만
+    from app.core.single_flight import 한번만
     from app.services.quant import quant_store
     from app.services.quant.quant_score import collect_quant_metrics
 

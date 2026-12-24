@@ -10,9 +10,9 @@ import BootScreen from "./components/layout/BootScreen";
 import QueryErrorToast from "./components/common/QueryErrorToast";
 import { dashboardApi } from "./api/stocks";
 import { 화면들 } from "./routes/pages";
-import { 옛주가예측 } from "./routes/옛주소";
-import { 한가할때 } from "./utils/한가할때";
-import { 오류받기_시작 } from "./utils/오류보내기";
+import { 옛주가예측 } from "./routes/LegacyRedirects";
+import { 한가할때 } from "./utils/whenIdle";
+import { 오류받기_시작 } from "./utils/reportError";
 import "./index.css";
 
 /* 아무 데서도 안 잡힌 오류를 줍는다. ErrorBoundary 는 화면을 그리다

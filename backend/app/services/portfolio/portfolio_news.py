@@ -256,7 +256,7 @@ def _구글뉴스(이름: str) -> list[dict]:
 
 def _야후뉴스(심볼: str) -> list[dict]:
     """해외 종목 — yfinance."""
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
 
     항목 = []
     for n in (yf.Ticker(심볼).news or [])[:40]:

@@ -24,9 +24,9 @@
 """
 from fastapi import APIRouter
 
-from app.api.길붙이기 import 길_붙이기
+from app.api.fast_include import 길_붙이기
 from . import price, quant, metrics, news, analyst, flows, valuation
-from ._공용 import (                       # noqa: F401  — 예전 이름 유지
+from ._common import (                       # noqa: F401  — 예전 이름 유지
     limiter, cache, yf_service, _SYMBOL_PATTERN, _run, _시한내결과,
     get_kr_price, get_us_price, QMETRICS_TTL, _퀀트지표_뒤로미루기,
 )

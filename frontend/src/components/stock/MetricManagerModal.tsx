@@ -17,7 +17,7 @@ import { X, Plus, Trash2, Check } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { ReorderableList } from "@/components/common/ReorderableList";
 import { 기타색 } from "@/utils/chartTheme";
-import { 칩바탕 } from "@/utils/칩바탕";
+import { 칩바탕 } from "@/utils/chipBackground";
 
 /** 고를 수 있는 지표 하나. 색은 여기 없다 — 그래프가 단위 묶음 안 차례로 매기고(색들), 아직 그래프에 없는 것은
  *  기타색(회색). 예전엔 지표마다 손으로 적은 hex 가 있었는데, 그래프가 그 색을 안 쓴 지 오래라 창의 네모와 그래프의

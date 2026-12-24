@@ -1,6 +1,6 @@
 /**
  * 인터넷이 이어져 있나 — "실제 앱같이 느껴졌으면" 6번. 끊기면 앱 틀이 '오프라인' 띠를 보인다(그 띠는
- * components/__tests__/앱틀_앱같이 가 본다).
+ * components/layout/__tests__/Layout.appLike 가 본다).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";

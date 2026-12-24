@@ -68,7 +68,7 @@ const 입력칸 = () => screen.getByRole("textbox", { name: "메시지 쓰기" }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.clear();      // 쓰던 글(utils/대화초안)이 다음 시험으로 넘어가지 않게 — 로그인 정보보다 먼저
+  localStorage.clear();      // 쓰던 글(utils/chatDraft)이 다음 시험으로 넘어가지 않게 — 로그인 정보보다 먼저
   useAuthStore.setState({ token: "t", userId: 1, username: "me", isLoggedIn: true, isAdmin: false });
   처음목록 = [
     메(10, false, "안녕하세요", 때(5, 21, 0)),

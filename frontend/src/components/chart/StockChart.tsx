@@ -11,7 +11,7 @@ import {
 import { 구름시리즈 } from "./CloudSeries";
 import type { ChartType } from "./candles";
 import { useSettingsStore, type ColorScheme } from "@/store/settingsStore";
-import { use밝은테마, use예전디자인 } from "@/hooks/use밝은테마";
+import { use밝은테마, use예전디자인 } from "@/hooks/useIsLightTheme";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
 
 /* ── 내보내기 ───────────────────────────────────────────
@@ -114,7 +114,7 @@ function hexToRgba(hex: string, alpha: number) {
 }
 
 /** 캔버스 차트의 판 색 — 캔버스는 CSS 변수를 못 써서 index.css 의 카드·테두리·버금 글자 값을 여기 옮겨 적는다
- *  (같은지는 StockChart.테마 시험이 index.css 와 맞대 본다). 다크는 두 디자인이 다르다 — 새 디자인 먹색 · 예전 남색 */
+ *  (같은지는 StockChart.theme 시험이 index.css 와 맞대 본다). 다크는 두 디자인이 다르다 — 새 디자인 먹색 · 예전 남색 */
 export const 차트판 = {
   light:   { card: "#ffffff", border: "#cbd5e1", text: "#475569" },
   dark:    { card: "#1b1d22", border: "#2a2c32", text: "#aab0ba" },
@@ -914,7 +914,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
 
     // 볼린저밴드
     if (s.bb) {
-      const bopt = { color: "#94a3b8", lineWidth: 1 as 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+      const bopt = { color: "#94a3b8", lineWidth: 1 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
       const 위 = main.addLineSeries(bopt);
       const 가운데 = main.addLineSeries({ ...bopt, lineStyle: LineStyle.Dashed });
       const 아래 = main.addLineSeries(bopt);
@@ -943,7 +943,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
         아래색: hexToRgba(C.down, 0.14),
         priceLineVisible: false, lastValueVisible: false,
       } as never);
-      const 옵 = { lineWidth: 1 as 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+      const 옵 = { lineWidth: 1 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
       /* 전환선(단기 균형) · 기준선(중기 균형) · 선행A(구름 위쪽) · 선행B(구름 아래쪽) · 후행스팬 */
       const 선들 = ([["#3b82f6", false], ["#ef4444", false], ["#10b981", true], ["#f97316", true], ["#94a3b8", false]] as const)
         .map(([색, 점선]) => main.addLineSeries({ ...옵, color: 색, ...(점선 ? { lineStyle: LineStyle.Dashed } : {}) }));
@@ -1025,7 +1025,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
 
     /** 과매수·과매도·0 같은 기준선 — 칸마다 같은 모양(옅은 회색 점선). 기준은 자료가 아니라 자라서 설정의
      *  오름·내림 색을 쓰지 않는다(getThemeColors 의 기준선) */
-    const 기준옵 = { color: C.기준선, lineWidth: 1 as 1, lineStyle: LineStyle.Dashed, priceLineVisible: false };
+    const 기준옵 = { color: C.기준선, lineWidth: 1 as const, lineStyle: LineStyle.Dashed, priceLineVisible: false };
 
     if (s.rsi) addSub(rsiRef, "rsi", 110, c => {
       const 선 = c.addLineSeries({ color: C.계열[0], lineWidth: 1, priceLineVisible: false });
@@ -1266,8 +1266,8 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
       try { main.remove(); } catch {}
       if (chartRef.current === main) chartRef.current = null;
       subRefs.current.forEach(c => { try { c.remove(); } catch {} });
-      subRefs.current.clear();
-      overlayRef.current.clear();
+      subRefs.current.clear(); // eslint-disable-line react-hooks/exhaustive-deps -- 화면 요소가 아니라 시리즈 묶음이라 치우는 때의 값이 맞다
+      overlayRef.current.clear(); // eslint-disable-line react-hooks/exhaustive-deps -- 화면 요소가 아니라 시리즈 묶음이라 치우는 때의 값이 맞다
     };
   }, [자료있음, chartType, isKR, 포인트, colorScheme, indicatorToggles, 밝음, 예전디자인]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1299,7 +1299,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
     /* 값의 자릿수가 바뀌면 축 너비도 바뀐다(₩99,900 → ₩100,000). 칸끼리 다시 맞춘다 */
     const 예약 = requestAnimationFrame(() => 축너비맞추기Ref.current?.());
     return () => cancelAnimationFrame(예약);
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data]);
 
   /* 높이만 바뀌면 기존 차트를 그대로 두고 크기만 바꾼다.
      부수고 다시 만들면 보고 있던 확대·스크롤 위치까지 초기화된다. */
@@ -1325,7 +1325,7 @@ export default function StockChart({ data, height = 400, isKR = false, 포인트
   }, [logScale]);
 
   /* 범례에서 누른 겹침을 숨기고 보인다 */
-  useEffect(() => { 겹침보이기(); }, [숨긴겹침]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { 겹침보이기(); }, [숨긴겹침]);
 
   const s = settings;
 

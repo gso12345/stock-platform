@@ -14,7 +14,7 @@ import 계정보안 from "@/components/account/AccountSecurity";
 import 회원탈퇴 from "@/components/account/AccountWithdraw";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
-import { use문서제목 } from "@/hooks/use문서제목";
+import { use문서제목 } from "@/hooks/useDocumentTitle";
 
 const AVATAR_COLORS_DISPLAY = [
   { label: "파랑", dot: "bg-accent-blue",    ring: "bg-accent-blue/20 text-accent-blue border-accent-blue/30"    },

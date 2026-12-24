@@ -10,7 +10,7 @@ import re
 from starlette.concurrency import run_in_threadpool
 import logging
 from slowapi import Limiter
-from app.core.제한열쇠 import 제한열쇠
+from app.core.rate_limit_key import 제한열쇠
 
 from app.db.database import get_db
 from app.models.stock import Strategy, BacktestResult
@@ -25,7 +25,7 @@ from app.core.cache import cache
 
 log = logging.getLogger(__name__)
 
-# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/제한열쇠 참고)
+# 열쇠 범위는 '길(함수)' 단위 — 기본(url)은 주소마다 따로 세어, 주소 속 값(종목·글 번호 등)만 바꾸면 제한이 새로 시작됐다(core/rate_limit_key 참고)
 limiter = Limiter(key_func=제한열쇠, key_style="endpoint")
 
 router = APIRouter(prefix="/backtest", tags=["백테스트"])
@@ -201,7 +201,7 @@ class StrategySaveRequest(BaseModel):
     #
     #  사용자: "결과나오면 저장을 어떻게해". 예전 저장은 진입·청산 조건만 담아서, 불러오면 종목·기간·자본이 빠진
     #  채로 열려 같은 결과를 다시 볼 수 없었다. 화면이 넣는 그대로 담고, 불러올 때 화면이 다시 가려 읽는다
-    #  (결과공유 의 공유읽기 와 같은 검사). 서버는 크기만 막는다.
+    #  (shareResult.ts 의 공유읽기 와 같은 검사). 서버는 크기만 막는다.
     run_settings: Optional[dict] = None
 
     @field_validator("run_settings")

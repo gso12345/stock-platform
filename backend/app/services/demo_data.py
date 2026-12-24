@@ -29,20 +29,6 @@ DEMO_PRICES = {
 }
 
 
-def _jitter(base: float, pct: float = 0.001) -> float:
-    return round(base * (1 + random.uniform(-pct, pct)), 2)
-
-
-def get_demo_price(symbol: str) -> dict | None:
-    d = DEMO_PRICES.get(symbol)
-    if not d:
-        return None
-    p    = _jitter(d["price"], 0.001)
-    chg  = _jitter(d["change"], 0.05)
-    chgr = round(chg / p * 100, 2)
-    return {**d, "price": p, "change": chg, "change_rate": chgr}
-
-
 def get_demo_ohlcv(symbol: str, period: str = "1y") -> list:
     """데모 OHLCV 데이터 생성"""
     from datetime import date, timedelta

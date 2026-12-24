@@ -22,9 +22,9 @@ from app.core.utils import safe_float as _safe_float
 from app.services.fundamentals.fundamentals_service import 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.yf_service import _resolve_kr_symbol, yf_service
-from app.services.market.해외목표가 import 목표주가 as 해외_목표주가
+from app.services.market.foreign_targets import 목표주가 as 해외_목표주가
 
-from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
+from ._common import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 
@@ -129,8 +129,8 @@ async def _실적(request: Request, market: str, symbol: str) -> dict:
         if (답 := 예산_쓰기(request, "earnings", 지난)) is not None:
             return 답
 
-    from app.core.느린모듈 import yf
-    from app.services.market import 야후재무
+    from app.core.lazy_modules import yf
+    from app.services.market import yahoo_financials as 야후재무
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     시세돈 = 야후재무.시세돈(market)
 
@@ -223,7 +223,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     DB에 영속 저장해 Render 재시작으로 메모리 캐시가 비워져도 데이터가 사라지지 않게 한다.
 
     빈 결과는 한 시간 '빈손 표시' 로만 기억한다 — 예전엔 아무것도 안 담아, 컨센서스가 없는 종목은 열 때마다
-    야후 여섯 가지(최악 72초)를 다시 물었다. 바깥 조회는 주소마다 분당 10번(core/외부예산)."""
+    야후 여섯 가지(최악 72초)를 다시 물었다. 바깥 조회는 주소마다 분당 10번(core/external_budget)."""
     from app.models.stock import AnalystCache
     from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set
     ck = 투자의견열쇠(symbol, market)
@@ -247,7 +247,7 @@ async def get_analyst(request: Request, market: Literal["KR","US","ETF"], symbol
     if fetchcache.빈손인가(ck):
         return stale_analyst or {}            # 방금 물어봤는데 빈손이었다
 
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     code6 = symbol.replace(".KS","").replace(".KQ","") if market == "KR" else ""
 

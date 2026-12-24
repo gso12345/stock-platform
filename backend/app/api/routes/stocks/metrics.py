@@ -9,13 +9,13 @@ from typing import Literal
 
 from fastapi import Path, Request
 
-from app.core import fetchcache, 겹침
+from app.core import fetchcache, single_flight as 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
-from app.services.market import 야후재무
+from app.services.market import yahoo_financials as 야후재무
 from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
 
-from ._공용 import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
+from ._common import _run, _SYMBOL_PATTERN, DB에서, limiter, router_새로, 시한내결과들, 예산_쓰기
 
 router = router_새로()
 
@@ -76,7 +76,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     재시작되면(무료 플랜에서는 잦다) 그 6번을 처음부터 다시 했다.
     재무제표는 분기에 한 번 바뀌므로 하루 지난 값도 충분히 쓸 만하다.
 
-    받는 일은 종목마다 한 번만(core/겹침) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
+    받는 일은 종목마다 한 번만(core/single_flight) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
     없는 종목은 3시간, 오류·시간 초과는 1분 동안 다시 안 묻는다('빈손 표시' 로만 — 담긴 좋은 값은 안 덮는다)."""
     from app.models.stock import MetricsHistoryCache
     from app.services.fundamentals.fundamentals_service import _db_읽기, _db_set, 쓸_기록
@@ -106,7 +106,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     if 겹침.도는중인가(ck) and _stale_mh:
         return _stale_mh                     # 이미 뒤에서 받고 있다 — 지난 값으로 답한다
 
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     시세돈 = 야후재무.시세돈(market)
@@ -437,7 +437,7 @@ async def get_forecasts(request: Request, market: Literal["KR","US","ETF"], symb
     if fetchcache.빈손인가(ck):
         return stale or 옛판 or 빈값         # 한 시간 안에 물어봤는데 컨센서스가 없었다(또는 1분 안에 실패)
 
-    from app.core.느린모듈 import yf
+    from app.core.lazy_modules import yf
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
     # 네이버 종목 코드 — 국내 여섯 자리('005930', 새 코드는 '0000J0' 처럼 글자가 섞인다)만
     네이버코드 = symbol.split(".")[0].upper() if market == "KR" else ""

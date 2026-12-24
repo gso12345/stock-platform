@@ -6,7 +6,7 @@ import httpx
 from app.core.http import SSL, 공용_동기
 from datetime import datetime, timedelta
 from app.core.config import settings
-from app.core.받은파일 import xml_읽기, 압축에서
+from app.core.untrusted_files import xml_읽기, 압축에서
 from app.core.cache import cache
 from app.db.database import SessionLocal
 from app.models.stock import DisclosuresCache, DartCorpMapCache
@@ -156,8 +156,8 @@ class DARTService:
 
         메모리(30분) → DB(한 시간 신선) → DART(인증키가 있을 때) → 네이버(키 없이) → DB 지난 값(30일).
         예전엔 키가 없으면 곧바로 [] 였다. 운영에 키가 없어 모든 국내 종목이 '최근 공시가 없어요' 였다.
-        허락 — 바깥에 물어도 되나(core/외부예산.허락). 다 썼으면 지난 값, 그것도 없으면 429."""
-        from app.services.fundamentals import 네이버공시
+        허락 — 바깥에 물어도 되나(core/external_budget.허락). 다 썼으면 지난 값, 그것도 없으면 429."""
+        from app.services.fundamentals import naver_disclosures as 네이버공시
         code6 = stock_code.replace(".KS", "").replace(".KQ", "")
         ck = self.공시열쇠(code6)
         if (c := cache.get(ck)) is not None:
