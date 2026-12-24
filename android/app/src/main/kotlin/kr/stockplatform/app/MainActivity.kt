@@ -231,6 +231,8 @@ class MainActivity : ComponentActivity() {
                     view.post { view.destroy() }
                     return true
                 }
+
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail) = true.also { view.destroy() }
             }
             (resultMsg.obj as WebView.WebViewTransport).webView = 잠깐
             resultMsg.sendToTarget()

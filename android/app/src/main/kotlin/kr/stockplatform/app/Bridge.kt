@@ -26,15 +26,17 @@ import kotlin.concurrent.thread
 internal class Bridge(private val 화면: MainActivity) {
 
     fun 붙이기(웹: WebView) {
-        // 둘 다 WebView 85(2020년) 부터 있다. 그보다 옛 것이면 다리 없이 사이트만 보인다
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val 이사이트 = setOf(BuildConfig.SITE)
-        WebViewCompat.addWebMessageListener(웹, "StockApp", 이사이트) { _, 글, _, 맨위인가, _ ->
-            if (맨위인가) 글.data?.let(::받기)
+        // 둘 다 WebView 85(2020년) 부터 있다. 그보다 옛 것이면 다리 없이 사이트만 보인다
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(웹, "StockApp", 이사이트) { _, 글, _, 맨위인가, _ ->
+                if (맨위인가) 글.data?.let(::받기)
+            }
         }
-        val 화면쪽 = 화면.assets.open("bridge.js").bufferedReader().use { it.readText() }
-        WebViewCompat.addDocumentStartJavaScript(웹, 화면쪽.replace("__SERVER__", BuildConfig.SERVER), 이사이트)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val 화면쪽 = 화면.assets.open("bridge.js").bufferedReader().use { it.readText() }
+            WebViewCompat.addDocumentStartJavaScript(웹, 화면쪽.replace("__SERVER__", BuildConfig.SERVER), 이사이트)
+        }
     }
 
     private fun 받기(글: String) {

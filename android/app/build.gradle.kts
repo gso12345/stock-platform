@@ -50,6 +50,11 @@ android {
         }
     }
 
+    lint {
+        // 낮은 판에서는 무시될 뿐인 속성(위젯 견본·모서리), 구글플레이가 요구하는 것보다 높은 targetSdk 권유, 줄여 쓰기 권유
+        disable += setOf("UnusedAttribute", "OldTargetApi", "UseKtx")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -63,5 +68,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
 }
