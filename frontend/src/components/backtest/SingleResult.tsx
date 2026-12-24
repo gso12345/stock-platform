@@ -20,7 +20,9 @@ import { usePnlColors } from "@/hooks/usePnlColors";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { 표머리, 표머리줄, 표머리칸, 표줄, 표칸, 표글자 } from "@/components/common/StockTable";
 import type { 단일결과 } from "@/api/stocks";
-import { 낙폭칸, 해마다칸, 눈금글 } from "./AllocationResult";
+import { 낙폭칸 } from "@/components/backtest/allocation/Drawdown";
+import { 해마다칸 } from "@/components/backtest/allocation/YearlyReturns";
+import { 눈금글 } from "@/components/backtest/allocation/resultText";
 import { 달마다표, 거래분석칸 } from "./AnalysisParts";
 import { 숫자, 큰지표, 작은지표, 머리단추, 그래프범례, 견줌툴팁 } from "./ResultParts";
 

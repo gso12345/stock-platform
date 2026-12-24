@@ -4,8 +4,10 @@
  * 그려지고, 전체보기도 그 안에 있다).
  */
 import { describe, it, expect } from "vitest";
-import 상세 from "../../../pages/StockDetail.tsx?raw";
 import 차트탭 from "../ChartTab.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 상세 = 화면원문("pages/StockDetail.tsx");
 
 function 질의(원문: string, 키: string) {
   const i = 원문.indexOf(`queryKey: ${키}`);

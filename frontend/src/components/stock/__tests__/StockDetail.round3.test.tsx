@@ -13,11 +13,13 @@ import { describe, it, expect } from "vitest";
 import { 종목상세원문 } from "./stockDetailSource";
 import { isETFStock } from "../../../utils/etf";
 import { 받을기간 } from "../DailyTab";
-import 본문원문 from "../../../pages/StockDetail.tsx?raw";
 import 재무묶음원문 from "../FinancialTabContainer.tsx?raw";
 import 의견묶음원문 from "../AnalystTabContainer.tsx?raw";
 import 퀀트원문 from "../QuantTab.tsx?raw";
 import 재무표원문 from "../../../utils/financialTable.ts?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 본문원문 = 화면원문("pages/StockDetail.tsx");
 
 /* 화면이 여러 파일로 쪼개져 있다. 본문만 읽으면 옮겨 간 것을 놓친다 */
 const 코드 = 종목상세원문.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

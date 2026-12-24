@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { use저장된값, use저장된Set } from "@/hooks/useSaved";
+import { 화면원문 } from "@/test/screenSource";
 
 beforeEach(() => {
   try { localStorage.clear(); } catch { /* 무시 */ }
@@ -133,10 +134,7 @@ describe("use저장된Set", () => {
 describe("내 자산 화면에 실제로 붙어 있는가", () => {
   /* 훅만 맞고 화면이 안 쓰면 아무 소용이 없다 */
   it("고른 포트폴리오와 전체보기 제외를 둘 다 담는다", async () => {
-    const fs = await import("fs");
-    const path = await import("path");
-    const 소스 = fs.readFileSync(
-      path.resolve(__dirname, "../../pages/Portfolio.tsx"), "utf-8");
+    const 소스 = 화면원문("pages/Portfolio.tsx");
     expect(소스).toContain("use저장된값<SelectedPortfolio | null>");
     expect(소스).toContain("use저장된Set<number>");
     // 옛 방식이 남아 있으면 저장이 안 된다

@@ -28,7 +28,8 @@ import { describe, it, expect } from "vitest";
 
 import { 무거운상한 } from "../client";
 import { 예상초 } from "@/components/backtest/AllocationTab";
-import { 첫설정, 최대자산수 } from "@/components/backtest/AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
+import { 최대자산수 } from "@/components/backtest/allocation/assets";
 import type { 배분자산 } from "../stocks";
 
 /** 자산 n 개를 담고, 오래 걸리는 것은 다 켠 설정 */

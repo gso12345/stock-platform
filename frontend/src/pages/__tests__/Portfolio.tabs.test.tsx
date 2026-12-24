@@ -267,7 +267,7 @@ describe("탭 구성", () => {
     const fs = await import("fs");
     const path = await import("path");
     const 글 = fs.readFileSync(
-      path.resolve(__dirname, "../../hooks/usePortfolioPreview.ts"), "utf-8");
+      path.resolve(__dirname, "../../hooks/portfolio/usePortfolioPreview.ts"), "utf-8");
     expect(글).toContain('queryKey: ["dashboard-news", "kr", "latest"]');
     expect(글).toContain('queryKey: ["dashboard-news", "us", "latest"]');
   });

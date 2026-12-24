@@ -14,10 +14,12 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { ChangeBadge } from "../../ui";
-import Watchlist원문 from "../../../pages/Watchlist.tsx?raw";
-import Quant원문 from "../../../pages/Quant.tsx?raw";
 import HoldingRow원문 from "../../portfolio/HoldingRow.tsx?raw";
 import ItemRow원문 from "../../watchlist/ItemRow.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const Watchlist원문 = 화면원문("pages/Watchlist.tsx");
+const Quant원문 = 화면원문("pages/Quant.tsx");
 
 describe("등락 배지", () => {
   it("금액을 안 주면 예전처럼 % 만 나온다", () => {

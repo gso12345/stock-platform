@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { 받침있나, 과와, 은는, 이에요 } from "@/utils/koreanParticles";
-import { 벤치마크표 } from "@/components/backtest/AllocationForm";
+import { 벤치마크표 } from "@/components/backtest/allocation/settings";
 
 describe("과와", () => {
   it.each([

@@ -83,7 +83,7 @@ describe("recharts 를 정적으로 끌어오지 않는다", () => {
     /* 종목상세를 탭별로 쪼개면서 그래프가 탭 파일로 따라갔다.
        "pages/StockDetail.tsx" 만 보던 것을 실제로 그리는 자리로 고친다 —
        파일이 어디냐가 아니라 차트틀을 쓰느냐가 이 검사의 뜻이다. */
-    for (const f of ["components/stock/FinancialTab.tsx",
+    for (const f of ["components/stock/FinancialBars.tsx",
                      "components/stock/AnalystTab.tsx", "components/backtest/SingleResult.tsx",
                      "components/stock/SupplyDemandTab.tsx"]) {
       const s = fs.readFileSync(path.join(뿌리, f), "utf-8");

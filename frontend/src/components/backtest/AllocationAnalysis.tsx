@@ -9,7 +9,7 @@
  * 숫자는 모두 서버가 같은 엔진에서 잰 것(asset_stats·correlation·rolling)이다. 예전 응답(공유 주소로 연 옛 결과)
  * 에는 없을 수 있어서, 없으면 카드를 안 그린다(부르는 쪽이 예전 카드로 대신한다).
  */
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Card, ChipTabs, 고른칩 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
@@ -19,8 +19,7 @@ import { 가로축, 그래프높이, 달눈금, 영점, 견줌색, 선커서, �
 import type { 자산배분결과, 롤링수익 } from "@/api/stocks";
 import { 숫자, 작은지표, 그래프범례, 견줌툴팁 } from "./ResultParts";
 import { 과와, 받침있나 } from "@/utils/koreanParticles";
-
-const 차트틀 = lazy(() => import("@/components/chart/ChartFrame"));
+import { 차트틀 } from "@/components/chart/LazyChartFrame";
 
 /** 짧은 돈 — '+4,390만원' · '-$43.9K'. 목록 한 줄에 들어가게 줄인다(정확한 합은 카드 끝 줄에 원 단위로) */
 export function 짧은금액(v: number | null | undefined, 통화: "KRW" | "USD"): string {

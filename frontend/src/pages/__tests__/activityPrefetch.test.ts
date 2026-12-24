@@ -7,8 +7,10 @@
  * 두 화면 모두 무겁게 그려지므로 다른 화면 검사처럼 소스를 본다.
  */
 import { describe, it, expect } from "vitest";
-import 마이 from "../MyPage.tsx?raw";
-import 프로필 from "../UserProfile.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 마이 = 화면원문("pages/MyPage.tsx");
+const 프로필 = 화면원문("pages/UserProfile.tsx");
 
 describe.each([["마이페이지", 마이], ["프로필", 프로필]])("%s", (_, 원문) => {
   it("활동 목록을 돌며 미리 받지 않는다", () => {

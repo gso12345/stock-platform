@@ -6,14 +6,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { readFileSync } from "fs";
-import { resolve } from "path";
 
 const 설치 = vi.hoisted(() => ({ canPrompt: false, isIOS: true, installed: false, promptInstall: async () => {} }));
 vi.mock("@/hooks/useInstallPrompt", () => ({ useInstallPrompt: () => 설치 }));
 
 import SettingsModal from "../../account/SettingsModal";
 import InstallAppButton from "../../layout/InstallAppButton";
+import { 화면원문 } from "@/test/screenSource";
 
 const 시트 = () => document.querySelector("[data-sheet]") as HTMLElement | null;
 const 뒤판 = () => document.querySelector(".modal-backdrop") as HTMLElement;
@@ -51,7 +50,7 @@ describe("휴대폰에서 아래 시트로 뜨는 창들", () => {
   });
 
   it("팔로워·팔로잉 — 공용 창을 쓰고 바깥을 누르면 닫는다", () => {
-    const 글 = readFileSync(resolve(__dirname, "../../../pages/UserProfile.tsx"), "utf-8");
+    const 글 = 화면원문("pages/UserProfile.tsx");
     const 자리 = 자리찾기(글, "{/* 팔로워/팔로잉 모달 */}");
     expect(글.slice(자리, 자리 + 300)).toMatch(/<Modal [^>]*onClose=\{\(\) => setFollowModal\(null\)\}>/);
   });

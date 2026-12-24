@@ -18,12 +18,13 @@ import { render, fireEvent } from "@testing-library/react";
 import fs from "fs";
 import path from "path";
 import { 서버원문 } from "@/test/serverSource";
-import { 뉴스썸네일 } from "../Dashboard";
+import { 뉴스썸네일 } from "@/components/dashboard/NewsPanel";
+import { 화면원문 } from "@/test/screenSource";
 
 const 뿌리 = path.resolve(__dirname, "../..");
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const 화면 = 코드만(fs.readFileSync(path.join(뿌리, "pages/Dashboard.tsx"), "utf-8"));
+const 화면 = 코드만(화면원문("pages/Dashboard.tsx"));
 
 describe("KRX300 은 어디에도 안 남았다", () => {
   it("화면 어디에도 없다", () => {
@@ -140,7 +141,7 @@ describe("그림을 못 받은 기사는 목록에서 뺀다", () => {
 
      대체 아이콘을 그려 두는 것으로는 부족했다. 사용자에게는 그것도
      '이미지가 안 나오는 기사' 로 보인다. 그래서 목록에서 뺀다. */
-  const 화면코드 = fs.readFileSync(path.join(뿌리, "pages/Dashboard.tsx"), "utf-8");
+  const 화면코드 = 화면원문("pages/Dashboard.tsx");
 
   it("썸네일이 실패를 위로 알린다", () => {
     expect(화면코드).toContain("onFail");

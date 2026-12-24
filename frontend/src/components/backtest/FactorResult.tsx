@@ -8,7 +8,7 @@
  *   · 해마다 · 지금 신호로 고르면(참고 — 추천이 아니다) · 주의(오늘 기준 목록 · 배당 뺌)
  * 숫자는 서버가 셈한 그대로 적는다(여기서 다시 셈하지 않는다).
  */
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Layers } from "lucide-react";
 import type { 팩터결과 } from "@/api/stocks";
 import { Card, cn } from "@/components/ui";
@@ -18,8 +18,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { 가로축, 그래프높이, 기준점선, 끝값, 달눈금, 견줌색, 선커서 } from "@/utils/chartTheme";
 import { 큰지표, 작은지표, 그래프범례, 견줌툴팁 } from "./ResultParts";
 import { 결과한줄, 신호값글, 퍼센트, 포인트 } from "./factors";
-
-const 차트틀 = lazy(() => import("@/components/chart/ChartFrame"));
+import { 차트틀 } from "@/components/chart/LazyChartFrame";
 
 /** 선 색 — 위쪽은 내 것(파랑), 기준은 견줄 것(주황), 아래쪽은 흐린 점선(반대로 샀다면) */
 const 선색 = { top: 견줌색.내것, all: 견줌색.견줄것, bottom: "var(--text-muted)" } as const;

@@ -15,7 +15,7 @@ import { backtestApi, type 저장된실험 } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
 import { Modal, ChipTabs, Badge, ConfirmDialog, 지움단추, 빈화면 } from "@/components/ui";
 import { 읽을수있는오류 } from "@/utils/errors";
-import { 주기표 } from "./AllocationForm";
+import { 주기표 } from "@/components/backtest/allocation/settings";
 import { 돌린설정읽기 } from "./resultAnalysis";
 import { 기간말 } from "./SettingParts";
 import { 읽는금액 } from "./settingValues";

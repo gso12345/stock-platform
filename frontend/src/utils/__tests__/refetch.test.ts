@@ -15,6 +15,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { 빌때재촉, 기본재촉, 기본재촉_횟수, 실패주기, 받는중이면재촉, 더올까, 덜온답_주기, 덜온답_횟수 } from "@/utils/refetch";
+import { 화면원문 } from "@/test/screenSource";
 
 /** react-query 의 Query 에서 이 함수가 보는 부분만 흉내 낸다 */
 const 조회 = <T,>(data: T | undefined, dataUpdateCount = 1) =>
@@ -144,11 +145,7 @@ describe("실제로 붙어 있는가", () => {
   /* 규칙만 맞고 화면에 안 붙어 있으면 아무 소용이 없다.
      누군가 '어차피 5분이면 되겠지' 하고 지워도 화면만 봐서는 티가
      안 난다 — 빈 화면은 원래 빈 화면처럼 보인다. */
-  const 소스 = (rel: string) => {
-    const fs = require("fs") as typeof import("fs");
-    const path = require("path") as typeof import("path");
-    return fs.readFileSync(path.resolve(__dirname, "../..", rel), "utf-8");
-  };
+  const 소스 = 화면원문;
 
   it("해외·국내 순위와 뉴스에 다 붙어 있다", () => {
     const 대시 = 소스("pages/Dashboard.tsx");

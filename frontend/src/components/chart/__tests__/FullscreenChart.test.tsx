@@ -10,7 +10,9 @@
 import { describe, it, expect } from "vitest";
 /* 차트 탭은 종목 상세에서 ChartTab 으로 나왔다 — 전체화면도 거기 있다 */
 import StockDetail원문 from "../../stock/ChartTab.tsx?raw";
-import StockChart원문 from "../StockChart.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const StockChart원문 = 화면원문("components/chart/StockChart.tsx");
 
 describe("전체화면 차트", () => {
   it("높이를 비율로 깎지 않는다", () => {

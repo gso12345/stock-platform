@@ -18,7 +18,7 @@ import { 글공유, 공유알림 } from "@/utils/share";
 import { csv내려받기 } from "@/utils/csv";
 import 자산배분탭, { 설정판배치 } from "@/components/backtest/AllocationTab";
 import 팩터탭 from "@/components/backtest/FactorTab";
-import type { 설정 } from "@/components/backtest/AllocationForm";
+import type { 설정 } from "@/components/backtest/allocation/settings";
 import { 기간에서날짜, 읽는금액 } from "@/components/backtest/settingValues";
 import { 칸제목, 기간칸, 금액칸, 고급설정, 실행줄, 설정요약, 설정접기줄, use결과로, 기간말, 부드럽게가기,
          type 설정항목 } from "@/components/backtest/SettingParts";

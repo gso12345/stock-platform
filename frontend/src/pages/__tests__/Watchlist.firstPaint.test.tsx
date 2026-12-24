@@ -62,6 +62,7 @@ vi.mock("@/hooks/useWebSocket", () => ({
 }));
 
 import Watchlist from "../Watchlist";
+import { 화면원문 } from "@/test/screenSource";
 
 function 그리기() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -138,7 +139,7 @@ describe("목록 정의는 한 벌", () => {
 
 describe("상세 미리받기는 누를 낌새가 보일 때만", () => {
   it("보이는 줄을 전부 미리 받지 않는다 — 시세를 받는 순간에 요청이 몰렸다", async () => {
-    const 원문 = (await import("../Watchlist.tsx?raw")).default as string;
+    const 원문 = 화면원문("pages/Watchlist.tsx");
     expect(원문).not.toMatch(/IntersectionObserver/);
   });
   it("마우스를 올리거나 손가락이 닿거나 초점이 오면 그 종목만 받는다", async () => {

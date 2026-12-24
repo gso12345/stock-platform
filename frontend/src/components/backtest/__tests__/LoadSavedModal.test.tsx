@@ -38,7 +38,7 @@ vi.mock("@/hooks/useStockSearch", () => ({
 }));
 
 import Backtest from "@/pages/Backtest";
-import { 첫설정 } from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
 import { 탭으로 } from "./backtestTabs";
 
 const 실험 = {

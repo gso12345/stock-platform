@@ -27,6 +27,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { 화면원문 } from "@/test/screenSource";
 
 const ASSETS = join(process.cwd(), "dist", "assets");
 const 빌드있음 = existsSync(ASSETS);
@@ -163,7 +164,7 @@ describe("소스 쪽 약속", () => {
   it("피드가 포트폴리오 그림을 정적으로 걸지 않는다", () => {
     /* 피드 목록은 이제 원 그래프 대신 색 띠(포트폴리오띠)를 그린다 — 띠는 차트 묶음 없이 그린다.
        원 그래프는 댓글 창(PostDetailModal)에서만 나오고, 거기서도 PortfolioSnapshot 이 차트를 따로 받는다 */
-    const 피드 = readFileSync(join(process.cwd(), "src/pages/Feed.tsx"), "utf8");
+    const 피드 = 화면원문("pages/Feed.tsx");
     const 띠 = readFileSync(join(process.cwd(), "src/components/community/PortfolioStrip.tsx"), "utf8");
     const 그림 = readFileSync(join(process.cwd(), "src/components/portfolio/PortfolioSnapshot.tsx"), "utf8");
     for (const s of [피드, 띠]) {

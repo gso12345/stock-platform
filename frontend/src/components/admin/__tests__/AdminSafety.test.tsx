@@ -13,8 +13,10 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { 관리자원문 } from "./adminSource";
-import 시스템원본 from "../SystemTab.tsx?raw";
 import ConfirmDialog from "../../ui/ConfirmDialog";
+import { 화면원문 } from "@/test/screenSource";
+
+const 시스템원본 = 화면원문("components/admin/SystemTab.tsx");
 
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

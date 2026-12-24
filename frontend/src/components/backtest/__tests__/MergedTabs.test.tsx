@@ -46,7 +46,7 @@ import { 부드럽게가기 } from "../SettingParts";
 import { 공유읽기, 공유주소, type 유니버스설정 } from "../shareResult";
 import { 돌린설정읽기 } from "../resultAnalysis";
 import { 돌린말 } from "../LoadSavedModal";
-import { 첫설정 } from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
 import { 탭으로 } from "./backtestTabs";
 
 const api = vi.mocked(backtestApi);

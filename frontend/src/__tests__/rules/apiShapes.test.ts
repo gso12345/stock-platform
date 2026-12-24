@@ -16,9 +16,10 @@ import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
 import { 종목상세원문 } from "../../components/stock/__tests__/stockDetailSource";
+import { 화면원문 } from "@/test/screenSource";
 
 const 뿌리 = path.resolve(__dirname, "../..");
-const 소스 = (rel: string) => fs.readFileSync(path.join(뿌리, rel), "utf-8");
+const 소스 = 화면원문;
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 

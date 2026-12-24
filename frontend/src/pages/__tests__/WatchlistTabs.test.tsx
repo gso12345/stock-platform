@@ -18,7 +18,6 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { 최근조회키, 폴더키, 계좌키, 탭순서쓰기, 탭순서읽기 } from "@/utils/tabOrder";
-import Watchlist원문 from "../Watchlist.tsx?raw";
 
 vi.mock("react-router-dom", async () => {
   const 실제 = await vi.importActual<any>("react-router-dom");
@@ -65,6 +64,9 @@ vi.mock("@/hooks/useWebSocket", () => ({
 }));
 
 import Watchlist from "../Watchlist";
+import { 화면원문 } from "@/test/screenSource";
+
+const Watchlist원문 = 화면원문("pages/Watchlist.tsx");
 
 function 그리기() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

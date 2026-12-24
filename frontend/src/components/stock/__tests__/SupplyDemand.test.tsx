@@ -12,11 +12,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import 원본원문 from "../../../pages/StockDetail.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
 
 /* 주석에도 "서비스 준비중" 이라는 말이 나온다(무엇을 고쳤는지 적어 뒀다).
    주석을 걷어내고 봐야 진짜 코드에 남아 있는지 알 수 있다 */
-const 원문 = 원본원문.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const 원문 = 화면원문("pages/StockDetail.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 const getSupplyDemand = vi.fn();
 vi.mock("@/api/stocks", async (원본가져오기) => {

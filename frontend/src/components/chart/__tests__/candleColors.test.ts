@@ -6,9 +6,11 @@
  * 막대는 설정과 상관없이 늘 빨강·초록이었다.
  */
 import { describe, it, expect } from "vitest";
-import { 계열풀기, 계열값, getThemeColors } from "@/components/chart/StockChart";
+import { 계열풀기, 계열값, getThemeColors } from "@/components/chart/stock/seriesData";
 import { 오름색, 내림색 } from "@/hooks/usePnlColors";
-import 원문 from "../StockChart.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
+
+const 원문 = 화면원문("components/chart/StockChart.tsx");
 
 const 코드 = 원문.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 

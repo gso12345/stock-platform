@@ -7,7 +7,7 @@
  * 틀린 결론을 내리는' 종류라, 계산을 떼어내 여기서 못 박는다.
  */
 import { describe, it, expect } from "vitest";
-import { 추이막대높이, 추이_판단_최소_분 } from "../SystemTab";
+import { 추이막대높이, 추이_판단_최소_분 } from "@/components/admin/system/format";
 
 describe("메모리 추이 막대 높이", () => {
   it("작은 흔들림은 작게 보인다", () => {

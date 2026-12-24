@@ -209,6 +209,7 @@ vi.mock("@/api/stocks", () => ({
 
 import { stocksApi } from "@/api/stocks";
 import PriceTrend from "@/components/stock/PriceTrend";
+import { 화면원문 } from "@/test/screenSource";
 
 function 그리기(props: Partial<Parameters<typeof PriceTrend>[0]> = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -434,7 +435,7 @@ describe("종목 상세에 실제로 붙어 있는가", () => {
     const fs = await import("fs");
     const path = await import("path");
     const 소스 = fs.readFileSync(path.resolve(__dirname, "../ChartTab.tsx"), "utf-8");
-    const 상세 = fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
+    const 상세 = 화면원문("pages/StockDetail.tsx");
     expect(상세).toContain("<ChartTab");
     expect(소스).toContain("if (!자세한차트)");
     expect(소스).toContain("<PriceTrend");
@@ -450,11 +451,7 @@ describe("종목 상세에 실제로 붙어 있는가", () => {
  * 기다리면 나오는 것과 기다려도 안 나오는 것은 완전히 다른 이야기다.
  */
 describe("기본정보도 불러오는 중인 걸 알린다", () => {
-  const 소스 = () => {
-    const fs = require("fs") as typeof import("fs");
-    const path = require("path") as typeof import("path");
-    return fs.readFileSync(path.resolve(__dirname, "../../../pages/StockDetail.tsx"), "utf-8");
-  };
+  const 소스 = () => 화면원문("pages/StockDetail.tsx");
   it("PER·EPS 가 오는 중인지 표시한다", () => {
     const s = 소스();
     expect(s).toContain("isFetching: 보완받는중");

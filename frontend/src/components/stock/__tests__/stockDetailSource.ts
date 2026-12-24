@@ -10,8 +10,7 @@
  *
  * 앞으로 탭을 더 떼어 내면 아래 목록에만 추가하면 된다.
  */
-import 본문 from "../../../pages/StockDetail.tsx?raw";
-import 재무제표탭 from "../FinancialTab.tsx?raw";
+import { 화면원문 } from "@/test/screenSource";
 import 투자의견탭 from "../AnalystTab.tsx?raw";
 import 작은부품 from "../DetailBits.tsx?raw";
 import 뉴스탭 from "../NewsTab.tsx?raw";
@@ -30,6 +29,9 @@ import 해토글 from "../../chart/YearToggle.tsx?raw";
 import 재무표 from "../../../utils/financialTable.ts?raw";
 import 기본지표 from "../../../utils/basicMetrics.ts?raw";
 import 종목표기 from "../../../utils/stockFormat.ts?raw";
+
+const 본문 = 화면원문("pages/StockDetail.tsx");
+const 재무제표탭 = 화면원문("components/stock/FinancialTab.tsx");
 
 /** 화면을 이루는 모든 파일을 이어 붙인 것 */
 export const 종목상세원문 = [

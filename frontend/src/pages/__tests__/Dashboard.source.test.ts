@@ -13,16 +13,14 @@
  *   · 해외 뉴스만 이미지 필터가 꺼져 있었다
  */
 import { describe, it, expect } from "vitest";
-import fs from "fs";
-import path from "path";
 import { 서버원문 } from "@/test/serverSource";
+import { 화면원문 } from "@/test/screenSource";
 
-const 뿌리 = path.resolve(__dirname, "../..");
 const 코드만 = (s: string) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
    .replace(/"""[\s\S]*?"""/g, "").replace(/^\s*#.*$/gm, "");
 
-const 화면 = 코드만(fs.readFileSync(path.join(뿌리, "pages/Dashboard.tsx"), "utf-8"));
+const 화면 = 코드만(화면원문("pages/Dashboard.tsx"));
 const 서버 = 코드만(서버원문("app/api/routes/dashboard"));
 
 describe("코스닥150 을 걷어냈다", () => {

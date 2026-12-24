@@ -19,7 +19,9 @@ vi.mock("@/store/settingsStore", async (원래) => {
   return { ...m, useSettingsStore: (고르기: any) => 고르기(설정) };
 });
 
-import 자산배분결과화면, { 맞춰합치기, 로그가능, 걸린기간, 축설정 } from "../AllocationResult";
+import 자산배분결과화면 from "../AllocationResult";
+import { 맞춰합치기, 로그가능, 축설정 } from "@/components/backtest/allocation/resultText";
+import { 걸린기간 } from "@/components/backtest/allocation/Drawdown";
 
 const 곡선 = (n: number, 시작 = 1_000) =>
   Array.from({ length: n }, (_, i) => ({

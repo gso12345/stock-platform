@@ -64,7 +64,9 @@ vi.mock("@/hooks/useExchangeRate", () => ({
   useExchangeRateChange: () => 0,
 }));
 
-import 자산배분설정, { 첫설정, 최대자산수 } from "../AllocationForm";
+import 자산배분설정 from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
+import { 최대자산수 } from "@/components/backtest/allocation/assets";
 import { 재촉_횟수 } from "@/constants/portfolioQuery";
 import type { 배분자산 } from "@/api/stocks";
 

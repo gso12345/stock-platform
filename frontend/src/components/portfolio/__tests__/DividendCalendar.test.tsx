@@ -14,8 +14,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import DividendCalendar, { 날짜글, 어림날짜글, 남은날, 원본돈, 회차금액, 그달지난배당, 실제값인가, 짧은돈, 기준글, 그달날들, 앞으로그달, 날과요일, 배당월글, 날짜별로, 점날짜, 남은글, 올해확정칸인가 }
-  from "@/components/portfolio/DividendCalendar";
+import DividendCalendar, { 짧은돈 } from "@/components/portfolio/DividendCalendar";
+import { 날짜글, 어림날짜글, 남은날, 그달날들, 앞으로그달, 날과요일, 배당월글, 날짜별로, 점날짜, 남은글 } from "@/components/portfolio/dividend/dates";
+import { 원본돈, 회차금액, 그달지난배당, 실제값인가, 기준글, 올해확정칸인가 } from "@/components/portfolio/dividend/amounts";
 import { portfolioApi, type 배당줄 } from "@/api/stocks";
 
 vi.mock("@/api/stocks", () => ({ portfolioApi: { getDividends: vi.fn() } }));

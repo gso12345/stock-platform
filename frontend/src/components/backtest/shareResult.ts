@@ -9,7 +9,7 @@
  */
 import type { 배분자산, 주기, 벤치마크키 } from "@/api/stocks";
 import type { Condition, ConditionGroup, Market } from "@/types";
-import type { 설정 } from "./AllocationForm";
+import type { 설정 } from "@/components/backtest/allocation/settings";
 import { 조건최대 } from "./ConditionBuilder";
 
 /** 단일 종목 탭의 설정 */

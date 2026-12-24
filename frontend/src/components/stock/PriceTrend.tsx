@@ -36,7 +36,7 @@ import { use저장된값 } from "@/hooks/useSaved";
 import { 못불러옴 } from "@/components/ui";
 import { useSettingsStore } from "@/store/settingsStore";
 import { usePnlColors, 오름색, 내림색 } from "@/hooks/usePnlColors";
-import { 퍼센트글, 최고최저 } from "@/components/portfolio/AssetHistory";
+import { 퍼센트글, 최고최저 } from "@/components/portfolio/historySeries";
 import { 빌때재촉 } from "@/utils/refetch";
 import type { OHLCV } from "@/types";
 

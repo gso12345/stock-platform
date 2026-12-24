@@ -16,9 +16,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import AssetHistory, { 견주기, 올해일수, 기간들, 최고최저, 퍼센트글 } from "@/components/portfolio/AssetHistory";
+import AssetHistory from "@/components/portfolio/AssetHistory";
+import { 견주기, 올해일수, 기간들, 최고최저, 퍼센트글 } from "@/components/portfolio/historySeries";
 import { portfolioApi, dashboardApi } from "@/api/stocks";
 import { useSettingsStore } from "@/store/settingsStore";
+import { 화면원문 } from "@/test/screenSource";
 
 vi.mock("@/api/stocks", () => ({
   portfolioApi: { getHistory: vi.fn() },
@@ -303,10 +305,7 @@ describe("자산 화면에 붙어 있다", () => {
 
        이 조건이 조용히 풀리면(예: 탭 밖으로 나오면) 첫 화면이 도로
        느려지는데 화면만 봐서는 티가 안 난다. 그래서 원문으로 잡는다. */
-    const fs = await import("fs");
-    const path = await import("path");
-    const 글 = fs.readFileSync(
-      path.resolve(__dirname, "../../../pages/Portfolio.tsx"), "utf-8");
+    const 글 = 화면원문("pages/Portfolio.tsx");
     expect(글).toContain('속탭 === "추이" && (isLoggedIn ? items.length > 0 : previewLoaded) && (');
     // 탭 밖에 또 한 벌 그리면 위 이득이 사라진다
     expect(글.match(/<AssetHistory\b/g) ?? []).toHaveLength(1);

@@ -66,7 +66,7 @@ import { 돌린말 } from "../LoadSavedModal";
 import { 달칸글, 달칸글짧게, 달마다표 } from "../AnalysisParts";
 import 자산배분탭 from "../AllocationTab";
 import { 공유주소 } from "../shareResult";
-import { 첫설정 } from "../AllocationForm";
+import { 첫설정 } from "@/components/backtest/allocation/settings";
 import { 탭으로 } from "./backtestTabs";
 
 /* ── 결과 견본 ── */

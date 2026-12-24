@@ -16,7 +16,7 @@
  */
 import { describe, it, expect } from "vitest";
 
-import { 자산더하기 } from "../AllocationForm";
+import { 자산더하기 } from "@/components/backtest/allocation/assets";
 import type { 배분자산 } from "@/api/stocks";
 
 const 자산 = (symbol: string, weight: number): 배분자산 =>
