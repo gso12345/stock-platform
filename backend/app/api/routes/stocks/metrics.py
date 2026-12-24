@@ -14,7 +14,8 @@ from app.core import single_flight as 겹침
 from app.core.cache import cache
 from app.core.utils import safe_float as _safe_float
 from app.services.market import yahoo_financials as 야후재무
-from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
+from app.services.market.yf_service.symbols import _resolve_kr_symbol
+from app.services.market.yf_service.income import 야후손익
 
 from ._common import (
     _SYMBOL_PATTERN,

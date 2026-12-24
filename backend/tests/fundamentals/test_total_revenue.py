@@ -11,8 +11,10 @@ import pytest
 from app.api.routes.stocks import metrics
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
-from app.services.market import yf_service as Y
 from app.services.market import yahoo_financials as 야후재무
+from helpers import 한몸
+
+Y = 한몸("app.services.market.yf_service")
 
 
 @pytest.fixture(autouse=True)

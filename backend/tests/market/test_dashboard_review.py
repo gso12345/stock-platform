@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api.websocket import price_stream as P
 from app.core.cache import cache
 from app.main import app
+from helpers import 한몸
 
 
 @pytest.fixture
@@ -109,7 +110,7 @@ class Test웹소켓:
 def 차트(monkeypatch):
     """지수 차트 원천을 가짜로 — 야후·KRX 를 몇 번 불렀나 센다"""
     from app.api.routes import dashboard as D
-    from app.services.market.yf_service import yf_service
+    from app.services.market.yf_service.screening_scan import yf_service
     부름 = {"야후": 0, "krx": 0, "네이버": 0}
     상태 = {"야후": lambda name, period, interval: [], "krx": lambda name, period: [],
             "네이버": lambda name, period: []}
@@ -551,7 +552,7 @@ class Test차트_원천:
         import numpy as np
         import pandas as pd
         from app.core.cache import cache
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
 
         날 = pd.DatetimeIndex(["2026-12-01", "2026-12-02", "2026-12-03"], tz="America/New_York")
         표 = pd.DataFrame({"Open": [1.0, np.nan, 3.0], "High": [1.5, 2.5, 3.5], "Low": [0.5, 1.5, 2.5],

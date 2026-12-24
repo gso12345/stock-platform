@@ -184,7 +184,7 @@ class Test실적과_투자의견도:
         monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: (None, None))
         monkeypatch.setattr(FS, "_db_set", lambda *a, **k: None)
         from app.services.market.finnhub_service import finnhub_service
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
         monkeypatch.setattr(yf_service, "get_fundamentals", lambda *a, **k: {})
         monkeypatch.setattr(finnhub_service, "get_price_target", lambda *a, **k: None)
         monkeypatch.setattr(finnhub_service, "get_recommendation_trends", lambda *a, **k: None)

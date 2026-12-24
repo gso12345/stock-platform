@@ -20,6 +20,7 @@ from app.services.market import share_classes as H
 from app.services.screening import service as S
 from app.services.screening import sources
 from app.services.screening.table import 만들기, 원천에서_낸값, 원천표
+from helpers import 한몸
 
 
 # ── ② ③ 상장 목록 거르기 ──────────────────────────────────────
@@ -371,7 +372,7 @@ class TestETF탭:
         assert 챙김 == ["ETF"]
 
     def test_종목마다_묻는_주요_ETF(self, ETF원천):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         S.기초줄("ETF")                                  # 국내 목록을 받아 둔다
         목록 = Y.스크리닝_종목들("ETF")
         assert 목록[:len(Y.ETF_SYMBOLS)] == Y.ETF_SYMBOLS, "손으로 적은 것이 먼저"
@@ -382,7 +383,7 @@ class TestETF탭:
 
 # ── ⑤ 미국 대형주 목록 ─────────────────────────────────────────
 def test_미국_대형주_목록에_죽은_티커가_없다():
-    from app.services.market.yf_service import SP500_SYMBOLS
+    from app.services.market.yf_service.symbols import SP500_SYMBOLS
     죽은 = {"DFS", "PXD", "ANSS", "SGEN", "HOLX", "K", "IAS", "COUP", "SMAR", "SUMO", "EVRI", "AGS", "CFLT", "CCCS",
            "WBD", "WISH", "IRONSRC", "SQ", "GPS", "FI", "ZI", "CTRIP", "L3H", "HEICO", "APPLOVIN", "ASMX", "GOTO",
            "SSNLF", "IFNNY", "TOELY", "ARMH", "SGMS"}

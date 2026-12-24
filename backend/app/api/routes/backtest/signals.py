@@ -308,12 +308,7 @@ async def run_backtest(request: Request, req: BacktestRequest, db: Session = Dep
 @limiter.limit("5/minute")
 async def run_universe_backtest(request: Request, req: UniverseBacktestRequest, current_user: Optional[User] = Depends(get_current_user)):
     """전체 종목 유니버스 백테스트"""
-    from app.services.market.yf_service import (
-        ETF_SYMBOLS,
-        KOSDAQ_SYMBOLS,
-        KOSPI_SYMBOLS,
-        SP500_SYMBOLS,
-    )
+    from app.services.market.yf_service.symbols import ETF_SYMBOLS, KOSDAQ_SYMBOLS, KOSPI_SYMBOLS, SP500_SYMBOLS
 
     """캐시 열쇠를 **해시로 줄인다.**
 

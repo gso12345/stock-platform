@@ -23,10 +23,12 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.core.cache import cache
 from app.api.routes import screening as 라우트
-from app.services.market import yf_service as 모듈
-from app.services.market.yf_service import (
-    yf_service, 스크리닝줄, 스크리닝_숫자키, 스크리닝_글자키, _rsi14, 연간흐름, _도메인,
-)
+from app.services.market.yf_service.screening_scan import yf_service
+from app.services.market.yf_service.screening_row import 스크리닝줄, 스크리닝_숫자키, 스크리닝_글자키, _rsi14, _도메인
+from app.services.market.yf_service.income import 연간흐름
+from helpers import 한몸
+
+모듈 = 한몸("app.services.market.yf_service")
 
 #: 화면의 칸·조건·조건 묶음은 이 파일 한 곳에 모여 있다
 화면 = Path(__file__).resolve().parents[3] / "frontend" / "src" / "components" / "screening" / "screeningDefs.ts"

@@ -14,7 +14,8 @@ from app.core.rate_limit_key import 제한열쇠
 from app.db.database import get_db
 from app.models.stock import ScreeningPreset
 from app.models.user import User
-from app.services.market.yf_service import yf_service, 스크리닝_글자키, 스크리닝_숫자키
+from app.services.market.yf_service import yf_service
+from app.services.market.yf_service.screening_row import 스크리닝_글자키, 스크리닝_숫자키
 from app.services.screening import service as 스크리닝
 
 router = APIRouter(prefix="/screening", tags=["스크리닝"])

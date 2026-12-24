@@ -120,7 +120,7 @@ class Test봉목록_만들기:
 
     @pytest.fixture
     def 야후(self, monkeypatch):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         from app.core.cache import cache
         담기 = {}
 
@@ -216,7 +216,7 @@ class _풀린표:
 
 def test_거래량이_실수로_와도_정수로(monkeypatch):
     """야후는 거래량을 실수(1234.0)로 줄 때가 있다 — 화면은 정수를 기대한다."""
-    from app.services.market import yf_service as Y
+    Y = 한몸("app.services.market.yf_service")
     표 = Test봉목록_만들기._가격표(줄수=50)
     표["Volume"] = 표["Volume"].astype(float)
     줄들 = Y._봉목록(표, lambda v: round(float(v), 2), Y._일자들(표.index))
@@ -1333,7 +1333,7 @@ class Test스크리닝_사진:
     def 야후(self, monkeypatch):
         import threading
         import time
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         Y.스크리닝_사진_비우기()
         불림 = {"n": 0, "늦음": 0.0, "값": 1.0}
         잠금 = threading.Lock()

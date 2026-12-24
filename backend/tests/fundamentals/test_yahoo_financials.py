@@ -21,7 +21,10 @@ import pytest
 from app.api.routes.stocks import metrics
 from app.core.cache import cache
 from app.services.fundamentals import fundamentals_service as FS
-from app.services.market import yf_service, yahoo_financials as Y
+from app.services.market import yahoo_financials as Y
+from helpers import 한몸
+
+yf_service = 한몸("app.services.market.yf_service")
 
 #: 준비물(conftest)이 바꿔 끼우기 전의 진짜
 _진짜_받기 = Y._받기

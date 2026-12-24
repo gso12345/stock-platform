@@ -7,8 +7,10 @@ from datetime import date, datetime
 import pandas as pd
 import pytest
 
-from app.services.market import gurus as g
-from app.services.market.gurus import 야후분할 as 진짜_야후분할     # conftest 가 검사마다 가짜로 바꾼다 — 진짜는 여기서
+from app.services.market.gurus.split_evidence import 야후분할 as 진짜_야후분할  # conftest 가 검사마다 가짜로 바꾼다 — 진짜는 여기서
+from helpers import 한몸
+
+g = 한몸("app.services.market.gurus")
 
 
 def _미국(syms: dict, etf=()) -> dict:
@@ -477,7 +479,7 @@ class Test야후분할:
         assert g.야후증거_받기(d, 미국, sec, out) == out and len(물음) == 3      # 내리 세 번 막히면 그만
 
     def test_야후분할은_두_분기_말_사이_분할의_곱(self, monkeypatch):
-        from app.services.market import yf_service
+        yf_service = 한몸("app.services.market.yf_service")
         받은: list = []
 
         def 일봉(sym, **k):

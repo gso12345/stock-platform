@@ -115,7 +115,7 @@ async def refresh_kr_indices():
     # Naver에서 가져오지 못한 지수는 Yahoo Finance async로 보완 (빠름)
     failed = [n for n in KR_INDICES if n not in resolved]
     if failed:
-        from app.services.market.yf_service import INDEX_SYMBOLS, INDEX_NAMES
+        from app.services.market.yf_service.symbols import INDEX_SYMBOLS, INDEX_NAMES
         yf_syms = [INDEX_SYMBOLS.get(n, n) for n in failed]
         try:
             yf_data = await asyncio.wait_for(fetch_yf_quotes(yf_syms), timeout=8)
@@ -304,7 +304,7 @@ async def refresh_us_indices():
 async def refresh_us_stocks():
     """YF 배치 fetch(volume/market_cap 포함) → Finnhub으로 인기종목 실시간 보강"""
     from app.services.market.finnhub_service import finnhub_service
-    from app.services.market.yf_service import SP500_SYMBOLS
+    from app.services.market.yf_service.symbols import SP500_SYMBOLS
     from app.core.config import settings
 
     all_syms = list(dict.fromkeys(POPULAR_US + SP500_SYMBOLS))

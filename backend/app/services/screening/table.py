@@ -24,7 +24,8 @@ from app.core.lazy_modules import np, pd
 from app.services.listings.us_listing import _버릴이름인가
 from app.services.market import foreign_cap, share_counts as 주식수, share_classes as 형제주식
 from app.services.market.foreign_cap import 국내_ADR
-from app.services.market.yf_service import 스크리닝_숫자키, _SECTOR_KO, _도메인
+from app.services.market.yf_service.screening_row import 스크리닝_숫자키, _도메인
+from app.services.market.yf_service.symbols import _SECTOR_KO
 from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 산업_이름
 
 #: 거르고 세울 수 있는 숫자 칸 + 묶음 시세로 다시 나눌 때 쓰는 칸

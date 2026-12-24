@@ -36,7 +36,7 @@ async def run_factor_backtest(request: Request, req: FactorBacktestRequest):
     import json as _json
 
     from app.services.backtest import factor_backtest as FB
-    from app.services.market.yf_service import SP500_SYMBOLS
+    from app.services.market.yf_service.symbols import SP500_SYMBOLS
 
     _재료 = _json.dumps(req.model_dump(exclude={"progress_key"}), sort_keys=True, default=str, ensure_ascii=False)
     ck = f"factor_bt:{hashlib.sha1(_재료.encode(), usedforsecurity=False).hexdigest()}"

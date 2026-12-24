@@ -16,7 +16,7 @@ import re
 from app.core.cache import cache
 from app.core import memory
 from app.services.listings.ticker_service import get_kr_db, get_fdr_price
-from app.services.market.yf_service import SP500_SYMBOLS
+from app.services.market.yf_service.symbols import SP500_SYMBOLS
 
 log = logging.getLogger(__name__)
 

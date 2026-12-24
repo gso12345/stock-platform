@@ -16,8 +16,9 @@ from app.main import app
 from app.models.admin_log import AdminLog
 from app.models.app_setting import AppSetting
 from app.services.fundamentals import sec_frames as S
-from app.services.market import gurus as g
 from helpers import 한몸
+
+g = 한몸("app.services.market.gurus")
 
 
 def _막는응답(글="Your Request Originates from an Undeclared Automated Tool"):

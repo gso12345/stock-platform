@@ -15,7 +15,7 @@ import time
 from fastapi import WebSocket, WebSocketDisconnect
 from app.core.cache import cache
 from app.core.rate_limit_key import 제한열쇠
-from app.services.market.yf_service import INDEX_NAMES
+from app.services.market.yf_service.symbols import INDEX_NAMES
 from app.services.market import watched
 
 log = logging.getLogger(__name__)

@@ -482,7 +482,7 @@ class Test시세_줄을_만들_때_빈_값:
                              "Volume": [1000.0, np.nan, 900.0]}, index=idx)
 
     def test_국내_정수꼴(self):
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         줄들 = Y._봉목록(self._표(), lambda v: int(round(float(v))), Y._일자들(self._표().index))
         assert 줄들[1] == {"date": "2024-01-03", "open": 102, "high": 103, "low": 102, "close": 102, "volume": 0}
         assert 줄들[2]["high"] == 101 and 줄들[0] == {"date": "2024-01-02", "open": 100, "high": 101, "low": 99,
@@ -490,7 +490,7 @@ class Test시세_줄을_만들_때_빈_값:
 
     def test_미국_소수꼴은_NaN_이_안_나간다(self):
         import json
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         줄들 = Y._봉목록(self._표(), lambda v: round(float(v), 2), Y._일자들(self._표().index))
         json.dumps(줄들, allow_nan=False)
         assert 줄들[1]["open"] == 102.0 and 줄들[1]["low"] == 102.0

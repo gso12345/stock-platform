@@ -133,7 +133,7 @@ def _fetch_futures_yf() -> list:
 def _batch_close(symbols: list) -> "pd.DataFrame | None":
     """여러 심볼을 yf.download 1회로 배치 조회 — 순차 N회 → 1회"""
     try:
-        from app.services.market.yf_service import 야후세션
+        from app.services.market.yf_service.session import 야후세션
         raw = yf.download(symbols, period="5d", progress=False, auto_adjust=True, session=야후세션())
         if raw.empty:
             return None

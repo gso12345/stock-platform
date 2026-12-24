@@ -500,7 +500,7 @@ class Test벤치마크:
         아니므로 오류도 안 나고, 벤치마크 줄만 **조용히** 사라진다.
         (위의 가짜 시세는 이 함수 뒤에 끼어들므로 여기서 따로 본다.)
         """
-        from app.services.market.yf_service import _resolve_kr_symbol
+        from app.services.market.yf_service.symbols import _resolve_kr_symbol
         assert _resolve_kr_symbol("005930", "KS") == "005930.KS"
         assert _resolve_kr_symbol("069500", "KS") == "069500.KS"
         assert _resolve_kr_symbol("^KS11", "KS") == "^KS11", "코스피 지수에 .KS 를 붙였다"

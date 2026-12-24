@@ -10,8 +10,10 @@ import types
 
 import pytest
 
-from app.services.market import yf_service as Y
 from app.services.market import yahoo_crumb as K
+from helpers import 한몸
+
+Y = 한몸("app.services.market.yf_service")
 
 차트 = "https://query1.finance.yahoo.com/v8/finance/chart/"
 요약 = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"

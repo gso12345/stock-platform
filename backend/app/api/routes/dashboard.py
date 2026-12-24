@@ -18,7 +18,8 @@ from app.core.rate_limit_key import 제한열쇠
 from app.services.market.kis_service import kis_service
 from app.services.market.market_extras import get_kr_futures, get_kr_rates, get_us_rates
 from app.services.market.ranking_service import get_us_rankings
-from app.services.market.yf_service import INDEX_NAMES, INDEX_SYMBOLS, yf_service
+from app.services.market.yf_service.symbols import INDEX_NAMES, INDEX_SYMBOLS
+from app.services.market.yf_service import yf_service
 from app.services.news_service import (
     get_kr_news,
     get_us_news,

@@ -375,7 +375,7 @@ def _비우기():
 @pytest.fixture
 def 원천(monkeypatch):
     """묶음과 시세를 흉내 낸다 — 부른 것을 적어 둔다"""
-    from app.services.market import yf_service as Y
+    Y = 한몸("app.services.market.yf_service")
     부름: list = []
     일봉들 = _일봉들(n=12, 시작="2014-01-01", 끝="2026-11-10", 씨=7)
     종목들 = [f"T{i}" for i in range(12)]
@@ -485,7 +485,7 @@ def test_국내_상위는_보통주만_시총_순으로(monkeypatch):
     assert len(R._국내상위(100)) == 40, "시가총액을 모르는 종목을 넣었다"
     # 서른 곳이 안 되면 유니버스의 국내 목록으로
     monkeypatch.setattr(ranking_service, "_build_all_kr_rows", lambda: 줄들[:20])
-    from app.services.market.yf_service import KOSPI_SYMBOLS, KOSDAQ_SYMBOLS
+    from app.services.market.yf_service.symbols import KOSPI_SYMBOLS, KOSDAQ_SYMBOLS
     assert R._국내상위() == list(dict.fromkeys(KOSPI_SYMBOLS + KOSDAQ_SYMBOLS))
     monkeypatch.setattr(ranking_service, "_build_all_kr_rows", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert R._국내상위() == list(dict.fromkeys(KOSPI_SYMBOLS + KOSDAQ_SYMBOLS))
@@ -587,7 +587,7 @@ def test_기간_이름은_덮는_날수_안에서_가장_짧게(지난날, 이�
 @pytest.mark.parametrize("이름, 덮는날", [("2y", 730), ("5y", 1826), ("10y", 3652), ("15y", 5479)])
 def test_고른_기간은_시작일을_덮는다(이름, 덮는날):
     """가장 긴 날수(경계)에서도 받은 시세가 시작일보다 앞에서 시작해야 한다 — 열흘쯤 여유"""
-    from app.services.market.yf_service import 날짜로받는기간
+    from app.services.market.yf_service.history import 날짜로받는기간
     한계 = {"2y": 720, "5y": 1815, "10y": 3640, "15y": 5465}[이름]
     assert R._기간이름((date.today() - timedelta(days=한계)).isoformat(), date.today().isoformat()) == 이름
     assert 덮는날 - 한계 >= 10
@@ -598,7 +598,7 @@ def test_고른_기간은_시작일을_덮는다(이름, 덮는날):
 def test_15년은_시작_날짜로_받는다(monkeypatch):
     """야후 기간 이름에 15y 는 없다 — period 로 보내면 막히거나 1y 로 떨어진다. 시작 날짜로 받는다"""
     import pandas as pd
-    from app.services.market import yf_service as Y
+    Y = 한몸("app.services.market.yf_service")
     받은 = []
 
     def 야후(symbol, **k):

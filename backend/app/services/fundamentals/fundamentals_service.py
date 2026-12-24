@@ -215,7 +215,7 @@ async def _fetch_fund(symbol: str, market: str) -> dict:
             pass
         try:
             # 꼬리가 없으면 종목 목록에서 코스피·코스닥을 찾는다 — 늘 .KS 를 붙이면 코스닥은 야후가 빈손이다
-            from app.services.market.yf_service import _resolve_kr_symbol
+            from app.services.market.yf_service.symbols import _resolve_kr_symbol
             yf_sym = symbol if symbol.endswith((".KS", ".KQ")) else _resolve_kr_symbol(code6, "KS")
             yf_fund = await asyncio.wait_for(
                 loop.run_in_executor(None, yf_service.get_fundamentals, yf_sym, "KR"),
@@ -280,7 +280,8 @@ def _fmp_재무(fmp_service, symbol: str, market: str) -> dict:
 
 async def _yf_financials(symbol: str, market: str) -> dict:
     from app.services.market import yahoo_financials as 야후재무
-    from app.services.market.yf_service import _resolve_kr_symbol, 야후손익
+    from app.services.market.yf_service.symbols import _resolve_kr_symbol
+    from app.services.market.yf_service.income import 야후손익
     yf_sym = _resolve_kr_symbol(symbol, "KS") if market == "KR" else symbol
 
     def _fetch():

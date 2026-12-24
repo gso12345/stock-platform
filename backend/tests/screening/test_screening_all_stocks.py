@@ -33,6 +33,7 @@ from app.main import app
 from app.services.screening import service as S
 from app.services.screening import sources, store
 from app.services.screening.table import 만들기, 원천표
+from helpers import 한몸
 
 
 class 응답:
@@ -1571,8 +1572,8 @@ def test_DART_해는_사업보고서가_다_나온_해():
 # ── 야후 줄이 비어 와도 멀쩡하던 값을 안 지운다 ─────────────────────
 
 def test_새로_받은_야후_줄에_빠진_칸은_지난_값으로(monkeypatch):
-    from app.services.market import yf_service as 모듈
-    from app.services.market.yf_service import yf_service
+    모듈 = 한몸("app.services.market.yf_service")
+    from app.services.market.yf_service.screening_scan import yf_service
     monkeypatch.setattr(모듈, "스크리닝_종목들", lambda m: ["AAA", "005930.KS"])
     모듈.스크리닝_사진_비우기()
     monkeypatch.setattr(yf_service, "_screen_one", lambda s, m: {
@@ -1935,7 +1936,7 @@ class Test라우트:
         assert [x["symbol"] for x in r["results"]] == ["247540"]
 
     def test_기초_줄이_있으면_야후_줄을_처음_받는_중이어도_받는_중이라고_안_알린다(self, 손님, 가짜시장, monkeypatch):
-        from app.services.market.yf_service import yf_service
+        from app.services.market.yf_service.screening_scan import yf_service
         monkeypatch.setattr(yf_service, "스크리닝_짓는중", lambda m: {"done": 3, "total": 545})
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         r = 손님.post("/api/v1/screening/run", json={"market": "US"}).json()
@@ -1973,7 +1974,7 @@ class Test라우트:
 
     def test_시세를_새로_받는_동안에도_곧_낡는_답이라고_알리고_남기지_않는다(self, 손님, 가짜시장, monkeypatch):
         """한참 만에 연 사람 — 표를 먼저 새로 지어도 가격은 아직 지난 사진의 것이다. 다 받으면 다시 물어 새 가격을 본다"""
-        from app.services.market import yf_service as Y
+        Y = 한몸("app.services.market.yf_service")
         가짜시장["기초"] = [{"symbol": "AAA", "price": 1.0}]
         묻기 = lambda: 손님.post("/api/v1/screening/run", json={"market": "US"}).json()
         monkeypatch.setattr(Y, "_스크리닝_새로찍는중", {"US"})

@@ -33,7 +33,7 @@ def _보통주인가(r: dict) -> bool:
 def _국내상위(n: int = 국내상위수) -> list[str]:
     """오늘 시가총액 상위 n 보통주 — 순위표(ranking_service)가 들고 있는 전 종목 시세에서. 그 표가 아직 비었으면
     (서버가 막 떠 종목 목록을 못 읽었을 때) 유니버스의 국내 목록(코스피 30 · 코스닥 15)으로"""
-    from app.services.market.yf_service import KOSDAQ_SYMBOLS, KOSPI_SYMBOLS
+    from app.services.market.yf_service.symbols import KOSDAQ_SYMBOLS, KOSPI_SYMBOLS
     try:
         from app.services.market import ranking_service
         줄들 = ranking_service._build_all_kr_rows()

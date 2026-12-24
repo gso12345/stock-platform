@@ -100,7 +100,7 @@ def _야후심볼(symbol: str, market: str) -> str:
         return s
     if not s.isdigit():
         return s
-    from app.services.market.yf_service import _국내꼬리
+    from app.services.market.yf_service.symbols import _국내꼬리
     return f"{s}{_국내꼬리(s)}"
 
 
