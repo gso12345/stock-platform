@@ -29,6 +29,7 @@ import type { QuantRankInfo } from "@/api/quant";
 import { Card, 못불러옴 } from "@/components/ui";
 import { SectionTitle } from "@/components/stock/DetailBits";
 import { gradeColor, scoreColor, 상위글, 기준글 } from "@/utils/quant";
+import { 지표글 } from "@/utils/stockFormat";
 
 /** 점수에 맞는 막대·게이지 색값.
  *
@@ -298,7 +299,7 @@ export default function QuantScoreView({
                        mt.value == null ? "border-border/40 opacity-50" : "border-border/60"}`}>
                   <span className="text-2xs text-text-muted truncate" title={mt.label}>{mt.label}</span>
                   <span className="text-base font-mono text-text-primary tabular-nums truncate">
-                    {mt.value != null ? `${mt.value}${mt.unit}` : "—"}
+                    {mt.value != null ? 지표글(mt.value, mt.unit) : "—"}
                   </span>
                   {/* 숫자만 있으면 어느 지표가 발목을 잡는지 안 보인다 */}
                   <막대 score={mt.score} />
