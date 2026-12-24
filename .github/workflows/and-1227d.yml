@@ -1,0 +1,25 @@
+name: 가상 휴대폰 켜 보기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/and-1227d.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    name: e${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { api: [36, 30] } }
+    steps:
+      - name: 켜기
+        run: |
+          set +e; sudo chmod 666 /dev/kvm; export ANDROID_AVD_HOME=/tmp/avd; mkdir -p /tmp/avd; IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"; T=$(date +%s)
+          echo "@@ 전 AVD집 [$ANDROID_USER_HOME] [$XDG_CONFIG_HOME] $(java -version 2>&1 | head -1)"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install emulator platform-tools "$IMG" > /tmp/sdk.txt 2>&1; echo "@@ 깔기 $? $(( $(date +%s) - T ))s"; tail -3 /tmp/sdk.txt | sed 's/^/@@K /'
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n t -k "$IMG" -d pixel_6 > /tmp/avd.txt 2>&1; echo "@@ 만들기 $?"; tail -5 /tmp/avd.txt | sed 's/^/@@V /'; ls -la /tmp/avd | sed 's/^/@@V /'
+          export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          emulator -version | head -2 | sed 's/^/@@ /'; emulator -list-avds | sed 's/^/@@ 목록 /'
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 3 -change-locale ko-KR -timezone Asia/Seoul > /tmp/emu.txt 2>&1 &
+          T=$(date +%s); for i in $(seq 1 75); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu-system > /dev/null || { [ $i -gt 5 ] && break; }; sleep 2; done; echo "@@ 켜짐 $(( $(date +%s) - T ))s $(adb devices | tail -n +2 | tr '\n' ' ')"
+          head -60 /tmp/emu.txt | cut -c1-300 | sed 's/^/@@E /'
+          adb shell "getprop persist.sys.locale; getprop ro.product.locale; date; dumpsys webviewupdate | grep Current; pm list packages | grep -iE 'chrome|launcher|webview'" | sed 's/^/@@ /'
