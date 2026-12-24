@@ -15,7 +15,8 @@ export interface 조항 {
   link?: { to: string; label: string };
 }
 
-export default function DocPage({ 제목, 고친날, 조항들 }: { 제목: string; 고친날?: string; 조항들: 조항[] }) {
+/** 알린날·시행일 — 약관과 방침은 바뀌기 7일 전에 알린다고 적혀 있다. 고칠 때는 둘을 함께 바꾼다 */
+export default function DocPage({ 제목, 알린날, 시행일, 조항들 }: { 제목: string; 알린날?: string; 시행일?: string; 조항들: 조항[] }) {
   use문서제목(제목);
   return (
     <div className="min-h-screen bg-bg-base px-4 py-8">
@@ -25,7 +26,7 @@ export default function DocPage({ 제목, 고친날, 조항들 }: { 제목: stri
 
         <div className="bg-bg-card border border-border rounded-2xl p-6 md:p-8">
           <h1 className="text-xl font-bold text-text-primary mb-1">{제목}</h1>
-          <p className="text-xs text-text-muted mb-8">{고친날 ? `최종 수정일: ${고친날}` : "StockPlatform"}</p>
+          <p className="text-xs text-text-muted mb-8">{알린날 && 시행일 ? `알린 날 ${알린날} · 시행일 ${시행일}` : "StockPlatform"}</p>
 
           <div className="flex flex-col gap-6">
             {조항들.map((s) => (
