@@ -1,0 +1,42 @@
+name: "점검(임시) — 표본을 넓혀 창구 재기"
+on: { push: { branches: ["claude/initial-load-performance-2RJGW"], paths: [".github/workflows/yfc-1225c.yml"] } }
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q yfinance==1.7.0 2>&1 | tail -1
+      - name: 받기
+        run: |
+          python3 - <<'PY'
+          import json, time
+          import yfinance as yf
+          y = yf.data.YfData(); Q = "https://query1.finance.yahoo.com"
+          U = [["EFX", "FITB", "ULS", "BRKR", "BN", "AJG", "SKM", "NUE", "GFL", "R", "BAM", "WSE", "EQT", "ENB", "GWW", "KYMR", "LOGI", "RELX", "BBD", "KMB", "GSAT", "AHR", "SHW", "PCOR", "WAB", "SHG", "AVTR", "YMM", "NGG", "EVR", "KRYS", "CRS", "CM", "ECHO", "RIO", "FMS", "LYV", "STZ", "OVV", "ARES", "AGI", "ETR", "FLS", "NI", "GME", "LEVI", "IX", "BIP", "TX", "AYI", "SN", "TME", "MPLX", "FRO", "CP", "RRC", "ING", "IAG", "TS", "MKC"], ["GHM", "KMPR", "ENR", "UCB", "KLRA", "RPC", "TBBK", "MWA", "CDP", "AZZ", "SUPN", "CAC", "BOOT", "TKR", "JJSF", "UUUU", "EVTC", "JOE", "CNL", "GFR", "CRC", "HFWA", "ZWS", "ERAS", "TYRA", "IOSP", "IESC", "KFRC", "CNM", "UPBD", "EFSC", "HL", "BMBL", "APTV", "FSSL", "DBD", "ASAN", "HG", "ORIC", "ECO", "FUN", "AGIO", "TRUP", "GENI", "ESI", "MBGL", "QTWO", "NEXT", "HRTG", "TDAY", "FCFS", "VNO", "HIPO", "YALA", "TGS", "MLKN", "MTX", "GOF", "ELVN", "MBWM"], ["FSI", "NBRG", "WVE", "RYOJ", "GTERA", "AFRI", "CTRN", "MEDS", "LUCK", "TDUP", "URG", "CLW", "OPP", "MKDW", "CCIF", "FUSE", "LYEL", "XPER", "RMTI", "BCTX", "VS", "SPEG", "NAN", "NSPR", "GWAV", "BSET", "KMRK", "TRBG", "CVU", "TMCR", "OCGN", "CIX", "ADAC", "PAMT", "SBFG", "KOPN", "WBX", "ALTI", "NAK", "WPAC", "VLGEA", "RWT", "SCWO", "CDLX", "RFM", "CANF", "SRL", "TROX", "OXBR", "RMIX", "RYM", "WBUY", "AIB", "CRVO", "GROW", "ITHA", "YQ", "YRD", "FVR", "SNDL"]]; E = [["IWM", "VONV", "AKRE", "IBIT", "BSV", "SPSM", "IYK", "IJR", "XLF", "VOO", "SMIG", "VGSH", "FALN", "TLT", "AFOS", "TLH", "RLY", "AGG", "IVW", "GCOR", "JGLO", "SPYV", "EWW", "SHV", "SGDJ", "DFUV", "IAI", "FSEC", "VONG", "JEPI", "UMI", "GSY", "SLYV", "SMLF", "URA", "HDV", "IXUS", "SOXX", "JHLN", "QQQI", "PCI", "SPMO", "ILTB", "FDHY", "LQD", "QUS", "VXUS", "FNDF", "MFUS", "USDX", "HYLS", "GSLC", "GOVT", "XEMD", "KLMT", "PRN", "IYZ", "SCHP", "DUSA", "RSST"], ["RWM", "IDMY", "HRTS", "XTOC", "NDIV", "KGRD", "LOHA", "HYGD", "MMSD", "WTRE", "BETH", "QNDB", "GGTL", "PEXL", "STBQ", "RESM", "BNKD", "OILT", "TLG", "GLIN", "MPIM", "ASTG", "MAVF", "VCOB", "SEA", "PATX", "WCLD", "LRGG", "EGGZ", "RMHY", "RGTX", "NDIA", "RCGE", "CTJN", "IBGL", "IGCB", "RDTY", "AHYM", "UYM", "FEBP", "KAPR", "NULC", "GXIG", "HIBS", "TIPZ", "ARCM", "GTPE", "XSHP", "HIYY", "TSES", "UJUL", "PRTO", "STHH", "LQDU", "MMAR", "DEW", "YO", "LSAF", "HXE", "JETD"]]; B = ["JPM", "BAC", "WFC", "USB", "PNC", "C", "GS", "CB", "PGR", "AIG", "MET", "RY", "HSBC", "BLK", "SCHW"]; K = ["260870", "217950", "232530", "140610", "496320"]
+          F = "epsForward,forwardPE,trailingPE,epsTrailingTwelveMonths,priceToBook,netExpenseRatio,trailingAnnualDividendYield,dividendYield"
+          for 이름, 묶 in [(f"해외주식{i}", x) for i, x in enumerate(U)] + [(f"해외ETF{i}", x) for i, x in enumerate(E)]:
+              t = time.time(); r = y.get(url=Q + "/v7/finance/quote", params={"symbols": ",".join(묶), "fields": F, "crumb": None} if False else {"symbols": ",".join(묶), "fields": F})
+              z = (r.json().get("quoteResponse") or {}).get("result") or []
+              print("@@", 이름, r.status_code, len(r.content), "바이트", round(time.time() - t, 2), "초 · 받은", len(z), {k: sum(isinstance(x.get(k), (int, float)) for x in z) for k in F.split(",")}, flush=True)
+              print("@@   칸", sorted(z[0]) if z else None, [(x["symbol"], x.get("trailingPE"), x.get("netExpenseRatio")) for x in z[:6]], flush=True); time.sleep(0.5)
+          T = "annualPretaxIncome,trailingPretaxIncome,annualOperatingRevenue,trailingOperatingRevenue,annualOperatingIncome,trailingFreeCashFlow,annualFreeCashFlow,annualNormalizedEBITDA,annualCurrentAssets,annualTotalDebt,annualCashAndCashEquivalents,annualInterestIncome,annualTotalPremiumsEarned"
+          for s in B + [k + e for k in K for e in (".KS", ".KQ", ".KN")]:
+              r = y.get(url=f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{s}", params={"symbol": s, "type": T, "period1": 1483142400, "period2": int(time.time())})
+              o = {}
+              for x in (r.json().get("timeseries") or {}).get("result") or []:
+                  for k, v in x.items():
+                      if k not in ("meta", "timestamp") and isinstance(v, list) and v and v[-1]: o[k] = (v[-1]["asOfDate"], v[-1]["reportedValue"]["raw"])
+              if o or not s[0].isdigit(): print("@@ 재무", s, r.status_code, o, flush=True)
+          import urllib.request
+          def g(u):
+              q = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://m.stock.naver.com/"})
+              try:
+                  with urllib.request.urlopen(q, timeout=15) as r: return json.loads(r.read())
+              except Exception as e: return {"오류": str(e)}
+          for c in K[:3]:
+              j = g(f"https://m.stock.naver.com/api/stock/{c}/integration"); a = g(f"https://m.stock.naver.com/api/stock/{c}/finance/annual")
+              print("@@ 코넥스", c, [(x.get("code"), x.get("value")) for x in j.get("totalInfos") or []][8:], json.dumps(a, ensure_ascii=False)[:500], flush=True); time.sleep(0.3)
+          PY
