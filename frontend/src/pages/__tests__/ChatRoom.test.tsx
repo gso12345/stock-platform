@@ -26,7 +26,8 @@ vi.mock("@/api/dm", async (원본) => {
   };
 });
 
-import ChatRoom, { 묻기간격 } from "@/pages/ChatRoom";
+import ChatRoom from "@/pages/ChatRoom";
+import { 묻기간격 } from "@/hooks/chat/useChatMessages";
 import { dmApi, type 메시지, type 대화방 } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 
