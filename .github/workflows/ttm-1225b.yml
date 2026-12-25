@@ -1,0 +1,43 @@
+name: 야후 최근 1년 값 살피기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/ttm-1225b.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { CODES: "ANT SKHY MUFG IBKR MFG NDAQ FIX INSM CRWV ROIV MTB HBAN NBIS NMR SMCI KYMR OWL SITM IONQ NLY CG ARCC PNFP FUTU SUN ASTS MAAS AGNC CPT PTGX WTFC BMNR ZION COLB AUR SUPN SM CRSP GLXY FULT BMA JOBY CATY FLY ECO SUNC QBTS CEPU TBBK SSMR AGIO NMZ WAFD ZYME USA CHCO NRIX BSTZ AKTS KEEL TYG SLGL CAC BFST CFFN BTX ACP HQL ETJ GORO BGB MFM IIM QNC AEF ASG ELRY BGT AMRO DMB PRE BSL VPV GF VBF IFRX IVA NYXH CLLS NICM QMLS FMN CEV RGT STI MTR EVGN POWB LYV DUK TER ARMK MS ABT JAN FCNCA BUD STM TPL SHOP GGB TECK HON PM SCHW AWK NTR BHP BSX SONY ITT CBRS DELL ACM APG CRM ARGX GKOS BALL WYNN GEV FTV AMCR DHI TM AJG CRWD WIT IAG NEM CCEP CNC COF LUV SPOT LPLA WAB TROW GMED MAS JCI STX TLN BRKR NTSK SHW CBOE MRVL NI TEM VZ SYF CCZ IEX DASH THC DINO LVS LH WSO WAT DRI GTLB BSP PAYX UI HPE COO AEM CRBG MOH ET NVO SNX F RL IHG RKT 000660.KS 402340.KS 267270.KS 058470.KQ 298380.KQ 141080.KQ 263750.KQ 023590.KS 080220.KQ 440110.KQ 347850.KQ 347700.KQ 323280.KQ 293490.KQ 475150.KS 468530.KQ 089970.KQ 032190.KQ 361610.KS 476830.KQ 092870.KQ 456160.KQ 090710.KQ 171090.KQ 031330.KQ 033100.KQ 100090.KS 253590.KQ 222080.KQ 011810.KS 456010.KQ 397030.KQ 009410.KS 037460.KQ 475830.KQ 332570.KQ 069540.KQ 232530.KQ 018000.KQ 378340.KQ 394280.KQ 000680.KS 462350.KQ 439960.KQ 950170.KQ 351320.KQ 445090.KQ 0082N0.KQ 138610.KQ 025560.KS 083930.KQ 365270.KQ 049950.KQ 297890.KQ 418550.KQ 032580.KQ 009415.KS 108860.KQ 015750.KQ 005300.KS 286940.KS 161390.KS 039030.KQ 017900.KS 024850.KQ 058610.KQ 001250.KS 388720.KQ 026960.KS 101160.KQ 448730.KS 096770.KS 036620.KQ 016360.KS 010820.KS 336570.KQ 092190.KQ 078520.KS 009470.KS 0162D0.KQ 007700.KS 252990.KQ 0053F0.KQ 050890.KQ 206650.KQ 003000.KS 294570.KQ 054920.KQ 016380.KS 259960.KS 450950.KQ 241560.KS 099320.KQ 034310.KS 226320.KS 006405.KS 005940.KS 064400.KS 001390.KS 241770.KQ 034230.KS 215600.KQ 298690.KS 033160.KQ 000480.KS 003545.KS 001820.KS 389650.KQ 383800.KS 126600.KQ 101490.KQ 010120.KS 019210.KQ 036530.KS 281820.KS 005420.KS 001040.KS 067160.KQ 0126Z0.KS 036540.KQ 032620.KQ 353810.KQ 052690.KS 200130.KQ 195940.KQ 000670.KS 033790.KQ 464080.KQ 326030.KS 383220.KS 419530.KQ 100840.KS 138080.KQ 000210.KS 028670.KS 095570.KS 052020.KQ 394800.KQ 003530.KS 0039P0.KQ 00104K.KS 079940.KQ 100120.KQ 029460.KS 204270.KQ 017800.KS 039490.KS" }
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json, os, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "application/json"}
+          항목 = "annualTotalRevenue,annualOperatingRevenue,annualNetIncomeCommonStockholders,annualNetIncome,annualOperatingIncome,annualTotalOperatingIncomeAsReported,annualOperatingCashFlow,annualCapitalExpenditure,annualCommonStockDividendPaid,annualCashDividendsPaid,annualFreeCashFlow,annualNormalizedEBITDA,annualPretaxIncome,annualReconciledDepreciation,annualDepreciationAndAmortization,annualCommonStockEquity,annualStockholdersEquity,annualTotalLiabilitiesNetMinorityInterest,annualTotalAssets,annualTotalEquityGrossMinorityInterest,annualOrdinarySharesNumber,annualShareIssued,annualCurrentAssets,annualCurrentLiabilities,annualTotalDebt,annualCashCashEquivalentsAndShortTermInvestments,annualCashAndCashEquivalents,annualTotalExpenses,trailingTotalRevenue,trailingOperatingRevenue,trailingNetIncomeCommonStockholders,trailingNetIncome,trailingOperatingIncome,trailingTotalOperatingIncomeAsReported,trailingOperatingCashFlow,trailingCapitalExpenditure,trailingCommonStockDividendPaid,trailingCashDividendsPaid,trailingFreeCashFlow,trailingNormalizedEBITDA,trailingPretaxIncome,trailingReconciledDepreciation,trailingDepreciationAndAmortization,trailingTotalExpenses,quarterlyCommonStockEquity,quarterlyStockholdersEquity,quarterlyTotalLiabilitiesNetMinorityInterest,quarterlyTotalAssets,quarterlyTotalEquityGrossMinorityInterest,quarterlyOrdinarySharesNumber,quarterlyShareIssued,quarterlyCurrentAssets,quarterlyCurrentLiabilities,quarterlyTotalDebt,quarterlyCashCashEquivalentsAndShortTermInvestments,quarterlyCashAndCashEquivalents,quarterlyTotalRevenue,quarterlyOperatingRevenue,quarterlyNetIncomeCommonStockholders,quarterlyNetIncome,quarterlyOperatingIncome,quarterlyTotalOperatingIncomeAsReported,quarterlyOperatingCashFlow,quarterlyCapitalExpenditure,quarterlyCommonStockDividendPaid,quarterlyCashDividendsPaid,quarterlyFreeCashFlow,quarterlyNormalizedEBITDA,quarterlyPretaxIncome,quarterlyReconciledDepreciation,quarterlyDepreciationAndAmortization,quarterlyTotalExpenses"
+          def 하나(s):
+              u = f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{s}?symbol={s}&type={항목}&period1=1483142400&period2={(int(time.time())//86400+1)*86400}"
+              for 회 in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=20) as r: j = json.loads(r.read())
+                      out = {}
+                      for x in (j.get("timeseries") or {}).get("result") or []:
+                          for k, 줄 in x.items():
+                              if k in ("meta", "timestamp") or not isinstance(줄, list): continue
+                              for v in 줄:
+                                  try: out.setdefault(k, {})[v["asOfDate"][:10]] = [float(v["reportedValue"]["raw"]), v.get("currencyCode")]
+                                  except Exception: pass
+                      return s, out
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429: time.sleep(5)
+                      else: return s, {"_": e.code}
+                  except Exception as e: time.sleep(1)
+              return s, {"_": "못 받음"}
+          t = time.time()
+          with ThreadPoolExecutor(6) as ex: 답 = dict(ex.map(하나, os.environ["CODES"].split()))
+          print("@@ 받음", len(답), "못 받음", sum("_" in v for v in 답.values()), round(time.time() - t, 1), flush=True)
+          b = base64.b64encode(gzip.compress(json.dumps(답, separators=(",", ":")).encode(), 9)).decode()
+          조 = [b[i:i + 3000] for i in range(0, len(b), 3000)]
+          for i, s in enumerate(조): print(f"@@DAT TTM {i + 1}/{len(조)} {s}")
+          PY
