@@ -1,0 +1,45 @@
+name: 해마다 적힌 돈이 다른 회사 살피기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/cur-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { CODES: "YPF ENIC TGS PAM EDN CEPU LOMA BMA GGAL SUPV BBAR TEO IRS CRESY VIST MELI GLOB SQM BCH BSAC CCU LTM ENELCHILE CIB EC AVAL TIMB VIV SBS ABEV PBR VALE ITUB BBD NU STNE PAGS TKC HEPS KSPI YNDX QIWI NTES BABA JD PDD BIDU TCOM FUTU TIGR ZTO SE GRAB CPNG KB SHG WF KT SKM LPL PKX TSM UMC ASX HMC TM SONY MUFG SMFG MFG NMR IX INFY WIT HDB IBN RDY AZN GSK SHEL BP HSBC BCS LYG NWG RIO BHP SAP ASML NVO TTE EQNR SAN BBVA ING DB UBS PHG STLA RACE FERG CRH SN SUNB FLOC FMX AMX KOF TV PAC ASR OMAB CX VLRS BAP SCCO GFI AU HMY SBSW DRD SSL MTN TEF VOD ERIC NOK ARGX GMAB NVS ABBV" }
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json, os, time, urllib.request, urllib.error
+          from concurrent.futures import ThreadPoolExecutor
+          H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "application/json"}
+          항목 = "annualTotalRevenue,annualOperatingRevenue,annualNetIncomeCommonStockholders,annualNetIncome,annualStockholdersEquity,trailingOperatingRevenue,trailingNetIncomeCommonStockholders"
+          def 하나(s):
+              u = f"https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{s}?symbol={s}&type={항목}&period1=1483142400&period2={(int(time.time())//86400+1)*86400}"
+              for 회 in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=20) as r: j = json.loads(r.read())
+                      out = {}
+                      for x in (j.get("timeseries") or {}).get("result") or []:
+                          for k, 줄 in x.items():
+                              if k in ("meta", "timestamp") or not isinstance(줄, list): continue
+                              for v in 줄:
+                                  try: out.setdefault(k, {})[v["asOfDate"][:10]] = [float(v["reportedValue"]["raw"]), v.get("currencyCode")]
+                                  except Exception: pass
+                      return s, out
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429: time.sleep(5)
+                      else: return s, {"_": e.code}
+                  except Exception as e: time.sleep(1)
+              return s, {"_": "못 받음"}
+          t = time.time()
+          with ThreadPoolExecutor(6) as ex: 답 = dict(ex.map(하나, os.environ["CODES"].split()))
+          print("@@ 받음", len(답), "못 받음", sum("_" in v for v in 답.values()), round(time.time() - t, 1), flush=True)
+          for s, 표 in 답.items():
+              돈들 = {돈 for k, 줄 in 표.items() if k != "_" for _v, 돈 in 줄.values()}
+              if len(돈들) > 1 or s in ("YPF", "ENIC", "SUNB", "FLOC"):
+                  print("@@돈", s, 돈들, {k: v for k, v in 표.items() if k != "_"}, flush=True)
+          print("@@끝", flush=True)
+          PY
