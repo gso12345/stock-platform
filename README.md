@@ -66,7 +66,7 @@ frontend/           화면
   public/           아이콘, 서비스 워커(sw.js)
 android/            안드로이드 앱과 홈 화면 위젯
 docs/               설명서
-.github/workflows/  자동 작업 — 시험, DB 백업, 국내 분기 재무 만들기, 서버 깨워 두기, 안드로이드 앱 만들기
+.github/workflows/  자동 작업 — 시험, DB 백업·옮기기, 국내 분기 재무 만들기, 서버 깨워 두기, 안드로이드 앱 만들기
 render.yaml  vercel.json   배포 설정
 ```
 

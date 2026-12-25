@@ -6,7 +6,7 @@
 
 ### 1. DB — Supabase
 
-1. 프로젝트를 만듭니다. 지역은 서버와 같은 곳으로 고릅니다(`render.yaml` 의 `oregon` 이면 **West US (Oregon)**). 요청 하나에 DB를 여러 번 오가므로, 멀면 그만큼 느려집니다.
+1. 프로젝트를 만듭니다. 지역은 서버와 같은 곳으로 고릅니다(`render.yaml` 의 `oregon` 이면 **West US (Oregon)**). 요청 하나에 DB를 여러 번 오가므로, 멀면 그만큼 느려집니다. **Data API**는 끕니다 — 서버가 DB에 직접 붙어 쓰지 않습니다.
 2. **Session pooler**(포트 5432) 주소를 받아 둡니다. 이것이 `DATABASE_URL` 입니다.
 
 표는 서버가 처음 뜰 때 만듭니다.
@@ -78,6 +78,7 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 |---|---|---|---|
 | `test.yml` | `main` 에 올릴 때, PR | 코드 검사·시험·빌드 | |
 | `backup.yml` | 날마다 새벽 3:23 | DB를 받아 암호화해 30일 보관 | 비밀값 `DATABASE_URL`, `BACKUP_PASSPHRASE` |
+| `db-move.yml` | 손으로 누를 때 | [DB를 새 DB로 옮기고](#db를-다른-지역으로-옮기기) 표마다 똑같은지 맞춰 보기 | 비밀값 `MOVE_FROM_DATABASE_URL`, `MOVE_TO_DATABASE_URL` |
 | `kr-quarterly.yml` | 일·수요일 | DART에서 국내 분기 재무를 받아 `data-kr-quarterly` 가지에 | |
 | `keep-alive.yml` | 10분마다 부르고, 한 번 뜨면 6시간쯤 지킨다 | 무료 서버가 잠들지 않게 두드리기. 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL` |
 | `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 서명하려면 비밀값 넷(없으면 서명 없이) |
@@ -87,6 +88,38 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 저장소 Settings › Secrets and variables › Actions에 비밀값 둘을 넣어야 백업이 만들어집니다. **없으면 작업은 성공으로 뜨지만 아무것도 받지 않습니다.** 되살리는 명령은 `backup.yml` 맨 위에 있습니다.
 
 켜면 암호화한 사본이 GitHub(미국)에 30일 보관됩니다. 개인정보처리방침 6번(맡긴 곳)에 GitHub, Inc.를 더합니다.
+
+### DB를 다른 지역으로 옮기기
+
+Supabase는 만든 프로젝트의 지역을 바꿀 수 없습니다. 새 프로젝트를 만들어 자료를 옮깁니다. 옛 DB는 읽기만 하므로, 도중에 잘못돼도 옛 DB 그대로 다시 켜면 됩니다. 서버가 멈추는 시간은 10분쯤입니다.
+
+**준비** — 서버는 켜 둔 채로 합니다.
+
+1. Supabase에서 새 프로젝트를 만듭니다. 지역은 서버와 같은 곳으로, DB 비밀번호는 **Generate a password**로 만들어 적어 두고, **Data API**는 끕니다.
+2. 새 프로젝트의 **Connect › Session pooler** 주소를 복사하고 `[YOUR-PASSWORD]` 를 1번의 비밀번호로 바꿉니다.
+3. GitHub 저장소 Settings › Secrets and variables › Actions에 비밀값 둘을 넣습니다.
+
+   | 이름 | 값 |
+   |---|---|
+   | `MOVE_FROM_DATABASE_URL` | 지금 DB의 주소 — Render › Environment의 `DATABASE_URL` 그대로 |
+   | `MOVE_TO_DATABASE_URL` | 2번의 새 주소 |
+
+4. GitHub › Actions › **DB 옮기기** › **Run workflow**. 칸은 끈 채로 누릅니다. 연습이고, 몇 번을 해도 됩니다. `연습이 잘 됐어요` 가 나오면 준비가 끝났습니다.
+
+**옮기기** — 사람이 적은 시간에 합니다.
+
+5. Render › Settings 맨 아래의 **Suspend**로 서버를 멈춥니다.
+6. **DB 옮기기**를 다시 돌립니다. 이번에는 **서버를 멈췄어요**를 켭니다. `표 …개가 모두 같아요` 가 나와야 합니다. 빨갛게 끝나면 갈아타지 말고 적힌 글을 봅니다.
+7. Render › Environment의 `DATABASE_URL` 을 새 주소로 바꾸고 **Resume**으로 켭니다.
+8. Render › Logs의 첫머리 `PostgreSQL 사용 중` 에 새 주소가 보이는지, 서버 주소의 `/health/db` 가 정상이라고 답하는지, 로그인과 내 자산이 그대로인지 봅니다. 옛 주소로 떴으면 **Manual Deploy**를 누릅니다.
+
+**그 뒤**
+
+- 3번의 비밀값 둘을 지웁니다. 백업을 켜 두었으면 비밀값 `DATABASE_URL` 도 새 주소로 바꿉니다.
+- 옛 프로젝트는 일주일쯤 두었다가 지웁니다. 무료로는 한 사람이 둘까지 켜 둘 수 있습니다.
+- 옛 DB로 돌아가려면 Render의 `DATABASE_URL` 을 옛 주소로 바꿉니다. 새 DB에서 그사이 쓴 글은 옛 DB에 없습니다.
+- 로그인과 웹 푸시는 이어집니다. 서명 키와 푸시 열쇠도 함께 옮겨집니다.
+- 이미 쓰고 있는 DB에는 덮어쓰지 않습니다. 새 DB에 처음부터 다시 담으려면 그 프로젝트를 지우고 새로 만듭니다.
 
 ## 무료 요금제에서 알아 둘 것
 

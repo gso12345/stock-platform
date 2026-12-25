@@ -38,8 +38,10 @@
 
 | 표 | 담는 것 |
 |---|---|
-| `stock_posts` · `stock_comments` | 글과 댓글. 사진은 글의 칸에 들어 있음 |
+| `stock_posts` · `stock_comments` | 글과 댓글 |
+| `stock_post_images` | 글에 붙인 사진. 글을 지우거나 사진을 빼면 같이 지워집니다 |
 | `stock_post_likes` · `stock_comment_likes` · `stock_post_poll_votes` | 좋아요, 투표 |
+| `stock_post_saves` | 저장한 글 |
 | `user_follows` · `user_blocks` | 팔로우, 차단 |
 | `notifications` | 알림 |
 | `dm_threads` · `dm_messages` | 1:1 대화 |
@@ -55,6 +57,8 @@
 | `system_settings` | 토큰 서명 키(`jwt_secret`), 공지 글, 표 도장. 모델이 없고 `main.py` 가 만듭니다 |
 | `push_keys` | 웹 푸시의 열쇠 |
 | `usage_counters` | 검색·기능 사용 횟수 |
+
+표를 읽고 쓰는 것은 서버뿐입니다. Supabase의 Data API가 쓰는 역할에는 표 권한을 두지 않습니다(`backend/app/db/api_roles.py`).
 
 `system_settings.jwt_secret` 과 `push_keys` 는 비밀값입니다. DB를 넘기거나 복사할 때 [같이 바꿉니다](handover.md#4-db를-함께-넘길-때).
 
@@ -74,4 +78,4 @@
 
 ## 크기
 
-무료 DB는 500MB까지입니다. 사진이 가장 많이 차지합니다(글 하나에 한 장, 상한 있음). 받아 둔 것은 모두 합쳐 수십 MB입니다.
+무료 DB는 500MB까지입니다. 사진이 가장 많이 차지합니다(글 하나에 네 장까지, 모두 합쳐 1MB 안쪽). 받아 둔 것은 모두 합쳐 수십 MB입니다.
