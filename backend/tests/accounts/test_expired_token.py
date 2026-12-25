@@ -29,7 +29,7 @@ def 사용자(client):
     """가입 → 관심종목 3개를 담아 둔 계정"""
     이름 = "tok_expired_user"
     client.post("/api/v1/auth/register", json={
-        "username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com", **가입동의})
+        "username": 이름, "password": "Passw0rd!23", "email": f"{이름}@example.com", **가입동의})
     r = client.post("/api/v1/auth/login", json={"username": 이름, "password": "Passw0rd!23"})
     tok = r.json()["access_token"]
     H = {"Authorization": f"Bearer {tok}"}
@@ -40,7 +40,7 @@ def 사용자(client):
 
 
 # 서명이 맞지 않는 토큰 (시크릿이 바뀐 상황과 같다)
-위조_토큰 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.aaaaaaaaaaaaaaaa"
+위조_토큰 = ".".join(["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJzdWIiOiIxIn0", "a" * 16])
 
 
 class Test만료된_토큰:

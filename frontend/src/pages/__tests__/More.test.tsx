@@ -31,7 +31,7 @@ let 로그인함 = true;
 vi.mock("@/store/authStore", () => ({
   useAuthStore: (sel?: any) => {
     const s = {
-      isLoggedIn: 로그인함, username: "gso", userId: 7, isAdmin: false,
+      isLoggedIn: 로그인함, username: "hong", userId: 7, isAdmin: false,
       logout: 로그아웃,
     };
     return sel ? sel(s) : s;
@@ -43,7 +43,7 @@ vi.mock("@/api/stocks", async (원본가져오기) => ({
   communityApi: {
     getUnreadNotificationCount: vi.fn(() => Promise.resolve({ count: 3, capped: false })),
     getMyProfile: vi.fn(() => Promise.resolve({
-      user_id: 7, username: "gso", nickname: "고소", avatar_color: 1,
+      user_id: 7, username: "hong", nickname: "홍길동", avatar_color: 1,
       bio: "가치투자 지향", avatar_url: null,
     })),
     getUserPublicProfile: vi.fn(() => Promise.resolve({
@@ -117,8 +117,8 @@ describe("하단 탭의 더보기", () => {
 describe("맨 위의 내 프로필", () => {
   it("닉네임·아이디·소개를 보여준다", async () => {
     그리기();
-    expect(await screen.findByText("고소")).toBeInTheDocument();
-    expect(screen.getByText("@gso")).toBeInTheDocument();
+    expect(await screen.findByText("홍길동")).toBeInTheDocument();
+    expect(screen.getByText("@hong")).toBeInTheDocument();
     expect(await screen.findByText("가치투자 지향")).toBeInTheDocument();
   });
 

@@ -77,7 +77,7 @@ cd backend  && pip install -r requirements-dev.txt && ruff check . && python -m 
 cd frontend && npm run lint && npm run typecheck && npm test
 ```
 
-서버 시험 약 4,880개, 화면 시험 약 4,230개입니다. 바깥에 나가지 않고 돌며, `main` 에 올리면 GitHub Actions(`시험`)가 같은 것을 돌립니다.
+서버 시험 약 4,900개, 화면 시험 약 4,230개입니다. 바깥에 나가지 않고 돌며, `main` 에 올리면 GitHub Actions(`시험`)가 같은 것을 돌립니다.
 
 ## 설명서
 

@@ -29,7 +29,7 @@ function 주소보기() {
   return <p data-testid="주소">{l.pathname}</p>;
 }
 
-function 그리기(items = 공유, 작성자 = "gso") {
+function 그리기(items = 공유, 작성자 = "홍길동") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const 새로 = vi.spyOn(qc, "invalidateQueries");
   render(
@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.mocked(watchlistApi.addItemsBulk).mockResolvedValue({ folder_id: 7, added: [{}, {}] as any, skipped: ["NVDA"] });
   vi.mocked(portfolioApi.getPortfolios).mockResolvedValue([{ id: 3, name: "내 자산", count: 4 }, { id: 4, name: "연금", count: 1 }]);
   vi.mocked(portfolioApi.addItemsBulk).mockResolvedValue({
-    portfolio: { id: 11, name: "gso님 포트폴리오", count: 3 }, added: [{ symbol: "005930" }, { symbol: "AAPL" }, { symbol: "NVDA" }], skipped: [],
+    portfolio: { id: 11, name: "홍길동님 포트폴리오", count: 3 }, added: [{ symbol: "005930" }, { symbol: "AAPL" }, { symbol: "NVDA" }], skipped: [],
   });
 });
 
@@ -78,7 +78,7 @@ describe("담을 수 있는 줄", () => {
   });
 
   it("새 포트폴리오 이름 — 작성자 이름으로, 없으면 '공유받은 포트폴리오', 100자 안", () => {
-    expect(새포트폴리오이름("gso")).toBe("gso님 포트폴리오");
+    expect(새포트폴리오이름("홍길동")).toBe("홍길동님 포트폴리오");
     expect(새포트폴리오이름("  ")).toBe("공유받은 포트폴리오");
     expect(새포트폴리오이름("가".repeat(120)).length).toBe(100);
   });
@@ -95,7 +95,7 @@ describe("관심종목에 담기", () => {
   it("고른 종목을 고른 폴더에 한 번에 — 담을 수 없는 줄은 빼고, 건너뛴 수를 알려 준다", async () => {
     const { 새로 } = 그리기();
     await userEvent.click(screen.getByRole("button", { name: /관심종목에 담기/ }));
-    expect(창()).toHaveTextContent("gso님이 공유한 3개 종목");
+    expect(창()).toHaveTextContent("홍길동님이 공유한 3개 종목");
     expect(창()).toHaveTextContent("담을 수 없는 1개(현금 따위)는 뺐어요");
     const 칸 = within(창()).getAllByRole("checkbox");
     expect(칸).toHaveLength(3);
@@ -150,18 +150,18 @@ describe("내 포트폴리오에 담기", () => {
     await userEvent.click(screen.getByRole("button", { name: /내 포트폴리오에 담기/ }));
     expect(창()).toHaveTextContent("10주 · 평단 70,000원");
     expect(창()).toHaveTextContent("2.5주 · 평단 $180.50");
-    expect(within(창()).getByRole("textbox", { name: "새 포트폴리오 이름" })).toHaveValue("gso님 포트폴리오");
+    expect(within(창()).getByRole("textbox", { name: "새 포트폴리오 이름" })).toHaveValue("홍길동님 포트폴리오");
     expect(창()).toHaveTextContent("공유한 사람의 수량·평단 그대로 담아요");
     await userEvent.click(within(창()).getByRole("button", { name: "3개 담기" }));
     expect(portfolioApi.addItemsBulk).toHaveBeenCalledWith({
-      new_portfolio_name: "gso님 포트폴리오",
+      new_portfolio_name: "홍길동님 포트폴리오",
       items: [
         { symbol: "005930", market: "KR", name: "삼성전자", shares: 10, avg_price: 70000, currency: "KRW", input_exchange_rate: null, asset_class: null },
         { symbol: "AAPL", market: "US", name: "Apple", shares: 2.5, avg_price: 180.5, currency: "USD", input_exchange_rate: 1380, asset_class: null },
         { symbol: "NVDA", market: "US", name: "NVIDIA", shares: 3, avg_price: 120, currency: "USD", input_exchange_rate: null, asset_class: null },
       ],
     });
-    expect(await within(창()).findByRole("status")).toHaveTextContent("3개 담았어요 — gso님 포트폴리오");
+    expect(await within(창()).findByRole("status")).toHaveTextContent("3개 담았어요 — 홍길동님 포트폴리오");
     expect(새로).toHaveBeenCalledWith({ queryKey: ["portfolios"] });
     expect(새로).toHaveBeenCalledWith({ queryKey: ["portfolio-items-all"] });
   });

@@ -10,7 +10,7 @@ from app.core import redact as 가림터
 from app.core.config import settings
 from app.core.redact import 가리기
 
-열쇠 = "c9k2vuiad3i8qh7m4t60"
+열쇠 = "fake" * 5
 
 
 @pytest.fixture(autouse=True)

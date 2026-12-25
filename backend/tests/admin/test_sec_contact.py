@@ -49,13 +49,14 @@ def 깨끗(monkeypatch):
 
 class Test이메일:
     def test_받을_수_있는_주소만(self):
-        assert S.연락처_고르기("  me.test+sec@gmail.com ") == "me.test+sec@gmail.com"
-        assert S.연락처_고르기("ops@my-company.co.kr") == "ops@my-company.co.kr"
+        # 누구의 것도 아닌 주소만 쓴다 — 지메일 이름은 여섯 글자부터고, 셋째·넷째 글자가 '--' 인 도메인은 등록할 수 없다
+        assert S.연락처_고르기("  a.b+sec@gmail.com ") == "a.b+sec@gmail.com"
+        assert S.연락처_고르기("ops@my--shop.co.kr") == "ops@my--shop.co.kr"
         for 틀림 in ("", "   ", "abc", "a@b", "a b@gmail.com", "me@gmail.com\r\nX: y", "x" * 95 + "@gmail.com"):
             with pytest.raises(ValueError, match="이메일"):
                 S.연락처_고르기(틀림)
         # SEC 가 연락할 수 없는 주소 — 깃헙 noreply 는 SEC 가 실제로 막고, example.com 은 가짜다
-        for 가짜 in ("me@users.noreply.github.com", "no-reply@company.com", "admin@example.com", "a@site.test"):
+        for 가짜 in ("a--b@users.noreply.github.com", "no-reply@gmail.com", "admin@example.com", "a@site.test"):
             with pytest.raises(ValueError, match="받을 수 있는 주소"):
                 S.연락처_고르기(가짜)
 
@@ -63,8 +64,8 @@ class Test이메일:
         assert S._머리()["User-Agent"] == S._HEADERS["User-Agent"]
         S._연락처.update(값="me@gmail.com", 때=time.monotonic())
         assert S._머리()["User-Agent"] == "StockPlatform me@gmail.com"
-        monkeypatch.setattr(settings, "SEC_USER_AGENT", "Env ops@corp.com")
-        assert S._머리()["User-Agent"] == "Env ops@corp.com"
+        monkeypatch.setattr(settings, "SEC_USER_AGENT", "Env ops@example.com")
+        assert S._머리()["User-Agent"] == "Env ops@example.com"
 
     def test_저장하면_다음_요청부터_그_머리로_묻는다(self, 깨끗):
         s = SessionLocal()
@@ -147,19 +148,19 @@ class Test관리자API:
         assert r.status_code == 200 and r.json()["source"] == "none" and r.json()["masked"] is None
         assert r.json()["gurus"]["total"] == len(g.대가들)
 
-        r = c.put("/api/v1/admin/sec-contact", json={"email": " mytest@gmail.com "})
+        r = c.put("/api/v1/admin/sec-contact", json={"email": " tests@gmail.com "})
         assert r.status_code == 200, r.text
         j = r.json()
-        assert j["source"] == "admin" and j["masked"] == "my••••@gmail.com" and j["checked"] is True
-        assert "mytest@gmail.com" not in r.text                     # 응답에는 가린 것만
-        assert S._머리()["User-Agent"] == "StockPlatform mytest@gmail.com"
+        assert j["source"] == "admin" and j["masked"] == "te•••@gmail.com" and j["checked"] is True
+        assert "tests@gmail.com" not in r.text                     # 응답에는 가린 것만
+        assert S._머리()["User-Agent"] == "StockPlatform tests@gmail.com"
         assert 불림 == {"대가": 1, "원천": ["us_sec"]}            # 쉬던 것을 풀고 바로 다시 받는다
         s = SessionLocal()
         try:
             기록 = s.query(AdminLog).filter(AdminLog.target_id == "sec_contact").all()
         finally:
             s.close()
-        assert [(x.action, x.detail) for x in 기록] == [("sec.contact", "my••••@gmail.com")]
+        assert [(x.action, x.detail) for x in 기록] == [("sec.contact", "te•••@gmail.com")]
 
         r = c.delete("/api/v1/admin/sec-contact")
         assert r.status_code == 200 and r.json()["source"] == "none"
@@ -182,7 +183,7 @@ class Test관리자API:
 
     def test_환경변수가_있으면_그것이_이긴다(self, 손님, monkeypatch):
         c, _, _ = 손님
-        monkeypatch.setattr(settings, "SEC_USER_AGENT", "Env ops@corp.com")
+        monkeypatch.setattr(settings, "SEC_USER_AGENT", "Env ops@example.com")
         assert c.get("/api/v1/admin/sec-contact").json()["source"] == "env"
 
 

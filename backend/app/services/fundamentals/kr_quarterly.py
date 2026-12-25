@@ -46,7 +46,10 @@ def _맞는꼴(d) -> bool:
 async def 받기(symbol: str) -> Optional[dict]:
     """그 종목의 파일 — {"v", "code", "fs", "q": [[끝, 순이익, 자본]…], "y": […]}. 없거나 못 받으면 None"""
     코드 = _종목코드(symbol)
-    if not 코드 or not settings.KR_QUARTERLY_URL:
+    if not 코드:
+        return None
+    if not settings.KR_QUARTERLY_URL:
+        못쓴까닭[코드] = "주소 없음"                          # 배포한 저장소를 모른다(core/config._국내분기_주소)
         return None
     ck = f"kr_quarterly:{코드}"
     if (있던것 := cache.get(ck)) is not None:

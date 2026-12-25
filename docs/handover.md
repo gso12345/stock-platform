@@ -4,14 +4,14 @@
 
 ## 1. 저장소
 
-- 이력에는 만든 사람의 커밋 메일 주소가 들어 있습니다. 이력 없이 넘기려면 새 저장소에 지금 상태만 올립니다.
+- 지금 코드만 넘기려면 새 저장소에 지금 상태만 올립니다.
 
   ```bash
   git archive --format=tar HEAD | (mkdir ../new-repo && tar -x -C ../new-repo)
   cd ../new-repo && git init -b main && git add -A && git commit -m "처음"
   ```
 
-- `data-kr-quarterly` 가지는 새 저장소에서 Actions › **국내 분기 재무(DART)** 를 한 번 돌리면 생깁니다. 저장소가 비공개면 그 주소로 못 받으니, 파일을 공개된 곳에 두고 `KR_QUARTERLY_URL` 을 고칩니다.
+- `data-kr-quarterly` 가지는 새 저장소에서 Actions › **국내 분기 재무(DART)** 를 한 번 돌리면 생깁니다. 서버는 Render에 연결한 저장소의 이 가지에서 파일을 받으니 주소를 따로 적지 않아도 됩니다. 저장소가 비공개면 못 받으니, 파일을 공개된 곳에 두고 `KR_QUARTERLY_URL` 에 그 주소를 적습니다.
 - 라이선스 파일이 없습니다. 넘기는 조건을 정하고 `LICENSE` 를 더합니다.
 
 ## 2. 새로 만들 계정
@@ -35,7 +35,7 @@
 
 | 어디 | 무엇 |
 |---|---|
-| `backend/app/core/config.py` | `FRONTEND_URL`, `KR_QUARTERLY_URL` 의 기본값 |
+| `backend/app/core/config.py` | `FRONTEND_URL` 의 기본값 |
 | `backend/app/services/push_service.py` | `_연락처` 의 주소 |
 | `frontend/src/utils/siteUrl.ts` | `기본사이트주소` |
 | `.github/workflows/keep-alive.yml` | `BASE` (저장소 변수 `BACKEND_URL` 이 먼저) |

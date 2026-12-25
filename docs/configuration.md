@@ -27,7 +27,7 @@
 | `BOK_API_KEY` | [한국은행 ECOS](https://ecos.bok.or.kr) 무료 | 국내 기준금리·국고채. 기본값 `sample` 은 몇 줄만 줍니다 |
 | `KRX_ID` · `KRX_PW` | [KRX 정보데이터시스템](https://data.krx.co.kr) 회원 | 국내 전 종목 PER·PBR·배당·업종을 한 번에 |
 | `SEC_USER_AGENT` | 직접 적음(예: `MyApp me@example.com`) | 미국 SEC가 요구하는 연락처. 관리자 화면 › 시스템에서도 넣을 수 있습니다 |
-| `KR_QUARTERLY_URL` | `kr-quarterly.yml` 이 만든 파일 | 국내 분기 순이익·자본. `{code}` 자리에 종목코드가 들어갑니다 |
+| `KR_QUARTERLY_URL` | `kr-quarterly.yml` 이 만든 파일 | 국내 분기 순이익·자본. 비우면 Render에 연결한 저장소의 `data-kr-quarterly` 가지에서 받습니다. 다른 곳에 두었으면 적습니다(`{code}` 자리에 종목코드) |
 
 ## 소셜 로그인
 
@@ -163,4 +163,4 @@ SELF_PING_SEC=0
 |---|---|---|
 | `VAPID_PRIVATE_KEY` | DB에 있는 것 | 웹 푸시의 열쇠. 없으면 처음 쓸 때 만들어 DB에 둡니다. 바꾸면 켜 둔 기기가 모두 다시 켜야 합니다 |
 
-`RENDER_EXTERNAL_URL` 은 Render가 넣어 주는 값이라 적지 않습니다.
+`RENDER_EXTERNAL_URL` · `RENDER_GIT_REPO_SLUG` 는 Render가 넣어 주는 값이라 적지 않습니다.
