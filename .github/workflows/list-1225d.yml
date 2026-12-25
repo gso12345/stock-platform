@@ -1,0 +1,35 @@
+name: 야후 목록으로 표 맞대기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/list-1225d.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import base64, gzip, json, time, urllib.parse, urllib.request, urllib.error
+          H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "application/json"}
+          목록들 = ["ms_technology", "ms_healthcare", "ms_financial_services", "ms_industrials", "ms_consumer_cyclical", "ms_consumer_defensive", "ms_energy", "ms_basic_materials", "ms_communication_services", "ms_real_estate", "ms_utilities", "most_shorted_stocks", "small_cap_stocks"]
+          칸 = ["epsTrailingTwelveMonths", "epsForward", "regularMarketPrice", "marketCap", "sharesOutstanding", "bookValue", "trailingPE", "priceToBook", "financialCurrency", "dividendYield", "fiftyTwoWeekHigh"]
+          out = {}; t = time.time(); 요청 = 0
+          for 목 in 목록들:
+              앞 = 0
+              while 앞 < 6000:
+                  u = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?" + urllib.parse.urlencode({"formatted": "false", "lang": "en-US", "region": "US", "scrIds": 목, "count": 250, "start": 앞, "fields": ",".join(칸)})
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=20) as r: j = json.loads(r.read())
+                  except Exception as e: print("@@ 못 받음", 목, 앞, type(e).__name__, getattr(e, "code", ""), flush=True); break
+                  요청 += 1; x = (j["finance"]["result"] or [{}])[0]; q = x.get("quotes") or []
+                  for r in q:
+                      if r.get("quoteType") == "EQUITY": out[r["symbol"]] = [r.get(k) for k in 칸]
+                  앞 += len(q); time.sleep(0.15)
+                  if not q or 앞 >= (x.get("total") or 0): break
+          print("@@ 종목", len(out), "요청", 요청, round(time.time() - t, 1), flush=True)
+          b = base64.b64encode(gzip.compress(json.dumps({"칸": 칸, "줄": out}, separators=(",", ":")).encode(), 9)).decode()
+          조 = [b[i:i + 3000] for i in range(0, len(b), 3000)]
+          for i, s in enumerate(조): print(f"@@DAT LST {i + 1}/{len(조)} {s}")
+          PY
