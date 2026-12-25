@@ -15,6 +15,7 @@ from .columns import (
     _야후줄_안씀,
     _원천먼저,
     _재무칸,
+    _주당이익칸,
     _최근먼저칸,
     _한뜻칸,
     _흐름돈,
@@ -29,6 +30,7 @@ from .columns import (
     잠식칸,
     장부돈칸,
     최근칸,
+    호가이익칸,
     흐름성장칸,
     흐름해수,
 )
@@ -37,6 +39,7 @@ from .corrections import (
     _형제_SEC,
     _국내_시총,
     _국내원주로,
+    _나라,
     _네이버배당,
     _시총_달러로,
     _우선주_채움,
@@ -153,6 +156,28 @@ def _자본잠식_가리기(칸들: dict, idx: pd.Index) -> None:
             칸들["roe"] = 칸들["roe"].where(~잠식)
 
 
+def _요약보다_먼저(시장: str, idx: pd.Index, 풍: pd.DataFrame, 낸: dict, 재무: pd.DataFrame | None) -> dict[str, pd.Series]:
+    """{칸: 종목별 야후 줄(요약)이 있어도 원천에서 낸 값을 먼저 쓸 종목들}. 요약은 여섯 시간마다 오지만 야후가 막으면 몇 주도 묵는다.
+
+      _한뜻칸      최근 1년 실적(…_now)이 있으면 늘 — 요약은 뜻이 다르다
+      _최근먼저칸   해외는 요약이 묵었을 때(요약_묵음). 국내는 요약이 더 새 분기의 것이 아니면 늘 — 요약의 국내 실적은 틀린 곳이 있다
+                  (리노공업 1년 순이익 438억, 분기 넷을 더하면 1,685억이고 네이버의 EPS 도 그렇다)
+      _주당이익칸   해외에서 야후 호가의 EPS 를 쓴 줄은 늘 — 요약의 것과 같은 값인데 날마다 새로 온다"""
+    먼저: dict[str, pd.Series] = {}
+    있음 = _수(재무, "earnings_now", idx)
+    if 있음 is not None:
+        있음 = 있음.notna()
+        먼저.update(dict.fromkeys(_한뜻칸, 있음))
+        묵음 = _먼저(idx, _수(풍, "info_at", idx)) < time.time() - 요약_묵음
+        if 시장 == "KR":
+            분기, 끝 = _먼저(idx, _수(풍, "quarter_end", idx)), _먼저(idx, _수(재무, "fin_end", idx))
+            묵음 |= ~(분기 > 끝)
+        먼저.update({칸: 있음 & 묵음 for 칸 in _최근먼저칸 - _한뜻칸})
+    if (호가이익 := 낸.get(호가이익칸)) is not None:
+        먼저.update({칸: 호가이익.notna() | 먼저.get(칸, False) for 칸 in _주당이익칸})
+    return 먼저
+
+
 def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict | None = None) -> 스크리닝표:
     """기초 줄(전 종목) ∪ 종목별 야후 줄 → 한 시장의 표. 원천은 service 가 들고 있는 것
     ({"kr_krx": DataFrame, "kr_naver": …, "kr_dart": …, "us_sec": …, "us_fin": …})"""
@@ -172,7 +197,7 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
     if 시장 == "US":
         시총, 시총바꿈, 고른수 = _주식수_맞추기(idx, 가격, 시총, 풍, 기, 원천)
         원천 = {**원천, "us_shares": {**(원천.get("us_shares") or {}), **고른수},
-              "us_dps": _네이버배당(idx, 풍, 기, 원천)}
+              "us_dps": _네이버배당(idx, 풍, 기, 원천), "us_home": _나라(기, 풍, idx) == "United States"}
         시총, 달러로 = _시총_달러로(idx, 가격, 시총, 풍, 기, 원천)
         시총바꿈 |= 달러로
         칸들["market_cap"] = 시총
@@ -208,29 +233,26 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
     if 원천씀.any():
         낸["rev_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름매출), np.nan), index=idx)
         낸["eps_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름eps), np.nan), index=idx)
-    최근재무 = _수(원천.get("us_sec" if 시장 == "US" else "kr_fin"), "earnings_now", idx) if 시장 != "ETF" else None
-    요약때, 묵은때 = _수(풍, "info_at", idx), time.time() - 요약_묵음
-    묵음 = None if 최근재무 is None or 요약때 is None else 최근재무.notna() & (요약때 < 묵은때)
-    원천먼저 = _원천먼저[시장] | 흐름성장칸
+    재무 = {"US": 원천.get("us_sec"), "KR": 원천.get("kr_fin")}.get(시장)
+    원천먼저, 요약보다먼저 = _원천먼저[시장] | 흐름성장칸, _요약보다_먼저(시장, idx, 풍, 낸, 재무)
     for 칸 in 숫자칸:
         if 칸 in 칸들:
             continue
         풍값 = None if 칸 in _야후줄_안씀 else _수(풍, 칸, idx)
         값 = _먼저(idx, 낸.get(칸), 풍값) if 칸 in 원천먼저 else _먼저(idx, 풍값, 낸.get(칸))
-        원천으로 = 최근재무.notna() if 최근재무 is not None and 칸 in _한뜻칸 else 묵음 if 칸 in _최근먼저칸 else None
-        if 원천으로 is not None and 칸 in 낸:
-            값 = 값.where(~원천으로, _먼저(idx, 낸[칸], 풍값))
+        if 칸 in 요약보다먼저 and 칸 in 낸:
+            값 = 값.where(~요약보다먼저[칸], _먼저(idx, 낸[칸], 풍값))
         # 기초 줄이 준 값은 마지막 갈래 — 국내 ETF 목록(네이버)의 3개월 수익률. 주식의 기초 줄에는 이런 칸이 없다
         if (기값 := _수(기, 칸, idx)) is not None:
             값 = _먼저(idx, 값, 기값)
         if 값.notna().any():
             칸들[칸] = 값
-    칸들.update({칸: 낸[칸] for 칸 in 속칸 if 칸 in 낸})
+    칸들.update({칸: 낸[칸] for 칸 in (*속칸, 호가이익칸) if 칸 in 낸})
     칸들[물음칸] = 물은것(시장, idx, 풍, 원천, _뒤에안묻는(시장, idx, 기))
     if 시장 != "ETF":
-        최근 = pd.Series(False, index=idx) if 최근재무 is None else 최근재무.notna()
-        if 요약때 is not None:
-            최근 |= 요약때 >= 묵은때
+        최근 = _먼저(idx, _수(재무, "earnings_now", idx)).notna()
+        if (요약때 := _수(풍, "info_at", idx)) is not None:
+            최근 |= 요약때 >= time.time() - 요약_묵음
         if 최근.any():
             칸들[최근칸] = 최근.astype(float).where(최근)
     if 시장 == "US" and (재무 := 원천.get("us_sec")) is not None:

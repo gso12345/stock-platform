@@ -11,7 +11,7 @@ import pytest
 
 from app.services.market import yahoo_financials as 야후재무
 from app.services.screening import service as S
-from app.services.screening import sources
+from app.services.screening import sources, statements
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.columns import 요약_묵음, 최근칸
 from app.services.screening.table.history import 원천표
@@ -167,6 +167,55 @@ class Test_최근값만:
         assert sources.최근값만(줄, self.오늘)["fin_fx"] == "EUR", "어느 돈의 장부인지는 남긴다"
         assert "fin_fx" not in sources.최근값만({k: v for k, v in 줄.items() if k != "fin_fx"}, self.오늘)
         assert sources.최근값만({}) == {}, "재무제표가 없는 종목"
+
+
+class Test_덜_더한_최근_1년:
+    """푸투 — 야후의 '최근 1년' 이 매출 83억 홍콩달러인데 네 분기를 더하면 253억이다(지난해 228억). PER 이 세 배로 나왔다"""
+    분기날 = ("2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30")
+
+    def _값들(self, 최근매출=8.32e9, 지난해=22.77e9):
+        return {**_값("HKD", OperatingRevenue={"2025-12-31": 지난해}, NetIncomeCommonStockholders={"2025-12-31": 11.34e9}),
+                **_값("HKD", 앞="trailing", OperatingRevenue={"2025-03-31": 15.48e9, "2026-09-30": 최근매출},
+                     NetIncomeCommonStockholders={"2026-09-30": 3.8e9}, FreeCashFlow={"2026-09-30": 1e9}),
+                **_값("HKD", 앞="quarterly", CommonStockEquity={"2026-09-30": 40e9})}
+
+    def _분기(self, 매출=(7.56e9, 5.29e9, 6.48e9, 5.96e9), 날들=분기날):
+        return _값("HKD", 앞="quarterly", TotalRevenue={"2025-09-30": 5.96e9, **dict(zip(날들, 매출))},
+                  NetIncomeCommonStockholders=dict(zip(날들, (3.39e9, 0.85e9, 3.65e9, 3.19e9))), FreeCashFlow={날들[-1]: 1e9})
+
+    def test_분기_넷을_더한_것으로(self):
+        값들 = self._값들()
+        assert statements.덜더했나(값들)
+        새 = statements.분기로_다시(값들, self._분기())
+        줄 = sources.연간재무_줄({k: {날: (v, "USD") for 날, (v, _) in 줄.items()} for k, 줄 in 새.items()}, date(2026, 12, 24))
+        assert (줄["revenue_now"], 줄["earnings_now"], 줄["equity_now"]) == (25.29e9, 11.08e9, 40e9)
+        assert "fcf_now" not in 줄, "분기가 다 없는 항목은 덜 더한 값이다"
+        assert (줄["revenue"], 줄["fin_end"]) == (22.77e9, 20260930) and 값들 == self._값들(), "받은 것은 그대로 둔다"
+
+    @pytest.mark.parametrize("분기", [
+        {"매출": (2e9, 2e9, 2.2e9, 2.1e9)},                                                   # 정말 줄었다 — 네 분기를 더해도 같다
+        {"매출": (2.9e9, 2.9e9, 2.9e9, 2.9e9)},                                               # 조금 다른 것은 정의가 달라서다
+        {"날들": ("2025-06-30", "2026-03-31", "2026-06-30", "2026-09-30")},                    # 한 분기가 빈다
+        {"날들": ("2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30")},                    # 마지막 분기가 아직 없다
+    ])
+    def test_아니면_야후의_최근_1년_그대로(self, 분기):
+        값들 = self._값들()
+        assert statements.분기로_다시(값들, self._분기(**분기)) is 값들
+        assert statements.분기로_다시(값들, {}) is 값들
+
+    def test_미심쩍은_회사만_분기를_더_묻는다(self, monkeypatch):
+        물음 = []
+        답들 = {"FUTU": self._값들(), "SAP": self._값들(최근매출=20e9), "NEW": self._값들(지난해=0.0)}
+
+        def 골라받기(s, 항목들):
+            물음.append((s, "quarterlyTotalRevenue" in 항목들))
+            return self._분기() if 물음[-1][1] else 답들[s]
+        monkeypatch.setattr(야후재무, "골라받기", 골라받기)
+        monkeypatch.setitem(환율표, "HKD", 0.1)
+        monkeypatch.setattr(statements, "_재무_묵음", 10 ** 5)
+        받음 = statements.야후_연간재무(list(답들))
+        assert sorted(물음) == [("FUTU", False), ("FUTU", True), ("NEW", False), ("SAP", False)]
+        assert 받음["FUTU"]["revenue_now"] == 2.529e9 and 받음["SAP"]["revenue_now"] == 2e9
 
 
 class Test_야후_연간재무:

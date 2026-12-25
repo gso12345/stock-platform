@@ -457,6 +457,7 @@ class Test성장은_3년_연평균도:
 
 @pytest.fixture
 def 빈_분포():
+    import app.models.user  # noqa: F401 — 관심종목 표가 회원 표를 가리킨다(이 파일만 돌려도 되게)
     from app.core.cache import cache
     from app.db.database import Base, SessionLocal, engine
     from app.models.stock import QuantPercentileCache

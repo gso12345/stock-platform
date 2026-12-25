@@ -410,8 +410,8 @@ _표에서 = {
 _표가_먼저 = {"US": ("forward_eps", "forward_per", "beta", "pbr", "dividend_yield"),
           "KR": ("forward_eps", "forward_per", "beta"), "ETF": ("per", "beta", "dividend_yield")}
 #: 표가 최근 1년 실적으로 낸 줄이면(table.최근칸) 이것들도 — 핀허브는 회사 전체의 시가총액을 상장사 몫의 순이익으로 나눠
-#: 인터랙티브브로커스가 118배였다(스크리닝 31배). 지난 회계연도로 낸 줄이면 종목별 원천이 더 새것이다. 국내의 PER·PBR·EPS·배당은 두
-#: 화면 다 네이버의 것이라 여기 없다
+#: 인터랙티브브로커스가 118배였다(스크리닝 31배). 지난 회계연도로 낸 줄이면 종목별 원천이 더 새것이다 — 다만 EPS 가 야후 호가의 최근
+#: 1년 것이면(table.호가이익칸) EPS·PER 은 표의 것이다. 국내의 PER·PBR·EPS·배당은 두 화면 다 네이버의 것이라 여기 없다
 _최근이면_표가_먼저 = {
     "US": ("eps", "per", "psr", "ev_ebitda", "roe", "roa", "op_margin", "net_margin", "current_ratio"),
     "KR": ("psr", "ev_ebitda", "roe", "roa", "op_margin", "net_margin", "current_ratio")}
@@ -430,7 +430,7 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
     먼저 쓰는 칸이 None 이면 '없다' 는 뜻이라 원천의 것도 지운다 — 적자 회사의 PER, 이익이 줄어든 회사의 PEG(야후의 국내 PEG 는
     지난 회계연도 EPS 로 낸 것이라 삼성에스디에스가 626배였다), 자본잠식인 회사의 ROE·PBR·부채비율(맥도날드 ROE 95%), 채권·원자재
     ETF 의 PER"""
-    from app.services.screening.table import 물음칸, 받은정보, 배수_가림, 잠식칸, 최근칸
+    from app.services.screening.table import 물음칸, 받은정보, 배수_가림, 잠식칸, 최근칸, 호가이익칸
     최근, 보일 = bool(줄.get(최근칸)), 배수_가림(줄)
     값 = {칸: 보일.get(표칸) for 칸, 표칸 in _표에서.items() if 줄.get(표칸) is not None}
     for 배수, 주당 in (("per", "eps"), ("forward_per", "forward_eps")):
@@ -442,6 +442,8 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
         if 값.get("dividend_yield"):
             값["dividend_yield"] = round(값["dividend_yield"] / 배, 2)
     먼저칸 = {*_표가_먼저.get(갈래, ()), *(_최근이면_표가_먼저.get(갈래, ()) if 최근 else ())}
+    if 줄.get(호가이익칸):
+        먼저칸.update(("eps", "per"))
     if 줄.get(잠식칸):
         값.update(dict.fromkeys(_자본으로_나눈칸))
         먼저칸.update(_자본으로_나눈칸)
