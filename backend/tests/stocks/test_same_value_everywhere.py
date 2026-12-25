@@ -99,6 +99,17 @@ class Test종목_화면과_스크리닝:
         줄 = S._표["KR"].보일줄("247540")
         assert "forward_per" not in 줄 and (줄["why"]["forward_per"], 줄["why"]["per"]) == ("적자 예상", "적자")
 
+    def test_우선주도_회사의_값은_스크리닝과_같다(self, 화면):
+        """재무는 보통주만 묻는다 — 우선주 줄에 '최근 1년 실적' 표시가 없어 삼성전자우의 종목 화면만 야후의 EV/EBITDA 를 썼다(운영)"""
+        S._표["KR"] = 만들기("KR", [{"symbol": "005930", "price": 200.0, "market_cap": 1000.0}, {"symbol": "005935", "price": 100.0, "market_cap": 50.0}],
+                          [], {"kr_naver": 원천표("kr_naver", {s: {"eps": 20.0, "bps": 100.0} for s in ("005930", "005935")}),
+                               "kr_fin": 원천표("kr_fin", {"005930": {**_지난해, **_최근재무}})})
+        상세, 지표 = 화면("KR", "005935", 100.0, _딴값)
+        줄 = S.한종목("KR", "005935")
+        assert (줄["per"], 줄["pbr"], 줄["ps_ratio"], 줄["roe"]) == (5.0, 1.0, 5.0, 20.0), "주당 값은 제 것, 회사 값은 보통주의 것"
+        for d in (상세, 지표):
+            assert (d["ev_ebitda"], d["psr"], d["roe"]) == (줄["ev_ebitda"], 줄["ps_ratio"], 줄["roe"]) and 줄["ev_ebitda"] == 25.5
+
     def test_표에_없는_종목도_음수_배수는_안_보낸다(self, 화면):
         S._표["US"] = 만들기("US", [{"symbol": "OTH", "price": 1.0}], [], {})
         상세, 지표 = 화면("US", "QZQ", 10.0, {"forward_per": -68.5, "pbr": -3.0, "psr": 2.0})

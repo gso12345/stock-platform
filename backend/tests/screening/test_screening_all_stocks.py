@@ -370,7 +370,7 @@ class Test_SEC:
 
 
 class Test_환율:
-    """해외 회사 장부 돈 → 달러(야후 spark 의 TWDUSD=X …). 운영에서 야후 상세가 막혀도 spark 는 된다"""
+    """해외 회사 장부 돈 → 달러(야후 spark 의 USDTWD=X …). 운영에서 야후 상세가 막혀도 spark 는 된다"""
 
     def test_돈마다_마지막_종가(self, monkeypatch):
         price_fetcher = 한몸("app.services.market.price_fetcher")
@@ -378,12 +378,14 @@ class Test_환율:
 
         async def 가짜(심볼들, 기간="1y"):
             물음.append((sorted(심볼들), 기간))
-            return {"TWDUSD=X": [0.031, 0.0312], "EURUSD=X": [1.1], "JPYUSD=X": [], "ZZZ=X": [9.0],
-                    "KRWUSD=X": [0.0]}
+            return {"USDTWD=X": [32.5, 32.0], "USDEUR=X": [0.8], "USDJPY=X": [], "ZZZ=X": [9.0], "USDCHF=X": [0.0],
+                    "USDKRW=X": [1336.33, 1333.02]}
         monkeypatch.setattr(price_fetcher, "fetch_yf_closes", 가짜)
-        r = sources.환율들(("TWD", "EUR", "JPY", "KRW", "USD"))
-        assert r["rows"] == {"TWD": {"usd": 0.0312}, "EUR": {"usd": 1.1}}, "빈 것·0·모르는 종목은 뺀다"
-        assert 물음 == [(["EURUSD=X", "JPYUSD=X", "KRWUSD=X", "TWDUSD=X"], "5d")], "달러는 묻지 않는다"
+        r = sources.환율들(("TWD", "EUR", "JPY", "KRW", "CHF", "USD"))
+        assert r["rows"] == {"TWD": {"usd": 1 / 32}, "EUR": {"usd": 1.25}, "KRW": {"usd": 1 / 1333.02}}, "빈 것·0·모르는 종목은 뺀다"
+        assert 물음 == [(["USDCHF=X", "USDEUR=X", "USDJPY=X", "USDKRW=X", "USDTWD=X"], "5d")], \
+            "달러는 묻지 않는다. '원 1 = 몇 달러' 로 물으면 야후가 0.0007 로 반올림해 준다(6.6% 어긋남)"
+        assert r["v"] == sources.환율_판 == S._원천판들["us_fx"], "반올림된 환율로 남은 것은 서버가 곧바로 새로 받는다"
 
     def test_못_받으면_None(self, monkeypatch):
         price_fetcher = 한몸("app.services.market.price_fetcher")
@@ -1256,7 +1258,7 @@ def 원천켜기(monkeypatch):
         "미국_SEC": lambda: 부름.append("sec") or {"at": time.time(), "year": 2025, "v": sources.SEC_판, "rows": {"AAA": {
             "eps": 4.0, "fin_years": [2024, 2025], "rev_hist": [10, 20], "eps_hist": [3.0, 4.0]}}},
         "미국_한글이름": lambda: 부름.append("ko") or {"at": time.time(), "rows": {"AAA": "에이"}},
-        "환율들": lambda: 부름.append("fx") or {"at": time.time(), "rows": {"TWD": {"usd": 0.03}}},
+        "환율들": lambda: 부름.append("fx") or {"at": time.time(), "v": sources.환율_판, "rows": {"TWD": {"usd": 0.03}}},
     }
     for 이름, f in 가짜.items():
         monkeypatch.setattr(sources, 이름, f)

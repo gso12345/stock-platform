@@ -212,7 +212,7 @@ def _국내_시총(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 기: pd.
 
 #: 회사 전체의 값이라 우선주도 보통주 줄의 것을 쓰는 칸(주당 값·시세에서 나오는 칸은 우선주 제 것)
 _회사칸 = ("revenue", "earnings", "fcf", "net_debt", "ps_ratio", "ev_ebitda", "roe", "roa", "operating_margin", "profit_margin",
-        "debt_ratio", "current_ratio", "rev_cagr_3y", "eps_cagr_3y", *성장칸, "_자본", "_ebitda", 물음칸, "fin_years", "rev_hist",
+        "debt_ratio", "current_ratio", "rev_cagr_3y", "eps_cagr_3y", *성장칸, "_자본", "_ebitda", 물음칸, 최근칸, "fin_years", "rev_hist",
         "eps_hist", "fin_currency", "fin_fx", "eps_basis", "_흐름끝",
         *(f"_{머리}{i}" for 머리 in ("rev", "eps") for i in range(흐름해수)))
 #: 우선주 줄에 없으면 보통주 줄의 것 — 내년 예상 EPS 는 거의 같다(우선주가 배당을 조금 더 받을 뿐이다)

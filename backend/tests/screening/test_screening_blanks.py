@@ -10,7 +10,7 @@ from helpers import 화면글
 
 from app.services.screening import service as S
 from app.services.screening.table import blanks as B
-from app.services.screening.table import 배수_가림
+from app.services.screening.table import 배수_가림, 최근칸
 from app.services.screening.table.blanks import 까닭들
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
@@ -217,7 +217,8 @@ class Test국내_표:
         기초 = [{"symbol": "005380", "price": 200.0, "market_cap": 1000.0, "exchange": "KOSPI"},
               {"symbol": "005385", "price": 100.0, "market_cap": 50.0, "exchange": "KOSPI"}]
         재무 = {"revenue": 2000.0, "earnings": 100.0, "equity": 500.0, "assets": 900.0, "liabilities": 400.0,
-              "cur_assets": 30.0, "cur_liab": 20.0, "fin_years": [2024, 2025], "rev_hist": [1900.0, 2000.0], "ni_hist": [90.0, 100.0]}
+              "cur_assets": 30.0, "cur_liab": 20.0, "fin_years": [2024, 2025], "rev_hist": [1900.0, 2000.0], "ni_hist": [90.0, 100.0],
+              "revenue_now": 2000.0, "earnings_now": 100.0, "equity_now": 500.0, "ebitda_now": 200.0, "debt_now": 0.0, "cash_now": 0.0}
         표 = self._표(기초, kr_naver={"005380": {"eps": 20.0, "bps": 100.0}, "005385": {"eps": 20.0, "bps": 100.0}},
                    kr_fin={"005380": 재무})
         보, 우 = 표.보일줄("005380"), 표.보일줄("005385")
@@ -225,6 +226,8 @@ class Test국내_표:
         for 칸 in ("ps_ratio", "revenue", "roe", "roa", "current_ratio", "debt_ratio", "rev_hist", "fin_years"):
             assert 우[칸] == 보[칸], 칸
         assert 보["ps_ratio"] == 0.5
+        # 최근 1년 실적으로 냈다는 표시도 — 없으면 우선주의 종목 화면만 야후의 EV/EBITDA 를 쓴다(삼성전자우 2.58, 스크리닝 3.12)
+        assert 표.한줄("005385")[최근칸] == 1.0 == 표.한줄("005380")[최근칸] and 우["ev_ebitda"] == 보["ev_ebitda"] == 5.0
 
     def test_회사가_적자면_까닭도_적자(self):
         줄 = self._표(kr_naver={"005930": {"eps": -20.0, "bps": 50.0}},
