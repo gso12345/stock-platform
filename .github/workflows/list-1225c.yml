@@ -1,0 +1,64 @@
+name: 목록마다 새로 덮는 미국 상장 종목 수(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/list-1225c.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          def 글(u):
+              with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=30) as r: return r.read()
+          def 받기(u):
+              답 = {}
+              for i in range(3):
+                  try: return json.loads(글(u))
+                  except urllib.error.HTTPError as e:
+                      답 = {"_": e.code}
+                      if e.code in (400, 404): return 답
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(2)
+              return 답
+          주, E = set(), set()
+          try:
+              for 줄 in 글("https://www.nasdaqtrader.com/dynamic/symdir/nasdaqtraded.txt").decode().splitlines()[1:]:
+                  c = 줄.split("|")
+                  if len(c) < 9 or c[0] != "Y" or c[7] == "Y": continue
+                  s = c[1].replace(".", "-")
+                  if "$" in s: continue
+                  이름 = c[2].lower()
+                  if c[5] == "Y": E.add(s)
+                  elif not any(w in 이름 for w in ("warrant", " unit", " right", "preferred", "depositary shares each", "notes due", "% ")): 주.add(s)
+          except Exception as e: print("@@ 상장 명단", type(e).__name__, flush=True)
+          print("@@ 상장 명단 주식", len(주), "ETF", len(E), flush=True)
+          칸 = "symbol,quoteType,trailingPE,epsForward,netExpenseRatio,regularMarketPrice"
+          def 쪽(s, i, n=250, 곳="region=US&lang=en-US"):
+              j = 받기(f"https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?formatted=false&{곳}&scrIds={s}&count={n}&start={i}&fields={칸}")
+              r = (((j.get("finance") or {}).get("result")) or [{}])[0]
+              return r.get("total"), r.get("quotes") or [], j.get("_")
+          for 곳 in ("region=KR&lang=ko-KR", "region=KR&lang=en-US"):
+              for s in ("most_actives", "ms_technology", "day_gainers", "small_cap_stocks", "largest_market_cap", "undervalued_large_caps", "most_watched_tickers"):
+                  t, q, e = 쪽(s, 0, 25, 곳); print("@@ 한국", 곳, s, t, len(q), e, [(x.get("symbol"), x.get("epsForward")) for x in q[:4]], flush=True)
+          def 다(목록들, 상장, 갈래, 칸이름):
+              표 = {}
+              for s in 목록들:
+                  i, 전, 전값, 번 = 0, sum(c in 상장 for c in 표), sum(v is not None for c, v in 표.items() if c in 상장), 0
+                  while True:
+                      t, q, e = 쪽(s, i); 번 += 1
+                      for x in q:
+                          if x.get("quoteType") == 갈래: 표[x["symbol"]] = x.get(칸이름)
+                      i += len(q)
+                      if not q or i >= (t or 0): break
+                      time.sleep(0.1)
+                  print("@@", 갈래, s, "전체", t, "받음", i, e, "요청", 번, "| 우리 종목 새로", sum(c in 상장 for c in 표) - 전, "값 새로", sum(v is not None for c, v in 표.items() if c in 상장) - 전값, flush=True)
+              print("@@", 갈래, "모두", sum(c in 상장 for c in 표), "/", len(상장), "값 있음", sum(v is not None for c, v in 표.items() if c in 상장), flush=True)
+              return 표
+          다(["most_actives_etfs", "etf", "top_etfs_us", "bond_etfs", "day_gainers_etfs", "day_losers_etfs", "technology_etfs", "commodity_etfs"], E, "ETF", "trailingPE")
+          다(["ms_technology", "ms_healthcare", "ms_financial_services", "ms_industrials", "ms_consumer_cyclical", "ms_consumer_defensive", "ms_energy", "ms_basic_materials", "ms_communication_services", "ms_real_estate", "ms_utilities", "most_shorted_stocks", "small_cap_stocks", "most_watched_tickers", "aggressive_small_caps", "most_active_penny_stocks", "small_cap_gainers"], 주, "EQUITY", "epsForward")
+          PY
