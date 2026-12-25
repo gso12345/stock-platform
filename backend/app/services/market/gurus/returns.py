@@ -136,7 +136,7 @@ def 수익률_확인() -> bool:
         return False
     try:
         from app.core import memory
-        if not memory.has_headroom("투자 대가 수익률"):
+        if not memory.has_headroom("투자 대가 수익률", 더쓸mb=20):
             return False
     except Exception:
         pass

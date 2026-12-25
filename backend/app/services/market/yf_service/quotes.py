@@ -24,6 +24,18 @@ def _clean(d: dict) -> dict:
     return {k: _safe(v) if isinstance(v, float) else v for k, v in d.items()}
 
 
+#: 야후 요약이 정말 왔으면 이 가운데 하나는 있다. PEG 는 뺀다 — 요약이 막혀도 다른 길로 그것만 온다
+_지표_알맹이 = ("market_cap", "per", "forward_per", "pbr", "psr", "eps", "forward_eps", "bps", "roe", "net_margin", "beta",
+            "dividend_yield", "week52_high", "shares_outstanding")
+
+
+def 지표가_왔나(지표: "dict | None") -> bool:
+    """투자지표에 값이 하나라도 있나. 야후가 막히면 yfinance 는 오류 대신 빈 요약을 준다 — 그것으로 지으면 칸만 있고 값은 모두
+    None 인 기록이 된다. '받았다' 로 치면 하루(DB 는 서른 날) 동안 그 종목의 지표가 비거나 다른 원천의 어림값으로 나온다
+    (운영에서 샌디스크·SK하이닉스 ADR 이 그랬다)"""
+    return any((지표 or {}).get(k) is not None for k in _지표_알맹이)
+
+
 class 야후시세:
     """시세·일봉·기본 지표·지수 — 야후에 한 종목씩 묻는다"""
 
@@ -305,7 +317,7 @@ class 야후시세:
             "bps":          _safe(info.get("bookValue")),
             "dividend_yield": _배당수익률(info, 시세),
             "payout_ratio": _pct("payoutRatio", max_abs=500),
-            "debt_ratio":   _safe(info.get("debtToEquity")),
+            # 부채비율은 안 담는다 — 야후의 debtToEquity 는 '빌린 돈 ÷ 자본' 이라 뜻이 다르다. 스크리닝 표의 것(부채총계 ÷ 자본총계)을 쓴다
             "current_ratio":_safe(info.get("currentRatio")),
             "quick_ratio":  _safe(info.get("quickRatio")),
             "beta":         round(float(info.get("beta")), 2) if info.get("beta") else None,
@@ -330,6 +342,8 @@ class 야후시세:
             "fin_fx": 장부돈 if (장부돈 := info.get("financialCurrency")) and 장부돈 != (info.get("currency") or 장부돈) else None,
             **바로잡은_비율(info, 시세, self._장부환율(info), self._자본찾기(symbol)),
         })
+        if not 지표가_왔나(result):
+            return cache.get_stale(ck) or {}            # 못 받은 것이다 — 담지 않는다
         cache.set(ck, result, FUND_TTL)
         return result
 

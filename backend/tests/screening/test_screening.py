@@ -131,8 +131,9 @@ def test_조건_묶음과_ETF_칸도_서버가_아는_키다():
 
 def test_정보가_다_있으면_서버가_아는_키마다_값이_있다():
     줄 = 스크리닝줄("TEST", "US", 꽉찬정보, _시세(), 연간흐름(_연간표()))
-    # 거래소는 종목 목록(상장 전 종목의 기초 줄)이, 총보수는 ETF 정보 원천이 준다 — 야후 줄에는 없다(test_screening_all_stocks)
-    비었음 = {k for k in (스크리닝_숫자키 | 스크리닝_글자키) - {"exchange", "expense_ratio"} if 줄.get(k) is None}
+    # 거래소는 종목 목록(상장 전 종목의 기초 줄)이, 총보수는 ETF 정보 원천이, 부채비율은 재무 원천이 준다(야후 요약의 것은 '빌린 돈 ÷
+    # 자본' 이라 뜻이 다르다) — 야후 줄에는 없다(test_screening_all_stocks)
+    비었음 = {k for k in (스크리닝_숫자키 | 스크리닝_글자키) - {"exchange", "expense_ratio", "debt_ratio"} if 줄.get(k) is None}
     assert not 비었음, f"값을 안 만드는 키: {비었음}"
 
 

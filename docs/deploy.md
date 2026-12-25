@@ -59,6 +59,7 @@
 
 - GitHub Actions의 `시험` 이 초록인지
 - `/health` 의 답, 관리자 화면 › 시스템의 메모리(512MB 가운데 400MB 안쪽이면 넉넉합니다)와 자료 상태
+- `/health` 의 `jobs` — `skipped` 가 계속 늘면 메모리가 모자라 뒤에서 자료 받는 일(스크리닝 · 공모주 · 투자 대가)을 건너뛰고 있다는 뜻입니다
 - 대시보드, 종목 상세(국내·해외 하나씩), 로그인, 내 자산
 
 깨진 것이 아예 안 나가게 하려면 Render › Settings › Auto-Deploy를 **After CI checks pass** 로 바꿉니다.

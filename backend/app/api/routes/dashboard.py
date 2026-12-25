@@ -489,7 +489,7 @@ async def _get_us_rankings_cached(category: str) -> list:
         # 겹침 방지는 refresh_us_rows 안에서 한다. 다만 간격을 둔다 — 거래량·거래대금 순위는 원래 50줄이 안 될
         # 수 있어, 그 탭을 열어 두면 요청마다 미국 전 종목(1,500개)을 다시 훑었다. 메모리가 빠듯하면 안 한다(점검)
         from app.core import memory
-        if not memory.has_headroom("미국 순위 배경 갱신(요청)"):
+        if not memory.has_headroom("미국 순위표(요청)", 더쓸mb=20):
             return result
         _미국표_요청갱신[0] = time.monotonic()
 

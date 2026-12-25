@@ -51,7 +51,7 @@ class Test국내_상세가_재무지표를_채운다:
 
     def test_선행값도_그대로_있다(self, 채워오는것):
         """예전부터 있던 것을 실수로 빼지 않았는지."""
-        for k in ("forward_per", "forward_eps", "peg", "roe", "debt_ratio"):
+        for k in ("forward_per", "forward_eps", "peg", "roe"):
             assert k in 채워오는것, f"{k} 가 사라졌다"
 
     def test_목록을_실제로_뽑았다(self, 채워오는것):

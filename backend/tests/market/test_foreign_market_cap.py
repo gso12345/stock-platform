@@ -17,6 +17,7 @@ from helpers import 한몸
 from app.core import health
 from app.services.market import foreign_cap as F
 from app.services.screening import service as S
+from app.services.screening.table import 최근칸
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
 
@@ -168,6 +169,26 @@ class Test표_해외_시가총액:
         # 환율을 알면 원화로 바꾼 값 — 닻과 3배 안쪽이니 바꾼 값이 먼저
         표 = 만들기("US", 기초, [], {"kr_adr": {"SKHY": 원주}, "us_fx": 원천표("us_fx", {"KRW": {"usd": 1 / 1326}})})
         assert 표.한줄("SKHY")["market_cap"] == pytest.approx(929.4e12 / 1326) and 표.시총바꿈 == {"SKHY": "KRW"}
+
+    def test_국내_ADR_의_배수는_서울보다_비싸게_팔리는_만큼_맞춘다(self):
+        """SK하이닉스 ADR 은 서울보다 41% 비싸게 팔린다 — 원주의 PBR 2.71 을 그대로 적어 종목 화면(야후 3.81)과 달랐다. 배당은 야후가
+        원화로 적어 0.02% 였다(운영)"""
+        원주 = {"price": 1_175_000.0, "market_cap": 830e12, "pbr": 2.71, "per": 4.52, "forward_per": 3.0, "ps_ratio": 6.0,
+              "ev_ebitda": 4.0, "net_debt": -30e12, "roe": 60.0, "dividend_yield": 1.92, "dividend_rate": 22_500.0, 최근칸: 1.0}
+        기초 = _미국 + [{"symbol": "SKHY", "price": 124.43, "market_cap": 879e9, "country": "South Korea"}]
+        호가 = 원천표("us_q", {"SKHY": {"dividend_yield": 0.02}})
+        환율 = {"us_fx": 원천표("us_fx", {"KRW": {"usd": 1 / 1333.7}})}
+        줄 = 만들기("US", 기초, [], {"kr_adr": {"SKHY": 원주}, "us_q": 호가, **환율}).한줄("SKHY")
+        assert (줄["pbr"], 줄["per"], 줄["forward_per"], 줄["ps_ratio"]) == (3.83, 6.38, 4.24, 8.47)
+        assert 줄["ev_ebitda"] == pytest.approx(4.0 * (830 * 1.4124 - 30) / 800, abs=0.02), "순부채는 비싸게 팔려도 그대로다"
+        assert (줄["dividend_yield"], 줄["dividend_rate"]) == (1.36, 1.687), "0.02% 를 덮는다"
+        assert (줄["roe"], 줄[최근칸]) == (60.0, 1.0), "회사의 비율은 시세와 상관없다"
+        # 환율을 모르면 비싼 만큼을 못 센다 — 원주의 것 그대로
+        줄 = 만들기("US", 기초, [], {"kr_adr": {"SKHY": 원주}, "us_q": 호가}).한줄("SKHY")
+        assert (줄["pbr"], 줄["dividend_yield"]) == (2.71, 0.02)
+        # 시세가 세 배 넘게 어긋나면 한쪽이 묵은 것이다
+        기초[-1] = {**기초[-1], "price": 12.4}
+        assert 만들기("US", 기초, [], {"kr_adr": {"SKHY": 원주}, **환율}).한줄("SKHY")["pbr"] == 2.71
 
     def test_나스닥_주식_수가_닻(self):
         기초 = _미국 + [{"symbol": "TSM", "price": 300.0, "market_cap": 61.86e12, "country": "Taiwan"}]
@@ -379,15 +400,15 @@ class Test종목상세:
         monkeypatch.setattr(S, "해외시총_주식수", lambda: {})
 
     def test_빈_칸을_표의_값으로_채운다(self):
-        상세 = {"price": 110.0, "per": 22.0, "dividend_yield": 0.0, "roe": None, "eps": "", "sector": "Technology"}
+        상세 = {"price": 110.0, "per": 21.0, "roa": 0.0, "roe": None, "eps": "", "sector": "Technology", "forward_per": 23.0}
         out = P.표로_채운_상세("US", "AAA", 상세)
-        assert out["per"] == 22.0, "상세의 원천이 준 값이 먼저"
-        assert out["dividend_yield"] == 0.0, "배당 0 은 값이다"
-        assert (out["roe"], out["eps"], out["pbr"]) == (25.0, 5.0, 3.0)
-        assert (out["psr"], out["peg"], out["ev_ebitda"], out["forward_per"], out["forward_eps"]) == \
-            (5.0, 1.2, 15.0, 18.0, 5.5)
-        assert (out["op_margin"], out["net_margin"], out["roa"], out["debt_ratio"], out["current_ratio"]) == \
-            (30.0, 20.0, 10.0, 80.0, 1.5)
+        assert out["per"] == 21.0, "표가 지난 회계연도로 낸 줄이면 상세의 원천이 준 값이 먼저"
+        assert out["roa"] == 0.0, "ROA 0 은 값이다"
+        assert (out["roe"], out["eps"]) == (25.0, 5.0)
+        assert (out["pbr"], out["psr"], out["peg"], out["ev_ebitda"], out["forward_eps"]) == (3.3, 5.5, 1.32, 15.0, 5.5), \
+            "배수는 지금 시세로 — 표를 지은 때 100, 지금 110"
+        assert (out["forward_per"], out["dividend_yield"]) == (19.8, 1.36), "예상 PER 은 원천마다 내다보는 해가 달라 표의 것이 먼저"
+        assert (out["op_margin"], out["net_margin"], out["debt_ratio"], out["current_ratio"]) == (30.0, 20.0, 80.0, 1.5)
         assert (out["week52_high"], out["week52_low"], out["beta"]) == (120.0, 80.0, 1.1)
         assert (out["sector"], out["industry"]) == ("기술", "반도체"), "이름표는 스크리닝과 같게"
         assert out["market_cap"] == round(1e12 / 100 * 110), "표의 주식 수 × 지금 시세"
@@ -398,7 +419,7 @@ class Test종목상세:
                                              "week52_high": 0, "week52_low": 0, "roe": 0, "beta": 0})
         assert (out["per"], out["pbr"], out["psr"], out["week52_high"], out["week52_low"]) == (20.0, 3.0, 5.0, 120.0, 80.0)
         assert out["market_cap"] == 1e12
-        assert out["roe"] == 0 and out["beta"] == 0, "ROE·베타의 0 은 값이다"
+        assert out["roe"] == 0, "ROE 의 0 은 값이다"
 
     def test_시가총액이_표와_3배_넘게_어긋나면_표의_값(self):
         assert P.표로_채운_상세("US", "AAA", {"price": 100.0, "market_cap": 3.1e12})["market_cap"] == 3.1e12
@@ -480,7 +501,7 @@ class Test종목상세:
         요청 = Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b"",
                         "client": ("127.0.0.1", 1), "app": None, "server": ("test", 80), "scheme": "http"})
         out = asyncio.run(P.get_stock_detail(request=요청, market="US", symbol="AAA"))
-        assert out["pbr"] == 3.0 and out["sector"] == "기술"
+        assert out["pbr"] == 3.3 and out["sector"] == "기술"
 
 
 # ── 야후 줄의 장부 돈 ──────────────────────────────────────────

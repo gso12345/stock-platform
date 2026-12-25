@@ -238,6 +238,20 @@ class TTLCache:
             value = self._stale.get(key)
         return _unpack(value)
 
+    def 만료_치우기(self) -> int:
+        """시간이 지난 값을 신선 캐시에서 모두 뺀다. 비운 바이트(어림)를 돌려준다.
+
+        get 은 물어본 열쇠만 치운다. 아무도 다시 안 묻는 값(한 번 열어 본 종목의 차트·재무)은 시간이 지나도 남아서,
+        상한(80MB)이 찰 때까지 쌓이기만 했다. 그만큼 메모리가 늘 높아, 운영에서는 뒤에서 도는 자료 받기가 '메모리 여유
+        없음' 으로 여섯 시간 넘게 통째로 멈춰 있었다. get 이 어차피 안 돌려주는 값이라 버려도 잃는 것이 없다 — 바깥이
+        막혔을 때 쓸 지난 값은 _stale 이 따로 들고 있다."""
+        with self._lock:
+            지금, 앞 = time.time(), self._total_bytes
+            for key in [k for k, (_, 끝) in self._store.items() if 지금 > 끝]:
+                del self._store[key]
+                self._total_bytes -= self._bytes.pop(key, 0)
+            return 앞 - self._total_bytes
+
     def _evict(self, key: str):
         """락을 이미 잡은 상태에서 호출한다"""
         self._store.pop(key, None)
@@ -391,9 +405,9 @@ class TTLCache:
             ], key=lambda x: x["key"])
 
     def delete_pattern(self, prefix: str) -> int:
-        """특정 접두사로 시작하는 모든 키 삭제 후 삭제 개수 반환"""
+        """특정 접두사로 시작하는 모든 키 삭제 후 삭제 개수 반환 — 시간이 지나 지난 값 보관함에만 남은 것도 지운다"""
         with self._lock:
-            to_delete = [k for k in self._store if k.startswith(prefix)]
+            to_delete = [k for k in {**self._store, **self._stale} if k.startswith(prefix)]
             for k in to_delete:
                 self._evict(k)
             return len(to_delete)

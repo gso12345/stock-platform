@@ -1740,7 +1740,7 @@ class Test한종목_원천:
         S.원천_돌리기()
         assert 맡김 == [("원천", "KR"), ("짓기", "US")]
         from app.core import memory
-        monkeypatch.setattr(memory, "has_headroom", lambda 이름: False)
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: False)
         맡김.clear()
         S.원천_돌리기()
         assert 맡김 == [("원천", "KR")], "기다리는 사람이 없는 표는 메모리가 빠듯하면 짓지 않는다(원천 맡기기는 제 가드가 있다)"
@@ -1831,15 +1831,15 @@ class Test한종목_원천:
         지음: list = []
         monkeypatch.setattr(S, "원천_받기", True)
         monkeypatch.setattr(S, "_표", {})
-        monkeypatch.setattr(memory, "has_headroom", lambda 이름: True)
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
         monkeypatch.setattr(S, "_뒤에서_새로", lambda 시장, 빈것만=False: 지음.append((시장, 빈것만)))
         S.원천_돌리기(빈것만=True)
         assert 지음 == [("KR", True), ("US", True)]
-        monkeypatch.setattr(memory, "has_headroom", lambda 이름: False)
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: False)
         S.원천_돌리기(빈것만=True)
         assert len(지음) == 2, "메모리가 빠듯하면 사람이 열 때 짓는다"
         monkeypatch.setattr(S, "원천_받기", False)
-        monkeypatch.setattr(memory, "has_headroom", lambda 이름: True)
+        monkeypatch.setattr(memory, "has_headroom", lambda *a, **k: True)
         S.원천_돌리기(빈것만=True)
         assert len(지음) == 2, "검사에서는 돌리지 않는다"
 

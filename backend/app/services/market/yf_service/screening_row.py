@@ -180,7 +180,6 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
         "operating_margin": _퍼센트(info.get("operatingMargins")),
         "profit_margin": _퍼센트(info.get("profitMargins")),
         "eps": _safe(info.get("trailingEps")),
-        "debt_ratio": _safe(info.get("debtToEquity")),
         "current_ratio": _safe(info.get("currentRatio")),
         "currency": 시세돈,
         #: 회사가 장부를 쓰는 돈 — 미국 상장이라도 TSMC 처럼 대만 달러로 적는 회사가 있다.

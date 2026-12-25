@@ -636,8 +636,8 @@ async def collect_quant_metrics(symbol: str, market: str, fetch_ohlcv: bool = Tr
     for k in _FUND_KEYS:
         if fund.get(k) is not None:
             metrics[k] = fund[k]
-    #: 자본이 0 이하인가 — 야후의 PBR·'빌린 돈 ÷ 자본' 이 음수이거나, 재무제표의 자본총계가 0 이하
-    자본잠식 = any((v := _수(fund.get(k))) is not None and v < 0 for k in ("pbr", "debt_ratio"))
+    #: 자본이 0 이하인가 — 야후의 PBR·주당순자산이 음수이거나, 재무제표의 자본총계가 0 이하
+    자본잠식 = any((v := _수(fund.get(k))) is not None and v < 0 for k in ("pbr", "bps"))
 
     try:
         fin = fin_raw or {}
@@ -711,8 +711,12 @@ async def collect_quant_metrics(symbol: str, market: str, fetch_ohlcv: bool = Tr
         from app.services.screening import service as 스크리닝
         줄 = await loop.run_in_executor(None, 스크리닝.한종목, market, symbol)
         표로_채우기(metrics, 줄)
-        # 표는 자본이 양수일 때만 PBR·부채비율을 낸다 — 표에 그 값이 있으면 자본은 양수다(야후의 지난 값보다 새것)
-        if 줄 and any((v := _수(줄.get(칸))) is not None and v > 0 for 칸 in ("pbr", "debt_ratio")):
+        # 표의 PBR 은 자본이 마이너스면 음수 그대로다 — 투자지표는 그것을 빈칸으로 만들어(표로_채운_지표) 위에서는 안 보인다.
+        # PBR 이나 부채비율이 양수면 자본도 양수다(야후의 지난 값보다 새것)
+        표값 = [_수((줄 or {}).get(칸)) or 0 for 칸 in ("pbr", "debt_ratio")]
+        if 표값[0] < 0:
+            자본잠식 = True
+        elif max(표값) > 0:
             자본잠식 = False
     except Exception:
         pass

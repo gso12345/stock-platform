@@ -126,6 +126,125 @@ class Test무거운_작업_전에_한_번_턴다:
         assert memory.has_headroom("테스트") is True
 
 
+class Test더_쓸_몫을_적은_일:
+    """예전에는 모든 일을 75% 한 줄로 막았다. 이 서버는 사람이 좀 쓰면 평소에도 그 위라, 운영에서 스크리닝 원천·공모주 목록이
+    여섯 시간 넘게 하나도 안 채워졌다. 일마다 잠깐 더 쓰는 것은 많아야 27MB 인데 128MB 를 비워 둬야 시작했다"""
+
+    @pytest.fixture(autouse=True)
+    def _메모리(self, monkeypatch):
+        self.비율 = 0.80
+        self.턺 = 0
+        monkeypatch.setattr(memory, "MEMORY_LIMIT_MB", 500)
+        monkeypatch.setattr(memory, "usage_ratio", lambda: self.비율)
+        monkeypatch.setattr(memory, "_곧쓸것", {})
+        monkeypatch.setattr(memory, "_last_trim_at", 0.0)
+        monkeypatch.setattr(memory, "_일기록", {"started": 0, "skipped": 0, "last": None, "at": None})
+
+        def 턺(label=""):
+            self.턺 += 1
+            return {"before_mb": 1.0, "after_mb": 1.0, "freed_mb": 0.0}
+        monkeypatch.setattr(memory, "trim_native", 턺)
+
+    def test_더_써도_천장_아래면_한다(self):
+        assert memory.has_headroom("무거운 일") is False, "얼마나 쓸지 안 적은 일은 예전처럼 75%"
+        assert memory.has_headroom("공모주 자료", 더쓸mb=20) is True
+        self.비율 = 0.87                                  # 435MB + 20 > 450MB
+        assert memory.has_headroom("공모주 자료", 더쓸mb=20) is False
+        assert memory.has_headroom("공모주 자료", 더쓸mb=10) is True
+
+    def test_막기_전에_85퍼센트가_안_돼도_턴다(self):
+        """막기 전에 한 번 턴다고 적어 놓고, 실제로는 85%(TRIM_THRESHOLD) 아래에서는 안 털고 막기만 했다"""
+        assert memory.has_headroom("무거운 일") is False and self.턺 == 1
+        assert memory.has_headroom("무거운 일") is False and self.턺 == 1, "30초에 한 번만"
+
+    def test_방금_시작한_다른_일의_몫도_센다(self, monkeypatch):
+        지금 = [1000.0]
+        monkeypatch.setattr(memory.time, "time", lambda: 지금[0])
+        assert memory.has_headroom("투자 대가 자료", 더쓸mb=40) is True          # 400 + 40
+        assert memory.has_headroom("스크리닝 표(US) 미리 짓기", 더쓸mb=25) is False, "둘이 같이 돌면 465MB 다"
+        지금[0] += memory._곧쓸초 + 1
+        assert memory.has_headroom("스크리닝 표(US) 미리 짓기", 더쓸mb=25) is True, "그 뒤로는 실제로 쓴 것이 재진다"
+
+    def test_한_줄로_도는_일은_몫을_겹쳐_세지_않는다(self):
+        """원천은 일꾼 하나가 차례로 받는다 — 겹쳐 세면 네댓 개 받고 다시 막힌다"""
+        assert all(memory.has_headroom(f"스크리닝 원천({칸})", 더쓸mb=15) for 칸 in ("us_q", "us_fh", "us_px", "us_fin", "etf_fee"))
+
+    def test_메모리가_80퍼센트여도_스크리닝_원천을_실제로_받는다(self, monkeypatch):
+        from app.services.screening import service as S
+        받음: list = []
+        monkeypatch.setattr(S, "_받기", lambda 칸, 빈것만=False: 받음.append(칸))
+
+        def 맡기고_기다리기():
+            S._일_맡기기("us_fh")
+            S._원천일꾼.submit(lambda: None).result(timeout=10)
+        맡기고_기다리기()
+        assert 받음 == ["us_fh"], "예전에는 여기서 '메모리 여유 부족' 으로 건너뛰었다"
+        self.비율 = 0.89
+        맡기고_기다리기()
+        assert 받음 == ["us_fh"] and memory.일_상태()["skipped"] == 1, "천장을 넘기면서까지 받지는 않는다"
+
+    def test_건너뛴_것이_밖에서_보인다(self):
+        from fastapi.testclient import TestClient
+
+        from app.core import health
+        from app.main import app
+        assert memory.has_headroom("공모주 자료", 더쓸mb=20) is True
+        self.비율 = 0.95
+        assert memory.has_headroom("스크리닝 원천(us_fh)", 더쓸mb=15) is False
+        일 = TestClient(app).get("/health").json()["jobs"]
+        assert (일["started"], 일["skipped"], 일["last"]) == (1, 1, "스크리닝 원천(us_fh)") and 일["ago"] < 60
+        줄 = next(z for z in health.snapshot() if z["name"] == memory._일이름)
+        assert "스크리닝 원천(us_fh)" in 줄["last_error"] and 줄["streak"] >= 1
+        self.비율 = 0.5
+        assert memory.has_headroom("공모주 자료", 더쓸mb=20) is True
+        assert next(z for z in health.snapshot() if z["name"] == memory._일이름)["streak"] == 0, "다시 돌면 고장 표시를 지운다"
+
+    def test_자료_받는_일은_모두_더_쓸_몫을_적는다(self):
+        """안 적은 일은 75% 에서 막힌다 — 새 일을 붙이며 빠뜨리면 그 자료만 다시 조용히 멈춘다"""
+        import re
+        from pathlib import Path
+        안적음 = {m for p in (Path(__file__).parents[2] / "app").rglob("*.py")
+               for m in re.findall(r'has_headroom\(f?"([^"]+)"\)', p.read_text(encoding="utf-8"))}
+        assert 안적음 == {"시작 시 미국 순위표", "일일 펀더멘털 갱신"}
+
+
+class Test지난_응답은_주기마다_치운다:
+    """get 은 물어본 열쇠만 치운다 — 한 번 열어 본 종목의 차트·재무는 시간이 지나도 상한(80MB)이 찰 때까지 쌓였다"""
+
+    def _캐시(self):
+        from app.core.cache import TTLCache
+        c = TTLCache()
+        c.set("fund:A", {"per": 1.0}, -1)                 # 이미 지난 것
+        c.set("feed:new", [1], -1)
+        c.set("fund:B", {"per": 2.0}, 600)
+        return c
+
+    def test_지난_것만_버리고_지난_값_보관함은_둔다(self):
+        c = self._캐시()
+        앞 = c.bytes_used()
+        assert 0 < c.만료_치우기() < 앞
+        assert c.size() == 1 and c.get("fund:B") == {"per": 2.0}
+        assert c.get("fund:A") is None and c.get_stale("fund:A") == {"per": 1.0}, "바깥이 막혔을 때 쓸 값은 남는다"
+        assert c.만료_치우기() == 0
+
+    def test_지우라면_지난_값_보관함에만_남은_것도_지운다(self):
+        """탈퇴·글 삭제 뒤 피드를 지울 때, 신선 캐시에서 이미 빠진 옛 피드가 보관함에 남으면 안 된다"""
+        c = self._캐시()
+        c.만료_치우기()
+        assert c.delete_pattern("feed:") == 1 and c.get_stale("feed:new") is None
+        assert c.get_stale("fund:A") is not None
+
+    def test_주기_정리_앞에_치운다(self, monkeypatch):
+        """치운 뒤에 털어야 그 자리까지 돌려받는다"""
+        from app.core import cache as C
+        순서: list = []
+        monkeypatch.setattr(C.cache, "만료_치우기", lambda: 순서.append("치움") or 0, raising=False)
+        monkeypatch.setattr(memory, "trim_native", lambda label="": 순서.append("턺"))
+        monkeypatch.setattr(memory, "_samples", [])
+        memory.record_sample()
+        assert 순서 == ["치움", "턺"]
+
+
 class Test힙_나눔_상한:
     def test_설정값을_화면에_내보낸다(self, monkeypatch):
         """배포한 뒤 '설정이 걸리긴 한 건가'를 확인할 방법이 있어야,

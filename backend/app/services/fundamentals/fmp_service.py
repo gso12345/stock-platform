@@ -174,10 +174,9 @@ class FMPService:
                     "cash":              bs.get("cash"),
                 })
                 if bs.get("total_equity"):
-                    # total_debt(금융부채) 우선, 없으면 total_liabilities(영업부채 포함) 폴백
-                    _debt_base = bs.get("total_debt") if bs.get("total_debt") is not None else bs.get("total_liabilities")
-                    if _debt_base is not None:
-                        row["debt_ratio"] = round(_debt_base / bs["total_equity"] * 100, 2)
+                    # 부채비율 = 부채총계 ÷ 자본 — 스크리닝·야후 재무(yahoo_financials.부채비율)와 같은 셈
+                    if bs.get("total_liabilities") is not None and bs["total_equity"] > 0:
+                        row["debt_ratio"] = round(bs["total_liabilities"] / bs["total_equity"] * 100, 2)
                     if row.get("net_income") is not None:
                         row["roe"] = round(row["net_income"] / bs["total_equity"] * 100, 2)
                 if bs.get("total_assets") and row.get("net_income") is not None:
@@ -207,7 +206,6 @@ class FMPService:
             "pbr":            m.get("pbRatio"),
             "roe":            m.get("roe"),
             "roa":            m.get("roa"),
-            "debt_ratio":     m.get("debtToEquity"),
             "current_ratio":  m.get("currentRatio"),
             "dividend_yield": m.get("dividendYield"),
             "ev_ebitda":      m.get("enterpriseValueOverEBITDA"),
@@ -231,7 +229,6 @@ class FMPService:
             "beta":           profile.get("beta"),
             "roe":            metrics.get("roe"),
             "roa":            metrics.get("roa"),
-            "debt_ratio":     metrics.get("debt_ratio"),
             "current_ratio":  metrics.get("current_ratio"),
             "ev_ebitda":      metrics.get("ev_ebitda"),
             "dividend_yield": metrics.get("dividend_yield") or quote.get("dividend_yield"),

@@ -45,7 +45,8 @@ FIN_STALE_H  = 168   # 7일까지는 stale로 사용
 #: 담아 둔 재무제표의 판 — 받는 법이 바뀌어 예전 것이 틀렸으면 올린다. 판이 다른 것은 신선해도 다시 받는다(못 받으면
 #: 그것이라도 보인다). 2: 야후 'Operating Revenue' — 1판은 매출이 전 종목 비어 있었다(사용자: "손익계산서에 매출이 안나옴").
 #: 3: 되살린 총매출 — 2판은 쿠팡 매출이 실제의 76%, 비자가 1.3배, 필립모리스가 2.3배였다(yf_service.되살린_총매출)
-재무판 = 3
+#: 4: 부채비율 = 부채총계 ÷ 자본총계 — 3판은 '빌린 돈 ÷ 자본' 이라 스크리닝과 달랐다(3판은 고쳐서 쓴다 — 부채비율_고친기록)
+재무판 = 4
 
 
 # ── DB 읽기/쓰기 ──────────────────────────────────────────────
@@ -248,6 +249,22 @@ def _지금판(d) -> bool:
     return isinstance(d, dict) and d.get("_판") == 재무판
 
 
+def 부채비율_고친기록(담긴: "dict | None", 옛판: int, 새판: int) -> "dict | None":
+    """담아 둔 재무제표·지표 추이가 부채비율만 다른 바로 앞 판이면, 그 칸을 (자산총계 − 자본) ÷ 자본으로 고쳐 지금 판의 꼴로 낸다.
+    다른 판이면 None. 부른 쪽은 이것을 '지난 값' 으로 쳐서 곧바로 보이고 뒤에서 새로 받는다 — 판만 올리면 배포한 날 종목을 처음 여는
+    사람마다 야후를 기다린다"""
+    if not isinstance(담긴, dict) or 담긴.get("_판") != 옛판:
+        return None
+
+    def 고친(r: dict) -> dict:
+        r = {k: v for k, v in r.items() if k != "debt_ratio"}
+        자산, 자본 = r.get("total_assets"), r.get("total_equity") or r.get("equity")
+        if 자산 and 자본 and 자본 > 0:
+            r["debt_ratio"] = round((자산 - 자본) / 자본 * 100, 2)
+        return r
+    return {**담긴, "_판": 새판, **{k: [고친(r) for r in 담긴.get(k) or []] for k in ("annual", "quarterly")}}
+
+
 async def _fetch_fin_원천(symbol: str, market: str) -> dict:
     loop = asyncio.get_running_loop()
 
@@ -337,6 +354,8 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                         rd["total_debt"]   = sv(bal, "Total Debt", col)
                         rd["total_equity"] = sv(bal, "Stockholders Equity", col) or sv(bal, "Common Stock Equity", col)
                         rd["total_assets"] = sv(bal, "Total Assets", col)
+                        rd["total_liabilities"] = sv(bal, "Total Liabilities Net Minority Interest", col)
+                        rd["debt_ratio"]   = 야후재무.부채비율(bal, col, market)
                         rd["cash"]         = sv(bal, "Cash And Cash Equivalents", col) or \
                                               sv(bal, "Cash Cash Equivalents And Short Term Investments", col)
                     rev = rd.get("revenue")
@@ -347,10 +366,8 @@ async def _yf_financials(symbol: str, market: str) -> dict:
                             rd["op_margin"] = round(rd["op_income"] / rev * 100, 2)
                         if rd.get("net_income"):
                             rd["net_margin"] = round(rd["net_income"] / rev * 100, 2)
-                    # 펀더멘털 API(yfinance .info)에 debtToEquity/returnOnAssets가
+                    # 펀더멘털 API(yfinance .info)에 returnOnAssets·returnOnEquity 가
                     # 없는 종목(특히 국내 종목)을 위한 재무제표 기반 자체 계산
-                    if rd.get("total_debt") is not None and rd.get("total_equity"):
-                        rd["debt_ratio"] = round(rd["total_debt"] / rd["total_equity"] * 100, 2)
                     if rd.get("net_income") is not None and rd.get("total_assets"):
                         rd["roa"] = round(rd["net_income"] / rd["total_assets"] * 100, 2)
                     if rd.get("net_income") is not None and rd.get("total_equity"):
@@ -369,10 +386,11 @@ async def _yf_financials(symbol: str, market: str) -> dict:
         return {"annual": [], "quarterly": []}
 
 
-# ── 스크리닝과 같은 원천으로 빈 것 채우기 ──────────────────────
-# 종목 상세는 종목별 원천(야후·네이버·FMP)만 보고, 스크리닝은 전 종목 일괄 원천(SEC·DART 일괄·KRX·네이버)을
-# 본다. 운영에서는 야후 상세가 막혀, 스크리닝에는 매출·순이익·PER 이 있는 종목이 상세에서는 비었다(사용자: "스크리닝이랑
-# 재무제표가 같이 연동되야하는 거 아니야?"). 종목별 원천이 비운 것만 스크리닝의 것으로 채운다 — 있는 값은 그대로.
+# ── 스크리닝 표와 잇기 ────────────────────────────────────────
+# 종목 상세는 종목별 원천(야후·네이버·핀허브)만 보고, 스크리닝은 전 종목 일괄 원천(SEC·DART 일괄·KRX·네이버 …)을
+# 본다. 운영에서는 야후 상세가 막혀, 스크리닝에는 매출·순이익·PER 이 있는 종목이 상세에서는 비었고(사용자: "스크리닝이랑
+# 재무제표가 같이 연동되야하는 거 아니야?"), 둘 다 있어도 원천마다 셈이 달라 같은 회사의 예상 PER 이 한쪽은 32배, 한쪽은
+# 37배였다. 그래서 뜻이 갈리는 지표는 표의 것을 먼저 쓰고(표의_지표), 나머지는 빈 칸만 채운다.
 # 캐시에는 넣지 않는다(읽을 때마다 지금의 스크리닝 표로) — 종목별 원천은 다음에 다시 받아 본다.
 
 #: 투자지표 칸 ← 스크리닝 표의 칸
@@ -385,23 +403,62 @@ _표에서 = {
 }
 
 
-def 국내_표의_지표(줄: dict) -> dict:
-    """국내 종목에서 야후 것 대신 스크리닝 표의 것을 쓰는 지표. 야후는 국내 종목의 베타도 미국 지수와 견주고(표는 코스피), PEG 는 지난
-    회계연도 EPS 로 낸다 — 삼성에스디에스가 626배였다. 그래서 PEG 는 표에 없으면(이익이 줄었다) 비워 둔다"""
-    return {"peg": 줄.get("peg_ratio"), **({"beta": 줄["beta"]} if 줄.get("beta") is not None else {})}
+#: 종목 화면도 표의 것을 먼저 쓰는 칸(시장마다). 표에 값이 있으면 언제나 —
+#:   예상 PER·EPS       원천마다 내다보는 해가 다르다(네이버 올해 · 야후 내년 · 핀허브는 그 사이)
+#:   베타               야후는 국내 종목도 미국 지수와 견준다(표는 코스피). 해외도 원천마다 견준 기간이 다르다
+#:   해외의 PBR·배당    핀허브는 지난 분기·회계연도 말의 시세로 나눈 값이다. ETF 의 배당은 야후 요약의 것이 묵은 곳이 많다
+_표가_먼저 = {"US": ("forward_eps", "forward_per", "beta", "pbr", "dividend_yield"),
+          "KR": ("forward_eps", "forward_per", "beta"), "ETF": ("per", "beta", "dividend_yield")}
+#: 표가 최근 1년 실적으로 낸 줄이면(table.최근칸) 이것들도 — 핀허브는 회사 전체의 시가총액을 상장사 몫의 순이익으로 나눠
+#: 인터랙티브브로커스가 118배였다(스크리닝 31배). 지난 회계연도로 낸 줄이면 종목별 원천이 더 새것이다. 국내의 PER·PBR·EPS·배당은 두
+#: 화면 다 네이버의 것이라 여기 없다
+_최근이면_표가_먼저 = {
+    "US": ("eps", "per", "psr", "ev_ebitda", "roe", "roa", "op_margin", "net_margin", "current_ratio"),
+    "KR": ("psr", "ev_ebitda", "roe", "roa", "op_margin", "net_margin", "current_ratio")}
+#: 시세로 나눈 배수 — 표를 지은 때의 시세로 낸 것을 지금 시세로 맞춘다
+_시세배수 = ("per", "forward_per", "pbr", "psr", "peg")
+#: 0 이하면 '셀 수 없다'(적자·자본잠식)인 배수 — 화면에는 빈칸으로(스크리닝 표의 columns.배수칸 과 같은 규칙). 퀀트는 그대로 본다
+_화면배수 = ("per", "forward_per", "pbr", "peg", "ev_ebitda")
 
 
-def 표로_채운_지표(지표: dict, 줄: dict | None, market: str = "") -> dict:
-    """투자지표의 빈 칸만 스크리닝 표의 한 줄로 채운 새 dict. 적자 회사의 0 이하인 배수는 채우지 않는다(퀀트는 표를 따로 본다).
-    국내 종목의 베타·PEG 는 표의 것(국내_표의_지표)"""
+def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tuple[dict, dict]":
+    """스크리닝 표의 한 줄(service.한종목) → (종목별 원천보다 먼저 쓰는 칸들, 그 밖의 칸들 — 빈 칸만 채운다).
+    갈래 — 어느 표의 줄인가(US·KR·ETF), 가격 — 지금 시세(알면 배수를 거기 맞춘다).
+
+    먼저 쓰는 칸이 None 이면 '없다' 는 뜻이라 원천의 것도 지운다 — 적자 회사의 PER, 이익이 줄어든 회사의 PEG(야후의 국내 PEG 는
+    지난 회계연도 EPS 로 낸 것이라 삼성에스디에스가 626배였다)"""
+    from app.services.screening.table import 배수_가림, 최근칸
+    최근, 보일 = bool(줄.get(최근칸)), 배수_가림(줄)
+    값 = {칸: 보일.get(표칸) for 칸, 표칸 in _표에서.items() if 줄.get(표칸) is not None}
+    for 배수, 주당 in (("per", "eps"), ("forward_per", "forward_eps")):
+        if 주당 in 값 and 값[주당] <= 0:
+            값.setdefault(배수, None)
+    표가격 = 줄.get("price")
+    if 가격 and 표가격 and 0.5 < (배 := 가격 / 표가격) < 2:             # 그 밖은 주식을 나눴거나 합친 것이다
+        값.update({칸: round(값[칸] * 배, 2) for 칸 in _시세배수 if 값.get(칸)})
+        if 값.get("dividend_yield"):
+            값["dividend_yield"] = round(값["dividend_yield"] / 배, 2)
+    먼저칸 = {*_표가_먼저.get(갈래, ()), *(_최근이면_표가_먼저.get(갈래, ()) if 최근 else ())}
+    if 갈래 == "KR" or (갈래 == "US" and 최근):
+        값.setdefault("peg", None)
+        먼저칸.add("peg")
+    return {k: v for k, v in 값.items() if k in 먼저칸}, {k: v for k, v in 값.items() if k not in 먼저칸}
+
+
+def 표로_채운_지표(지표: dict, 줄: dict | None, market: str = "", 가격: "float | None" = None) -> dict:
+    """투자지표에 스크리닝 표의 한 줄을 이은 새 dict — 같은 회사의 같은 지표가 메뉴마다 다르지 않게(사용자: "메뉴마다 연동좀해줘").
+    표가 먼저인 칸(표의_지표)은 덮고 나머지는 빈 칸만 채운다. 적자 회사의 0 이하인 배수는 채우지 않는다(퀀트는 표를 따로 본다)"""
     if not 줄:
         return 지표
-    from app.services.screening.table import 배수_가림
-    줄 = 배수_가림(줄)
-    if market == "KR":
-        지표 = {**지표, **국내_표의_지표(줄)}
-    채울것 = {k: 줄[칸] for k, 칸 in _표에서.items() if 줄.get(칸) is not None and 지표.get(k) is None}
-    return {**지표, **채울것} if 채울것 else 지표
+    먼저, 나머지 = 표의_지표(줄, market, 가격)
+    out = {**지표, **먼저}
+    return {**out, **{k: v for k, v in 나머지.items() if v is not None and out.get(k) is None}}
+
+
+def 배수_화면용(지표: dict) -> dict:
+    """화면에 보낼 투자지표 — 0 이하인 배수를 비운 새 dict. 네이버·야후는 예상이 적자인 회사의 예상 PER 을 −799배로 준다"""
+    뺄것 = {k: None for k in _화면배수 if isinstance(v := 지표.get(k), (int, float)) and v <= 0}
+    return {**지표, **뺄것} if 뺄것 else 지표
 
 
 def 일괄_재무(시장: str, 줄: dict | None) -> dict:
@@ -503,7 +560,7 @@ async def _마저_기다리기(ck: str, 기다림: "float | None") -> "dict | No
 
 
 async def get_fundamentals(symbol: str, market: str, 기다림: "float | None" = None, 바깥허락=None) -> dict:
-    """투자지표 — 종목별 원천(_투자지표)이 비운 칸은 스크리닝 표의 같은 종목 값으로(표로_채운_지표).
+    """투자지표 — 종목별 원천(_투자지표)에 스크리닝 표의 같은 종목 값을 이어서(표로_채운_지표).
 
     바깥허락 — 캐시(메모리·DB)에 없어 바깥에 물어야 할 때 한 번 부르는 것(요청의 바깥 조회 예산, core/external_budget).
     거짓을 주면 지난 값이 있으면 그것을, 없으면 외부예산.예산다씀 을 낸다."""
@@ -580,7 +637,12 @@ async def _투자지표(symbol: str, market: str, 기다림: "float | None" = No
     if fresh := cache.get(ck):
         return fresh
 
+    from app.services.market.yf_service.quotes import 지표가_왔나
     담긴, 나이 = await _DB(_db_읽기, FundamentalsCache, symbol, market, FUND_STALE_H)
+    if not 지표가_왔나(담긴):
+        담긴 = None                 # 야후가 막혔을 때 빈 답을 담아 둔 기록 — 없는 것으로 치고 다시 받는다
+    if 담긴 and "debt_ratio" in 담긴:
+        담긴 = {k: v for k, v in 담긴.items() if k != "debt_ratio"}      # 옛 기록의 야후 것 — '빌린 돈 ÷ 자본' 이라 뜻이 다르다
     담긴 = await 쓸_기록(담긴, symbol, market)
     if 담긴 and market != "KR" and "fin_fx" not in 담긴:
         담긴 = {**담긴, "dividend_yield": None}     # 0.3% 아래 배당을 100배로 적던 때의 기록 — 스크리닝 표의 값이 채운다
@@ -628,6 +690,8 @@ async def _재무제표(symbol: str, market: str, 기다림: "float | None" = No
 
     담긴, 나이 = await _DB(_db_읽기, FinancialsCache, symbol, market, FIN_STALE_H)
     담긴 = await 쓸_기록(담긴, symbol, market)
+    if (고친것 := 부채비율_고친기록(담긴, 3, 재무판)) is not None:
+        담긴, 나이 = 고친것, FIN_STALE_H
     if 담긴 and _지금판(담긴) and 나이 <= FIN_FRESH_H:
         cache.set(ck, 담긴, 3600)
         return 담긴

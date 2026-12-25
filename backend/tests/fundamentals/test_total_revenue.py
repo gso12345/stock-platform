@@ -125,7 +125,7 @@ class Test화면:
         assert (r["annual"][-1]["revenue"], r["annual"][-1]["op_margin"]) == (345, 1.45), "262 로 나누면 1.91% 다"
 
     def test_예전에_받아_둔_기록은_다시_받는다(self):
-        assert FS.재무판 == 3 and metrics.지표판 == 3
+        assert FS.재무판 >= 3 and metrics.지표판 >= 3
 
 
 class Test스크리닝_흐름:

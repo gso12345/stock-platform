@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from app.core.lazy_modules import np, pd
+from app.services.listings.us_listing import _버릴이름인가
 from app.services.market import foreign_cap
 from app.services.market import share_classes as 형제주식
 from app.services.market.yf_service.screening_row import _도메인
@@ -11,9 +12,11 @@ from app.services.screening.names_ko import 국내업종_어림, 나라_이름, 
 
 from .cells import _글자, _나눔, _먼저, _목록, _수, _틀
 from .columns import (
+    _야후줄_안씀,
     _원천먼저,
     _재무칸,
     _최근먼저칸,
+    _한뜻칸,
     _흐름돈,
     글자칸,
     목록칸,
@@ -128,6 +131,15 @@ def _야후흐름_찬수(풍: pd.DataFrame, idx: pd.Index) -> np.ndarray:
     return np.where(있음, 수, 0)
 
 
+def _뒤에안묻는(시장: str, idx: pd.Index, 기: pd.DataFrame) -> np.ndarray | None:
+    """야후가 못 준 값을 대신 묻는 원천에 묻지 않는 종목인가(metrics.물은것) — 해외 표의 우선주·워런트, ETF 표의 국내 ETF"""
+    if 시장 == "US" and "name_en" in 기.columns:
+        return 기["name_en"].reindex(idx).map(lambda v: isinstance(v, str) and _버릴이름인가(v)).to_numpy(dtype=bool)
+    if 시장 == "ETF" and "market" in 기.columns:
+        return (기["market"].reindex(idx) == "KR").to_numpy(dtype=bool)
+    return None
+
+
 def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict | None = None) -> 스크리닝표:
     """기초 줄(전 종목) ∪ 종목별 야후 줄 → 한 시장의 표. 원천은 service 가 들고 있는 것
     ({"kr_krx": DataFrame, "kr_naver": …, "kr_dart": …, "us_sec": …, "us_fin": …})"""
@@ -181,23 +193,30 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         낸["rev_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름매출), np.nan), index=idx)
         낸["eps_cagr_3y"] = pd.Series(np.where(원천씀, _연평균(흐름eps), np.nan), index=idx)
     최근재무 = _수(원천.get("us_sec" if 시장 == "US" else "kr_fin"), "earnings_now", idx) if 시장 != "ETF" else None
-    요약때 = _수(풍, "info_at", idx)
-    묵음 = None if 최근재무 is None or 요약때 is None else 최근재무.notna() & (요약때 < time.time() - 요약_묵음)
+    요약때, 묵은때 = _수(풍, "info_at", idx), time.time() - 요약_묵음
+    묵음 = None if 최근재무 is None or 요약때 is None else 최근재무.notna() & (요약때 < 묵은때)
     원천먼저 = _원천먼저[시장] | 흐름성장칸
     for 칸 in 숫자칸:
         if 칸 in 칸들:
             continue
-        풍값 = _수(풍, 칸, idx)
+        풍값 = None if 칸 in _야후줄_안씀 else _수(풍, 칸, idx)
         값 = _먼저(idx, 낸.get(칸), 풍값) if 칸 in 원천먼저 else _먼저(idx, 풍값, 낸.get(칸))
-        if 묵음 is not None and 칸 in _최근먼저칸 and 칸 in 낸:
-            값 = 값.where(~묵음, _먼저(idx, 낸[칸], 풍값))
+        원천으로 = 최근재무.notna() if 최근재무 is not None and 칸 in _한뜻칸 else 묵음 if 칸 in _최근먼저칸 else None
+        if 원천으로 is not None and 칸 in 낸:
+            값 = 값.where(~원천으로, _먼저(idx, 낸[칸], 풍값))
         # 기초 줄이 준 값은 마지막 갈래 — 국내 ETF 목록(네이버)의 3개월 수익률. 주식의 기초 줄에는 이런 칸이 없다
         if (기값 := _수(기, 칸, idx)) is not None:
             값 = _먼저(idx, 값, 기값)
         if 값.notna().any():
             칸들[칸] = 값
     칸들.update({칸: 낸[칸] for 칸 in 속칸 if 칸 in 낸})
-    칸들[물음칸] = 물은것(시장, idx, 풍, 원천)
+    칸들[물음칸] = 물은것(시장, idx, 풍, 원천, _뒤에안묻는(시장, idx, 기))
+    if 시장 != "ETF":
+        최근 = pd.Series(False, index=idx) if 최근재무 is None else 최근재무.notna()
+        if 요약때 is not None:
+            최근 |= 요약때 >= 묵은때
+        if 최근.any():
+            칸들[최근칸] = 최근.astype(float).where(최근)
     if 시장 == "US" and (재무 := 원천.get("us_sec")) is not None:
         # 해외 회사 — 야후가 달러 시가총액을 제 나라 돈 장부로 나눈 줄(TSMC PBR 67배·ASML 1,159배)이나 원주의 주당 장부가로
         # 나눈 줄(HSBC 6배), 다른 종류 주식의 주당 장부가로 나눈 줄(버크셔 B 0.001배)은 매출·자본으로 낸 값을 쓴다. 새로 받는
@@ -216,8 +235,6 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             견줌 = 받은 / 셈.where(셈 > 0)
             어긋남 = 믿음 & (받은 > 0) & ((견줌 > foreign_cap.닻_배) | (견줌 < 1 / foreign_cap.닻_배))
             칸들[칸] = 받은.where(~어긋남.fillna(False), 셈)
-        if 최근재무 is not None:
-            칸들[최근칸] = 최근재무.notna().astype(float).where(최근재무.notna())
         if (야후 := 원천.get("us_fin")) is not None and len(야후):
             있음 = 야후.drop(columns=["at", "v", "fin_fx", "sector", "industry"], errors="ignore").notna().any(axis=1)
             돈 = 야후["fin_fx"] if "fin_fx" in 야후.columns else pd.Series(None, index=야후.index, dtype=object)
