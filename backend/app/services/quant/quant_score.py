@@ -709,12 +709,13 @@ async def collect_quant_metrics(symbol: str, market: str, fetch_ohlcv: bool = Tr
     # 스크리닝 표(KRX·DART·SEC·네이버를 합친 것)의 값을 먼저 — 시장 전 종목 분포와 같은 정의
     try:
         from app.services.screening import service as 스크리닝
+        from app.services.screening.table import 잠식칸
         줄 = await loop.run_in_executor(None, 스크리닝.한종목, market, symbol)
         표로_채우기(metrics, 줄)
-        # 표의 PBR 은 자본이 마이너스면 음수 그대로다 — 투자지표는 그것을 빈칸으로 만들어(표로_채운_지표) 위에서는 안 보인다.
-        # PBR 이나 부채비율이 양수면 자본도 양수다(야후의 지난 값보다 새것)
-        표값 = [_수((줄 or {}).get(칸)) or 0 for 칸 in ("pbr", "debt_ratio")]
-        if 표값[0] < 0:
+        # 표가 가려 둔 것 — 투자지표는 그 PBR 을 빈칸으로 만들어(표로_채운_지표) 위에서는 안 보인다. PBR 이나 부채비율이 양수면 자본도
+        # 양수다(야후의 지난 값보다 새것)
+        표값 = [_수((줄 or {}).get(칸)) or 0 for 칸 in (잠식칸, "pbr", "debt_ratio")]
+        if 표값[0] > 0 or 표값[1] < 0:
             자본잠식 = True
         elif max(표값) > 0:
             자본잠식 = False

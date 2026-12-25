@@ -10,12 +10,12 @@ from helpers import 화면글
 
 from app.services.screening import service as S
 from app.services.screening.table import blanks as B
-from app.services.screening.table import 배수_가림, 최근칸
+from app.services.screening.table import 배수_가림, 잠식칸, 최근칸
 from app.services.screening.table.blanks import 까닭들
 from app.services.screening.table.build import 만들기
 from app.services.screening.table.history import 원천표
 
-다물음 = 15.0
+다물음 = 31.0
 
 
 def _까닭(ETF: bool = False, **값) -> dict:
@@ -101,6 +101,13 @@ class Test까닭:
         assert 글 == {"per": "해당 없음", "beta": "자료 없음", "market_cap": "자료 없음", "dividend_yield": "자료 없음",
                     "expense_ratio": "자료 없음"}, "매출·ROE 의 까닭을 적지 않는다"
         assert _까닭(ETF=True, _종가수=40.0)["per"] == "자료 없음", "막 상장한 ETF 는 아직 안 나온 것이다"
+        assert 까닭들({"_물음": 4.0}, {}, ETF=True)["per"] == "자료 없음", "물은 데서 모르는 ETF 라면 PER 이 없는 ETF 인지도 모른다"
+
+    @pytest.mark.parametrize("달수, 종가수, 낱말", [(5.0, 100.0, "1년 미만"), (0.0, 40.0, "1년 미만"), (0.0, 250.0, "자료 없음"),
+                                            (60.0, 250.0, "자료 없음"), (None, 250.0, None)])
+    def test_베타가_빈_까닭(self, 달수, 종가수, 낱말):
+        """견줄 달이 넉넉한데 빈 것은 값이 틀려서 뺀 것이다 — '1년 미만' 이 아니다"""
+        assert 까닭들({"_달수": 달수, "_종가수": 종가수}, {}).get("beta") == 낱말
 
     def test_화면이_풀이를_단_낱말은_서버가_쓰는_것이다(self):
         """화면(screeningDefs)은 낱말로 풀이(손가락을 올리면 나오는 글)를 찾는다 — 한쪽만 고치면 풀이가 조용히 사라진다"""
@@ -144,6 +151,55 @@ class Test0_이하인_배수:
         assert (국내["beta"], 국내["peg"]) == (0.9, None) and (해외["beta"], 해외["peg"]) == (0.9, 625.82)
         assert 표로_채운_지표({"beta": 0.3}, {"peg_ratio": 1.2}, "KR") == {"beta": 0.3, "peg": 1.2}, "표에 베타가 아직 없으면 있던 것"
         assert "per" not in 국내
+
+
+class Test자본잠식:
+    """자본이 마이너스면 ROE 는 부호가 뒤집히고(적자 ÷ 마이너스 = 플러스) PBR·부채비율은 뜻이 없다"""
+
+    def _해외(self, **원천):
+        기초 = [{"symbol": s, "price": 10.0, "market_cap": 1000.0} for s in ("DEBT", "THIN", "GOOD")]
+        풍부 = [{"symbol": "DEBT", "roe": 207.0, "pbr": -64.0}, {"symbol": "THIN", "roe": 2679.0, "pbr": 55.5}]
+        재무 = {"revenue": 400.0, "earnings": 90.0, "assets": 900.0, "liabilities": 1000.0, "equity": -100.0}
+        return 만들기("US", 기초, 풍부, {"us_fin": 원천표("us_fin", {"DEBT": 재무, "THIN": 재무, "GOOD": {**재무, "equity": 300.0, "liabilities": 600.0}})})
+
+    def test_ROE_를_비우고_까닭을_적는다(self):
+        """라스베이거스샌즈 ROE 207% · 로블록스 −540% 가 수익성 순위에 섰다(운영)"""
+        표 = self._해외()
+        줄 = 표.보일줄("DEBT")
+        assert not {"roe", "pbr", "debt_ratio"} & set(줄) and {줄["why"][k] for k in ("roe", "pbr", "debt_ratio")} == {"자본잠식"}
+        assert 표.한줄("DEBT")[잠식칸] == 1.0 and 표.한줄("DEBT")["pbr"] == -64.0, "퀀트가 최저점을 주게 음수 PBR 은 표에 둔다"
+        assert 잠식칸 not in 표.한줄("GOOD") and 표.보일줄("GOOD")["roe"] == 30.0
+
+    def test_최근_분기의_PBR_이_양수면_자본잠식이_아니다(self):
+        """HP — 지난 회계연도의 자본은 마이너스인데 지금은 조금 플러스다. 부채비율만 셀 수 없다"""
+        줄 = self._해외().보일줄("THIN")
+        assert (줄["roe"], 줄["pbr"]) == (2679.0, 55.5) and 줄["why"]["debt_ratio"] == "자본잠식"
+
+    def _국내(self, **줄):
+        return 만들기("KR", [{"symbol": s, "price": 100.0, "market_cap": 1000.0} for s in ("950000", "005930")], [], {
+            "kr_naver": 원천표("kr_naver", {"950000": 줄, "005930": {"eps": 5.0, "bps": 50.0, "net_income": 50.0, "roe": 10.0, "debt_ratio": 0.0}})})
+
+    def test_상장하며_자본이_플러스가_된_회사의_ROE_는_지금_자본으로(self):
+        """글로벌테크놀로지 — 적자가 313억 원인데 ROE 953%, 부채비율 −355%. 네이버는 지난해와 올해 자본의 평균으로 나누는데, 상장 전에는
+        우선주가 빚으로 잡혀 자본이 마이너스였다"""
+        표 = self._국내(bps=30.0, eps=-9.0, net_income=-90.0, roe=953.5, debt_ratio=-355.0)
+        줄 = 표.보일줄("950000")
+        assert 줄["roe"] == -30.0 and "debt_ratio" not in 줄 and 줄["pbr"] == 3.33
+        assert "roe" not in 줄["why"] and 줄["why"].get("debt_ratio") != "자본잠식", "지금은 자본이 플러스다"
+        assert "debt_ratio" not in 표.한줄("950000"), "지난해의 음수가 표에 남으면 퀀트가 자본잠식으로 보고 최저점을 준다"
+
+    def test_지금도_마이너스면_비우고_부채비율로도_안_걸린다(self):
+        """부채비율 낮은 순의 맨 앞에 −1,328% 인 회사가 섰다(운영)"""
+        표 = self._국내(bps=-30.0, eps=-9.0, net_income=-90.0, roe=407.0, debt_ratio=-1328.0)
+        줄 = 표.보일줄("950000")
+        assert not {"roe", "pbr", "debt_ratio"} & set(줄) and {줄["why"][k] for k in ("roe", "pbr", "debt_ratio")} == {"자본잠식"}
+        assert [r["symbol"] for r in 표.결과({"debt_ratio": {"max": 100}}, "", "debt_ratio", False, 0, 9)[0]] == ["005930"], "빚이 0 인 회사는 걸린다"
+        assert [r["symbol"] for r in 표.결과({}, "", "debt_ratio", False, 0, 9)[0]] == ["005930", "950000"]
+        assert 표.한줄("950000")["debt_ratio"] == -1328.0
+
+    def test_주당_순자산을_모르면_부채비율로_안다(self):
+        줄 = self._국내(eps=-9.0, net_income=-90.0, roe=407.0, debt_ratio=-1328.0).보일줄("950000")
+        assert "roe" not in 줄 and 줄["why"]["roe"] == "자본잠식"
 
 
 class Test국내_표:
@@ -313,6 +369,29 @@ class Test해외_표:
 
 
 class TestETF_표:
+    def _하나(self, 종목="VGT", 풍부=(), 시장="ETF", **정보):
+        return 만들기("ETF", [{"symbol": 종목, "price": 100.0, "market": 시장}], list(풍부),
+                    {"etf_info": 원천표("etf_info", {종목: {"at": 1.0, **정보}})}).보일줄(종목)
+
+    def test_PER_이_없다고_적는_것은_야후가_그_ETF_를_알고도_안_준_때만(self):
+        """막혀서 못 받은 것까지 '해당 없음' 이라 적어, 주식 ETF 인 VGT·VYM·JEPI 가 PER 이 없는 ETF 로 보였다(운영)"""
+        assert self._하나("BND", expense_ratio=0.03)["why"]["per"] == "해당 없음"
+        assert self._하나("VGT")["why"]["per"] == "자료 없음", "물었는데 아무것도 안 온 종목"
+        assert self._하나("069500", 시장="KR", expense_ratio=0.15)["why"]["per"] == "자료 없음", "국내 ETF 의 PER 은 주는 곳이 없다"
+        assert "per" not in 만들기("ETF", [{"symbol": "VGT", "price": 100.0, "market": "ETF"}], [], {}).보일줄("VGT").get("why", {})
+
+    def test_야후_호가가_답했으면_종목별_요약의_묵은_PER_을_안_쓴다(self):
+        """채권 ETF 인 AGG 가 PER 121.66배로 나왔다(운영) — 요약에만 남은 값이다"""
+        요약 = [{"symbol": "AGG", "per": 121.66, "beta": 0.3, "info_at": 1.0}]
+        assert self._하나("AGG", 요약, expense_ratio=0.03)["why"]["per"] == "해당 없음"
+        assert self._하나("AGG", 요약, expense_ratio=0.03, per=20.0)["per"] == 20.0
+        assert self._하나("AGG", 요약)["per"] == 121.66, "호가가 그 ETF 를 모르면 요약의 것이라도"
+
+    def test_터무니없는_베타는_비운다(self):
+        """변동성 ETF UVXY — 야후 요약의 세 해 베타가 −133 이다(운영)"""
+        줄 = self._하나("UVXY", [{"symbol": "UVXY", "beta": -133.0}], expense_ratio=0.95)
+        assert "beta" not in 줄 and self._하나("SOXL", [{"symbol": "SOXL", "beta": 6.15}])["beta"] == 6.15
+
     def test_PER_총보수_분배율_베타(self):
         표 = 만들기("ETF", [{"symbol": "SPY", "price": 600.0, "market": "ETF", "country": "미국"},
                          {"symbol": "GLD", "price": 300.0, "market": "ETF", "country": "미국"},

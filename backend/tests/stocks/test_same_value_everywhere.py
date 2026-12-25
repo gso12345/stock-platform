@@ -112,8 +112,25 @@ class Test종목_화면과_스크리닝:
 
     def test_표에_없는_종목도_음수_배수는_안_보낸다(self, 화면):
         S._표["US"] = 만들기("US", [{"symbol": "OTH", "price": 1.0}], [], {})
-        상세, 지표 = 화면("US", "QZQ", 10.0, {"forward_per": -68.5, "pbr": -3.0, "psr": 2.0})
+        상세, 지표 = 화면("US", "QZQ", 10.0, {"forward_per": -68.5, "pbr": -3.0, "psr": 2.0, "roe": 95.0})
         assert (상세["forward_per"], 상세["pbr"], 상세["psr"]) == (None, None, 2.0) == (지표["forward_per"], 지표["pbr"], 지표["psr"])
+        assert (상세["roe"], 지표["roe"]) == (None, None), "자본이 마이너스면 ROE 도 뜻이 없다"
+
+    def test_자본잠식인_회사는_ROE_PBR_부채비율이_어디서나_빈칸(self, 화면):
+        """맥도날드 — 스크리닝은 '자본잠식' 인데 종목 화면은 ROE 95.13% 였다(운영)"""
+        _해외표({**_지난해, **_최근재무, "equity_now": -100.0, "liabilities_now": 350.0})
+        줄 = S._표["US"].보일줄("QZQ")
+        상세, 지표 = 화면("US", "QZQ", 40.0, {**_딴값, "debt_ratio": 350.0})
+        for 칸, 표칸 in (("roe", "roe"), ("pbr", "pbr"), ("debt_ratio", "debt_ratio")):
+            assert (상세[칸], 지표[칸]) == (None, None) and 표칸 not in 줄 and 줄["why"][표칸] == "자본잠식", 칸
+        assert 상세["per"] == 지표["per"] == 줄["per"] == 20.0, "이익은 나니 PER 은 있다"
+
+    def test_채권_ETF_의_PER_은_어디서나_빈칸(self, 화면):
+        S._표["ETF"] = 만들기("ETF", [{"symbol": "AGG", "price": 100.0, "market": "ETF"}], [],
+                           {"etf_info": 원천표("etf_info", {"AGG": {"expense_ratio": 0.03, "dividend_yield": 3.9}})})
+        상세, 지표 = 화면("ETF", "AGG", 100.0, {"per": 121.66, "dividend_yield": 1.0})
+        assert (상세["per"], 지표["per"]) == (None, None) and S._표["ETF"].보일줄("AGG")["why"]["per"] == "해당 없음"
+        assert 상세["dividend_yield"] == 지표["dividend_yield"] == 3.9
 
 
 class Test표의_지표:

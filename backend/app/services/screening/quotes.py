@@ -1,12 +1,14 @@
-"""스크리닝 원천 — 한 번에 60종목씩 묻는 야후 묶음 호가에서 읽는 것(내년 예상 EPS·최근 1년 EPS·배당, ETF 의 PER·총보수·순자산),
-국내 ETF 의 총보수·분배금(네이버), 나스닥 목록에 업종이 없는 종목의 업종(야후 검색).
+"""스크리닝 원천 — 야후 호가에서 읽는 것(내년 예상 EPS·최근 1년 EPS·배당, ETF 의 PER·총보수·순자산), 국내 ETF 의 총보수·분배금(네이버),
+나스닥 목록에 업종이 없는 종목의 업종(야후 검색).
 
 종목마다 야후 상세(quoteSummary)를 묻는 것은 주요 종목 몇백 곳뿐이라, 나머지는 예상 PER 이 아예 없었다(운영: 시가총액
-500위 밖 해외 종목의 90~100%). 묶음 호가는 같은 값을 요청 하나로 60곳씩 준다 — 대신 야후 열쇠(yahoo_crumb)가 있어야 한다.
-
-야후는 우리 서버에 그 열쇠를 몇 시간씩 안 준다(운영: 인텔·쉘·노바티스의 예상 PER 과 해외 ETF 의 총보수가 비었다). 그래서 열쇠가
-필요 없는 곳에도 묻는다 — 예상 PER 은 핀허브, 해외 ETF 총보수는 네이버. 야후가 준 종목에는 안 묻는다. 두 곳이 내다보는 해가 달라
-야후 것이 오면 그것을 쓴다(종목 화면도 이 표의 것을 따라온다).
+500위 밖 해외 종목의 90~100%). 같은 값을 한꺼번에 받는 길이 둘이다.
+  분류별 목록   업종·크기·거래량으로 묶은 목록('기술주' · '거래가 많은 ETF' …)을 한 쪽에 250종목씩. 열쇠가 필요 없다 — 먼저 이것으로
+               받는다. 미국 상장 주식의 99%, ETF 의 셋 중 둘이 들어 있다(2026-12 실측)
+  묶음 호가     종목을 대고 60곳씩. 야후 열쇠(yahoo_crumb)가 있어야 하는데 야후는 우리 서버에 그것을 몇 시간씩 안 준다(운영: 인텔·쉘의
+               예상 PER 과 해외 ETF 의 PER·총보수가 비었다). 목록에 없는 종목만 묻는다
+그래도 빈 곳은 다른 데 묻는다 — 예상 PER 은 핀허브, 해외 ETF 총보수는 네이버. 두 곳이 내다보는 해가 달라 야후 것이 오면 그것을
+쓴다(종목 화면도 이 표의 것을 따라온다).
 
 부르는 쪽(service)은 sources 를 거쳐 부른다."""
 from __future__ import annotations
@@ -22,19 +24,36 @@ log = logging.getLogger(__name__)
 
 이름_호가 = "스크리닝 · 해외 예상 EPS·배당(야후 묶음 호가)"
 이름_ETF정보 = "스크리닝 · 해외 ETF PER·총보수(야후 묶음 호가)"
+이름_주식목록 = "스크리닝 · 해외 예상 EPS·배당(야후 분류별 목록)"
+이름_ETF목록 = "스크리닝 · 해외 ETF PER·총보수(야후 분류별 목록)"
 이름_예상PER = "스크리닝 · 해외 예상 PER(핀허브)"
 이름_ETF보수 = "스크리닝 · 해외 ETF 총보수(네이버)"
 이름_국내ETF정보 = "스크리닝 · 국내 ETF 총보수·분배금(네이버)"
 이름_업종 = "스크리닝 · 해외 업종(야후 검색)"
 
-#: 받는 법의 판(줄마다의 'v')
-호가_판, ETF정보_판, 예상PER_판, ETF보수_판 = 1, 1, 1, 1
+#: 받는 법의 판(줄마다의 'v'). 야후 호가의 2 — 분류별 목록으로 받는다. 판 1 의 ETF 줄에는 열쇠가 막혀 못 물은 것을 물은 것으로 적은
+#: 빈 줄이 섞여 있었다(운영: VGT·VYM 의 PER 이 '해당 없음')
+호가_판, ETF정보_판, 예상PER_판, ETF보수_판 = 2, 2, 1, 1
 _묶음 = 60
 _주식칸 = ("epsForward,epsTrailingTwelveMonths,dividendYield,trailingAnnualDividendRate,trailingAnnualDividendYield,"
-        "regularMarketPrice")
+        "regularMarketPrice,financialCurrency")
 _ETF칸 = "trailingPE,netExpenseRatio,dividendYield,trailingAnnualDividendYield,netAssets,regularMarketPrice"
 #: 한 주 이익이 주가의 이 배를 넘으면 틀린 값이다 — 주식을 수백 대 1로 합친 작은 회사에 야후가 옛 주식 수로 센 EPS 를 준다
 EPS_상한배 = 5
+#: 장부를 달러로 쓰지 않는 회사는 이 배부터 — 야후가 몇 곳(카스피·헵시부라다·픽페이)의 EPS 를 달러가 아니라 그 나라 돈으로 준다. PER 이 두
+#: 배도 안 되면 그것이다(그런 회사 1,223곳을 훑어 확인했다 — 나머지는 달러다)
+딴돈_상한배 = 0.5
+
+_목록길 = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved"
+#: 한 쪽에 받는 종목 수(야후가 주는 가장 큰 수)와 쪽 사이 쉬는 틈(초), 목록 하나에서 받는 상한
+_목록쪽, _목록틈, _목록끝 = 250, 0.3, 6000
+#: 분류별 목록 — 앞의 열하나는 업종마다(시가총액 20억 달러 이상 3,500곳), 뒤의 둘로 작은 회사까지. 모두 쉰다섯 쪽
+_주식목록 = ("ms_technology", "ms_healthcare", "ms_financial_services", "ms_industrials", "ms_consumer_cyclical", "ms_consumer_defensive",
+         "ms_energy", "ms_basic_materials", "ms_communication_services", "ms_real_estate", "ms_utilities",
+         "most_shorted_stocks", "small_cap_stocks")
+#: ETF — 거래가 많은 2,500곳이 먼저다. 모두 스물아홉 쪽
+_ETF목록 = ("most_actives_etfs", "etf", "top_etfs_us", "bond_etfs", "day_gainers_etfs", "day_losers_etfs", "technology_etfs",
+          "commodity_etfs")
 
 
 def _재기(시작: float) -> float:
@@ -43,6 +62,12 @@ def _재기(시작: float) -> float:
 
 class 덜받음(dict):
     """묻다가 막혀 그만둔 것 — 여기 없는 종목은 '값이 없다' 가 아니라 '못 물어봤다'(service 가 물은 것으로 안 친다)"""
+
+
+def _호가줄들(받음, 읽기, 때: float, 갈래: str = "") -> dict[str, dict]:
+    """야후가 준 호가들 → {종목: {읽기(호가) …, "at"}}. 갈래(EQUITY·ETF)를 주면 그것만"""
+    return {q["symbol"]: {**읽기(q), "at": 때} for q in 받음 or ()
+            if isinstance(q, dict) and q.get("symbol") and (not 갈래 or q.get("quoteType") == 갈래)}
 
 
 def _묶음호가(심볼들: list[str], 칸들: str, 이름: str, 읽기) -> dict[str, dict]:
@@ -54,12 +79,56 @@ def _묶음호가(심볼들: list[str], 칸들: str, 이름: str, 읽기) -> dic
         if 받음 is None:
             out = 덜받음(out)
             break
-        out.update({q["symbol"]: {**읽기(q), "at": 시작} for q in 받음 if isinstance(q, dict) and q.get("symbol")})
+        out.update(_호가줄들(받음, 읽기, 시작))
     if out:
         health.record_ok(이름, _재기(시작), f"{len(out)}/{len(심볼들)}종목")
     elif 심볼들:
         health.record_fail(이름, f"{len(심볼들)}종목 중 하나도 못 받음(야후 열쇠가 막혔거나 쉬는 중)")
     return out
+
+
+def 목록_읽기(j) -> tuple[list, int]:
+    """분류별 목록의 한 쪽 → (호가들, 그 목록의 전체 종목 수)"""
+    찾음 = ((j.get("finance") or {}).get("result") or [None])[0] if isinstance(j, dict) else None
+    if not isinstance(찾음, dict):
+        return [], 0
+    return 찾음.get("quotes") or [], int(_수(찾음.get("total")) or 0)
+
+
+def _목록호가(목록들: tuple[str, ...], 갈래: str, 칸들: str, 이름: str, 읽기) -> dict[str, dict]:
+    """야후의 분류별 목록들 → {종목: {읽기(줄) …, "at"}}. 없어진 목록은 건너뛰고, 막히면 거기서 그친다(덜받음 — 받은 것은 쓴다).
+    한 쪽씩 읽고 버린다 — 한꺼번에 들면 몇십 MB 다"""
+    import httpx
+
+    from app.core.http import SSL
+    from app.services.market.price_fetcher.yahoo_base import YF_HEADERS
+    시작, out, 막힘 = time.time(), {}, ""
+    with httpx.Client(timeout=20, headers=YF_HEADERS, verify=SSL) as cl:
+        for 목록 in 목록들:
+            앞 = 0
+            while 앞 < _목록끝 and not 막힘:
+                try:
+                    r = cl.get(_목록길, params={"formatted": "false", "lang": "en-US", "region": "US", "scrIds": 목록,
+                                              "count": _목록쪽, "start": 앞, "fields": 칸들})
+                    if r.status_code in (400, 404):
+                        break
+                    if r.status_code != 200:
+                        막힘 = f"HTTP {r.status_code}"
+                        break
+                    줄들, 전체 = 목록_읽기(r.json())
+                except (httpx.HTTPError, ValueError) as e:
+                    막힘 = type(e).__name__
+                    break
+                out.update(_호가줄들(줄들, 읽기, 시작, 갈래))
+                앞 += len(줄들)
+                time.sleep(_목록틈)
+                if not 줄들 or 앞 >= 전체:
+                    break
+    if out:
+        health.record_ok(이름, _재기(시작), f"{len(out):,}종목" + (f" — {막힘} 에서 그침" if 막힘 else ""))
+    else:
+        health.record_fail(이름, 막힘 or "목록이 모두 비었음(이름이 바뀌었나)")
+    return 덜받음(out) if 막힘 else out
 
 
 def _배당률(q: dict) -> float:
@@ -73,12 +142,13 @@ def _배당률(q: dict) -> float:
 
 
 def 호가_읽기(q: dict) -> dict:
-    """묶음 호가 한 줄 → {forward_eps, eps, dividend_yield} — 아는 것만. EPS 는 시세와 같은 1주(ADR 1주)·달러다"""
+    """호가 한 줄 → {forward_eps, eps, dividend_yield} — 아는 것만. EPS 는 시세와 같은 1주(ADR 1주)·달러다"""
     out: dict = {"dividend_yield": _배당률(q)}
     주가 = _수(q.get("regularMarketPrice"))
+    상한배 = EPS_상한배 if q.get("financialCurrency") in (None, "USD") else 딴돈_상한배
     for 칸, 이름 in (("forward_eps", "epsForward"), ("eps", "epsTrailingTwelveMonths")):
         v = _수(q.get(이름))
-        if v and (not 주가 or abs(v) <= 주가 * EPS_상한배):
+        if v and (not 주가 or abs(v) <= 주가 * 상한배):
             out[칸] = round(v, 4)
     return out
 
@@ -86,6 +156,11 @@ def 호가_읽기(q: dict) -> dict:
 def 미국_묶음호가(심볼들: list[str]) -> dict[str, dict]:
     """미국 종목들 → {종목: {forward_eps(내년 예상), eps(최근 1년), dividend_yield, "at"}} — 받은 것만"""
     return _묶음호가(심볼들, _주식칸, 이름_호가, 호가_읽기)
+
+
+def 미국_목록호가() -> dict[str, dict]:
+    """미국에 상장한 주식 거의 모두 → 미국_묶음호가 와 같은 꼴 — 열쇠 없이. 종목을 고르지 않으니 우리 표에 없는 것(장외·다른 나라)도 온다"""
+    return _목록호가(_주식목록, "EQUITY", _주식칸, 이름_주식목록, 호가_읽기)
 
 
 def 미국_예상PER(시세들: dict[str, float], 나라없음: set[str] | frozenset[str] = frozenset()) -> dict[str, dict]:
@@ -110,7 +185,7 @@ def 미국_예상PER(시세들: dict[str, float], 나라없음: set[str] | froze
 
 
 def ETF호가_읽기(q: dict) -> dict:
-    """미국 ETF 의 묶음 호가 한 줄 → {per, expense_ratio(%), dividend_yield(%), net_assets(달러)} — 아는 것만"""
+    """미국 ETF 의 호가 한 줄 → {per, expense_ratio(%), dividend_yield(%), net_assets(달러)} — 아는 것만"""
     out: dict = {"dividend_yield": _배당률(q)}
     for 칸, 이름, 자리 in (("per", "trailingPE", 2), ("expense_ratio", "netExpenseRatio", 4), ("net_assets", "netAssets", 0)):
         v = _수(q.get(이름))
@@ -121,6 +196,11 @@ def ETF호가_읽기(q: dict) -> dict:
 
 def 미국_ETF정보(심볼들: list[str]) -> dict[str, dict]:
     return _묶음호가(심볼들, _ETF칸, 이름_ETF정보, ETF호가_읽기)
+
+
+def 미국_ETF목록() -> dict[str, dict]:
+    """거래가 많은 미국 ETF 부터 셋 중 둘 → 미국_ETF정보 와 같은 꼴 — 열쇠 없이"""
+    return _목록호가(_ETF목록, "ETF", _ETF칸, 이름_ETF목록, ETF호가_읽기)
 
 
 NAVER_ETF운용 = "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{코드}/operation"

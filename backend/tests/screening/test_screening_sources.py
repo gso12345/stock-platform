@@ -5,6 +5,7 @@
 """
 import time
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -42,6 +43,20 @@ class Test베타:
         del 종목[107]                                         # 거래가 멈춘 달 — 그 앞뒤 두 짝이 빠진다
         assert prices.베타_셈(종목, self.지수) == (None, 11)
 
+    def test_국내는_멈췄던_종목이_튄_달을_뺀다(self, monkeypatch):
+        """STX — 감자한 뒤 야후가 월별 시세를 안 고쳐 한 달에 116배로 뛰었고, 베타가 −114.9 로 나왔다(운영)"""
+        감자 = {달: v * (116 if 달 >= 110 else 1) for 달, v in self._종목(1.5).items()}
+        지수 = {**self.지수, 114: 128, 115: 133}
+        감자 |= {114: 감자[113] * (1 + 1.5 * (128 / 130 - 1)), 115: 감자[113] * (1 + 1.5 * (128 / 130 - 1)) * (1 + 1.5 * (133 / 128 - 1))}
+        assert abs(prices.베타_셈(감자, 지수)[0]) > 20
+        assert prices.베타_셈(감자, 지수, prices.국내_튄달) == (1.5, 14), "그 한 달만 빠진다"
+        assert prices.베타_셈({달: 1 / v for 달, v in 감자.items()}, 지수, prices.국내_튄달)[1] == 14, "거꾸로 준 달도"
+        물음: dict = {}
+        monkeypatch.setattr(prices, "_베타들", lambda 심볼들, 지수, 모자란것=None, 튄달=None: 물음.update({지수: 튄달}) or {})
+        prices.국내_베타({"011810": "KOSPI"})
+        prices.미국_베타(["SBET"])
+        assert 물음 == {prices.국내지수: prices.국내_튄달, prices.미국지수: None}, "미국은 실제로 한 달에 스무 배 뛰는 종목이 있다"
+
     def test_월봉은_그_거래소의_달_첫날_0시다(self):
         """서울의 9월 봉은 UTC 로 8월 31일 15시다 — 8월로 읽으면 지수와 한 달씩 어긋난다"""
         assert prices._달마다([(_초(2026, 8, 31, 15), 10.0), (_초(2026, 9, 1), 11.0)]) == {2026 * 12 + 9: 11.0}
@@ -67,6 +82,14 @@ class Test베타:
         assert (받음["새것"]["beta"], 받음["묵은것"]["beta"]) == (1.1, 0.95)
         assert "beta" not in 받음["짧은것"] and 받음["짧은것"]["months"] == 5.0, "빈 값(NaN)은 옮기지 않는다"
         assert 받음["처음"] == {"rsi": 40.0}, "못 받은 것은 때를 안 적어 다음에 다시 묻는다"
+
+    def test_유난히_큰_베타는_묵지_않았어도_다시_묻는다(self):
+        """감자한 종목의 튄 베타가 스무닷새 동안 남지 않게 — 빈 값과 보통 값은 그대로 둔다"""
+        지금, 물음 = time.time(), []
+        있던 = pd.DataFrame({"beta": [-114.9, 1.2, None], "months": [60.0, 60.0, 5.0], "beta_at": [지금 - 60] * 3}, index=["튄것", "보통", "짧은것"])
+        받음 = {s: {"rsi": 40.0} for s in 있던.index}
+        S._베타_잇기(받음, 있던, lambda 심볼들: 물음.extend(심볼들) or {"튄것": {"beta": 2.33, "months": 59}})
+        assert 물음 == ["튄것"] and 받음["튄것"]["beta"] == 2.33 and 받음["보통"]["beta"] == 1.2
 
 
 def test_네이버_차트는_종가가_있는_날만_오래된_날부터():
@@ -173,6 +196,18 @@ class Test묶음_호가:
         assert quotes.호가_읽기({"regularMarketPrice": 1.2, "epsTrailingTwelveMonths": -880.0, "epsForward": -0.4}) \
             == {"dividend_yield": 0.0, "forward_eps": -0.4}
 
+    @pytest.mark.parametrize("돈, 예상, 지난, 남는것", [
+        ("KZT", 6803.44, 11.25, {"eps": 11.25}),                              # 카스피 — 예상만 텡게로 온다
+        ("TRY", 4.31, -0.47, {"eps": -0.47}),
+        ("TWD", 23.42, 15.43, {"forward_eps": 23.42, "eps": 15.43}),          # TSMC — 달러로 온다
+        ("USD", 60.0, 50.0, {"forward_eps": 60.0, "eps": 50.0}),              # 미국 회사는 PER 이 두 배 밑이어도 그대로
+        (None, 60.0, 50.0, {"forward_eps": 60.0, "eps": 50.0})])
+    def test_장부가_달러가_아닌_회사의_그_나라_돈_EPS_는_버린다(self, 돈, 예상, 지난, 남는것):
+        주가 = 89.75 if 돈 != "TRY" else 1.7
+        q = {"regularMarketPrice": 주가, "epsForward": 예상, "epsTrailingTwelveMonths": 지난, "financialCurrency": 돈}
+        assert quotes.호가_읽기(q) == {"dividend_yield": 0.0, **남는것}
+        assert "financialCurrency" in quotes._주식칸.split(","), "묻지 않으면 안 온다"
+
     def test_배당은_앞으로_1년_없으면_지난_1년_둘_다_없으면_0(self):
         assert quotes._배당률({"dividendYield": 0, "trailingAnnualDividendYield": 0.0312}) == 3.12
         assert quotes._배당률({"trailingAnnualDividendYield": 0.0}) == 0.0
@@ -209,6 +244,77 @@ class Test묶음_호가:
         j = {"quotes": [{"symbol": "ABCD", "sector": "Energy"}, {"symbol": "ABC", "sector": "Technology", "industry": "Semiconductors"}]}
         assert quotes.업종_읽기(j, "ABC") == {"sector": "Technology", "industry": "Semiconductors"}
         assert quotes.업종_읽기(j, "ABCE") == {} == quotes.업종_읽기({"quotes": [{"symbol": "ABC"}]}, "ABC")
+
+
+class 가짜야후목록:
+    """httpx.Client 자리에 — {목록: 종목들}. 거기 없는 목록은 404. 몇째 — 이만큼 답한 뒤부터 429"""
+
+    def __init__(self, 목록들: dict[str, list[dict]], 몇째: int = 10 ** 6):
+        self.목록들, self.몇째, self.물음 = 목록들, 몇째, []
+
+    def __call__(self, **kw):
+        assert "Mozilla" in kw["headers"]["User-Agent"]
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def get(self, url, params):
+        assert url == quotes._목록길 and params["count"] == 250
+        목록, 앞 = params["scrIds"], params["start"]
+        self.물음.append((목록, 앞))
+        전부 = self.목록들.get(목록)
+        코드 = 429 if len(self.물음) > self.몇째 else 404 if 전부 is None else 200
+        몸 = {"finance": {"result": [{"total": len(전부 or ()), "quotes": (전부 or [])[앞:앞 + 250]}]}}
+        return SimpleNamespace(status_code=코드, json=lambda: 몸)
+
+
+def _목록종목(이름: str, 몇: int, 갈래: str = "EQUITY") -> list[dict]:
+    return [{"symbol": f"{이름}{i}", "quoteType": 갈래, "regularMarketPrice": 10.0, "epsForward": 1.0, "trailingPE": 9.0} for i in range(몇)]
+
+
+class Test분류별_목록:
+    """야후가 열쇠 없이 주는 목록 — 열쇠가 막힌 동안에도 해외 예상 PER 과 ETF 의 PER·총보수가 온다"""
+
+    @pytest.fixture(autouse=True)
+    def _틈없이(self, monkeypatch):
+        monkeypatch.setattr(quotes, "_목록틈", 0)
+
+    def _놓기(self, monkeypatch, *a) -> 가짜야후목록:
+        가짜 = 가짜야후목록(*a)
+        monkeypatch.setattr("httpx.Client", 가짜)
+        return 가짜
+
+    def test_쪽마다_끝까지_갈래에_맞는_것만(self, monkeypatch):
+        가짜 = self._놓기(monkeypatch, {"ms_technology": _목록종목("T", 600), "small_cap_stocks": _목록종목("S", 3) + _목록종목("F", 2, "ETF")})
+        받음 = quotes.미국_목록호가()
+        assert [앞 for 목록, 앞 in 가짜.물음 if 목록 == "ms_technology"] == [0, 250, 500]
+        assert len(받음) == 603 and "F0" not in 받음, "주식 목록에 섞인 ETF 는 뺀다"
+        assert {k: v for k, v in 받음["T599"].items() if k != "at"} == {"forward_eps": 1.0, "dividend_yield": 0.0} and 받음["T599"]["at"] > 0
+        assert not isinstance(받음, quotes.덜받음) and {목록 for 목록, _ in 가짜.물음} == set(quotes._주식목록), "없어진 목록은 건너뛴다"
+
+    def test_ETF_목록에서는_PER_과_총보수(self, monkeypatch):
+        가짜 = self._놓기(monkeypatch, {"etf": [{"symbol": "VGT", "quoteType": "ETF", "trailingPE": 25.571, "netExpenseRatio": 0.09},
+                                            {"symbol": "BND", "quoteType": "ETF", "netExpenseRatio": 0.03}, {"symbol": "KO", "quoteType": "EQUITY"}]})
+        받음 = quotes.미국_ETF목록()
+        assert (받음["VGT"]["per"], 받음["VGT"]["expense_ratio"]) == (25.57, 0.09) and "per" not in 받음["BND"] and "KO" not in 받음
+        assert {목록 for 목록, _ in 가짜.물음} == set(quotes._ETF목록)
+
+    def test_막히면_거기서_그치고_받은_것은_쓴다(self, monkeypatch):
+        from app.core import health
+        가짜 = self._놓기(monkeypatch, {목록: _목록종목(목록, 300) for 목록 in quotes._주식목록}, 3)
+        받음 = quotes.미국_목록호가()
+        assert len(가짜.물음) == 4 and len(받음) == 550 and isinstance(받음, quotes.덜받음)
+        assert "429" in {s["name"]: s for s in health.snapshot()}[quotes.이름_주식목록]["detail"]
+        self._놓기(monkeypatch, {}, 0)
+        assert quotes.미국_목록호가() == {} and isinstance(quotes.미국_목록호가(), quotes.덜받음)
+
+    def test_모양이_다르면_빈_것(self):
+        for j in (None, [], {}, {"finance": None}, {"finance": {"result": None}}, {"finance": {"result": [None]}}):
+            assert quotes.목록_읽기(j) == ([], 0)
 
 
 class Test핀허브_예상PER:
@@ -374,6 +480,47 @@ class Test무엇을_물을까:
         assert S._안물을것("etf_info", 표, {}) == set()
         monkeypatch.setattr(S.yahoo_crumb, "쉬는중인가", lambda: True)
         assert S._안물을것("etf_info", 표, {}) == {"SPY"}
+
+    @pytest.fixture
+    def 큰표(self, monkeypatch):
+        """원천이 다 빈 해외 표와 ETF 표(400종목씩) — 목록·묶음을 부른 것이 차례로 물음에"""
+        S.비우기()
+        물음: list = []
+        for 시장, 앞 in (("US", "S"), ("ETF", "E")):
+            S._표[시장] = 만들기(시장, [{"symbol": f"{앞}{i}", "price": 10.0, "market_cap": 1e9 - i, "market": 시장} for i in range(400)], [], {})
+        for 칸, 묶음 in (("us_q", "미국_묶음호가"), ("etf_info", "미국_ETF정보")):
+            monkeypatch.setattr(S.sources, 묶음, lambda 심볼들, 칸=칸: 물음.append((칸, 심볼들)) or {s: {"per": 1.0, "at": 1.0} for s in 심볼들})
+        yield 물음
+        S.비우기()
+
+    @pytest.mark.parametrize("칸, 앞, 목록", [("us_q", "S", "미국_목록호가"), ("etf_info", "E", "미국_ETF목록")])
+    def test_비었을_때는_분류별_목록으로_한꺼번에_나머지만_묶음으로(self, 큰표, monkeypatch, 칸, 앞, 목록):
+        """묶음 300종목씩이면 해외 예상 PER 이 다 차는 데 몇 시간이고, 그것도 야후 열쇠가 있을 때의 일이다"""
+        받은 = {f"{앞}{i}": {"forward_eps": 1.0, "at": 5.0} for i in range(390)} | {"OTCX": {"forward_eps": 2.0, "at": 5.0}}
+        monkeypatch.setattr(S.sources, 목록, lambda: 큰표.append(목록) or dict(받은))
+        r = S._돌아가며_받기(칸)
+        assert 큰표 == [목록] and len(r["rows"]) == 390 and "OTCX" not in r["rows"], "우리 표에 없는 종목은 안 담는다"
+        assert r["rows"][f"{앞}0"] == {"forward_eps": 1.0, "at": 5.0, "v": S._줄판들[칸]}
+        assert S._쌓임[칸][0] == 390, "DB 에 남길 때를 센다"
+        S._넣기(칸, r, 5.0)
+        S._돌아가며_받기(칸, 빈것만=True)
+        assert 큰표[1:] == [(칸, [f"{앞}{i}" for i in range(390, 400)])], "목록에 없는 종목은 '없다' 가 아니라 따로 묻는다"
+
+    def test_목록은_하루에_한_번_막혔으면_한_시간_뒤에_다시(self, 큰표, monkeypatch):
+        답들 = [S.sources.덜받음(), {"S0": {"at": 5.0}}]
+        monkeypatch.setattr(S.sources, "미국_목록호가", lambda: 큰표.append("목록") or 답들.pop(0))
+        assert len(S._돌아가며_받기("us_q")["rows"]) == 300 and [큰표[0], len(큰표[1][1])] == ["목록", 300], "못 받으면 묶음으로 묻는다"
+        S._돌아가며_받기("us_q")
+        assert 큰표.count("목록") == 1 and S.목록_쉼 - 60 < S._목록때["us_q"] - time.time() <= S.목록_쉼
+        S._목록때["us_q"] = 0.0
+        assert set(S._돌아가며_받기("us_q")["rows"]) == {"S0"} and S._목록때["us_q"] - time.time() > S.목록_간격 - 60
+
+    def test_전_종목이_차기_전의_표로는_목록을_안_받는다(self, 큰표, monkeypatch):
+        """서버가 막 뜬 뒤의 몇백 줄짜리 표로 받으면 나중에 든 종목은 다음 날까지 빈다"""
+        monkeypatch.setattr(S.sources, "미국_목록호가", lambda: 큰표.append("목록") or {})
+        S._목록전_표.add("US")
+        S._돌아가며_받기("us_q")
+        assert [무엇 for 무엇, *_ in 큰표] == ["us_q"]
 
     def test_대신_묻는_원천은_야후가_안_준_곳만(self):
         """핀허브 예상 PER·네이버 총보수 — 종목마다 요청 하나라 야후가 이미 준 곳에는 안 묻는다. 제가 채운 것은 수명이 지나면 다시"""

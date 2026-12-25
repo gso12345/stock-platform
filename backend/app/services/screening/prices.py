@@ -35,6 +35,10 @@ log = logging.getLogger(__name__)
 미국지수, 국내지수 = "^GSPC", "^KS11"
 #: 견줄 달이 이보다 적으면 베타를 안 낸다 — 몇 달치로는 다음 달에 딴 숫자가 된다
 베타_최소달 = 12
+#: 국내 종목은 한 달 새 이 배 넘게 뛰거나 이 배의 하나로 준 달을 뺀다. 거래가 멈춘 사이 주식을 합치거나 줄인(감자) 종목의 월별 시세를 야후가
+#: 안 고쳐 준다(STX 가 한 달에 116배 — 베타 −114.9, 빼면 2.33). 국내는 하루 30% 가 끝이라 그런 달이 실제로는 거의 없다. 미국은 실제로
+#: 한 달에 스무 배 넘게 뛰는 종목이 있어(샤프링크 24배) 그대로 센다
+국내_튄달 = 5
 #: 야후에 없는 종목을 네이버에 묻는 수의 상한(한 차례) — 야후가 도중에 막혀 많이 비면 네이버에 몰아 묻지 않고 다음 차례로 미룬다
 네이버_최대 = 60
 
@@ -141,12 +145,15 @@ def _달마다(짝들: list[tuple[int, float]]) -> dict[int, float]:
     return out
 
 
-def 베타_셈(종목: dict[int, float], 지수: dict[int, float]) -> tuple[float | None, int]:
-    """달마다의 종가 둘 → (베타, 견준 달 수). 야후와 같은 셈 — 월 수익률의 공분산 ÷ 지수의 분산. 견줄 달이 모자라면 (None, 달 수)"""
+def 베타_셈(종목: dict[int, float], 지수: dict[int, float], 튄달: float | None = None) -> tuple[float | None, int]:
+    """달마다의 종가 둘 → (베타, 견준 달 수). 야후와 같은 셈 — 월 수익률의 공분산 ÷ 지수의 분산. 견줄 달이 모자라면 (None, 달 수).
+    튄달 — 한 달 새 이 배 넘게(또는 이 배의 하나로) 바뀐 달은 뺀다"""
     짝들 = []
     for 달 in sorted(종목):
         if 달 - 1 in 종목 and 달 in 지수 and 달 - 1 in 지수 and 종목[달 - 1] > 0 and 지수[달 - 1] > 0:
-            짝들.append((종목[달] / 종목[달 - 1] - 1, 지수[달] / 지수[달 - 1] - 1))
+            배 = 종목[달] / 종목[달 - 1]
+            if 튄달 is None or 1 / 튄달 < 배 < 튄달:
+                짝들.append((배 - 1, 지수[달] / 지수[달 - 1] - 1))
     n = len(짝들)
     if n < 베타_최소달:
         return None, n
@@ -157,7 +164,7 @@ def 베타_셈(종목: dict[int, float], 지수: dict[int, float]) -> tuple[floa
     return round(sum((x - 평균x) * (y - 평균y) for x, y in 짝들) / 분산, 3), n
 
 
-def _베타들(심볼들: list[str], 지수: str, 모자란것=None) -> dict[str, dict]:
+def _베타들(심볼들: list[str], 지수: str, 모자란것=None, 튄달: float | None = None) -> dict[str, dict]:
     if not 심볼들:
         return {}
     from app.services.market.price_fetcher import fetch_yf_closes
@@ -177,7 +184,7 @@ def _베타들(심볼들: list[str], 지수: str, 모자란것=None) -> dict[str
     out = {}
     for s in 심볼들:
         if 짝들 := 받음.get(s):
-            베타, 달수 = 베타_셈(_달마다(짝들), 지수달)
+            베타, 달수 = 베타_셈(_달마다(짝들), 지수달, 튄달)
             out[s] = {"months": 달수, **({} if 베타 is None else {"beta": 베타})}
     if out:
         health.record_ok(이름_베타, _재기(시작), f"{len(out)}/{len(심볼들)}종목 · {지수}")
@@ -199,4 +206,4 @@ def 국내_베타(거래소: dict[str, str]) -> dict[str, dict]:
     def 네이버로(빈: list[str]) -> dict[str, list]:
         받음 = _네이버_종가([야후[s] for s in 빈], "month", 5 * 366)
         return {s: 받음[야후[s]] for s in 빈 if 야후[s] in 받음}
-    return {야후[s]: v for s, v in _베타들(list(야후), 국내지수, 네이버로).items() if s in 야후}
+    return {야후[s]: v for s, v in _베타들(list(야후), 국내지수, 네이버로, 국내_튄달).items() if s in 야후}

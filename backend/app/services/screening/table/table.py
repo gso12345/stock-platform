@@ -9,7 +9,7 @@ from app.core.lazy_modules import np, pd
 from app.services.screening.names_ko import 나라_이름, 산업_이름
 
 from .blanks import 까닭들
-from .columns import _정수칸, 배수칸, 성장칸, 업종_한글, 장부돈칸, 최근칸
+from .columns import _정수칸, 물음칸, 배수칸, 성장칸, 업종_한글, 음수없는칸, 잠식칸, 장부돈칸, 최근칸
 from .history import _흐름_엮기
 
 
@@ -75,12 +75,12 @@ class 스크리닝표:
         return _화면줄({"symbol": 종목, **self.df.loc[종목].to_dict()}, self.시장)
 
     def 한줄(self, 종목: str) -> dict | None:
-        """한 종목의 값 그대로(0 이하인 배수까지) + 퀀트가 쓰는 전년 대비 성장률(성장칸)·최근칸·장부돈칸. 없으면 None"""
+        """한 종목의 값 그대로(0 이하인 배수까지) + 퀀트와 종목 화면이 보는 안쪽 칸(성장칸·최근칸·잠식칸·물음칸·장부돈칸). 없으면 None"""
         if 종목 not in self.df.index:
             return None
         r = {"symbol": 종목, **self.df.loc[종목].to_dict()}
         줄 = _줄(r)
-        for k in (*성장칸, 최근칸):
+        for k in (*성장칸, 최근칸, 잠식칸, 물음칸):
             v = r.get(k)
             if isinstance(v, (int, float)) and math.isfinite(v):
                 줄[k] = float(v)
@@ -106,14 +106,19 @@ class 스크리닝표:
 
 
 def _견줄값(df: pd.DataFrame, 칸: str) -> np.ndarray:
-    """거르고 세울 숫자 — 0 이하인 배수(적자 회사의 EV/EBITDA …)는 없는 값이다(columns.배수칸)"""
+    """거르고 세울 숫자 — 0 이하인 배수(적자 회사의 EV/EBITDA …)와 음수 부채비율은 없는 값이다(columns.배수칸·음수없는칸)"""
     수 = pd.to_numeric(df[칸], errors="coerce").to_numpy(dtype=float)
-    return np.where(수 > 0, 수, np.nan) if 칸 in 배수칸 else 수
+    return np.where(수 > 0, 수, np.nan) if 칸 in 배수칸 else np.where(수 >= 0, 수, np.nan) if 칸 in 음수없는칸 else 수
+
+
+def _셀수없나(칸: str, v) -> bool:
+    return isinstance(v, (int, float)) and (v <= 0 if 칸 in 배수칸 else v < 0 and 칸 in 음수없는칸)
 
 
 def 배수_가림(줄: dict) -> dict:
-    """0 이하인 배수를 뺀 새 줄 — 화면에 보낼 때만. 퀀트는 그것도 본다(낮을수록 좋은 지표라 적자가 1등이 되지 않게 0점을 준다)"""
-    return {칸: v for 칸, v in 줄.items() if not (칸 in 배수칸 and isinstance(v, (int, float)) and v <= 0)}
+    """0 이하인 배수와 음수 부채비율을 뺀 새 줄 — 화면에 보낼 때만. 퀀트는 그것도 본다(낮을수록 좋은 지표라 적자가 1등이 되지 않게
+    0점을 준다)"""
+    return {칸: v for 칸, v in 줄.items() if not _셀수없나(칸, v)}
 
 
 def _화면줄(r: dict, 시장: str) -> dict:

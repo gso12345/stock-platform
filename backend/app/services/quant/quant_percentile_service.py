@@ -183,13 +183,14 @@ def 표지표_틀(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def 자본잠식들(지표: pd.DataFrame) -> np.ndarray:
-    """표의 줄마다 자본잠식인가 — PBR·부채비율이 음수(야후 줄: 자본이 마이너스면 음수로 온다). SEC·DART 로 낸 값은
-    자본이 양수일 때만 있다(table). 한 종목을 모을 때(collect_quant_metrics)도 야후의 음수 PBR·부채비율로 가린다"""
-    잠식 = np.zeros(len(지표), dtype=bool)
+def 자본잠식들(줄들: pd.DataFrame) -> np.ndarray:
+    """표의 줄마다 자본잠식인가 — 표가 가려 둔 것(columns.잠식칸 — SEC·DART 로 낸 PBR 은 자본이 양수일 때만 있어, 그런 회사는 자본으로
+    가린다)과 음수 PBR·부채비율. 한 종목을 모을 때(collect_quant_metrics)도 같은 칸으로 가린다"""
+    from app.services.screening.table import 잠식칸
+    잠식 = 줄들[잠식칸].notna().to_numpy(dtype=bool) if 잠식칸 in 줄들.columns else np.zeros(len(줄들), dtype=bool)
     for k in ("pbr", "debt_ratio"):
-        if k in 지표.columns:
-            잠식 |= (지표[k].to_numpy(dtype=float) < 0)
+        if k in 줄들.columns:
+            잠식 = 잠식 | (줄들[k].to_numpy(dtype=float) < 0)
     return 잠식
 
 
@@ -286,7 +287,7 @@ def 표에서_분포(시장: str, df: pd.DataFrame) -> dict:
     업종 = (줄들["sector"].to_numpy(dtype=object) if "sector" in 줄들.columns
             else np.array([None] * len(줄들), dtype=object))
     날것 = 표지표_틀(줄들)
-    잠식 = 자본잠식들(날것)
+    잠식 = 자본잠식들(줄들)
     지표 = 규칙대로(날것, 업종, 잠식)
     시장분포: dict = {}
     업종분포: dict = {}

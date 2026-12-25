@@ -419,6 +419,8 @@ _최근이면_표가_먼저 = {
 _시세배수 = ("per", "forward_per", "pbr", "psr", "peg")
 #: 0 이하면 '셀 수 없다'(적자·자본잠식)인 배수 — 화면에는 빈칸으로(스크리닝 표의 columns.배수칸 과 같은 규칙). 퀀트는 그대로 본다
 _화면배수 = ("per", "forward_per", "pbr", "peg", "ev_ebitda")
+#: 자본이 0 이하면 뜻이 없는 칸 — 적자를 마이너스 자본으로 나눈 ROE 는 플러스가 된다
+_자본으로_나눈칸 = ("roe", "pbr", "debt_ratio")
 
 
 def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tuple[dict, dict]":
@@ -426,8 +428,9 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
     갈래 — 어느 표의 줄인가(US·KR·ETF), 가격 — 지금 시세(알면 배수를 거기 맞춘다).
 
     먼저 쓰는 칸이 None 이면 '없다' 는 뜻이라 원천의 것도 지운다 — 적자 회사의 PER, 이익이 줄어든 회사의 PEG(야후의 국내 PEG 는
-    지난 회계연도 EPS 로 낸 것이라 삼성에스디에스가 626배였다)"""
-    from app.services.screening.table import 배수_가림, 최근칸
+    지난 회계연도 EPS 로 낸 것이라 삼성에스디에스가 626배였다), 자본잠식인 회사의 ROE·PBR·부채비율(맥도날드 ROE 95%), 채권·원자재
+    ETF 의 PER"""
+    from app.services.screening.table import 물음칸, 받은정보, 배수_가림, 잠식칸, 최근칸
     최근, 보일 = bool(줄.get(최근칸)), 배수_가림(줄)
     값 = {칸: 보일.get(표칸) for 칸, 표칸 in _표에서.items() if 줄.get(표칸) is not None}
     for 배수, 주당 in (("per", "eps"), ("forward_per", "forward_eps")):
@@ -439,6 +442,11 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
         if 값.get("dividend_yield"):
             값["dividend_yield"] = round(값["dividend_yield"] / 배, 2)
     먼저칸 = {*_표가_먼저.get(갈래, ()), *(_최근이면_표가_먼저.get(갈래, ()) if 최근 else ())}
+    if 줄.get(잠식칸):
+        값.update(dict.fromkeys(_자본으로_나눈칸))
+        먼저칸.update(_자본으로_나눈칸)
+    if 갈래 == "ETF" and int(줄.get(물음칸) or 0) & 받은정보:
+        값.setdefault("per", None)
     if 갈래 == "KR" or (갈래 == "US" and 최근):
         값.setdefault("peg", None)
         먼저칸.add("peg")
@@ -456,8 +464,13 @@ def 표로_채운_지표(지표: dict, 줄: dict | None, market: str = "", 가�
 
 
 def 배수_화면용(지표: dict) -> dict:
-    """화면에 보낼 투자지표 — 0 이하인 배수를 비운 새 dict. 네이버·야후는 예상이 적자인 회사의 예상 PER 을 −799배로 준다"""
-    뺄것 = {k: None for k in _화면배수 if isinstance(v := 지표.get(k), (int, float)) and v <= 0}
+    """화면에 보낼 투자지표 — 0 이하인 배수와, 자본이 마이너스인 회사의 ROE·부채비율을 비운 새 dict. 네이버·야후는 예상이 적자인 회사의
+    예상 PER 을 −799배로 준다"""
+    def 수(k: str) -> float:
+        return v if isinstance(v := 지표.get(k), (int, float)) else 1.0
+    뺄것 = {k: None for k in _화면배수 if 수(k) <= 0}
+    if min(수("pbr"), 수("bps"), 수("debt_ratio")) < 0:
+        뺄것.update({k: None for k in _자본으로_나눈칸 if 지표.get(k) is not None})
     return {**지표, **뺄것} if 뺄것 else 지표
 
 
