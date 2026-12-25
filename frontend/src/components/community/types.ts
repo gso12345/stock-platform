@@ -14,11 +14,15 @@ export interface 붙인종목 {
   symbol: string;
   market: string;
   name: string;
-  shares: number;
-  avg_price: number;
-  currency?: string;
+  /** 전체에서 차지하는 몫(0~1) */
+  weight?: number | null;
+  /** 수량·평균단가 — 글쓴이가 함께 보이기로 한 글에만 있다. 나머지 글은 0 */
+  shares?: number;
+  avg_price?: number;
+  currency?: string | null;
   input_exchange_rate?: number | null;
   current_price?: number | null;
+  asset_class?: string | null;
 }
 
 export interface 글자료 {
@@ -33,18 +37,22 @@ export interface 글자료 {
   avatar_url?: string | null;
   title: string;
   body: string;
-  image: string;
-  /** 목록 응답은 이미지를 빼고 '있다'는 표시만 보낸다 (피드가 가벼워진다) */
-  has_image?: boolean;
+  /** 사진 주소들 — 보일 차례대로. 사진 자체는 화면에 들어올 때 브라우저가 따로 받는다(components/community/PostPhotos) */
+  images?: string[];
   poll: 투표결과 | null;
-  tags: { symbol: string; market: string; name?: string }[];
+  tags: { symbol: string; market: string; name?: string | null }[];
   portfolio?: 붙인종목[] | null;
+  /** 수량·평균단가까지 보이는 글인가 — 아니면 비중만 */
+  portfolio_amounts?: boolean;
   like_count: number;
   comment_count: number;
   view_count?: number;
   liked: boolean;
+  /** 내가 저장한 글인가 */
+  saved?: boolean;
   created_at: string;
   is_mine: boolean;
+  /** 글쓴이를 팔로우하는가 — 글 하나를 받을 때만 온다. 목록에는 없다 */
   is_following?: boolean;
 }
 

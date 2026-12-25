@@ -7,9 +7,6 @@
  * 차트 묶음(recharts)을 끌어오지 않는다 — 피드가 그 110KB 를 기다리지 않게 하려고 원 그래프를 따로
  * 받도록 해 둔 까닭이 그대로 남는다. 색은 원 그래프와 같은 순서(조각색 — 계열 색, 아홉 이상이면 여덟째부터 기타 회색)라 글을 열어도 같은 색이다.
  */
-import { useQuery } from "@tanstack/react-query";
-import { dashboardApi } from "@/api/stocks";
-import { 하루수명 } from "@/constants/portfolioQuery";
 import { 조각색 } from "@/constants/pieColors";
 import { 종목별비중, type 공유종목 } from "@/utils/sharedPortfolioWeights";
 
@@ -19,14 +16,7 @@ export const 보일종목수 = 3;
 const 퍼센트 = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 export default function 포트폴리오띠({ items }: { items: 공유종목[] }) {
-  // 원 그래프(PortfolioSnapshot)와 같은 환율 조회 — 같은 이름표라 한 번만 받는다
-  const { data: fxData } = useQuery({
-    queryKey: ["exchange-rate"],
-    queryFn: () => dashboardApi.getExchangeRate(),
-    staleTime: 하루수명,
-  });
-  const 환율: number = (fxData as any)?.value ?? 0;
-  const 비중들 = 종목별비중(items, 환율);
+  const 비중들 = 종목별비중(items);
   if (비중들.length === 0) return null;
   const 남은수 = 비중들.length - 보일종목수;
 

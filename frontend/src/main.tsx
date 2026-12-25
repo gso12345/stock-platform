@@ -9,9 +9,10 @@ import SplashScreen from "./components/layout/SplashScreen";
 import BootScreen from "./components/layout/BootScreen";
 import QueryErrorToast from "./components/common/QueryErrorToast";
 import { dashboardApi } from "./api/stocks";
+import { 첫피드, 피드받기 } from "./components/community/feed/feedData";
 import { 화면들 } from "./routes/pages";
 import { 옛주가예측 } from "./routes/LegacyRedirects";
-import { 한가할때 } from "./utils/whenIdle";
+import { 아껴쓰는중, 한가할때 } from "./utils/whenIdle";
 import { 오류받기_시작 } from "./utils/reportError";
 import "./index.css";
 
@@ -45,6 +46,7 @@ const DeleteAccount = lazy(화면들.DeleteAccount);
 const MyPage = lazy(화면들.MyPage);
 const Feed = lazy(화면들.Feed);
 const FeedWrite = lazy(화면들.FeedWrite);
+const MyPosts = lazy(화면들.MyPosts);
 const More = lazy(화면들.More);
 const UserProfile = lazy(화면들.UserProfile);
 const PostDetail = lazy(화면들.PostDetail);
@@ -88,9 +90,17 @@ function 대시보드_선제요청() {
 }
 /* 대시보드로 들어올 때만 곧바로 보낸다. 공유받은 종목 링크처럼 다른 화면으로
    들어온 사람에게는 이 세 건이 그 화면의 요청과 0.15 CPU 서버를 다툰다 —
-   그 화면이 먼저 받고, 한가해지면 보낸다(대시보드로 옮길 때 곧바로 뜨게). */
-if (window.location.pathname === "/") 대시보드_선제요청();
-else 한가할때(대시보드_선제요청, 4_000);
+   그 화면이 다 받고 난 뒤에 보낸다(대시보드로 옮길 때 곧바로 뜨게). 브라우저는
+   서버의 답을 기다리는 동안도 '한가하다' 고 치므로 한가할때 만으로는 안 된다.
+   피드의 첫 쪽도 같이 받아 둔다 — 피드를 누르면 글이 곧바로 보인다. */
+const 첫화면뒤_ms = 5_000;
+const 대시보드로왔나 = window.location.pathname === "/";
+if (대시보드로왔나) 대시보드_선제요청();
+window.setTimeout(() => 한가할때(() => {
+  if (아껴쓰는중()) return;
+  if (!대시보드로왔나) 대시보드_선제요청();
+  queryClient.prefetchInfiniteQuery({ ...피드받기(첫피드), staleTime: 120_000 });
+}), 첫화면뒤_ms);
 // 서버를 깨우려고 /health 를 한 번 두드리던 자리다. Render 무료 플랜이
 // 자고 있을 때 첫 요청을 도달시키려는 것이었는데, 그 잠듦이 없어졌다.
 // 남겨 두면 얻는 것 없이 손해만 남는다 — 바로 위 prefetch 세 건과
@@ -156,6 +166,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route path="mypage" element={<MyPage />} />
               <Route path="feed" element={<Feed />} />
               <Route path="feed/write" element={<FeedWrite />} />
+              <Route path="feed/mine" element={<MyPosts />} />
               <Route path="profile/:userId" element={<UserProfile />} />
               <Route path="post/:postId" element={<PostDetail />} />
               <Route path="notifications" element={<Notifications />} />

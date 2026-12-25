@@ -47,10 +47,13 @@ export default function PortfolioChart({
   portfolios,
   exchangeRate,
   title,
+  비중만 = false,
 }: {
   portfolios: PfPortfolioForChart[];
   exchangeRate: number;
   title?: string;
+  /** 금액을 숨기고 몫만 — 비중만 공유한 포트폴리오(피드 글) */
+  비중만?: boolean;
 }) {
   /* 종목별/자산유형별/포트폴리오별. 기억하지 않는다 — 이 그래프는 남의 포트폴리오(피드 글·프로필)에도 쓰여, 내가
      고른 보기가 남의 글까지 바꾸면 피드의 색 띠(종목별)와 열어 본 원이 서로 다른 그림이 된다 */
@@ -170,9 +173,10 @@ export default function PortfolioChart({
                       {...툴팁}
                       itemStyle={{ color: "var(--text-primary)" }}
                       formatter={(v: any, n: any, item: any) => {
-                        const 몫 = total > 0 ? ` · ${((Number(v) / total) * 100).toFixed(1)}%` : "";
+                        const 몫 = total > 0 ? `${((Number(v) / total) * 100).toFixed(1)}%` : "";
                         const 묶음 = item?.payload?.묶음 ? ` (${item.payload.묶음}개)` : "";
-                        return [`${fmtKRWCompact(Number(v))}${몫}`, `${n}${묶음}`];
+                        const 값들 = [비중만 ? "" : fmtKRWCompact(Number(v)), 몫].filter(Boolean);
+                        return [값들.join(" · "), `${n}${묶음}`];
                       }}
                     />
                   </R.PieChart>
@@ -204,9 +208,11 @@ export default function PortfolioChart({
                       <span className="text-xs font-mono font-semibold text-text-primary w-12 whitespace-nowrap text-right flex-shrink-0">
                         {entry.value > 0 ? `${pct.toFixed(1)}%` : "—"}
                       </span>
-                      <span className="text-xs font-mono text-text-muted text-right flex-shrink-0 w-20 hidden sm:block">
-                        {entry.value > 0 ? fmtKRWCompact(entry.value) : "매입가 미설정"}
-                      </span>
+                      {!비중만 && (
+                        <span className="text-xs font-mono text-text-muted text-right flex-shrink-0 w-20 hidden sm:block">
+                          {entry.value > 0 ? fmtKRWCompact(entry.value) : "매입가 미설정"}
+                        </span>
+                      )}
                     </div>
                   );
                 });

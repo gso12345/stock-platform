@@ -30,6 +30,7 @@ export const 화면들 = {
   MyPage:        () => import("../pages/MyPage"),
   Feed:          () => import("../pages/Feed"),
   FeedWrite:     () => import("../pages/FeedWrite"),
+  MyPosts:       () => import("../pages/MyPosts"),
   More:          () => import("../pages/More"),
   UserProfile:   () => import("../pages/UserProfile"),
   PostDetail:    () => import("../pages/PostDetail"),
@@ -38,7 +39,7 @@ export const 화면들 = {
   ChatRoom:      () => import("../pages/ChatRoom"),
 } as const;
 
-/** 메뉴 주소 → 그 화면. 메뉴에 있는 것만 적는다 */
+/** 주소 → 그 화면. 메뉴에 있는 것과, 메뉴 화면에서 곧바로 넘어가는 것(글)만 적는다 */
 const 주소별: Record<string, keyof typeof 화면들> = {
   "/": "Dashboard",
   "/portfolio": "Portfolio",
@@ -51,6 +52,7 @@ const 주소별: Record<string, keyof typeof 화면들> = {
   "/strategies": "Strategies",
   "/news": "News",
   "/feed": "Feed",
+  "/post": "PostDetail",
   "/more": "More",
   "/mypage": "MyPage",
   "/notifications": "Notifications",

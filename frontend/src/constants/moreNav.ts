@@ -43,6 +43,17 @@ export const 더보기_메뉴: 더보기메뉴[] = [
  *  거기 있을 때도 "내 자산" 에 불이 켜져야 한다. */
 export const 내자산_경로 = ["/portfolio", "/watchlist"];
 
+/** '피드' 를 켤 경로 — 글과 사람은 피드에서 여는 화면인데 주소가 /feed 로 시작하지 않는다 */
+const 피드_경로 = ["/post", "/profile"];
+
+/** 메뉴(PC 옆 메뉴·아래 탭)의 to 가 가리키는 자리에 지금 있나. 주소가 to 로 시작하는지는 NavLink 가 본다 — 여기는
+ *  다른 주소를 쓰는 형제 화면만 */
+export function 메뉴의형제인가(to: string, 주소: string): boolean {
+  if (to === "/portfolio") return 내자산_경로.includes(주소);
+  if (to === "/feed") return 피드_경로.some((p) => 주소.startsWith(`${p}/`));
+  return false;
+}
+
 /** 하단 탭의 "더보기" 를 켤지 판단할 경로들. 화면 자체(/more)와, 더보기 화면이 따로 그리는
  *  것(내 프로필 — 로그인 전에도 보이고, 누르면 그 화면이 로그인하라고 말한다)까지.
  *  알림·메시지는 더보기에서 뺐다 — 머리의 종·메시지 아이콘으로 간다(사용자: "더보기에 메시지, 알림메뉴는 삭제해주고") */

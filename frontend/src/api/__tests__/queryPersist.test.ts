@@ -17,7 +17,7 @@ import { QueryClient } from "@tanstack/react-query";
 import {
   담을만한가, 골라담기, 되살릴것, 되살리기, 저장하기, 붙이기,
   최대나이, 최대바이트, 항목최대바이트, 남길것들, 사람칸_모두지우기, 이름목록최대나이, 남길나이,
-  피드인가, 첫쪽만,
+  피드인가,
 } from "@/api/queryPersist";
 
 const 지금 = 1_800_000_000_000;
