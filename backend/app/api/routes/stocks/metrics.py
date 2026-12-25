@@ -24,7 +24,8 @@ router = router_새로()
 #: 담아 둔 지표 이력의 판 — 받는 법이 바뀌어 예전 것이 틀렸으면 올린다(판이 다르면 신선해도 다시 받는다).
 #: 2: 야후 'Operating Revenue' — 1판은 'Total Revenue' 만 찾아 매출·PSR·이익률이 비었다
 #: 3: 되살린 총매출(yf_service.되살린_총매출) — 2판은 쿠팡·비자·필립모리스 따위의 매출·PSR·이익률이 틀렸다
-지표판 = 3
+#: 4: 부채비율 = 부채총계 ÷ 자본총계 — 3판은 '빌린 돈 ÷ 자본' 이라 스크리닝과 달랐다(3판은 고쳐서 쓴다 — 부채비율_고친기록)
+지표판 = 4
 
 #: 컨센서스를 뒤에서 새로 받고 있는 종목 (get_forecasts)
 _컨센서스받는중: set[str] = set()
@@ -81,7 +82,7 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     받는 일은 종목마다 한 번만(core/single_flight) — 탭·사람 여럿이 한꺼번에 열어도 야후 6번은 한 벌이다. 재무제표가
     없는 종목은 3시간, 오류·시간 초과는 1분 동안 다시 안 묻는다('빈손 표시' 로만 — 담긴 좋은 값은 안 덮는다)."""
     from app.models.stock import MetricsHistoryCache
-    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기, 쓸_기록
+    from app.services.fundamentals.fundamentals_service import _db_set, _db_읽기, 부채비율_고친기록, 쓸_기록
     ck = 지표추이열쇠(symbol, market)
     if c := cache.get(ck):
         return c
@@ -92,6 +93,8 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
     # DB 는 한 번만 읽는다(30일까지) — 예전엔 24시간·30일로 같은 줄을 두 번 읽었다
     담긴, 나이 = await DB에서(_db_읽기, MetricsHistoryCache, symbol, market, 720)
     담긴 = await 쓸_기록(담긴, symbol, market)       # 어느 나라 돈인지 모르는 옛 기록은 '지난 값' 으로도 안 쓴다
+    if (고친것 := 부채비율_고친기록(담긴, 3, 지표판)) is not None:
+        담긴, 나이 = 고친것, 720
     if 담긴 and _지금판(담긴) and 나이 <= 24:
         cache.set(ck, 담긴, 3600)
         return 담긴
@@ -168,8 +171,9 @@ async def get_metrics_history(request: Request, market: Literal["KR","US","ETF"]
                 if equity and equity != 0:
                     rows[p]["equity"]    = int(equity)
                     if net:   rows[p]["roe"]       = round(net / equity * 100, 2)
-                    if debt:  rows[p]["debt_ratio"] = round(debt / equity * 100, 2)
                     if shares:rows[p]["bps"]        = round(equity / shares, 2)
+                if (부채 := 야후재무.부채비율(bal_df, col, market)) is not None:
+                    rows[p]["debt_ratio"] = 부채
                 if total_assets:
                     rows[p]["total_assets"] = int(total_assets)
                     if net is not None: rows[p]["roa"] = round(net / total_assets * 100, 2)

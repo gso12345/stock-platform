@@ -113,6 +113,9 @@ _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "u
            "us_fin": ("US", "재무_한번", "재무_수명"), "kr_fin": ("KR", "재무_한번", "재무_수명"),
            "us_q": ("US", "호가_한번", "호가_수명"), "us_fh": ("US", "예상_한번", "예상_수명"),
            "etf_info": ("ETF", "정보_한번", "정보_수명"), "etf_fee": ("ETF", "보수_한번", "보수_수명")}
+#: 받는 동안·짓는 동안 잠깐 더 쓰는 메모리(MB) — 운영 크기의 자료로 잰 값에 여유를 조금 더했다(memory.has_headroom).
+#: 여기 없는 원천은 몇백 곳씩 나눠 받아 15MB 가 안 된다
+_원천_더쓸, 표_더쓸 = {"us_sec": 35}, 25
 #: 조금씩 자주 오는 원천은 이만큼 모인 뒤에 표를 새로 짓게 한다 — 스무 곳이 올 때마다(50초) 지으면 약한 서버가 표만 짓는다
 _모아짓기 = {"us_fh": 200}
 #: 1년 시세 원천 — 베타도 같이 받는다
@@ -320,8 +323,11 @@ def _원천_불러오기() -> None:
 
 
 def _원천_모음() -> dict:
-    """표를 지을 재료 — 원천마다의 표와, 줄마다의 지금 판(옛 판으로 받은 줄은 아직 안 물은 것으로 친다 — table.물은것)"""
-    return {**{k: _원천.get(k) for k in ("us_nv", *(칸 for 칸 in 원천들 if 칸 != "us_ko"))}, "줄판": _줄판들}
+    """표를 지을 재료 — 원천마다의 표와, 줄마다의 지금 판(옛 판으로 받은 줄은 아직 안 물은 것으로 친다 — table.물은것), 열쇠가 없어
+    안 받는 원천"""
+    from app.core.config import settings
+    return {**{k: _원천.get(k) for k in ("us_nv", *(칸 for 칸 in 원천들 if 칸 != "us_ko"))}, "줄판": _줄판들,
+            "끈것": () if settings.FINNHUB_API_KEY else ("us_fh",)}
 
 
 def _재무_안물을곳(표: 스크리닝표, 있던: dict) -> set:
@@ -562,7 +568,7 @@ def _일_맡기기(칸: str, 빈것만: bool = False) -> None:
     def 일():
         try:
             from app.core import memory
-            if not memory.has_headroom(f"스크리닝 원천({칸})"):
+            if not memory.has_headroom(f"스크리닝 원천({칸})", 더쓸mb=_원천_더쓸.get(칸, 15)):
                 return
             값 = _받기(칸, 빈것만)
             if 값:
@@ -598,7 +604,7 @@ def 원천_돌리기(빈것만: bool = False) -> None:
         표 = _표.get(시장)
         if 표 is not None and not _그사이_왔나(시장, 표):
             _원천_챙기기(시장, 빈것만)
-        elif (표 is not None or 시장 != "ETF") and memory.has_headroom(f"스크리닝 표({시장}) 미리 짓기"):
+        elif (표 is not None or 시장 != "ETF") and memory.has_headroom(f"스크리닝 표({시장}) 미리 짓기", 더쓸mb=표_더쓸):
             # 기다리는 사람이 없다 — 메모리가 빠듯하면 사람이 열 때 짓는다. ETF 표는 누가 ETF 탭을 연 뒤에만 짓는다
             _뒤에서_새로(시장, 빈것만)
 
@@ -841,7 +847,7 @@ def 표_짓게(시장: str) -> None:
     if not 원천_받기 or 시장 in _표 or 시장 not in ("KR", "US", "ETF"):
         return
     from app.core import memory
-    if memory.has_headroom(f"스크리닝 표({시장}) 짓기(퀀트 분포)"):
+    if memory.has_headroom(f"스크리닝 표({시장}) 짓기 — 퀀트 분포", 더쓸mb=표_더쓸):
         _뒤에서_새로(시장)
 
 

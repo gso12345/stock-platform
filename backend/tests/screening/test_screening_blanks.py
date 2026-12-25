@@ -141,7 +141,7 @@ class Test0_이하인_배수:
         assert 상세.get("per") is None and 상세.get("ev_ebitda") is None and 상세["roe"] == -20.0
         assert (상세["beta"], 상세["peg"]) == (0.9, None), "국내 종목의 베타(코스피)와 PEG 는 표의 것 — 스크리닝과 같은 값이 나온다"
         국내, 해외 = (표로_채운_지표({"beta": 0.3, "peg": 625.82}, 줄, m) for m in ("KR", "US"))
-        assert (국내["beta"], 국내["peg"]) == (0.9, None) and (해외["beta"], 해외["peg"]) == (0.3, 625.82)
+        assert (국내["beta"], 국내["peg"]) == (0.9, None) and (해외["beta"], 해외["peg"]) == (0.9, 625.82)
         assert 표로_채운_지표({"beta": 0.3}, {"peg_ratio": 1.2}, "KR") == {"beta": 0.3, "peg": 1.2}, "표에 베타가 아직 없으면 있던 것"
         assert "per" not in 국내
 
@@ -260,6 +260,25 @@ class Test해외_표:
         assert 둘다["forward_per"] == 5.0, "야후 것이 있으면 그것이 먼저다"
         assert self._표(us_fh={"QZQ": {"at": 1.0}}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음"
 
+    def test_예상_PER_이_없다고_적는_것은_핀허브에까지_물어본_뒤(self):
+        """야후 묶음 호가가 못 준 종목은 핀허브에 스무 곳씩 묻는다 — 차례가 안 온 종목 몇천 곳에 '추정 없음' 이라 적혀 있었다"""
+        야후만 = {"us_q": {"QZQ": {"eps": 1.0}}}
+        assert "forward_per" not in self._표(**야후만).보일줄("QZQ").get("why", {}), "아직 안 물었다"
+        assert self._표(**야후만, us_fh={"QZQ": {"at": 1.0}}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음"
+        원천 = {"us_q": 원천표("us_q", 야후만["us_q"])}
+        기초 = [{"symbol": "QZQ", "price": 10.0, "market_cap": 1000.0, "name_en": "Qzq Corp"}]
+        assert 만들기("US", 기초, [], {**원천, "끈것": ("us_fh",)}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음", \
+            "핀허브 열쇠가 없는 서버에서는 물을 곳이 더 없다"
+        우선주 = [{**기초[0], "name_en": "Qzq Corp 6.5% Preferred Stock"}]
+        assert 만들기("US", 우선주, [], 원천).보일줄("QZQ")["why"]["forward_per"] == "추정 없음", "우선주는 핀허브에 안 묻는다"
+
+    def test_핀허브_열쇠가_없으면_끈_원천으로_넘긴다(self, monkeypatch):
+        from app.core.config import settings
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "")
+        assert S._원천_모음()["끈것"] == ("us_fh",)
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "시험키")
+        assert S._원천_모음()["끈것"] == ()
+
     def test_옛_받는_법으로_받은_줄은_아직_안_물은_것(self):
         """새 칸(순부채 · 유동비율)을 받기 시작한 날, 다시 물을 때까지 해외 100~1,000위의 셋 중 둘이 '자료 없음' 이었다(운영)"""
         기초 = [{"symbol": s, "price": 10.0, "market_cap": 1000.0, "name_en": s} for s in ("OLD", "NEW")]
@@ -317,6 +336,12 @@ class TestETF_표:
         assert 표.보일줄("SPY")["expense_ratio"] == 0.0945, "야후 것이 먼저다(실제로 내는 보수)"
         assert 표.보일줄("BKLC")["why"]["expense_ratio"] == "자료 없음"
         assert "expense_ratio" not in 표.보일줄("NEWD").get("why", {}), "아직 안 물었다"
+
+    def test_총보수가_없다고_적는_것은_해외는_네이버에까지_국내는_한_번_물어본_뒤(self):
+        기초 = [{"symbol": "NEWD", "price": 50.0, "market": "ETF"}, {"symbol": "069500", "price": 4e4, "market": "KR"}]
+        표 = 만들기("ETF", 기초, [], {"etf_info": 원천표("etf_info", {s: {"dividend_yield": 1.0} for s in ("NEWD", "069500")})})
+        assert "expense_ratio" not in 표.보일줄("NEWD").get("why", {}), "야후가 안 줬을 뿐이다 — 네이버 차례가 남았다"
+        assert 표.보일줄("069500")["why"]["expense_ratio"] == "자료 없음"
 
     def test_네이버의_분배금_0_은_아직_못_센_것이기도_하다(self):
         표 = 만들기("ETF", [{"symbol": s, "price": 50.0, "market": "ETF"} for s in ("NEWD", "NODV")], [],

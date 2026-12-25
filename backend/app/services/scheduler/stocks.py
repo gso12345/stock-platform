@@ -117,7 +117,7 @@ async def _미국순위표_돌리기() -> None:
     """미국 순위표 한 회차(주기 갱신). 메모리 여유가 없어 건너뛰면 그것도
     관리자 화면 '해외 순위표' 줄에 남긴다 — 여유가 늘 모자라면 해외 순위가
     영영 안 서는데, 건너뛴 기록이 로그에만 있어 화면에서는 알 수 없었다."""
-    if not memory.has_headroom("미국 순위표"):
+    if not memory.has_headroom("미국 순위표(주기 갱신)", 더쓸mb=20):
         health.record_fail("해외 순위표", f"메모리 여유가 없어 건너뜀 "
                            f"({memory.rss_mb() or 0:.0f}MB / {memory.MEMORY_LIMIT_MB}MB)")
         return

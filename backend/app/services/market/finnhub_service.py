@@ -162,9 +162,8 @@ class FinnhubService:
         mc_millions = _sf(m.get("marketCapitalization"))
         ev_millions = _sf(m.get("enterpriseValue"))
         # '지금' 값이 먼저다 — 최근 12개월(TTM)·최근 분기(Quarterly), 없으면 지난 회계연도(Annual). 예전엔 거꾸로여서 엔비디아의
-        # PBR 이 28.8배(지난 회계연도 말의 것)로 나왔다. 같은 때 야후는 12.7배였다
-        빚비율 = 먼저("totalDebt/totalEquityQuarterly", "totalDebt/totalEquityAnnual",
-                   "longTermDebt/equityQuarterly", "longTermDebt/equityAnnual")
+        # PBR 이 28.8배(지난 회계연도 말의 것)로 나왔다. 같은 때 야후는 12.7배였다.
+        # 부채비율은 안 담는다 — 핀허브의 것은 '빌린 돈 ÷ 자본' 이라 스크리닝 표의 것(부채총계 ÷ 자본총계)과 뜻이 다르다
         result = {
             "per":            먼저("peBasicExclExtraTTM", "peTTM"),
             "forward_per":    _sf(m.get("forwardPE")),
@@ -183,8 +182,6 @@ class FinnhubService:
             "eps":            먼저("epsBasicExclExtraItemsTTM", "epsTTM"),
             "current_ratio":  먼저("currentRatioQuarterly", "currentRatioAnnual"),
             "quick_ratio":    먼저("quickRatioQuarterly", "quickRatioAnnual"),
-            # 핀허브는 배수(0.84)로 준다 — 다른 원천처럼 % 로. 그대로 내보내 애플의 부채비율이 '1%' 로 나왔다
-            "debt_ratio":     None if 빚비율 is None else round(빚비율 * 100, 2),
             "week52_high":    _sf(m.get("52WeekHigh")),
             "week52_low":     _sf(m.get("52WeekLow")),
             "dividend_yield": 먼저("currentDividendYieldTTM", "dividendYieldIndicatedAnnual"),
@@ -344,7 +341,6 @@ class FinnhubService:
             "eps":            metrics.get("eps"),
             "current_ratio":  metrics.get("current_ratio"),
             "quick_ratio":    metrics.get("quick_ratio"),
-            "debt_ratio":     metrics.get("debt_ratio"),
             "week52_high":    metrics.get("week52_high"),
             "week52_low":     metrics.get("week52_low"),
             "dividend_yield": metrics.get("dividend_yield"),

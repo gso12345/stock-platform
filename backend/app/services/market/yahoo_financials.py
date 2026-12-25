@@ -30,7 +30,8 @@ _손익 = ("Total Revenue", "Operating Revenue", "Cost Of Revenue", "Reconciled 
         "Net Income From Continuing Operation Net Minority Interest", "EBIT", "EBITDA", "Normalized EBITDA",
         "Diluted EPS", "Basic EPS", "Interest Expense", "Interest Expense Non Operating",
         "Total Expenses")                            # 총매출을 되살릴 때 쓴다(_모으기)
-_재무상태 = ("Stockholders Equity", "Common Stock Equity", "Total Debt", "Total Assets", "Cash And Cash Equivalents",
+_재무상태 = ("Stockholders Equity", "Common Stock Equity", "Total Equity Gross Minority Interest", "Total Debt",
+          "Total Liabilities Net Minority Interest", "Total Assets", "Cash And Cash Equivalents",
           "Cash Cash Equivalents And Short Term Investments", "Current Assets", "Current Liabilities", "Inventory")
 _현금흐름 = ("Operating Cash Flow", "Investing Cash Flow", "Financing Cash Flow", "Capital Expenditure",
           "Depreciation And Amortization", "Depreciation Amortization Depletion", "Free Cash Flow")
@@ -167,6 +168,27 @@ def 골라받기(야후기호: str, 항목들: "tuple[str, ...]") -> "dict[str, 
     (값, 돈)}}. 총매출을 되살리려면 영업수익·영업이익·총비용을 같이 고른다(_모으기). 재무제표가 없는 종목(펀드·우선주)은 빈 것,
     못 받으면 예외."""
     return _모으기(_시계열(야후기호, type=",".join(항목들), period1=_언제부터))
+
+
+def 부채비율(표: "재무표", 날: str, market: str = "") -> "float | None":
+    """부채총계 ÷ 자본총계(%) — 국내에서 말하는 그 부채비율. 스크리닝 표·퀀트와 같은 셈이다(국내는 남의 몫까지 든 자본총계, 해외는 주주
+    몫). 부채총계를 안 적는 회사는 자산총계 − 자본총계. 자본이 0 이하면(자본잠식) 없다.
+
+    예전엔 재무제표 탭만 '빌린 돈 ÷ 자본' 이라 삼성전자가 재무제표에서 2.8%, 스크리닝에서 28.9% 였다"""
+    def 값(*이름들: str) -> "float | None":
+        for 이름 in 이름들:
+            try:
+                if v := float(표.loc[이름, 날]):
+                    return v
+            except (KeyError, TypeError, ValueError):
+                continue
+        return None
+    주주몫, 자본총계 = 값("Common Stock Equity", "Stockholders Equity"), 값("Total Equity Gross Minority Interest")
+    자본 = (자본총계 or 주주몫) if market == "KR" else 주주몫
+    부채, 자산, 전체 = 값("Total Liabilities Net Minority Interest"), 값("Total Assets"), 자본총계 or 주주몫
+    if 부채 is None and 자산 is not None and 전체 is not None:
+        부채 = 자산 - 전체
+    return round(부채 / 자본 * 100, 2) if 부채 is not None and 자본 is not None and 자본 > 0 else None
 
 
 def 주식수(야후기호: str) -> "float | None":

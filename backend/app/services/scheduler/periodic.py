@@ -230,7 +230,7 @@ async def periodic_refresh():
                     loop.run_in_executor(None, refresh_us_news)]
             if market_hours.kr_session() != "closed":
                 jobs.append(refresh_kr_stocks())
-            if market_hours.us_session() != "closed" and memory.has_headroom("미국 전종목 갱신"):
+            if market_hours.us_session() != "closed" and memory.has_headroom("미국 S&P500 시세", 더쓸mb=25):
                 jobs.append(refresh_us_stocks())
             await asyncio.gather(*jobs, return_exceptions=True)
 
@@ -300,7 +300,7 @@ async def periodic_refresh():
         # 메모리 여유를 본다. 0.15 CPU · 512MB 서버에서 '미리 받아두면
         # 빠르다' 는 최적화가 프로세스를 죽인 적이 있다(위 시작 프리페치
         # 주석 참고) — 급하지 않은 일에 그 위험을 질 이유가 없다.
-        if counter % 30 == 0 and memory.has_headroom("배당 미리 채우기"):
+        if counter % 30 == 0 and memory.has_headroom("배당 미리 채우기", 더쓸mb=20):
             _spawn(배당_미리채우기(), "dividend-prefill")
 
         # 펀더멘털·재무제표 DB 갱신 (24시간 주기, 백그라운드)

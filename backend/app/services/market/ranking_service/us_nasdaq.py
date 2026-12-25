@@ -301,7 +301,7 @@ def 나스닥_챙기기() -> int:
         쉼 = min(나스닥_첫실패쉼, 나스닥_실패쉼) if _나스닥_실패수 <= 2 else 나스닥_실패쉼
         if us_state._나스닥_장 == 장 or time.time() - _나스닥_시도때 < 쉼:
             return 0
-        if not memory.has_headroom("해외 전종목"):
+        if not memory.has_headroom("해외 전종목(나스닥 목록)", 더쓸mb=25):
             return 0
         _나스닥_시도때, _나스닥_실패수 = time.time(), _나스닥_실패수 + 1       # 다 받으면 아래에서 0 으로
         try:

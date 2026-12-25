@@ -144,7 +144,7 @@ async def refresh_us_rows(sweep: int | None = None) -> int:
             # 쉬지 않고 돌면 그 사이에 한도를 넘어 프로세스가 죽는다.
             # 죽으면 담아 둔 것까지 다 잃으므로, 받은 데까지로 표를 만들고
             # 멈추는 쪽이 낫다 — 커서는 남으니 다음 회차가 이어서 훑는다.
-            if i and not memory.has_headroom("미국 시세 묶음"):
+            if i and not memory.has_headroom("미국 순위표(시세 묶음)", 더쓸mb=15):
                 if not 빠진것:
                     us_state._us_cursor = (시작 + i) % len(전체)
                 log.info("메모리 여유 부족 — %d개까지만 훑고 멈춥니다", i)

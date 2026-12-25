@@ -79,8 +79,10 @@ def _시세칸(둠: _둠, idx: pd.Index, 가격: pd.Series, 시세: pd.DataFrame
         return [_수(df, 칸, idx) for df in (*앞선, 시세)]
     for 칸 in ("return_1m", "return_3m", "return_1y", "rsi", "beta", *시세만칸):
         둠(칸, *값들(칸))
-    for 칸, 견준칸 in (("high_52w", "pct_from_52w_high"), ("low_52w", "pct_from_52w_low")):
+    for 칸, 견준칸, 넘음 in (("high_52w", "pct_from_52w_high", 가격.gt), ("low_52w", "pct_from_52w_low", 가격.lt)):
+        # 고저는 하루에 한 번 받는다 — 그사이 시세가 넘어섰으면 지금 시세가 새 고가·저가다
         끝값 = _먼저(idx, *값들(칸))
+        끝값 = 끝값.where(~넘음(끝값), 가격)
         둠(칸, 끝값)
         둠(견준칸, ((가격 / 끝값.where(끝값 > 0) - 1) * 100).round(2))
     if 시세 is None or "days" not in 시세.columns:
@@ -247,24 +249,33 @@ def PEG(칸들: dict, idx: pd.Index) -> pd.Series:
         _나눔(per.where(per > 0), 칸들.get(칸)) if per is not None else None for 칸 in ("eps_cagr_3y", "forward_eps_growth")))
 
 
-#: 시장 → (무엇을 물었나, 어느 원천에, 종목별 야후 줄의 요약(info)도 물은 것으로 치나). 요약이 왔어도 총보수는 안 들었을 수 있다
+#: 시장 → (무엇을 물었나, 어느 원천에 차례로, 종목별 야후 줄의 요약(info)도 첫 원천에 물은 것으로 치나). 요약이 왔어도 총보수는 안
+#: 들었을 수 있다. 원천이 둘이면 앞의 것이 못 준 종목만 뒤의 것에 묻는다 — 뒤의 것까지 물어야 '없다' 고 적는다
 _물은곳 = {"KR": ((물은재무, ("kr_fin",), True), (물은예상, ("kr_naver",), True)),
         "US": ((물은재무, ("us_fin",), True), (물은예상, ("us_q", "us_fh"), True)),
         "ETF": ((물은정보, ("etf_info",), True), (물은보수, ("etf_info", "etf_fee"), False))}
 
 
-def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict) -> pd.Series:
+def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict, 뒤에안묻는: np.ndarray | None = None) -> pd.Series:
     """종목마다 무엇을 물어봤나(물은재무·물은예상·물은정보·물은보수를 더한 수) — 빈 칸이 '자료 없음' 인지 '아직 안 물음' 인지 가른다
     (blanks). 종목별 야후 줄은 요약(info)이 온 것만 물은 것으로 친다. 옛 받는 법(판)으로 받은 줄도 안 물은 것이다 — 새 칸을 받기
-    시작한 날 다시 물을 때까지 몇천 곳의 순부채·유동비율이 '자료 없음' 이었다(운영)"""
-    판들 = 원천.get("줄판") or {}
+    시작한 날 다시 물을 때까지 몇천 곳의 순부채·유동비율이 '자료 없음' 이었다(운영).
+
+    뒤에안묻는 — 두 번째 원천(핀허브 예상 PER · 네이버 해외 ETF 총보수)에는 묻지 않는 종목인가: 우선주·워런트, 국내 ETF. 그 원천을 아예 안
+    쓰는 때(열쇠가 없다 — 원천의 '끈것')와 함께, 첫 원천에 물은 것으로 끝이다"""
+    판들, 끈것 = 원천.get("줄판") or {}, 원천.get("끈것") or ()
     요약 = _수(풍, "info_at", idx)
-    요약 = np.zeros(len(idx), dtype=bool) if 요약 is None else 요약.notna().to_numpy()
+    안물음 = np.zeros(len(idx), dtype=bool)
+    요약 = 안물음 if 요약 is None else 요약.notna().to_numpy()
+
+    def 물었나(원: str) -> np.ndarray:
+        if (df := 원천.get(원)) is None:
+            return 안물음
+        return idx.isin(df.index[df["v"] == 판들[원]] if 원 in 판들 and "v" in df.columns else df.index)
     합 = np.zeros(len(idx))
-    for 무엇, 원들, 요약도 in _물은곳.get(시장, ()):
-        물음 = 요약 if 요약도 else np.zeros(len(idx), dtype=bool)
-        for 원 in 원들:
-            if (df := 원천.get(원)) is not None:
-                물음 = 물음 | idx.isin(df.index[df["v"] == 판들[원]] if 원 in 판들 and "v" in df.columns else df.index)
+    for 무엇, (첫, *뒤), 요약도 in _물은곳.get(시장, ()):
+        물음 = 물었나(첫) | (요약 if 요약도 else 안물음)
+        for 원 in 뒤:
+            물음 = 물었나(원) | (물음 & (np.ones(len(idx), dtype=bool) if 원 in 끈것 else 안물음 if 뒤에안묻는 is None else 뒤에안묻는))
         합 = 합 + np.where(물음, float(무엇), 0.0)
     return pd.Series(합, index=idx)

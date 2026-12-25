@@ -297,7 +297,7 @@ class Test두_탭:
         해 = 재무["annual"][-1]
         assert 해["revenue"] == int(1000 * 1.3 * 1e6) and 해["gross_profit"] == 해["revenue"] - int(600 * 1.3 * 1e6)
         assert 해["operating_cf"] == int(180 * 1.3 * 1e6) and 해["free_cf"] == 해["operating_cf"] + 해["capex"]
-        assert 해["debt_ratio"] == 37.5 and 해["roe"] == 18.75
+        assert 해["debt_ratio"] == 추이["annual"][-1]["debt_ratio"] == 87.5 and 해["roe"] == 18.75
 
         해 = 추이["annual"][-1]
         assert 해["period"] == "2025-12-31" and 해["revenue"] == 재무["annual"][-1]["revenue"]

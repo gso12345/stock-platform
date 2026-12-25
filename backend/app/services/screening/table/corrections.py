@@ -11,7 +11,7 @@ from app.services.market import share_counts as 주식수
 from app.services.market.foreign_cap import 국내_ADR
 
 from .cells import _글자, _먼저, _목록, _수
-from .columns import 물음칸, 성장칸, 흐름해수
+from .columns import 물음칸, 성장칸, 최근칸, 흐름해수
 
 #: 1년 배당이 시세의 이만큼을 넘으면 안 쓴다 — 주식을 합치기 전의 값이거나 다른 돈이거나 특별 배당이다(GMEX 760%)
 배당_한도 = 0.5
@@ -98,18 +98,30 @@ def _형제_SEC(sec: pd.DataFrame, 기: pd.DataFrame, 풍: pd.DataFrame, idx: pd
     return pd.concat([sec, 덧])
 
 #: 국내 회사 ADR 목록(국내_ADR — SK하이닉스 SKHY → 000660)은 foreign_cap 에 있다(대시보드 해외 순위도 쓴다)
-#: 원주 줄에서 그대로 가져오는 칸 — 비율이라 돈 단위·주식 수와 상관없다
-_원주_비율칸 = ("per", "forward_per", "pbr", "ps_ratio", "peg_ratio", "ev_ebitda", "roe", "roa", "operating_margin",
-            "profit_margin", "dividend_yield", "debt_ratio", "current_ratio", "rev_cagr_3y", "eps_cagr_3y",
-            "forward_eps_growth", "_rev_yoy", "_ni_yoy", "_op_yoy")
+#: 원주 줄에서 그대로 가져오는 칸 — 회사의 비율이라 돈 단위·주식 수·시세와 상관없다
+_원주_비율칸 = ("roe", "roa", "operating_margin", "profit_margin", "debt_ratio", "current_ratio", "rev_cagr_3y", "eps_cagr_3y",
+            "forward_eps_growth", "_rev_yoy", "_ni_yoy", "_op_yoy", 최근칸)
+#: 시세로 나눈 배수 — ADR 이 원주보다 비싸게 팔리는 만큼 곱한다(배당수익률은 나눈다)
+_원주_배수칸 = ("per", "forward_per", "pbr", "ps_ratio", "peg_ratio")
 _원주_돈칸 = ("revenue", "earnings", "fcf", "net_debt")
-_원주_주당칸 = ("eps", "forward_eps", "dividend_rate")
+_원주_주당칸 = ("eps", "forward_eps")
+#: ADR 시세가 원주의 이만큼(배)을 벗어나면 시세나 환율이 묵은 것으로 보고 안 맞춘다
+_원주_배한도 = 3.0
+
+
+def _원주보다_몇배(가격, 원주가격, 원화: float | None, 비율: float) -> float:
+    """ADR 시세 ÷ (원주 시세를 달러로 바꾼 ADR 1주의 몫). 모르면 1"""
+    if 원화 is None or not 원주가격 or 가격 is None or not 가격 > 0:
+        return 1.0
+    배 = float(가격) / (원주가격 * 원화 * 비율)
+    return 배 if 1 / _원주_배한도 < 배 < _원주_배한도 else 1.0
 
 
 def _국내원주로(칸들: dict, idx: pd.Index, 원주줄들: dict, 환율표: pd.DataFrame | None) -> None:
     """국내 회사 ADR(SEC 공시가 아직 없다)의 빈 칸을 국내 원주 줄로 — 사용자: "스크리닝 지표가 아예 안나오는 종목이
-    있어(… SK하이닉스 ADR …)". 비율(PER·PBR·ROE …)은 그대로, 원화 금액은 지금 환율로 달러로, 주당 값은 ADR 1주로.
-    원화 환율을 모르면 비율만"""
+    있어(… SK하이닉스 ADR …)". ROE 같은 회사의 비율은 그대로, 원화 금액은 지금 환율로 달러로, 주당 값은 ADR 1주로.
+    PER·PBR 처럼 시세로 나눈 배수는 ADR 이 원주보다 비싼 만큼 곱한다 — SK하이닉스 ADR 은 서울보다 41% 비싸게 팔려, 원주의 PBR 2.71 을
+    그대로 적으면 종목 화면(야후 3.81)과 달랐다. 원화 환율을 모르면 비율과 배수만 그대로"""
     원화 = None
     if 환율표 is not None and "usd" in 환율표.columns and "KRW" in 환율표.index:
         v = pd.to_numeric(환율표["usd"], errors="coerce").get("KRW")
@@ -122,23 +134,36 @@ def _국내원주로(칸들: dict, idx: pd.Index, 원주줄들: dict, 환율표:
             칸들[이름] = 칸들[이름].astype(object)
         return 칸들[이름]
 
-    def 넣기(이름: str, 값, 글: bool = False) -> None:
+    def 넣기(이름: str, 값, 글: bool = False, 덮기: bool = False) -> None:
         if 값 is None or (isinstance(값, float) and not math.isfinite(값)):
             return
         s = 칸(이름, 글)
-        if pd.isna(s.get(adr)):
+        if 덮기 or pd.isna(s.get(adr)):
             s.at[adr] = 값
 
     for adr, 줄 in 원주줄들.items():
         if adr not in idx or adr not in 국내_ADR or not 줄:
             continue
         비율 = 국내_ADR[adr][1]
+        배 = _원주보다_몇배(칸들["price"].get(adr) if "price" in 칸들 else None, 줄.get("price"), 원화, 비율)
         for 이름 in _원주_비율칸:
             넣기(이름, 줄.get(이름))
+        for 이름 in _원주_배수칸:
+            v = 줄.get(이름)
+            넣기(이름, None if v is None else round(v * 배, 2))
+        # EV = 시가총액 + 순부채 — 비싼 만큼 커지는 것은 시가총액뿐이다
+        배수, 시총, 순부채 = (줄.get(k) for k in ("ev_ebitda", "market_cap", "net_debt"))
+        if 배수 is not None:
+            회사값 = (시총 or 0) + (순부채 or 0)
+            넣기("ev_ebitda", round(배수 * ((시총 * 배 + (순부채 or 0)) / 회사값 if 시총 and 회사값 > 0 else 배), 2))
         for 이름 in ("sector", "industry"):
             넣기(이름, 줄.get(이름), 글=True)
+        # 배당 — 야후는 이 ADR 의 배당을 원화로 적어 수익률이 0.02% 로 온다. 원주의 것으로 덮는다
+        배당률 = 줄.get("dividend_yield")
+        넣기("dividend_yield", None if 배당률 is None else round(배당률 / 배, 2), 덮기=원화 is not None)
         if 원화 is None:
             continue
+        넣기("dividend_rate", None if (v := 줄.get("dividend_rate")) is None else round(v * 원화 * 비율, 4), 덮기=True)
         for 이름 in _원주_돈칸:
             v = 줄.get(이름)
             넣기(이름, None if v is None else round(v * 원화, 2))

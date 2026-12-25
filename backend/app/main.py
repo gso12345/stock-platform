@@ -910,9 +910,11 @@ def root():
 
 @app.get("/health")
 def health():
-    # 야후 요약(실적 예상치·ETF 배당)이 되는지 밖에서 본다 — 서버 안에서만 보이던 막힘이라 배포 뒤 확인할 길이 없었다
+    # 야후 요약(실적 예상치·ETF 배당)이 되는지, 뒤에서 도는 자료 받기가 메모리 때문에 멈춰 있지 않은지 밖에서 본다 — 둘 다
+    # 서버 안에서만 보이던 막힘이라 배포 뒤 확인할 길이 없었다(스크리닝 원천이 여섯 시간 멈춘 것도 값이 안 차는 것으로만 알았다)
+    from app.core import memory
     from app.services.market import yahoo_crumb as 야후열쇠
-    return {"status": "healthy", "yahoo": 야후열쇠.상태()}
+    return {"status": "healthy", "yahoo": 야후열쇠.상태(), "jobs": memory.일_상태()}
 
 
 @app.get("/health/db")

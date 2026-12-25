@@ -142,7 +142,7 @@ def 해외_전종목_깔기() -> bool:
     with _전종목_잠금:
         if _전종목_읽음 or time.monotonic() - _전종목_실패때[0] < _DB_다시읽기_초:
             return False
-        if not memory.has_headroom("해외 전종목 표 깔기"):
+        if not memory.has_headroom("해외 전종목(남긴 표 깔기)", 더쓸mb=15):
             return False
         try:
             from app.db.database import SessionLocal

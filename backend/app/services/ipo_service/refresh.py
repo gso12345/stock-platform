@@ -129,7 +129,7 @@ def _뒤에서_받기() -> bool:
         return False
     try:
         from app.core import memory
-        if not memory.has_headroom("공모주 자료"):
+        if not memory.has_headroom("공모주 자료", 더쓸mb=20):
             return False
     except Exception:
         pass

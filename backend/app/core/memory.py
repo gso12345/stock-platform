@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+import time
 
 log = logging.getLogger(__name__)
 
 # 인스턴스 메모리 한도(MB). Render 무료 플랜 기준이며 환경변수로 조정한다.
 MEMORY_LIMIT_MB = int(os.getenv("MEMORY_LIMIT_MB", 512))
-# 이 비율을 넘으면 무거운 작업을 건너뛴다
+# 이 비율을 넘으면 무거운 작업을 건너뛴다 — 얼마나 더 쓰는지 안 적은 일
 HEAVY_WORK_THRESHOLD = float(os.getenv("MEMORY_HEAVY_THRESHOLD", 0.75))
+# 잠깐 더 쓰는 몫을 적은 일(has_headroom 의 더쓸mb)은 '지금 쓰는 것 + 그 몫' 이 이 비율 아래면 한다.
+# 나머지 10%(51MB)는 그동안 들어오는 요청이 쓸 자리다
+WORK_CEILING = float(os.getenv("MEMORY_WORK_CEILING", 0.9))
 
 
 # ── 힙을 여러 개로 나누지 않게 막는다 ────────────────────────
@@ -109,8 +114,19 @@ _MAX_SAMPLES = 48          # 5분 간격이면 4시간치
 _samples: list[tuple[float, float]] = []      # (기록 시각, RSS MB)
 
 
+def _지난응답_치우기() -> None:
+    """시간이 지난 응답을 캐시에서 버린다(cache.만료_치우기) — 정리에 실패해도 하던 일은 이어 간다"""
+    try:
+        from app.core.cache import cache
+        cache.만료_치우기()
+    except Exception as e:
+        log.debug("지난 응답 치우기 실패: %s", type(e).__name__)
+
+
 def record_sample():
     """주기 작업이 부른다. /proc 한 줄 읽는 게 전부라 사실상 공짜다."""
+    # 시간이 지난 응답부터 버린다 — 그래야 바로 아래 정리가 그 자리까지 돌려준다
+    _지난응답_치우기()
     # 해제했지만 OS 에 안 돌려준 메모리를 먼저 돌려주고, 그다음에 잰다.
     #
     # 예전에는 순서가 반대였다. 그래서 추이 그래프가 전부 '정리 전' 값이었고,
@@ -124,8 +140,7 @@ def record_sample():
     mb = rss_mb()
     if mb is None:
         return
-    import time as _t
-    _samples.append((_t.time(), round(mb, 1)))
+    _samples.append((time.time(), round(mb, 1)))
     if len(_samples) > _MAX_SAMPLES:
         del _samples[0]
     _추적_표본()
@@ -339,15 +354,18 @@ def trim_if_tight() -> dict | None:
 
     돌려주는 값은 실제로 정리했을 때만 있다 — 부르는 쪽이 '했는지' 를
     알 수 있어야 화면에 남길지 판단할 수 있다."""
-    global _last_trim, _last_trim_at
     비율 = usage_ratio()
-    if 비율 is None or 비율 < TRIM_THRESHOLD:
-        return None
-    import time as _t
-    지금 = _t.time()
+    return None if 비율 is None or 비율 < TRIM_THRESHOLD else _바로_정리(비율)
+
+
+def _바로_정리(비율: float) -> dict | None:
+    """시간이 지난 응답을 버리고, 놓았는데 OS 에 안 돌려준 메모리를 돌려준다. _TRIM_MIN_INTERVAL_SEC 에 한 번만"""
+    global _last_trim, _last_trim_at
+    지금 = time.time()
     if 지금 - _last_trim_at < _TRIM_MIN_INTERVAL_SEC:
         return None
     _last_trim_at = 지금
+    _지난응답_치우기()
     결과 = trim_native(label=f"여유 부족({비율:.0%}) 즉시 정리")
     if 결과:
         _last_trim = 결과
@@ -463,24 +481,68 @@ def data_stores() -> list[dict]:
     return sorted(rows, key=lambda r: -r["bytes"])
 
 
-def has_headroom(label: str = "작업") -> bool:
-    """무거운 작업을 시작해도 되는지.
+# ── 뒤에서 도는 일을 시작해도 되나 ───────────────────────────
+#
+# 예전에는 모든 일을 75%(384MB) 한 줄로 막았다. 그런데 이 서버는 사람이 좀 쓰면 평소에도 그 위에 있어서, 막힌 채로 몇 시간이
+# 갔다 — 운영에서 스크리닝 원천·공모주 목록이 여섯 시간 넘게 하나도 안 채워졌고, 그것이 로그에만 남아 밖에서는 알 수 없었다.
+# 운영 크기의 자료로 재 보니 일마다 잠깐 더 쓰는 것은 많아야 27MB 다(미국 SEC 재무 전부. 나스닥 목록 19MB, 스크리닝 표 22MB,
+# 13F 공시 한 건 15MB, 미국 시세 1,500종목 12MB). 128MB 를 비워 둘 까닭이 없었다.
+#
+# 그래서 일마다 더 쓸 몫을 적고, 그만큼 더 써도 천장(WORK_CEILING) 아래인지로 본다. 여러 일이 한꺼번에 시작하면 저마다
+# '나 하나는 괜찮다' 고 보므로, 방금 시작한 다른 일이 곧 쓸 몫도 셈에 넣는다. 이름이 괄호 앞까지 같은 일(스크리닝 원천(us_q) ·
+# 스크리닝 원천(us_px))은 한 줄로 서서 하나씩 도니 몫을 겹쳐 세지 않는다.
+_곧쓸초 = 30.0
+_곧쓸것: dict[str, tuple[float, float]] = {}       # 일 → (시작한 때, 더 쓸 MB)
+_자리잠금 = threading.Lock()
+#: 뒤에서 도는 일을 몇 번 시작했고 몇 번 건너뛰었나 — /health 와 관리자 화면에 남긴다
+_일기록: dict = {"started": 0, "skipped": 0, "last": None, "at": None}
+_일이름 = "뒤에서 도는 일(메모리 여유)"
+
+
+def _자리있나(비율: float, label: str, 더쓸mb: float | None) -> bool:
+    if 더쓸mb is None:
+        return 비율 < HEAVY_WORK_THRESHOLD
+    일, 지금 = label.split("(")[0].strip(), time.time()
+    with _자리잠금:
+        남의몫 = sum(mb for k, (때, mb) in _곧쓸것.items() if k != 일 and 지금 - 때 < _곧쓸초)
+        있나 = 비율 + (더쓸mb + 남의몫) / MEMORY_LIMIT_MB < WORK_CEILING
+        if 있나:
+            _곧쓸것[일] = (지금, 더쓸mb)
+    return 있나
+
+
+def has_headroom(label: str = "작업", 더쓸mb: float | None = None) -> bool:
+    """뒤에서 도는 일을 시작해도 되는지.
+
+    더쓸mb — 그 일이 도는 동안 잠깐 더 쓰는 메모리(잰 값). 안 적으면 얼마나 쓸지 모르는 무거운 일로 보고
+    HEAVY_WORK_THRESHOLD 로 막는다.
 
     측정할 수 없는 환경(로컬 등)에서는 막지 않는다 — 알 수 없다는 이유로
     기능을 끄면 개발이 불편해진다."""
     r = usage_ratio()
     if r is None:
         return True
-    if r >= HEAVY_WORK_THRESHOLD:
+    됨 = _자리있나(r, label, 더쓸mb)
+    if not 됨 and _바로_정리(r):
         # 막기 전에 한 번 털어 본다. 붙들고만 있던 몫이 크면 이것만으로
         # 여유가 생겨, 굳이 갱신을 거를 이유가 없어진다.
         # (프로덕션에서 한 번에 74.7MB 를 돌려받은 적이 있다)
-        if trim_if_tight():
-            r = usage_ratio() or r
-    if r >= HEAVY_WORK_THRESHOLD:
-        log.warning(
-            f"메모리 여유 부족으로 {label} 건너뜀 "
-            f"({rss_mb():.0f}MB / {MEMORY_LIMIT_MB}MB, {r:.0%})"
-        )
-        return False
-    return True
+        r = usage_ratio() or r
+        됨 = _자리있나(r, label, 더쓸mb)
+    from app.core import health
+    if 됨:
+        _일기록["started"] += 1
+        health.record_ok(_일이름, None, f"마지막: {label}")
+        return True
+    _일기록.update(skipped=_일기록["skipped"] + 1, last=label, at=time.time())
+    글 = f"메모리 여유 부족으로 {label} 건너뜀 ({r * MEMORY_LIMIT_MB:.0f}MB / {MEMORY_LIMIT_MB}MB, {r:.0%})"
+    log.warning(글)
+    health.record_fail(_일이름, 글)
+    return False
+
+
+def 일_상태() -> dict:
+    """뒤에서 도는 일이 메모리 때문에 멈춰 있나 — 밖에서 본다(/health). 얼마나 쓰는지는 관리자 화면에서만"""
+    때 = _일기록["at"]
+    return {"started": _일기록["started"], "skipped": _일기록["skipped"], "last": _일기록["last"],
+            "ago": None if 때 is None else round(time.time() - 때)}

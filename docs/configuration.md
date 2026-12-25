@@ -70,7 +70,8 @@ SELF_PING_SEC=0
 | 이름 | 기본값 | 뜻 |
 |---|---|---|
 | `MEMORY_LIMIT_MB` | 512 | 서버의 메모리 한도(MB) |
-| `MEMORY_HEAVY_THRESHOLD` | 0.75 | 이 비율을 넘으면 무거운 일을 건너뜁니다 |
+| `MEMORY_WORK_CEILING` | 0.9 | 뒤에서 도는 일(자료 받기·표 짓기)은 지금 쓰는 메모리에 그 일이 더 쓸 몫을 더해 이 비율 아래일 때만 합니다 |
+| `MEMORY_HEAVY_THRESHOLD` | 0.75 | 얼마나 더 쓸지 모르는 무거운 일은 이 비율을 넘으면 건너뜁니다 |
 | `MEMORY_TRIM_THRESHOLD` · `MEMORY_TRIM_MIN_INTERVAL` | 0.85 · 30초 | 이 비율을 넘으면 메모리를 정리합니다 |
 | `MAX_CACHE_BYTES` | 80MB | 응답 캐시의 상한 |
 | `CACHE_COMPRESS_OVER` | 256KB | 이보다 큰 값은 눌러서 둡니다 |

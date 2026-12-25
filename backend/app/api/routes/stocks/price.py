@@ -16,7 +16,7 @@ from app.core import single_flight as 겹침
 from app.core.cache import cache
 from app.core.config import settings
 from app.services.demo_data import get_demo_ohlcv
-from app.services.fundamentals.fundamentals_service import 재무열쇠, 지표열쇠
+from app.services.fundamentals.fundamentals_service import 배수_화면용, 재무열쇠, 지표열쇠
 from app.services.market.finnhub_service import finnhub_service
 from app.services.market.kis_service import kis_service
 from app.services.market.yf_service import yf_service
@@ -246,8 +246,13 @@ async def get_stock_detail(request: Request, market: Literal["KR","US","ETF"], s
         지난 = cache.get_stale(f"price:{symbol}")
         지난 = 지난 if 지난 and 지난.get("price") and not 지난.get("_demo") else None
         if (답 := 예산_쓰기(request, "detail", 지난)) is not None:
-            return _한글이름(market, symbol, 표로_채운_상세(market, symbol, 답))
-    return _한글이름(market, symbol, 표로_채운_상세(market, symbol, await _상세(market, symbol)))
+            return _보낼상세(market, symbol, 답)
+    return _보낼상세(market, symbol, await _상세(market, symbol))
+
+
+def _보낼상세(market: str, symbol: str, d: dict) -> dict:
+    """받은 상세 → 화면에 보낼 것: 스크리닝 표와 잇고, 0 이하인 배수를 비우고, 이름을 한글로"""
+    return _한글이름(market, symbol, 배수_화면용(표로_채운_상세(market, symbol, d)))
 
 
 def _한글이름(market: str, symbol: str, d: dict) -> dict:
@@ -273,15 +278,6 @@ def _상세_바깥필요(market: str, symbol: str) -> bool:
     return not (지난 and 지난.get("price") and not 지난.get("_demo"))
 
 
-#: 종목 상세 칸 → 스크리닝 표 칸. 상세의 원천(네이버·Finnhub·야후 캐시)이 비운 칸만 표의 값으로 채운다.
-#: 시가총액은 따로 — 표의 주식 수 × 지금 시세로 낸다(표의 시가총액은 표를 지은 때의 시세다)
-_상세_표칸 = {
-    "per": "per", "pbr": "pbr", "eps": "eps", "forward_per": "forward_per",
-    "forward_eps": "forward_eps", "psr": "ps_ratio", "peg": "peg_ratio", "ev_ebitda": "ev_ebitda",
-    "roe": "roe", "roa": "roa", "op_margin": "operating_margin", "net_margin": "profit_margin",
-    "debt_ratio": "debt_ratio", "current_ratio": "current_ratio", "dividend_yield": "dividend_yield",
-    "week52_high": "high_52w", "week52_low": "low_52w", "beta": "beta",
-}
 #: 0 이 '모른다' 인 칸(PER 0 · 52주 고점 0 인 회사는 없다). 배당수익률·ROE 의 0 은 값이다
 _상세_0은모름 = frozenset({"per", "pbr", "psr", "week52_high", "week52_low"})
 #: 이름표는 표의 것을 쓴다 — 같은 회사가 스크리닝에선 '반도체', 상세에선 영문 'Semiconductors' 로 갈렸다
@@ -289,11 +285,11 @@ _상세_이름칸 = ("sector", "industry")
 
 
 def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
-    """종목 상세의 빈 칸을 스크리닝 표의 그 종목 줄로 — 사용자: "메뉴마다 연동좀해줘 같은회사 같은지표 데이터여도
+    """종목 상세에 스크리닝 표의 그 종목 줄을 — 사용자: "메뉴마다 연동좀해줘 같은회사 같은지표 데이터여도
     어떤 메뉴에는 나오는데 어떤 메뉴에는 아예 안나와". 상세는 자기 원천만 봐서, 그게 막히면 스크리닝·관심종목에 다
     있는 시가총액·52주·배당수익률·업종이 상세에서만 비었다.
-      · 숫자는 빈 칸만 채운다(상세의 원천이 준 값이 먼저다). 적자 회사의 0 이하인 배수는 채우지 않는다
-      · 국내 종목의 베타·PEG 는 표의 것(국내_표의_지표)
+      · 지표는 투자지표와 같은 규칙으로 잇는다(fundamentals_service.표로_채운_지표) — 원천마다 뜻이 갈리는 칸은 표의 것을
+        지금 시세로 맞춰 먼저 쓰고, 나머지는 빈 칸만 채운다
       · 시가총액은 표와 3배 넘게 어긋나면 표의 주식 수 × 지금 시세 — 야후가 TSMC 를 대만 달러로 주는 따위(표가 달러로
         바로잡는다, foreign_cap)와 단위가 다른 원천을 걸러 메뉴끼리 같은 값이 되게
       · 업종·산업은 표의 이름(한글)
@@ -304,12 +300,12 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
     # 시장 주소를 아예 안 봤고, 국내 ETF(KR 주소)는 주식 표에 없어 빈손이었다. 상세의 원천(네이버 종목·야후 시세)은
     # ETF 시가총액을 안 줘 0 이 그대로 나갔다(사용자: "ETF 시가총액 0으로 나와"). 해외 ETF 를 US 주소로 열어도
     # (예전에 담은 보유·관심종목) 주식 표에 없으니 ETF 표로 — 운영에서 ETF/SPY 는 나오고 US/SPY 만 비었다
-    코드 = symbol.split(".")[0]
+    코드, 갈래 = symbol.split(".")[0], market
     try:
         from app.services.screening.service import 한종목
         줄 = 한종목(market, symbol) if market != "ETF" else None
         if not 줄:
-            줄 = 한종목("ETF", 코드 if re.fullmatch(r"[0-9A-Z]{6}", 코드) and 코드[:1].isdigit() else symbol)
+            줄, 갈래 = 한종목("ETF", 코드 if re.fullmatch(r"[0-9A-Z]{6}", 코드) and 코드[:1].isdigit() else symbol), "ETF"
     except Exception:
         줄 = None
     if not 줄:
@@ -317,16 +313,9 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
             # 모르는 것은 0 이 아니라 빈칸 — 화면이 '0' 대신 '—' 를 적는다(받은 dict 는 캐시의 것일 수 있어 새로)
             d = {**d, "market_cap": None}
         return d
-    from app.services.fundamentals.fundamentals_service import 국내_표의_지표
-    from app.services.screening.table import 배수_가림
-    줄, out = 배수_가림(줄), dict(d)
-    if market == "KR":
-        out |= 국내_표의_지표(줄)
-    for 상세칸, 표칸 in _상세_표칸.items():
-        v = 줄.get(표칸)
-        지금 = out.get(상세칸)
-        if v is not None and (지금 is None or 지금 == "" or (상세칸 in _상세_0은모름 and not 지금)):
-            out[상세칸] = v
+    from app.services.fundamentals.fundamentals_service import 표로_채운_지표
+    아는것 = {k: v for k, v in d.items() if v is not None and v != "" and (v or k not in _상세_0은모름)}
+    out = {**d, **표로_채운_지표(아는것, 줄, 갈래, d["price"]), "market_cap": d.get("market_cap")}
     for 칸 in _상세_이름칸:
         if 줄.get(칸):
             out[칸] = 줄[칸]
@@ -345,21 +334,6 @@ def 표로_채운_상세(market: str, symbol: str, d: dict) -> dict:
     if out.get("market_cap") == 0:
         out["market_cap"] = None                 # 모르는 것은 0 이 아니라 빈칸
     return out
-
-
-def _표의_지금배수(market: str, symbol: str) -> dict:
-    """야후 지표를 아직 못 받은 종목 — 스크리닝 표에서 **지금 시세로 나눈** PBR·배당수익률을 먼저 가져온다. Finnhub 의 것은 지난
-    분기·회계연도 말의 시세로 나눈 값이다. 표가 최근 1년 실적으로 낸 줄이면 PER·EPS·PSR 도 — Finnhub 은 회사 전체의 시가총액을
-    상장사 몫의 순이익으로 나눠 인터랙티브브로커스가 118배였다(스크리닝 31배). 지난 회계연도로 낸 줄이면 Finnhub 이 더 새것이다"""
-    try:
-        from app.services.screening.service import 한종목
-        from app.services.screening.table import 최근칸
-        줄 = 한종목(market, symbol) or {}
-    except Exception:
-        return {}
-    칸들 = {"pbr": "pbr", "dividend_yield": "dividend_yield",
-          **({"per": "per", "eps": "eps", "psr": "ps_ratio"} if 줄.get(최근칸) else {})}
-    return {k: 줄[표칸] for k, 표칸 in 칸들.items() if 줄.get(표칸) is not None}
 
 
 async def _상세(market: str, symbol: str) -> dict:
@@ -441,7 +415,7 @@ async def _상세(market: str, symbol: str) -> dict:
             "per", "eps", "pbr", "bps",
             "forward_per", "peg", "ev_ebitda", "ev_revenue", "enterprise_value",
             "psr", "forward_eps", "roe", "roa", "gross_margin", "op_margin",
-            "net_margin", "debt_ratio", "current_ratio", "quick_ratio",
+            "net_margin", "current_ratio", "quick_ratio",
             "beta", "payout_ratio", "sector", "industry", "description",
         )
         fund_ck = 지표열쇠(symbol, "KR")
@@ -570,7 +544,7 @@ async def _상세(market: str, symbol: str) -> dict:
                         "forward_per", "peg", "ev_ebitda", "ev_revenue",
                         "enterprise_value", "psr", "forward_eps",
                         "gross_margin", "op_margin", "net_margin",
-                        "roe", "roa", "debt_ratio", "current_ratio", "quick_ratio",
+                        "roe", "roa", "current_ratio", "quick_ratio",
                         "dividend_yield", "payout_ratio", "beta", "description", "sector", "industry",
                         # 해외 회사는 Finnhub 이 제 나라 주식의 것을 줘 비워 둔 칸(finnhub_service._미국시세_것만)
                         "market_cap", "week52_high", "week52_low",
@@ -578,7 +552,7 @@ async def _상세(market: str, symbol: str) -> dict:
                     _빈칸만 = ("market_cap", "week52_high", "week52_low", "description", "sector", "industry")
                     fund_ck = 지표열쇠(symbol, market)
                     fund_cached = cache.get(fund_ck)
-                    지표 = fund_cached or cache.get_stale(fund_ck) or _표의_지금배수(market, symbol)
+                    지표 = fund_cached or cache.get_stale(fund_ck) or {}
                     for f in _VALUATION_FIELDS:
                         if 지표.get(f) is not None and (f not in _빈칸만 or not detail.get(f)):
                             detail[f] = 지표[f]
@@ -664,7 +638,7 @@ async def get_fundamentals(request: Request, market: Literal["KR","US","ETF"], s
     전용 제한이 없었다(앱 전체 기본만). 캐시가 빈 종목 한 번에 네이버 + 야후로 나간다. 상장 목록에 없는 종목은
     바깥에 안 묻고 {} (fundamentals_service._바깥에_물어도_되나), 바깥 조회는 주소마다 예산 안에서."""
     from app.services.fundamentals.fundamentals_service import get_fundamentals as _svc
-    답 = await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals"))
+    답 = 배수_화면용(await _svc(symbol, market, 바깥허락=바깥_허락(request, "fundamentals")))
     return fetchcache.받는중_표시(지표열쇠(symbol, market), 답)
 
 

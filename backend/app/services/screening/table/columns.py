@@ -12,16 +12,20 @@ from app.services.market.yf_service.symbols import _SECTOR_KO
 목록칸 = ("fin_years", "rev_hist", "eps_hist")
 #: 화면에 정수로 보내는 칸(예전 줄과 같게)
 _정수칸 = frozenset({"volume", "market_cap", "ipo_year"})
+#: 종목별 야후 줄에서 안 쓰는 칸 — 야후의 부채비율은 '빌린 돈 ÷ 자본', 원천의 것은 부채총계 ÷ 자본총계라 한 칸에 섞이지 않게(요즘
+#: 줄에는 없지만 담아 둔 옛 줄에 있다)
+_야후줄_안씀 = frozenset({"debt_ratio"})
 #: 시장마다, 원천을 종목별 야후 줄보다 먼저 쓰는 칸
-#:   부채비율   원천은 부채총계 ÷ 자본총계, 야후는 차입금 ÷ 자본 — 한 칸에 두 정의가 섞이지 않게
 #:   국내       주당 값과 배당은 네이버 것 — 종목 상세도 네이버를 먼저 쓴다. 야후의 국내 EPS 는 지난 회계연도 것이라 섞으면 삼성전자가
 #:              PER 27.8배인데 삼성전자우는 4.9배였고, 배당수익률은 10.01%(네이버 0.9%)였다. 베타는 야후가 국내 종목을 미국 지수에
-#:              견준 값이라 코스피에 견준 것을
+#:              견준 값이라 코스피에 견준 것을. 52주 고저도 네이버 것(장중 고가·저가) — 야후 줄의 것은 배당만큼 낮춘 종가라
+#:              삼성전자 최고가가 종목 상세는 380,000원, 스크리닝은 355,930원이었다
 #:   ETF        야후 요약의 배당수익률은 묵은 곳이 많고(naver_world 머리말), 베타는 세 해짜리라 정의가 다르다
-_원천먼저 = {"US": frozenset({"debt_ratio"}),
-         "KR": frozenset({"debt_ratio", "eps", "per", "pbr", "beta", "forward_eps", "forward_per", "forward_eps_growth",
-                          "dividend_rate", "dividend_yield"}),
-         "ETF": frozenset({"debt_ratio", "dividend_rate", "dividend_yield", "beta"})}
+_원천먼저 = {"US": frozenset(),
+         "KR": frozenset({"eps", "per", "pbr", "beta", "forward_eps", "forward_per", "forward_eps_growth",
+                          "dividend_rate", "dividend_yield", "high_52w", "low_52w", "pct_from_52w_high",
+                          "pct_from_52w_low"}),
+         "ETF": frozenset({"dividend_rate", "dividend_yield", "beta"})}
 #: 0 이하면 '싸다' 가 아니라 '셀 수 없다'(적자·자본잠식)인 배수 — 표에는 그대로 두고(퀀트가 0점으로 매긴다), 거르고 세우고 화면에
 #: 보낼 때는 없는 값으로 본다. 예전엔 'EV/EBITDA 10 이하' 에 적자 회사가 먼저 걸렸다
 배수칸 = frozenset({"per", "forward_per", "pbr", "peg_ratio", "ev_ebitda"})
@@ -34,7 +38,7 @@ _원천먼저 = {"US": frozenset({"debt_ratio"}),
 _흐름돈 = {"US": "USD", "KR": "KRW"}
 #: 퀀트(성장 점수)가 쓰는 전년 대비 성장률 — 화면에는 안 보내는 안쪽 칸
 성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
-#: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 상세가 PER·EPS·PSR 까지 이 표의 것을 쓴다(routes/stocks/price.py)
+#: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 화면이 PER·ROE·이익률까지 이 표의 것을 쓴다(fundamentals_service.표의_지표)
 최근칸 = "_최근재무"
 #: 회사가 장부를 쓰는 돈('USD'·'TWD' …) — 야후 재무를 받은 줄만 안다. 화면에는 안 보낸다: 예상치·옛 기록이 어느 돈인지 가릴 때
 #: 본다(fundamentals_service.시세돈_장부인가)
@@ -46,6 +50,9 @@ _흐름돈 = {"US": "USD", "KR": "KRW"}
 _최근먼저칸 = frozenset({"eps", "per", "pbr", "ps_ratio", "revenue", "earnings", "roe", "roa", "operating_margin",
                    "profit_margin", "fcf", "net_debt", "current_ratio", "ev_ebitda", "dividend_rate", "dividend_yield",
                    "forward_eps", "forward_per", "forward_eps_growth"})
+#: 최근 1년 실적이 있으면 요약이 새것이어도 그것으로 내는 칸 — 야후 요약의 ROA 는 순이익이 아니라 영업이익으로 낸 것이고(코카콜라 13.8%,
+#: 순이익으로는 9.6%), 영업이익률은 최근 한 분기의 것이라 한 칸에 두 뜻이 섞인다
+_한뜻칸 = frozenset({"roa", "operating_margin"})
 #: 3년 성장률 — 화면에 보이는 네 해 흐름의 것(원천의 흐름을 쓰는 줄은 원천의 성장률)
 흐름성장칸 = frozenset({"rev_cagr_3y", "eps_cagr_3y"})
 #: 1년 시세(야후 spark)에서만 오는 칸 — 퀀트가 6-1 모멘텀·200일선·변동성을 전 종목 분포로 매긴다(예전엔 한 종목만

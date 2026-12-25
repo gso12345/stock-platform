@@ -143,6 +143,11 @@ class Test자본잠식:
         assert m["_자본잠식"] is True and "roe" not in m, "마이너스 자본으로 나눈 ROE(부호가 뒤집힌 것)를 썼다"
         assert "debt_ratio" not in m
 
+    def test_표의_PBR_이_음수면_자본잠식(self, monkeypatch):
+        """투자지표는 표의 음수 PBR 을 빈칸으로 만들어 준다 — 그것만 보면 자본잠식인 줄 모르고 뒤집힌 ROE 를 썼다"""
+        m = self._모으기(monkeypatch, {"per": 15.0, "roe": 80.0}, [{"revenue": 100}], 줄={"pbr": -4.0, "sector": "기술"})
+        assert m["_자본잠식"] is True and "roe" not in m
+
     def test_표가_자본이_양수라고_하면_표를_믿는다(self, monkeypatch):
         m = self._모으기(monkeypatch, {"per": 15.0, "pbr": -2.0},
                          [{"revenue": 100}], 줄={"pbr": 3.0, "debt_ratio": 120.0, "sector": "기술"})

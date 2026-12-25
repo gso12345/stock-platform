@@ -142,7 +142,7 @@ class Test재무제표와_지표추이:
         assert 가["revenue"] == 나["revenue"] == round(1000 * 1.3 * 1e6 * 0.03), "대만 달러에 '$' 를 붙인다"
         assert 가["operating_cf"] == 나["operating_cf"] == round(180 * 1.3 * 1e6 * 0.03)
         assert 나["eps"] == round(195 * 0.03, 2) and 나["bps"] == round(1040 * 0.03, 2)
-        assert 가["roe"] == 나["roe"] == 18.75 and 가["debt_ratio"] == 37.5, "돈이 지워지는 비율은 그대로"
+        assert 가["roe"] == 나["roe"] == 18.75 and 가["debt_ratio"] == 나["debt_ratio"] == 87.5, "돈이 지워지는 비율은 그대로"
         assert 나["revenue_growth"] == round((1.3 - 1.2) / 1.2 * 100, 2), "환율이 섞이면 회사가 적은 성장률과 달라진다"
         assert 나["per"] == round(300 / (195 * 0.02), 2) and 나["pbr"] == round(300 / (1040 * 0.02), 2), "그때 시세엔 그때 환율"
         assert 나["psr"] == round(300 * 1e6 / (1300e6 * 0.02), 2)
@@ -210,6 +210,7 @@ class Test옛기록:
         self.줄 = {"fin_currency": "USD", "dividend_yield": 0.29}
         assert _받기("US/ZFA/fundamentals")["dividend_yield"] == 0.29
         cache.clear()
+        self.줄 = {"fin_currency": "USD"}
         monkeypatch.setattr(FS, "_db_읽기", lambda *a, **k: ({**옛, "fin_fx": None, "dividend_yield": 4.0}, 1.0))
         assert _받기("US/ZFA/fundamentals")["dividend_yield"] == 4.0, "지금 판의 기록은 그대로"
 
@@ -525,12 +526,12 @@ class Test핀허브:
         monkeypatch.setattr(FinnhubService, "_get", lambda self, *a, **k: {"metric": 지표})
         r = s.get_metrics("ZFA")
         assert (r["pbr"], r["psr"], r["net_margin"], r["current_ratio"], r["dividend_yield"]) == (12.7, 9.4, 55.0, 4.0, 0.03)
-        assert r["debt_ratio"] == 72.77, "배수로 온다 — 다른 원천처럼 % 로"
+        assert "debt_ratio" not in r, "핀허브의 것은 '빌린 돈 ÷ 자본' 이라 스크리닝의 부채비율과 뜻이 다르다"
         for k in ("pb", "pbQuarterly", "psTTM", "netProfitMarginTTM", "totalDebt/totalEquityQuarterly"):
             del 지표[k]
         cache.clear()
         r = s.get_metrics("ZFA")
-        assert (r["pbr"], r["psr"], r["net_margin"], r["debt_ratio"]) == (28.8, 15.7, 50.0, 90.0), "없으면 지난 회계연도라도"
+        assert (r["pbr"], r["psr"], r["net_margin"]) == (28.8, 15.7, 50.0), "없으면 지난 회계연도라도"
 
     def test_상세는_회사의_나라를_본다(self, monkeypatch):
         monkeypatch.setattr(finnhub_service, "get_quote", lambda s: {"price": 341.76, "currency": "USD"})
@@ -548,7 +549,7 @@ class Test상세:
     def _준비(self, monkeypatch):
         self.줄, self.받으러감 = None, []
         self.핀 = {"price": 341.76, "market_cap": None, "eps": None, "week52_high": None, "week52_low": None, "pbr": 9.9,
-                  "per": 23.0, "dividend_yield": 1.99, "debt_ratio": 19.0, "roe": 30.0, "sector": "Semiconductors",
+                  "per": 23.0, "dividend_yield": 1.99, "roe": 30.0, "sector": "Semiconductors",
                   "currency": "USD"}
         monkeypatch.setattr(P.settings, "FINNHUB_API_KEY", "시험키")
         monkeypatch.setattr(finnhub_service, "get_stock_detail", lambda s: dict(self.핀))
@@ -570,11 +571,11 @@ class Test상세:
 
     def test_야후_지표가_먼저_시세에서_나오는_칸은_핀허브가_먼저(self):
         self.핀.update(week52_high=345.0, market_cap=1.8e12)
-        cache.set(FS.지표열쇠("ZFA", "US"), {"pbr": 8.37, "per": 22.84, "eps": 14.96, "dividend_yield": 1.13, "debt_ratio": 15.2,
+        cache.set(FS.지표열쇠("ZFA", "US"), {"pbr": 8.37, "per": 22.84, "eps": 14.96, "dividend_yield": 1.13,
                                            "roe": None, "week52_high": 340.0, "week52_low": 190.0, "market_cap": 1.77e12,
                                            "sector": "기술"}, 60)
         r = self._상세()
-        assert (r["pbr"], r["per"], r["eps"], r["dividend_yield"], r["debt_ratio"]) == (8.37, 22.84, 14.96, 1.13, 15.2)
+        assert (r["pbr"], r["per"], r["eps"], r["dividend_yield"]) == (8.37, 22.84, 14.96, 1.13)
         assert r["roe"] == 30.0, "야후가 비운 칸은 핀허브의 것"
         assert (r["week52_high"], r["market_cap"], r["week52_low"]) == (345.0, 1.8e12, 190.0), "하루 묵은 값으로 덮었다"
         assert r["currency"] == "USD" and self.받으러감 == []
@@ -584,7 +585,8 @@ class Test상세:
         self.줄 = {"price": 340.0, "market_cap": 1.76e12, "pbr": 8.4, "dividend_yield": 1.14, "eps": 14.96,
                   "high_52w": 380.0, "low_52w": 190.0, "per": 22.7, "roe": 41.0}
         r = self._상세()
-        assert (r["pbr"], r["dividend_yield"], r["eps"], r["week52_high"], r["week52_low"]) == (8.4, 1.14, 14.96, 380.0, 190.0)
+        assert (r["pbr"], r["dividend_yield"], r["eps"], r["week52_high"], r["week52_low"]) == (8.44, 1.13, 14.96, 380.0, 190.0), \
+            "표를 지은 때(340)의 배수를 지금 시세(341.76)로"
         assert (r["per"], r["roe"]) == (23.0, 30.0), "최근 12개월로 낸 핀허브의 것이 표(지난 회계연도일 수 있다)보다 새것이다"
         assert r["market_cap"] == round(1.76e12 / 340.0 * 341.76)
         assert self.받으러감 == ["ZFA"], "뒤에서 야후 지표를 받지 않는다"
@@ -594,7 +596,7 @@ class Test상세:
         self.핀.update(per=118.7, eps=2.2, psr=57.0)
         self.줄 = {"price": 340.0, "pbr": 5.96, "per": 31.5, "eps": 2.6, "ps_ratio": 12.1, table.최근칸: 1.0}
         r = self._상세()
-        assert (r["pbr"], r["per"], r["eps"], r["psr"]) == (5.96, 31.5, 2.6, 12.1)
+        assert (r["pbr"], r["per"], r["eps"], r["psr"]) == (5.99, 31.66, 2.6, 12.16)
         assert table.최근칸 not in r
 
     def test_적자면_PER_은_없다(self):
