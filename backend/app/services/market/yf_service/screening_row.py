@@ -187,6 +187,8 @@ def 스크리닝줄(symbol: str, market: str, info: dict, hist: pd.DataFrame,
         "fin_currency": 장부돈,
         "revenue": 시세돈으로(_safe(info.get("totalRevenue"))),
         "earnings": 시세돈으로(_safe(info.get("netIncomeToCommon"))),
+        #: 이 실적이 어느 분기까지의 것인가(YYYYMMDD) — 표가 분기 넷을 더한 것과 견줘 더 새것을 쓴다(table.build._요약보다_먼저)
+        "quarter_end": int(time.strftime("%Y%m%d", time.gmtime(분기끝))) if (분기끝 := _safe(info.get("mostRecentQuarter"))) else None,
         "fcf": 시세돈으로(_safe(info.get("freeCashflow"))),
         #: 순부채 = 빚 − 현금. 마이너스면 빚보다 현금이 많다
         "net_debt": 시세돈으로(빚 - 현금 if 빚 is not None and 현금 is not None else None),

@@ -7,9 +7,9 @@ from collections.abc import Callable
 
 from app.core.lazy_modules import np, pd
 
-from .cells import _나눔, _먼저, _수
-from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 받은정보, 시세만칸
-from .corrections import _시세주_EPS, _순이익_단위, _주당_주식수, 배당_한도
+from .cells import _글자, _나눔, _먼저, _수
+from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 받은정보, 시세만칸, 호가이익칸
+from .corrections import _시세주_EPS, _최근EPS, _순이익_단위, _주당_주식수, _쪼갠예상, 배당_한도
 from .history import 야후매출만
 
 _둠 = Callable[..., None]
@@ -200,7 +200,7 @@ def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
 def _미국(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, 둠: _둠) -> None:
     sec, 호가 = 원천.get("us_sec"), 원천.get("us_q")
     호가eps, 호가배당 = _수(호가, "eps", idx), _수(호가, "dividend_yield", idx)
-    시세eps, 배당률 = None, None
+    시세eps, 배당률, 매출 = None, None, None
     if sec is not None:
         # 최근 1년·최근 분기 값은 야후 재무로 채운 줄에만 있다(statements.연간재무_줄)
         지금 = _지금값(sec, idx)
@@ -235,14 +235,22 @@ def _미국(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
             dps = _먼저(idx, dps, (배당총액 * 가격 / 시총.where(시총 > 0)).round(4))
         둠("dividend_rate", dps)
         배당률 = _나눔(dps, 가격, 100, 양수만=False)
-    둠("eps", 시세eps, 호가eps)
-    둠("per", _나눔(가격, 시세eps), _나눔(가격, 호가eps))
     둠("dividend_yield", 배당률, 호가배당, _배당_없음(원천.get("us_fin"), idx))
     # 내년 예상 — 야후 호가 → 핀허브(야후가 못 준 종목). 예상이 적자면 배수도 음수로 둔다(종목별 야후 줄도 그렇다)
-    선행eps = _먼저(idx, _수(호가, "forward_eps", idx), _수(원천.get("us_fh"), "forward_eps", idx))
+    호가예상, 핀예상 = _수(호가, "forward_eps", idx), _수(원천.get("us_fh"), "forward_eps", idx)
+    미국 = 원천.get("us_home", pd.Series(False, index=idx))
+    if (원래돈 := _글자(sec, "fin_fx", idx)) is not None:
+        미국 &= 원래돈.isna()                           # 나스닥 목록이 나라를 미국으로 적은 ADR(렌토킬 — 장부는 파운드)
+    eps, 호가의것 = _최근EPS(idx, 호가eps, 시세eps, _먼저(idx, 호가예상, 핀예상), 미국)
+    둠("eps", eps)
+    둠(호가이익칸, 호가의것.astype(float).where(호가의것))
+    둠("per", _나눔(가격, eps))
+    if 호가예상 is not None:
+        호가예상 = 호가예상.where(~_쪼갠예상(호가예상, eps, 매출, 가격, 시총))
+    선행eps = _먼저(idx, 호가예상, 핀예상)
     둠("forward_eps", 선행eps)
     둠("forward_per", _나눔(가격, 선행eps, 양수만=False))
-    둠("forward_eps_growth", _이익성장(선행eps, _먼저(idx, 호가eps, 시세eps)))
+    둠("forward_eps_growth", _이익성장(선행eps, eps))
     _시세칸(둠, idx, 가격, 원천.get("us_px"))
 
 

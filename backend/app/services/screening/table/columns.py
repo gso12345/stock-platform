@@ -49,6 +49,8 @@ _흐름돈 = {"US": "USD", "KR": "KRW"}
 성장칸 = ("_rev_yoy", "_ni_yoy", "_op_yoy")
 #: 최근 1년 실적으로 낸 줄인가(1.0) — 종목 화면이 PER·ROE·이익률까지 이 표의 것을 쓴다(fundamentals_service.표의_지표)
 최근칸 = "_최근재무"
+#: 야후 호가가 적은 최근 1년 EPS 를 쓴 해외 줄인가(1.0) — 재무는 아직 지난해 것이어도 EPS·PER 은 새것이다
+호가이익칸 = "_호가이익"
 #: 회사가 장부를 쓰는 돈('USD'·'TWD' …) — 야후 재무를 받은 줄만 안다. 화면에는 안 보낸다: 예상치·옛 기록이 어느 돈인지 가릴 때
 #: 본다(fundamentals_service.시세돈_장부인가)
 장부돈칸 = "_장부돈"
@@ -59,6 +61,8 @@ _흐름돈 = {"US": "USD", "KR": "KRW"}
 _최근먼저칸 = frozenset({"eps", "per", "pbr", "ps_ratio", "revenue", "earnings", "roe", "roa", "operating_margin",
                    "profit_margin", "fcf", "net_debt", "current_ratio", "ev_ebitda", "dividend_rate", "dividend_yield",
                    "forward_eps", "forward_per", "forward_eps_growth"})
+#: 야후 호가의 EPS 를 쓴 줄(호가이익칸)에서 그 EPS 와 한 벌인 칸 — 요약보다 먼저 쓴다(build._요약보다_먼저)
+_주당이익칸 = frozenset({"eps", "per", "forward_eps", "forward_per", "forward_eps_growth"})
 #: 최근 1년 실적이 있으면 요약이 새것이어도 그것으로 내는 칸 — 야후 요약의 ROA 는 순이익이 아니라 영업이익으로 낸 것이고(코카콜라 13.8%,
 #: 순이익으로는 9.6%), 영업이익률은 최근 한 분기의 것이라 한 칸에 두 뜻이 섞인다
 _한뜻칸 = frozenset({"roa", "operating_margin"})

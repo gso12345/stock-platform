@@ -58,6 +58,10 @@ def _야후항목들(앞: str, 칸들: dict) -> list[str]:
 #: 요청 하나로 받는 항목 — 연간 모두, 최근 1년(trailing)의 흐름, 분기의 잔액. 총비용은 총매출을 되살릴 때 쓴다(야후재무._모으기)
 _야후재무항목 = (*_야후항목들("annual", {**_야후흐름칸, **_야후잔액칸}), "annualTotalExpenses",
             *_야후항목들("trailing", _야후흐름칸), "trailingTotalExpenses", *_야후항목들("quarterly", _야후잔액칸))
+#: 분기마다의 흐름 — 최근 1년 값이 미심쩍은 회사에만 한 번 더 묻는다(분기로_다시)
+_야후분기흐름 = (*_야후항목들("quarterly", _야후흐름칸), "quarterlyTotalExpenses")
+#: 최근 1년 매출이 지난해의 이만큼도 안 되면 미심쩍고, 분기 넷을 더한 것이 그 이만큼(배) 넘으면 덜 더한 것이다
+_최근1년_의심, _덜더한배 = 0.6, 1.5
 #: 마지막 회계연도가 이보다 오래됐으면(날) 재무제표를 더 안 내는 회사다 — 몇 해 묵은 이익으로 PER 을 내지 않는다
 _재무_묵음 = 800
 #: SEC 에 연간 재무가 있는 회사는 이보다 새 값이 있을 때만 야후 것을 얹는다(날) — 더 묵었으면 SEC 의 지난해와 다를 게 없다
@@ -79,6 +83,35 @@ def _회계연도들(날들: list[str]) -> list[list[str]]:
     if 짧은 and 짧은[-1] == len(날들) - 1:
         return _회계연도들(날들[:-1])
     return [[날] for 날 in 날들[짧은[-1] + 1 if 짧은 else 0:]]
+
+
+def _매출줄(값들: dict, 앞: str) -> dict:
+    return 값들.get(앞 + "TotalRevenue") or 값들.get(앞 + "OperatingRevenue") or {}
+
+
+def 덜더했나(값들: dict) -> bool:
+    """최근 1년 매출이 지난 회계연도의 6할도 안 되나 — 정말 줄어든 회사(바이오의 기술료)도 있어 분기를 봐야 안다"""
+    일년, 해 = _매출줄(값들, "trailing"), _매출줄(값들, "annual")
+    return bool(일년 and 해) and max(일년) > max(해) and 0 <= 일년[max(일년)][0] < _최근1년_의심 * 해[max(해)][0]
+
+
+def 분기로_다시(값들: dict, 분기: dict) -> dict:
+    """야후가 분기를 덜 더해 준 '최근 1년' 을 분기 넷의 합으로 바꾼 새 값들 — 푸투는 최근 1년 매출이 83억 홍콩달러로 왔는데 네 분기를
+    더하면 253억이다(지난해 228억). 그대로 쓰면 PER 이 세 배가 된다. 분기 넷이 이어져 있고 그 합이 훨씬 클 때만(_덜더한배) — 조금
+    다른 것은 정의가 달라서고, 견줘 보면 야후의 최근 1년이 맞다. 분기가 다 없는 항목은 뺀다(덜 더한 값이다)"""
+    일년, 분기매출 = _매출줄(값들, "trailing"), _매출줄(분기, "quarterly")
+    끝 = max(일년)
+    넷 = sorted(날 for 날 in 분기매출 if 날 <= 끝)[-4:]
+    사이 = [(date.fromisoformat(b) - date.fromisoformat(a)).days for a, b in zip(넷, 넷[1:])]
+    if len(사이) < 3 or 넷[-1] != 끝 or not all(80 <= d <= 100 for d in 사이):
+        return 값들
+
+    def 합(줄: dict) -> dict:
+        return {끝: (sum(줄[날][0] for 날 in 넷), 줄[끝][1])} if all(날 in 줄 for 날 in 넷) else {}
+    if 합(분기매출)[끝][0] <= _덜더한배 * 일년[끝][0]:
+        return 값들
+    고친 = {k: 합(분기.get("quarterly" + k.removeprefix("trailing")) or {}) for k in 값들 if k.startswith("trailing")}
+    return {**값들, **고친, "trailingTotalRevenue": 합(분기매출)}       # 매출의 이름은 두 답이 다를 수 있다(_모으기)
 
 
 def _이비타(줄: dict) -> None:
@@ -203,7 +236,10 @@ def 야후_연간재무(심볼들: list[str], 동시: int = 3, 바꿀: str = "US
 
     def 하나(s: str):
         try:
-            return 연간재무_줄(야후재무.골라받기(s, _야후재무항목), 바꿀=바꿀)
+            값들 = 야후재무.골라받기(s, _야후재무항목)
+            if 덜더했나(값들):
+                값들 = 분기로_다시(값들, 야후재무.골라받기(s, _야후분기흐름))
+            return 연간재무_줄(값들, 바꿀=바꿀)
         except Exception as e:
             return e
 

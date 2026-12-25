@@ -3,7 +3,7 @@
 사용자: "메뉴마다 연동좀해줘 같은회사 같은지표 데이터여도 어떤 메뉴에는 나오는데 어떤 메뉴에는 아예 안나와". 빈 칸은 채웠는데, 둘 다 있는
 값이 원천마다 달랐다 — 인텔의 예상 PER 이 종목 화면은 36.9배, 스크리닝은 31.8배였다(원천마다 내다보는 해가 다르다). 여기서 못 박는 것:
  1  원천마다 뜻이 갈리는 지표는 종목 화면도 스크리닝 표의 것을 먼저 쓴다(fundamentals_service.표의_지표)
- 2  표가 지난 회계연도로 낸 줄이면 PER·ROE 는 종목별 원천의 것이 먼저다 — 그쪽이 더 새것이다
+ 2  표가 지난 회계연도로 낸 줄이면 PER·ROE 는 종목별 원천의 것이 먼저다 — 그쪽이 더 새것이다. EPS 가 야후 호가의 것이면 EPS·PER 은 표
  3  배수는 지금 시세로 맞춘다. 0 이하면(적자·자본잠식) 어느 화면에서나 빈칸이다
 """
 import pytest
@@ -48,10 +48,10 @@ def 화면(monkeypatch):
     S.비우기()
 
 
-def _해외표(재무: dict, 풍부: list | None = None) -> None:
-    S._표["US"] = 만들기("US", [{"symbol": "QZQ", "price": 40.0, "market_cap": 400.0, "name_en": "Qzq Corp"}], 풍부 or [], {
+def _해외표(재무: dict, 풍부: list | None = None, 나라: str | None = None, eps: float = 2.0) -> None:
+    S._표["US"] = 만들기("US", [{"symbol": "QZQ", "price": 40.0, "market_cap": 400.0, "name_en": "Qzq Corp", "country": 나라}], 풍부 or [], {
         "us_fin": 원천표("us_fin", {"QZQ": 재무}),
-        "us_q": 원천표("us_q", {"QZQ": {"forward_eps": 2.5, "eps": 2.0, "dividend_yield": 1.5}}),
+        "us_q": 원천표("us_q", {"QZQ": {"forward_eps": 2.5, "eps": eps, "dividend_yield": 1.5}}),
         "us_px": 원천표("us_px", {"QZQ": {"beta": 1.3, "months": 60, "days": 251}})})
 
 
@@ -88,6 +88,17 @@ class Test종목_화면과_스크리닝:
         상세, 지표 = 화면("US", "QZQ", 40.0, _딴값)
         assert (상세["per"], 상세["roe"], 상세["psr"]) == (77.7,) * 3 == (지표["per"], 지표["roe"], 지표["psr"])
         assert (상세["forward_per"], 상세["beta"], 상세["pbr"]) == (16.0, 1.3, 4.0), "뜻이 갈리는 것은 그래도 표의 것"
+
+    def test_야후_호가의_EPS_를_쓴_줄이면_EPS_PER_은_표의_것(self, 화면):
+        """크로거 — 재무는 아직 지난해 것이어도 호가의 최근 1년 EPS 는 발표 다음 날 온다. ROE 는 여전히 종목별 원천이 새것이다"""
+        지난해만 = {k.removesuffix("_now"): v for k, v in _최근재무.items()}
+        _해외표(지난해만, 나라="United States", eps=3.2)
+        assert S.한종목("US", "QZQ")["eps"] == 3.2
+        상세, 지표 = 화면("US", "QZQ", 40.0, _딴값)
+        assert (상세["eps"], 상세["per"], 상세["roe"]) == (3.2, 12.5, 77.7) == (지표["eps"], 지표["per"], 지표["roe"])
+        _해외표(지난해만, 나라="United States", eps=-0.5)
+        상세, 지표 = 화면("US", "QZQ", 40.0, _딴값)
+        assert (상세["eps"], 상세["per"]) == (-0.5, None) == (지표["eps"], 지표["per"]), "적자로 돌아섰는데 지난 PER 이 남는다"
 
     def test_적자_회사의_배수는_어디서나_빈칸(self, 화면):
         """네이버·야후는 예상이 적자인 회사의 예상 PER 을 −799배로 준다 — 에코프로비엠의 종목 화면에 그대로 나왔다(운영)"""
