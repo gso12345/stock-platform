@@ -1,0 +1,68 @@
+name: 해외 ETF PER 을 주는 곳(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/etf-1225p.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, http.cookiejar, urllib.request, urllib.error, urllib.parse
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          단지 = http.cookiejar.CookieJar()
+          문 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(단지))
+          def 받기(u, 글=False, 머리=None):
+              답 = {}
+              for i in range(3):
+                  try:
+                      with 문.open(urllib.request.Request(u, headers={"User-Agent": UA, **(머리 or {})}), timeout=25) as r:
+                          b = r.read().decode("utf-8", "replace"); return b if 글 else json.loads(b)
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(3)
+              return 답
+          받기("https://fc.yahoo.com/", 글=True)
+          부 = 받기("https://query1.finance.yahoo.com/v1/test/getcrumb", 글=True)
+          print("@@ 열쇠", "받음" if isinstance(부, str) and 부 and len(부) < 30 else 부, flush=True)
+          주식 = ["VOO", "VGT", "VYM", "SCHG", "VO", "IJR", "ITOT", "QUAL", "JEPI", "JEPQ", "SCHX", "DFAC", "CGDV", "IVW", "VB", "VEU"]
+          그밖 = ["BND", "TLT", "GLD", "IBIT", "SGOV", "TQQQ", "JEMA", "AGG"]
+          if isinstance(부, str):
+              c = urllib.parse.quote(부)
+              j = 받기("https://query1.finance.yahoo.com/v7/finance/quote?symbols=" + ",".join(주식 + 그밖) + "&fields=trailingPE,netExpenseRatio,priceToBook,epsTrailingTwelveMonths,forwardPE,netAssets,ytdReturn&crumb=" + c)
+              print("@@ 묶음 호가", j.get("_"), [(q.get("symbol"), q.get("trailingPE"), q.get("epsTrailingTwelveMonths"), q.get("priceToBook"), q.get("netExpenseRatio")) for q in (j.get("quoteResponse") or {}).get("result") or []], flush=True)
+              for s in ("VOO", "VGT", "VYM", "SCHG", "JEPI", "QUAL", "BND", "JEMA"):
+                  j = 받기(f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{s}?modules=summaryDetail,topHoldings,defaultKeyStatistics&crumb=" + c)
+                  r = ((j.get("quoteSummary") or {}).get("result") or [{}])[0]
+                  값 = lambda m, k: ((r.get(m) or {}).get(k) or {}).get("raw") if isinstance((r.get(m) or {}).get(k), dict) else (r.get(m) or {}).get(k)
+                  e = (r.get("topHoldings") or {}).get("equityHoldings") or {}
+                  print("@@ 요약", s, j.get("_"), "trailingPE", 값("summaryDetail", "trailingPE"), "주식몫", 값("topHoldings", "stockPosition"), "보유종목 PER", (e.get("priceToEarnings") or {}), "PBR", (e.get("priceToBook") or {}), flush=True)
+                  time.sleep(0.5)
+          N = {"Referer": "https://stock.naver.com/", "Accept": "application/json"}
+          def 찾기(x, 앞=""):
+              나 = []
+              if isinstance(x, dict):
+                  for k, v in x.items():
+                      if isinstance(v, (dict, list)): 나 += 찾기(v, 앞 + k + ".")
+                      elif any(t in str(k).lower() for t in ("per", "pbr", "pe", "earning", "beta", "expense", "eps")): 나.append((앞 + k, str(v)[:24]))
+                  if x.get("code") and "value" in x: 나.append((앞 + str(x["code"]), str(x["value"])[:24]))
+              elif isinstance(x, list):
+                  for v in x[:40]: 나 += 찾기(v, 앞 + "[]")
+              return 나
+          for 코드 in ("VGT", "VGT.K", "VYM", "VOO", "SCHG", "JEPI.K", "QUAL.K"):
+              for 길 in ("https://api.stock.naver.com/etf/{}/basic", "https://api.stock.naver.com/etf/{}/integration", "https://api.stock.naver.com/stock/{}/basic",
+                         "https://api.stock.naver.com/stock/{}/integration", "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{}/operation",
+                         "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{}/valuation", "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{}/summary",
+                         "https://stock.naver.com/api/stockSecurity/etfs/v2/foreign/{}"):
+                  try:
+                      with 문.open(urllib.request.Request(길.format(코드), headers={"User-Agent": UA, **N}), timeout=15) as r: j = json.loads(r.read())
+                  except urllib.error.HTTPError as e:
+                      if e.code != 404: print("@@ 네이버", 길.format(코드)[-60:], e.code, flush=True)
+                      continue
+                  except Exception as e: print("@@ 네이버", 길.format(코드)[-60:], type(e).__name__, flush=True); continue
+                  print("@@ 네이버", 길.format(코드)[24:], "칸", list(j)[:24] if isinstance(j, dict) else type(j).__name__, "→", 찾기(j)[:26], flush=True)
+                  time.sleep(0.2)
+          PY
