@@ -1,0 +1,39 @@
+name: 하이닉스 ADR 배수와 삼성전자우 EV/EBITDA 의 까닭(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/adr-1225a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}
+          def 받기(u, 몸=None, 뿌리=B):
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(뿌리 + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H if 뿌리 == B else {"User-Agent": "Mozilla/5.0"}), timeout=60) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(6)
+              return 답
+          칸 = ("symbol", "price", "market_cap", "per", "forward_per", "pbr", "ps_ratio", "ev_ebitda", "net_debt", "dividend_yield", "dividend_rate", "eps", "forward_eps", "revenue", "earnings", "_최근재무", "why")
+          for m, q in (("KR", "005930,005935,000660"), ("US", "SKHY,TSM")):
+              d = 받기("/api/v1/screening/run", {"market": m, "q": q, "filters": {}, "limit": 10, "offset": 0, "sort_by": "market_cap", "sort_order": "desc"})
+              for x in d.get("results") or []: print("@@ 표", m, {k: x.get(k) for k in 칸 if x.get(k) is not None}, flush=True)
+          for m, s in (("KR", "005935"), ("US", "SKHY")):
+              for 길 in ("detail", "fundamentals"):
+                  a = 받기(f"/api/v1/stocks/{m}/{s}/{길}")
+                  print("@@", 길, s, {k: a.get(k) for k in ("price", "market_cap", "per", "forward_per", "pbr", "psr", "ev_ebitda", "dividend_yield", "eps", "forward_eps", "beta", "_")}, flush=True)
+          for u in ("/api/v1/dashboard/us/rates", "/api/v1/dashboard/fx", "/api/v1/stocks/exchange-rate"):
+              a = 받기(u); print("@@ 환율", u, json.dumps(a, ensure_ascii=False)[:700], flush=True)
+          for s in ("KRW=X", "USDKRW=X"):
+              a = 받기(f"/v8/finance/chart/{s}?range=1mo&interval=1d", None, "https://query1.finance.yahoo.com")
+              r = ((a.get("chart") or {}).get("result") or [{}])[0]
+              종 = (((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
+              print("@@ 야후", s, (r.get("meta") or {}).get("regularMarketPrice"), [round(v, 1) for v in 종 if v][-12:], a.get("_"), flush=True)
+          PY
