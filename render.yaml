@@ -2,7 +2,9 @@ services:
   - type: web
     name: stock-platform-api
     env: python
-    region: singapore
+    # 서버가 있는 곳(미국 서부). DB(Supabase)도 같은 지역에 둔다 — 요청 하나에 DB 를 여러 번 오가서, 멀면 그만큼 느리다.
+    # 한 번 만든 서버의 지역은 바꿀 수 없다(새로 만들어야 한다)
+    region: oregon
     plan: free
     rootDir: backend
     # compileall: 앱 코드를 미리 번역해 둔다. 무료 서버는 깰 때마다 새 디스크로 떠서, 안 해 두면 그때마다 파일

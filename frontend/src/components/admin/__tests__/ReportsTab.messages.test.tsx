@@ -1,5 +1,5 @@
 /**
- * 관리자 신고 목록 — 1:1 메시지 신고.
+ * 관리자 신고 목록 — 1:1 메시지 신고, 신고가 모여 저절로 가려진 것.
  *
  * 관리자는 신고된 **그 메시지만** 본다(대화의 다른 메시지는 서버가 안 싣는다). 메시지는 지우지 않고 가린다 —
  * 서버가 '콘텐츠 삭제' 를 거절하므로 단추도 없다(메시지의 삭제 표시는 보낸 사람이 지운 것과 같은 칸이라,
@@ -65,5 +65,25 @@ describe("메시지 신고", () => {
     그리기();
     expect(await screen.findByText("블라인드됨")).toBeInTheDocument();
     expect(screen.getByText("보낸 사람이 지움")).toBeInTheDocument();
+  });
+});
+
+describe("신고가 모여 저절로 가려진 것", () => {
+  it("대기 중에도 그렇다고 적고, 단추가 무엇을 하는지 말한다", async () => {
+    api.getReports.mockResolvedValue({ total: 2, items: [
+      신고({ id: 1, post_id: 9, post_title: "가려진 글", post_author: "writer", auto_hidden: true }),
+      신고({ id: 2, post_id: 10, post_title: "그냥 신고된 글", post_author: "writer", auto_hidden: false }),
+    ] });
+    api.dismissReport.mockResolvedValue({});
+    그리기();
+    const 가려진칸 = (await screen.findByText("게시글 #9")).closest("div.overflow-hidden") as HTMLElement;
+    expect(within(가려진칸).getByText("저절로 가려짐")).toBeInTheDocument();
+    expect(within(가려진칸).getByRole("button", { name: "계속 가리기" })).toBeInTheDocument();
+    await userEvent.click(within(가려진칸).getByRole("button", { name: "기각하고 다시 보이기" }));
+    await waitFor(() => expect(api.dismissReport).toHaveBeenCalledWith(1));
+
+    const 보통칸 = screen.getByText("게시글 #10").closest("div.overflow-hidden") as HTMLElement;
+    expect(within(보통칸).queryByText("저절로 가려짐")).toBeNull();
+    expect(within(보통칸).getByRole("button", { name: "기각" })).toBeInTheDocument();
   });
 });

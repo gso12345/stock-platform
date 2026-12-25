@@ -131,6 +131,12 @@ export function ReportsTab({ qc }: { qc: QueryClient }) {
                   <span className={`text-xs font-bold px-2 py-px rounded-full border ${STATUS_BADGE[r.status] ?? STATUS_BADGE.dismissed}`}>
                     {STATUS_LABELS[r.status] ?? r.status}
                   </span>
+                  {/* 서로 다른 사람들의 신고가 모이면 서버가 먼저 가린다. 관리자가 볼 때까지는 '대기' 다 */}
+                  {r.auto_hidden && (
+                    <span className="text-xs font-bold px-2 py-px rounded-full border bg-accent-orange/15 text-accent-orange border-accent-orange/30">
+                      저절로 가려짐
+                    </span>
+                  )}
                   <span className="text-xs text-text-muted font-mono">#{r.id}</span>
                   <span className="text-xs text-text-muted">·</span>
                   <Flag size={11} className="text-text-muted" />
@@ -213,7 +219,7 @@ export function ReportsTab({ qc }: { qc: QueryClient }) {
                   <div className="flex border-t border-border/50 divide-x divide-border/50">
                     <button onClick={() => act(adminApi.blindReport, r.id)} disabled={isActing}
                       className="flex-1 py-3 text-xs font-semibold text-accent-yellow hover:bg-accent-yellow/8 active:bg-accent-yellow/15 transition-colors disabled:opacity-40">
-                      {isActing ? "처리 중..." : "블라인드"}
+                      {isActing ? "처리 중..." : r.auto_hidden ? "계속 가리기" : "블라인드"}
                     </button>
                     {!메시지신고 && (
                       <button onClick={() => 지우기(r)} disabled={isActing}
@@ -223,7 +229,7 @@ export function ReportsTab({ qc }: { qc: QueryClient }) {
                     )}
                     <button onClick={() => act(adminApi.dismissReport, r.id)} disabled={isActing}
                       className="flex-1 py-3 text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-bg-elevated active:bg-bg-hover transition-colors disabled:opacity-40">
-                      {isActing ? "처리 중..." : "기각"}
+                      {isActing ? "처리 중..." : r.auto_hidden ? "기각하고 다시 보이기" : "기각"}
                     </button>
                   </div>
                 ) : (

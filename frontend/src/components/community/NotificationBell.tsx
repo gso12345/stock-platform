@@ -15,7 +15,7 @@ import { Link } from "react-router-dom";
 import { Bell, CheckCheck, X, Settings } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
-import NotificationList, { 모두읽음, type NotificationItem } from "@/components/community/NotificationList";
+import NotificationList, { 모두읽음, 알림모두고치기, type NotificationItem } from "@/components/community/NotificationList";
 import { 머리아이콘단추, 머리아이콘, 머리배지자리 } from "@/utils/designClasses";
 
 /** 이 폭 미만이면 시트로 연다 — Tailwind의 lg 기준과 맞춘다 */
@@ -61,17 +61,13 @@ export default function NotificationBell() {
     mutationFn: communityApi.markAllNotificationsRead,
     onMutate: async () => {
       await qc.cancelQueries({ queryKey: ["notiList"] });
-      const 이전목록 = qc.getQueryData(["notiList"]);
       const 이전수 = qc.getQueryData(["notiUnread"]);
       qc.setQueryData(["notiUnread"], { count: 0, capped: false });
-      qc.setQueryData(["notiList"], (prev: unknown) => 모두읽음(prev));
-      qc.setQueryData(["notiPage"], (prev: unknown) => 모두읽음(prev));
-      return { 이전목록, 이전수 };
+      return { 되돌리기: 알림모두고치기(qc, 모두읽음), 이전수 };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.이전목록 !== undefined) qc.setQueryData(["notiList"], ctx.이전목록);
+      ctx?.되돌리기();
       if (ctx?.이전수 !== undefined) qc.setQueryData(["notiUnread"], ctx.이전수);
-      qc.invalidateQueries({ queryKey: ["notiPage"] });
     },
   });
 

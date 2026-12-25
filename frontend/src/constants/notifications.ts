@@ -80,6 +80,12 @@ export const KIND_META: Record<NotificationKind, KindMeta> = {
   },
 };
 
+/** 이름 뒤에 붙는 글 — 묶인 좋아요는 "님 외 12명이 …". 휴대폰 알림(backend push_service)과 같은 말이다 */
+export function 알림글(kind: NotificationKind, 사람수 = 1): string {
+  const 글 = (KIND_META[kind] ?? KIND_META.comment).text;
+  return 사람수 > 1 ? 글.replace("님이", `님 외 ${사람수 - 1}명이`) : 글;
+}
+
 /** 설정 화면에 보여줄 순서 */
 export const NOTIFICATION_KINDS: NotificationKind[] = [
   "comment", "reply", "post_like", "comment_like", "follow", "dm",

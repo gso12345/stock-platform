@@ -192,7 +192,7 @@ export default function FeedWrite() {
     <>
     <div className="max-w-2xl mx-auto flex flex-col">
       {/* 머리 — 나가기 / 글쓰기 / 등록. 스크롤해도 위에 붙어 있다 */}
-      <div className="sticky top-0 z-20 -mx-3 md:mx-0 px-3 md:px-0 h-12 flex items-center gap-2 bg-bg-primary/95 backdrop-blur-md border-b border-border">
+      <div className="sticky top-0 z-20 -mt-3 md:-mt-5 -mx-4 classic:-mx-3 md:mx-0 classic:md:mx-0 px-4 md:px-0 h-12 flex items-center gap-2 bg-bg-primary/95 backdrop-blur-md border-b border-border">
         <button
           onClick={나가기}
           aria-label="뒤로"

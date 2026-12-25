@@ -147,16 +147,16 @@ const 팔 = (user_id: number, nickname: string | null, username = `u${user_id}`)
   ({ user_id, username, nickname, avatar_color: user_id, avatar_url: null });
 
 describe("새 메시지 — 팔로우로 이어진 사람을 골라 대화를 연다", () => {
-  it("합치기 — 서로 팔로우가 먼저, 겹치면 한 번, 이름이 없으면 아이디", () => {
-    const 합 = 사람합치기([팔(1, "가"), 팔(2, "나"), 팔(3, null, "dahee")], [팔(4, "라"), 팔(2, "나"), 팔(5, "마")]);
+  it("합치기 — 서로 팔로우가 먼저, 겹치면 한 번, 별명이 없으면 서버가 붙인 이름", () => {
+    const 합 = 사람합치기([팔(1, "가"), 팔(2, "나"), 팔(3, null, "투자자 3")], [팔(4, "라"), 팔(2, "나"), 팔(5, "마")]);
     expect(합.map((p) => [p.user_id, p.이름, p.사이])).toEqual([
-      [2, "나", "서로 팔로우"], [1, "가", "팔로잉"], [3, "dahee", "팔로잉"], [4, "라", "팔로워"], [5, "마", "팔로워"],
+      [2, "나", "서로 팔로우"], [1, "가", "팔로잉"], [3, "투자자 3", "팔로잉"], [4, "라", "팔로워"], [5, "마", "팔로워"],
     ]);
     expect(사람합치기([], [])).toEqual([]);
   });
 
-  it("찾기 — 이름이나 아이디에 들어 있으면(대소문자 무시), 빈칸은 모두", () => {
-    const [p] = 사람합치기([팔(1, "개미왕", "AntKing")], []);
+  it("찾기 — 이름에 들어 있으면(대소문자 무시), 빈칸은 모두", () => {
+    const [p] = 사람합치기([팔(1, "개미왕 AntKing", "투자자 1")], []);
     expect(찾기맞나(p, "")).toBe(true);
     expect(찾기맞나(p, "  ")).toBe(true);
     expect(찾기맞나(p, "개미")).toBe(true);
@@ -178,10 +178,9 @@ describe("새 메시지 — 팔로우로 이어진 사람을 골라 대화를 �
     const 목록 = await screen.findByRole("list", { name: "메시지를 보낼 사람" });
     // 서로 팔로우(주린이) → 내가 팔로우(개미왕) → 나를 팔로우(단타왕), 겹친 주린이는 한 번
     const 줄들 = within(목록).getAllByRole("button");
-    expect(줄들.map((b) => within(b).getByText(/^@/).textContent)).toEqual(["@u12", "@u11", "@u13"]);
-    expect(줄들[0]).toHaveTextContent(/주린이@u12서로 팔로우$/);
-    expect(줄들[1]).toHaveTextContent(/개미왕@u11팔로잉$/);
-    expect(줄들[2]).toHaveTextContent(/단타왕@u13팔로워$/);
+    expect(줄들[0]).toHaveTextContent(/주린이서로 팔로우$/);
+    expect(줄들[1]).toHaveTextContent(/개미왕팔로잉$/);
+    expect(줄들[2]).toHaveTextContent(/단타왕팔로워$/);
     // 찾기
     await userEvent.type(screen.getByRole("searchbox", { name: "이름으로 찾기" }), "단타");
     expect(within(목록).getAllByRole("button")).toHaveLength(1);

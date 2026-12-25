@@ -1,4 +1,6 @@
 /** 처리방침·약관·계정 삭제 안내 — 하는 일과 적은 말이 어긋나지 않게. */
+import fs from "fs";
+import path from "path";
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -49,9 +51,18 @@ it("계정 삭제 안내는 로그인 없이 주소로 열린다 — 앱 이름,
   for (const 말 of ["StockPlatform", "회원 탈퇴", "30일"]) expect(t).toContain(말);
 });
 
-it("맡긴 곳을 연락처와 함께 적는다", () => {
+it("맡긴 곳을 연락처·실제 서버 위치와 함께 적는다", () => {
   const t = 글(<Privacy />);
-  for (const 말 of ["Render Services, Inc.", "Supabase, Inc.", "Vercel Inc.", "싱가포르", "거부하는 방법"]) expect(t).toContain(말);
+  for (const 말 of ["Render Services, Inc.", "Supabase, Inc.", "Vercel Inc.", "서버 위치: 미국", "거부하는 방법"]) expect(t).toContain(말);
+  // 서버의 설정(render.yaml)과 같은 곳이어야 한다 — 서버를 옮기면 여기도 함께 고친다
+  expect(fs.readFileSync(path.resolve(__dirname, "../../../../render.yaml"), "utf-8")).toMatch(/^\s*region: oregon$/m);
+});
+
+it("다른 이용자에게 보이는 것을 화면이 하는 그대로 적는다", () => {
+  const t = 글(<Privacy />);
+  for (const 말 of ["닉네임을 정하지 않으면", "비중", "함께 보이기로 고른 글에서만", "아이디와 이메일 주소는 다른 이용자에게 보이지 않"]) {
+    expect(t).toContain(말);
+  }
 });
 
 it("바뀌기 7일 전에 알린다고 적은 대로, 시행일은 알린 날보다 7일 넘게 뒤다", () => {

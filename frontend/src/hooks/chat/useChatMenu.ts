@@ -5,6 +5,7 @@ import { Ban, LogOut, User, UserX } from "lucide-react";
 import { dmApi, dm열쇠, type 대화방 } from "@/api/dm";
 import type { 메뉴항목 } from "@/components/community/PostMenu";
 import type { use확인, use알림 } from "@/hooks/useDialogs";
+import { use차단 } from "@/hooks/useBlock";
 import { 초안쓰기 } from "@/utils/chatDraft";
 
 export function use대화방메뉴(
@@ -15,40 +16,8 @@ export function use대화방메뉴(
   const navigate = useNavigate();
   const qc = useQueryClient();
   const 상대 = 방?.other;
-
-  const 방다시 = () => {
-    qc.invalidateQueries({ queryKey: dm열쇠.방(방번호) });
-    if (상대?.id) qc.invalidateQueries({ queryKey: ["userPublicProfile", 상대.id] });
-    qc.invalidateQueries({ queryKey: dm열쇠.차단 });
-  };
-
-  const 차단하기 = () => 확인묻기({
-    title: `${상대?.name ?? "이 사람"}님을 차단할까요?`,
-    message: "차단하면 서로 메시지를 보낼 수 없어요. 상대에게는 알리지 않아요. "
-      + "메시지 목록의 '차단한 사람' 에서 풀 수 있어요.",
-    확인글: "차단",
-    onConfirm: async () => {
-      if (!상대?.id) return;
-      try {
-        await dmApi.block(상대.id);
-        방다시();
-        보이기("차단했어요", "success");
-      } catch {
-        보이기("차단하지 못했어요", "error");
-      }
-    },
-  });
-
-  const 차단풀기 = async () => {
-    if (!상대?.id) return;
-    try {
-      await dmApi.unblock(상대.id);
-      방다시();
-      보이기("차단을 풀었어요", "success");
-    } catch {
-      보이기("차단을 풀지 못했어요", "error");
-    }
-  };
+  const { 차단하기, 차단풀기 } = use차단(확인묻기, 보이기);
+  const 상대풀기 = async () => { if (상대?.id) await 차단풀기(상대.id); };
 
   const 나가기 = () => 확인묻기({
     title: "대화방을 나갈까요?",
@@ -70,10 +39,10 @@ export function use대화방메뉴(
   const 메뉴: 메뉴항목[] = 방 ? [
     ...(상대?.active && 상대.id ? [{ 이름: "프로필 보기", 아이콘: User, 누르면: () => navigate(`/profile/${상대.id}`) }] : []),
     ...(상대?.id ? [방.i_blocked
-      ? { 이름: "차단 풀기", 아이콘: UserX, 누르면: () => void 차단풀기() }
-      : { 이름: "차단하기", 아이콘: Ban, 위험: true, 누르면: 차단하기 }] : []),
+      ? { 이름: "차단 풀기", 아이콘: UserX, 누르면: () => void 상대풀기() }
+      : { 이름: "차단하기", 아이콘: Ban, 위험: true, 누르면: () => 차단하기(상대.id!, 상대.name) }] : []),
     { 이름: "대화방 나가기", 아이콘: LogOut, 위험: true, 누르면: 나가기 },
   ] : [];
 
-  return { 메뉴, 차단풀기 };
+  return { 메뉴, 차단풀기: 상대풀기 };
 }

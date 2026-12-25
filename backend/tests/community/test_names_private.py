@@ -150,12 +150,17 @@ class Test포트폴리오_공유:
     def test_셈할_것이_없으면_비운다(self, 값):
         assert P.비중으로(값, 1_000) == [] and P.담을것(값, False) is None
 
-    def test_화면의_셈과_같다(self):
-        """비중 셈은 화면(utils/sharedPortfolioWeights.ts)과 서버에 하나씩 있다. 같은 차례로 고르는지 글로 견준다."""
-        from helpers import 화면글
-        화면 = 화면글("utils/sharedPortfolioWeights.ts")
-        for 조각 in ("current_price", "input_exchange_rate", 'currency === "USD"', '"US"', '"ETF"'):
-            assert 조각 in 화면, 조각
+    def test_금액까지_보일_때도_화면이_셈한_비중(self, 마당):
+        """글쓴이가 미리 본 비중과 올라간 비중이 달라지면 안 된다 — 서버가 다시 셈하면 환율이 달라 어긋난다."""
+        보낸것 = [{"symbol": "A", "market": "US", "weight": .7, "shares": 1, "avg_price": 10, "currency": "USD"},
+                {"symbol": "B", "market": "US", "weight": .3, "shares": 9, "avg_price": 10, "currency": "USD"}]
+        글 = 마당.사람().글쓰기(portfolio=보낸것, portfolio_amounts=True)
+        assert [(p["weight"], p["shares"]) for p in 글["portfolio"]] == [(.7, 1), (.3, 9)]
+
+    def test_해외_종목의_평균단가를_원화로_적었으면_그대로_더한다(self):
+        둘 = [{"symbol": "A", "market": "US", "shares": 1, "avg_price": 100_000, "currency": "KRW"},
+             {"symbol": "B", "market": "US", "shares": 1, "avg_price": 100, "currency": "USD"}]
+        assert [(p["symbol"], p["weight"]) for p in P.비중으로(둘, 1_000)] == [("A", .5), ("B", .5)]
 
 
 class Test종목_이름:

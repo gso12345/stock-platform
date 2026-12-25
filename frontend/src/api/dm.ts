@@ -9,7 +9,6 @@ import api from "./client";
 export interface 대화상대 {
   id: number | null;
   name: string;
-  username: string | null;
   avatar_url: string | null;
   avatar_color: number;
   /** 거짓이면 탈퇴·정지 — 프로필로 잇지 않는다 */

@@ -12,7 +12,7 @@ import { Bell, CheckCheck, ChevronLeft, ChevronRight, Trash2 } from "lucide-reac
 import 로그인필요 from "@/components/account/LoginRequired";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
-import NotificationList, { 모두읽음, 읽은것빼기, type NotificationItem } from "@/components/community/NotificationList";
+import NotificationList, { 모두읽음, 알림모두고치기, 읽은것빼기, type NotificationItem } from "@/components/community/NotificationList";
 import NotificationSettings from "@/components/community/NotificationSettings";
 import PushSettings from "@/components/community/PushSettings";
 import MyPriceAlerts from "@/components/community/MyPriceAlerts";
@@ -46,6 +46,8 @@ export default function Notifications() {
     queryKey: ["notiPage", page],
     queryFn: () => communityApi.getNotifications(page),
     enabled: isLoggedIn,
+    // 종과 같게 — 종에 새 숫자가 떴는데 여기에는 아까 받은 목록이 그대로 남아 있지 않게
+    staleTime: 10_000,
   });
 
   const { data: unread } = useQuery({
@@ -61,17 +63,13 @@ export default function Notifications() {
        화면은 아무 일도 안 일어난 것처럼 보인다 */
     onMutate: async () => {
       await qc.cancelQueries({ queryKey: ["notiPage"] });
-      const 이전 = qc.getQueryData(["notiPage"]);
       const 이전수 = qc.getQueryData(["notiUnread"]);
       qc.setQueryData(["notiUnread"], { count: 0, capped: false });
-      qc.setQueryData(["notiPage"], (prev: unknown) => 모두읽음(prev));
-      qc.setQueryData(["notiList"], (prev: unknown) => 모두읽음(prev));
-      return { 이전, 이전수 };
+      return { 되돌리기: 알림모두고치기(qc, 모두읽음), 이전수 };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.이전 !== undefined) qc.setQueryData(["notiPage"], ctx.이전);
+      ctx?.되돌리기();
       if (ctx?.이전수 !== undefined) qc.setQueryData(["notiUnread"], ctx.이전수);
-      qc.invalidateQueries({ queryKey: ["notiList"] });
     },
   });
 
@@ -89,16 +87,9 @@ export default function Notifications() {
     mutationFn: communityApi.deleteReadNotifications,
     onMutate: async () => {
       await qc.cancelQueries({ queryKey: ["notiPage"] });
-      const 이전 = qc.getQueryData(["notiPage"]);
-      const 이전종 = qc.getQueryData(["notiList"]);
-      qc.setQueryData(["notiPage"], (prev: unknown) => 읽은것빼기(prev));
-      qc.setQueryData(["notiList"], (prev: unknown) => 읽은것빼기(prev));
-      return { 이전, 이전종 };
+      return { 되돌리기: 알림모두고치기(qc, 읽은것빼기) };
     },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.이전 !== undefined) qc.setQueryData(["notiPage"], ctx.이전);
-      if (ctx?.이전종 !== undefined) qc.setQueryData(["notiList"], ctx.이전종);
-    },
+    onError: (_e, _v, ctx) => ctx?.되돌리기(),
     /* 지운 만큼 다음 쪽이 당겨진다. 이 쪽만 고쳐 두면 넘겼을 때
        이미 지운 줄이 다시 나온다 */
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["notiPage"] }); setPage(1); },

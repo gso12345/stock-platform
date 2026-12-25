@@ -1,7 +1,7 @@
 """글에 붙은 포트폴리오 — 종목마다 비중만 담는다. 수량과 평균단가는 글쓴이가 함께 보이기로 고른 글에만 담는다.
 
-비중 셈은 화면의 utils/sharedPortfolioWeights.ts(종목별비중)와 같다. 화면이 비중을 보내지 않은 글(예전에 쓴 글 포함)은
-여기서 낸다."""
+비중은 글을 쓰는 화면이 지금 시세로 셈해 보낸다(hooks/community/useSharedPortfolio.ts) — 글쓴이가 미리 본 것과 올라간 것이
+같다. 비중이 없는 글(예전에 쓴 글)은 적혀 있는 수량과 값으로 여기서 낸다."""
 from typing import Optional
 
 from .content import _plain
@@ -26,22 +26,29 @@ def _수(값) -> float:
 
 
 def _값(종목: dict, 환율: float) -> float:
+    """원화로 얼마어치인가 — 그때 시세가 있으면 시세로, 없으면(현금·시세 없는 종목) 평균단가로"""
     수량, 평단, 지금값 = _수(종목.get("shares")), _수(종목.get("avg_price")), _수(종목.get("current_price"))
     입력환율 = _수(종목.get("input_exchange_rate")) or 환율
     해외 = 종목.get("market") in _해외
     if 지금값 > 0:
         return 지금값 * (입력환율 if 해외 else 1) * 수량
-    배수 = 입력환율 if 종목.get("currency") == "USD" else (환율 if 해외 else 1)
-    return 평단 * 배수 * 수량
+    # 평균단가는 적은 통화 그대로다 — 해외 종목도 원화로 적을 수 있다
+    통화 = 종목.get("currency") or ("USD" if 해외 else "KRW")
+    return 평단 * (입력환율 if 통화 == "USD" else 1) * 수량
+
+
+def _몫들(종목들: list[dict], 환율: Optional[float] = None) -> list[float]:
+    보낸비중 = [_수(i.get("weight")) for i in 종목들]
+    if all(몫 > 0 for 몫 in 보낸비중):
+        return 보낸비중
+    환율 = 환율 or _지금환율()
+    return [_값(i, 환율) for i in 종목들]
 
 
 def 비중으로(종목들: list[dict], 환율: Optional[float] = None) -> list[dict]:
     """[{symbol, market, name, asset_class, weight}] — 같은 종목은 합치고 큰 것부터. 비중은 0~1 이고 더하면 1 이다."""
-    보낸비중 = bool(종목들) and all(_수(i.get("weight")) > 0 for i in 종목들)
-    환율 = 환율 or (0.0 if 보낸비중 else _지금환율())
     모음: dict[str, dict] = {}
-    for i in 종목들:
-        몫 = _수(i.get("weight")) if 보낸비중 else _값(i, 환율)
+    for i, 몫 in zip(종목들, _몫들(종목들, 환율)):
         if 몫 <= 0:
             continue
         칸 = 모음.setdefault(str(i.get("symbol")), {**{k: i.get(k) for k in _남길칸}, "weight": 0.0})
@@ -60,9 +67,9 @@ def 담을것(보낸것, 금액도: bool) -> Optional[list[dict]]:
         return None
     if not 금액도:
         return 비중으로(종목들) or None
-    환율 = _지금환율()
-    전체 = sum(_값(i, 환율) for i in 종목들) or 1.0
-    return [{**{k: i.get(k) for k in (*_남길칸, *_금액칸)}, "weight": round(_값(i, 환율) / 전체, 6)} for i in 종목들]
+    몫들 = _몫들(종목들)
+    전체 = sum(몫들) or 1.0
+    return [{**{k: i.get(k) for k in (*_남길칸, *_금액칸)}, "weight": round(몫 / 전체, 6)} for i, 몫 in zip(종목들, 몫들)]
 
 
 def 보일것(담긴글: dict) -> Optional[list[dict]]:

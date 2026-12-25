@@ -21,6 +21,7 @@ import { 응답코드 } from "@/utils/errors";
 /** 서버의 팔로워·팔로잉 한 줄(routes/community/profiles.py get_followers·get_following) */
 export interface 팔로우사람 {
   user_id: number;
+  /** 보이는 이름 — 별명, 없으면 '투자자 12' */
   username: string;
   nickname: string | null;
   avatar_color: number;
@@ -50,10 +51,10 @@ export function 사람합치기(팔로잉: 팔로우사람[], 팔로워: 팔로�
   return 모두.sort((a, b) => 차례[a.사이] - 차례[b.사이]);
 }
 
-/** 이름·아이디에 찾는 글이 들어 있나(대소문자 무시) */
+/** 이름에 찾는 글이 들어 있나(대소문자 무시) */
 export function 찾기맞나(p: 고를사람, 찾는: string): boolean {
   const q = 찾는.trim().toLowerCase();
-  return !q || p.이름.toLowerCase().includes(q) || p.username.toLowerCase().includes(q);
+  return !q || p.이름.toLowerCase().includes(q);
 }
 
 export default function 새대화창({ 닫기 }: { 닫기: () => void }) {
@@ -146,10 +147,7 @@ export default function 새대화창({ 닫기 }: { 닫기: () => void }) {
                   className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-bg-elevated transition-colors disabled:cursor-wait",
                     여는중 != null && 여는중 !== p.user_id && "opacity-50")}>
                   <Avatar username={p.이름} colorIndex={p.avatar_color} avatarUrl={p.avatar_url ?? null} size="md" />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold text-text-primary truncate">{p.이름}</span>
-                    <span className="block text-2xs text-text-dim truncate">@{p.username}</span>
-                  </span>
+                  <span className="flex-1 min-w-0 text-sm font-semibold text-text-primary truncate">{p.이름}</span>
                   <span className={cn("shrink-0 text-2xs", p.사이 === "서로 팔로우" ? "text-accent-blue font-semibold" : "text-text-dim")}>
                     {여는중 === p.user_id ? "여는 중…" : p.사이}
                   </span>

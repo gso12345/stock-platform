@@ -856,7 +856,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
     # 브라우저가 사전 확인(preflight) 답을 기억하는 시간. 기본 600초(10분).
     # 로그인한 사람의 요청은 Authorization 머리 때문에 주소마다 사전 확인을
-    # 먼저 한 번 보낸다 — 한국↔싱가포르 왕복 하나가 통째로 더 붙는다.
+    # 먼저 한 번 보낸다 — 한국↔서버 왕복 하나가 통째로 더 붙는다.
     # 크롬이 받아 주는 최대가 2시간이라 그만큼 기억하게 한다.
     max_age=7200,
 )

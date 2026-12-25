@@ -79,9 +79,17 @@ def test_알림_종류가_화면과_같다():
         assert re.search(rf"\b{kind}:\s*\{{", src), f"{kind}의 문구가 화면에 없다"
 
 
-def test_첨부_이미지_상한이_화면과_같다():
-    m = re.search(r"IMAGE_MAX_CHARS\s*=\s*([\d_]+)", 화면글("utils/image.ts"))
-    assert m, "IMAGE_MAX_CHARS를 찾지 못했다"
-    assert int(m.group(1).replace("_", "")) == C._IMAGE_MAX_CHARS, (
-        "화면이 서버보다 큰 사진을 만들어 보내면, 글을 다 쓰고 등록할 때 실패한다"
-    )
+def test_화면이_줄인_사진_한_장이_서버_한도_안에_든다(화면):
+    """화면은 사진 여러 장을 합쳐 요청 하나에 들게 줄인다(utils/image.ts) — 한 장은 그것을 장수로 나눈 만큼이다.
+    서버의 한 장 한도보다 크면, 글을 다 쓰고 등록할 때 실패한다."""
+    m = re.search(r"PHOTOS_MAX_CHARS\s*=\s*([\d_]+)", 화면글("utils/image.ts"))
+    assert m, "PHOTOS_MAX_CHARS 를 찾지 못했다"
+    assert int(m.group(1).replace("_", "")) // 화면["PHOTO_MAX"] <= C._IMAGE_MAX_CHARS
+
+
+def test_별명이_없을_때의_이름이_화면과_같다():
+    """내 정보에서 별명을 지우면 화면이 미리 보여 주는 이름 — 저장한 뒤 다른 이름이 되면 안 된다"""
+    from app.core.names import 보이는이름
+    m = re.search(r"번호이름 = .*?`([^`]+)`", 화면글("hooks/useMyProfile.ts"))
+    assert m, "번호이름을 찾지 못했다"
+    assert m.group(1).replace("${번호}", "12") == 보이는이름(12, None)

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserX, X } from "lucide-react";
 import { dmApi, dm열쇠 } from "@/api/dm";
 import Avatar from "@/components/community/Avatar";
+import { 차단뒤에 } from "@/hooks/useBlock";
 import { Modal, 못불러옴, RowSkeleton } from "@/components/ui";
 
 export default function 차단목록창({ 닫기 }: { 닫기: () => void }) {
@@ -19,12 +20,7 @@ export default function 차단목록창({ 닫기 }: { 닫기: () => void }) {
   });
   const 풀기 = useMutation({
     mutationFn: (id: number) => dmApi.unblock(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: dm열쇠.차단 });
-      // 그 사람의 프로필·대화방도 '보낼 수 있다' 로 바뀐다
-      qc.invalidateQueries({ queryKey: ["userPublicProfile"] });
-      qc.invalidateQueries({ queryKey: ["dmThread"] });
-    },
+    onSuccess: () => 차단뒤에(qc),
   });
   const 사람들 = data?.items ?? [];
 
@@ -38,7 +34,7 @@ export default function 차단목록창({ 닫기 }: { 닫기: () => void }) {
         </button>
       </div>
       <p className="px-5 text-xs text-text-muted break-keep">
-        차단하면 서로 메시지를 보낼 수 없어요. 상대에게는 차단했다는 걸 알리지 않아요.
+        차단하면 그 사람의 글과 댓글이 보이지 않고, 서로 메시지를 보낼 수 없어요. 상대에게는 알리지 않아요.
       </p>
       <div className="px-2 py-3 min-h-[8rem]">
         {isLoading ? (
@@ -55,10 +51,7 @@ export default function 차단목록창({ 닫기 }: { 닫기: () => void }) {
             {사람들.map((p) => (
               <li key={p.id ?? p.name} className="flex items-center gap-3 px-3 py-2.5 rounded-xl">
                 <Avatar username={p.name} colorIndex={p.avatar_color} avatarUrl={p.avatar_url} size="md" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-text-primary truncate">{p.name}</p>
-                  {p.username && <p className="text-2xs text-text-dim truncate">@{p.username}</p>}
-                </div>
+                <p className="flex-1 min-w-0 text-sm font-semibold text-text-primary truncate">{p.name}</p>
                 <button type="button"
                   onClick={() => p.id != null && 풀기.mutate(p.id)}
                   disabled={풀기.isPending && 풀기.variables === p.id}

@@ -6,7 +6,7 @@
  *   눌림 → 서버에 '읽음' 알림(왕복 1) → 목록을 통째로 다시 받기(왕복 2)
  *        → 그제서야 파란 배경이 걷히고 → 그제서야 화면이 넘어감
  *
- * 한 칸이 한국↔싱가포르 왕복이라, 누르고 나서 한참을 아무 일도 안
+ * 한 칸이 한국↔서버 왕복이라, 누르고 나서 한참을 아무 일도 안
  * 일어난 것처럼 보인다. 특히 가격 알림("8만원 됐어요")은 급해서 누르는
  * 것이라 그 멈춤이 제일 크게 느껴진다.
  *
@@ -45,7 +45,8 @@ const 알림 = (o: Partial<NotificationItem> = {}): NotificationItem => ({
 let qc: QueryClient;
 function 그리기(items: NotificationItem[]) {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(["notiList"], items);
+  qc.setQueryData(["notiList"], items, { updatedAt: 1000 });
+  qc.setQueryData(["notiPage", 1], { items, total: items.length }, { updatedAt: 2000 });      // 전체 화면은 쪽마다 따로 담긴다
   qc.setQueryData(["notiUnread"], { count: items.filter((n) => !n.is_read).length, capped: false });
   return render(
     <QueryClientProvider client={qc}>
@@ -59,6 +60,7 @@ beforeEach(() => { vi.clearAllMocks(); 이동.mockClear(); });
 /* 줄마다 단추가 둘이다 — 줄 자체(누르면 열림)와 지우기(X).
    getByRole("button") 은 둘 다 잡아서 "여러 개를 찾았다" 로 터진다.
    지우기에는 이름이 있으므로 그것을 빼면 줄 단추만 남는다 */
+const 전체화면 = () => qc.getQueryData(["notiPage", 1]) as { items: NotificationItem[]; total: number };
 const 줄단추 = () =>
   screen.getAllByRole("button").filter((b) => b.getAttribute("aria-label") !== "알림 지우기")[0];
 const 지우기단추 = (n = 0) => screen.getAllByRole("button", { name: "알림 지우기" })[n];
@@ -117,8 +119,9 @@ describe("누르면 화면이 먼저 바뀐다", () => {
     그리기([알림({ id: 7 })]);
     await userEvent.click(줄단추());
 
-    // 서버가 아직 답하지 않았는데도 캐시는 이미 읽음이다
+    // 서버가 아직 답하지 않았는데도 캐시는 이미 읽음이다 — 종에서 눌러도 전체 화면까지
     expect((qc.getQueryData(["notiList"]) as NotificationItem[])[0].is_read).toBe(true);
+    expect(전체화면().items[0].is_read).toBe(true);
     expect((qc.getQueryData(["notiUnread"]) as { count: number }).count).toBe(0);
     풀기({});
   });
@@ -139,7 +142,15 @@ describe("누르면 화면이 먼저 바뀐다", () => {
     await userEvent.click(줄단추());
     await waitFor(() => {
       expect((qc.getQueryData(["notiList"]) as NotificationItem[])[0].is_read).toBe(false);
+      expect(전체화면().items[0].is_read).toBe(false);
     });
+  });
+
+  it("받은 때는 그대로 둔다 — 읽음 하나로 오래된 목록이 새것이 되면 새 알림이 안 보인다", async () => {
+    vi.mocked(communityApi.markNotificationRead).mockReturnValue(new Promise(() => {}));
+    그리기([알림({ id: 7 })]);
+    await userEvent.click(줄단추());
+    expect([["notiList"], ["notiPage", 1]].map((k) => qc.getQueryState(k)?.dataUpdatedAt)).toEqual([1000, 2000]);
   });
 
   it("이미 읽은 알림은 서버를 안 부른다", async () => {
@@ -154,6 +165,22 @@ describe("누르면 화면이 먼저 바뀐다", () => {
     qc.setQueryData(["notiUnread"], { count: 0, capped: false });
     await userEvent.click(줄단추());
     expect((qc.getQueryData(["notiUnread"]) as { count: number }).count).toBe(0);
+  });
+});
+
+describe("좋아요는 글마다 한 줄로 묶인다", () => {
+  const 좋아요 = (count?: number) => 알림({ kind: "post_like", post_id: 3, actor_id: 5, actor_name: "개미왕", preview: "내 글", count });
+  it("여럿이면 가장 최근 사람과 나머지 수를 적는다", () => {
+    그리기([좋아요(5)]);
+    expect(줄단추()).toHaveTextContent("개미왕님 외 4명이");
+  });
+  it("한 사람이면 그 사람만 — 묶음 수가 없는 옛 답도", () => {
+    const { unmount } = 그리기([좋아요(1)]);
+    expect(줄단추()).toHaveTextContent("개미왕님이");
+    unmount();
+    그리기([좋아요(undefined)]);
+    expect(줄단추()).toHaveTextContent("개미왕님이");
+    expect(줄단추()).not.toHaveTextContent("외");
   });
 });
 
@@ -232,6 +259,7 @@ describe("지우기를 누르면 화면이 먼저 바뀐다", () => {
     await userEvent.click(지우기단추(0));
 
     expect((qc.getQueryData(["notiList"]) as NotificationItem[]).map((n) => n.id)).toEqual([8]);
+    expect(전체화면()).toMatchObject({ items: [{ id: 8 }], total: 1 });
     풀기({});
   });
 
