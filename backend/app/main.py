@@ -479,7 +479,7 @@ def _표_준비() -> list[str]:
 
 
 def _뒤늦은_손질() -> None:
-    """포트가 열린 뒤에 해도 되는 옛 자료 손질. 다섯 다 대개 할 일이 없다 — 예전에는 뜰 때마다 이것까지 마쳐야 포트가
+    """포트가 열린 뒤에 해도 되는 옛 자료 손질. 여섯 다 대개 할 일이 없다 — 예전에는 뜰 때마다 이것까지 마쳐야 포트가
     열려서, 깨어나길 기다리는 사람이 그만큼 더 기다렸다."""
     # 1) 기존 portfolio_items 중 portfolio_id가 없는(=다중 포트폴리오 도입 이전) 항목을
     #    사용자별 "기본 포트폴리오"로 일괄 편입
@@ -545,6 +545,14 @@ def _뒤늦은_손질() -> None:
         옛기록_옮기기()
     except Exception as _tr_err:
         _startup_log.warning(f"옛 사용 통계 옮기기 스킵: {_tr_err}")
+
+    # 6) DB 를 직접 쓰는 것은 이 서버뿐이다 — 쓰지 않는 역할의 권한을 거둔다(app/db/api_roles.py)
+    try:
+        from app.db.api_roles import 권한_거두기
+        if 권한_거두기(engine):
+            _startup_log.info("쓰지 않는 역할의 표 권한을 거뒀습니다")
+    except Exception as _role_err:
+        _startup_log.warning(f"표 권한 확인 스킵: {type(_role_err).__name__}")
 
 
 def _서명키_준비(담긴키: "str | None") -> None:
