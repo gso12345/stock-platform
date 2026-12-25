@@ -1,0 +1,112 @@
+name: 서버와 같은 크기에서 원천 일꾼 보기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/sim-1225a.yml"]
+permissions: { contents: read }
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: simpass, POSTGRES_DB: app }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: 그림 만들기
+        run: |
+          printf 'FROM python:3.11-slim\nCOPY requirements.txt /r.txt\nRUN pip install -q --no-cache-dir -r /r.txt\n' > /tmp/Dockerfile
+          docker build -q -t sim -f /tmp/Dockerfile backend
+          cat > /tmp/run.py <<'PY'
+          import faulthandler, json, os, sys, threading, time
+          sys.path.insert(0, "/w")
+          t0 = time.time()
+          from app.core import memory
+          import app.services.screening.service as s
+          지금일 = {}
+          원받기 = s._받기
+          def 받기(칸, 빈것만=False):
+              t, c, r = time.time(), time.thread_time(), None; 지금일[칸] = t
+              try:
+                  r = 원받기(칸, 빈것만); return r
+              finally:
+                  지금일.pop(칸, None)
+                  print("@@ 일", round(time.time() - t0), 칸, "걸림", round(time.time() - t, 1), "CPU", round(time.thread_time() - c, 2), "줄", len((r or {}).get("rows") or {}), "RSS", round(memory.rss_mb() or 0), flush=True)
+          s._받기 = 받기
+          원남 = s._남기기
+          def 남기기(칸, 값):
+              t, c = time.time(), time.thread_time()
+              try: return 원남(칸, 값)
+              finally:
+                  if time.time() - t > 0.5: print("@@ 남기기", round(time.time() - t0), 칸, round(time.time() - t, 1), "CPU", round(time.thread_time() - c, 2), "RSS", round(memory.rss_mb() or 0), flush=True)
+          s._남기기 = 남기기
+          원짓 = s._짓기
+          def 짓기(시장, 풍부, 판):
+              t, c = time.time(), time.thread_time()
+              try: return 원짓(시장, 풍부, 판)
+              finally: print("@@ 짓기", round(time.time() - t0), 시장, "걸림", round(time.time() - t, 1), "CPU", round(time.thread_time() - c, 2), "RSS", round(memory.rss_mb() or 0), flush=True)
+          s._짓기 = 짓기
+          원여 = memory.has_headroom
+          막힘 = {}
+          def 여유(이름="작업"):
+              r = 원여(이름)
+              if not r: 막힘[이름] = 막힘.get(이름, 0) + 1
+              return r
+          memory.has_headroom = 여유
+          def 보기():
+              찍음 = set()
+              while True:
+                  time.sleep(20)
+                  try:
+                      print("@@ 때", round(time.time() - t0), "RSS", round(memory.rss_mb() or 0), "맡은일", sorted(s._도는일), "지금", {k: round(time.time() - v) for k, v in 지금일.items()},
+                            "원천", {k: len(v) for k, v in s._원천.items() if v is not None}, "표", {k: len(v) for k, v in s._표.items()}, "막힘", 막힘, "스레드", threading.active_count(), flush=True)
+                      for k, v in list(지금일.items()):
+                          if time.time() - v > 200 and (k, v) not in 찍음:
+                              찍음.add((k, v)); print("@@ 오래걸림", k, flush=True); faulthandler.dump_traceback(all_threads=True); sys.stderr.flush()
+                  except Exception as e: print("@@ 보기", type(e).__name__, e, flush=True)
+          threading.Thread(target=보기, daemon=True).start()
+          import uvicorn
+          uvicorn.run("app.main:app", host="0.0.0.0", port=8000, ws_max_size=65536)
+          PY
+      - name: 띄우고 쓰기
+        run: |
+          docker run -d --name app --network host --cpus=0.15 --memory=512m --memory-swap=512m -v "$PWD/backend:/w:ro" -v /tmp/run.py:/run.py:ro -w /w \
+            -e APP_ENV=production -e SECRET_KEY=sim-only-not-a-real-key-0123456789abcdef -e MALLOC_ARENA_MAX=2 -e PYTHONDONTWRITEBYTECODE=1 \
+            -e DATABASE_URL=postgresql://postgres:simpass@127.0.0.1:5432/app sim python /run.py
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error, subprocess
+          B = "http://127.0.0.1:8000"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}; T = time.time()
+          def 받기(u, 몸=None, 시한=60):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H), timeout=시한) as r: return json.loads(r.read()), round(time.time() - t, 1)
+              except Exception as e: return {"_": getattr(e, "code", type(e).__name__)}, round(time.time() - t, 1)
+          while time.time() - T < 200:
+              d, _ = 받기("/health", None, 5)
+              if d.get("status"): break
+              time.sleep(3)
+          print("@@ 떴다", round(time.time() - T), flush=True)
+          종목 = [("KR", c) for c in ("005930", "000660", "005380", "035420", "105560", "068270", "051910", "247540")] + [("US", c) for c in ("AAPL", "INTC", "NVS", "KO", "JPM", "SHEL", "BP", "TSM", "SNDK", "PLTR")]
+          i = 0
+          while time.time() - T < 960:
+              for m in ("KR", "US", "ETF"):
+                  d, 초 = 받기("/api/v1/screening/run", {"market": m, "filters": {}, "limit": 20, "offset": 0, "sort_by": "market_cap", "sort_order": "desc", "q": ""}, 120)
+                  print("@@ 물음", round(time.time() - T), m, d.get("total"), d.get("building"), d.get("_"), 초, flush=True)
+              if 240 < time.time() - T:
+                  for _ in range(2):
+                      m, c = 종목[i % len(종목)]; i += 1
+                      for 길 in ("detail", "fundamentals", "financials"):
+                          d, 초 = 받기(f"/api/v1/stocks/{m}/{c}/{길}", None, 60)
+                          if d.get("_") or 초 > 15: print("@@ 상세", m, c, 길, d.get("_"), 초, flush=True)
+              time.sleep(30)
+          PY
+      - name: 기록
+        if: always()
+        run: |
+          docker inspect app --format '@@ 끝 {{.State.Status}} OOM {{.State.OOMKilled}} 코드 {{.State.ExitCode}}'
+          docker logs app 2>&1 | grep -a "^@@" | cut -c1-900
+          echo "== 스택"; docker logs app 2>&1 | grep -aA400 "오래걸림" | cut -c1-200 | head -400
+          echo "== 경고"; docker logs app 2>&1 | grep -aiE "warn|error|실패|건너" | cut -c1-240 | tail -60
