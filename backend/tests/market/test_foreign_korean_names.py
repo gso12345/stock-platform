@@ -126,6 +126,27 @@ class Test검색:
         assert s[0]["name"] == "크래프트 하인즈" and s[0]["name_en"] == "KRAFT HEINZ CO"
         cache.delete("search:ALL:kraft")
 
+    def test_회사채는_찾기에_안_나온다(self, 미국, monkeypatch):
+        """Finnhub 은 컴캐스트의 채권(CCZ)도 찾아 준다 — 상장 목록에 없어 눌러도 빈 화면이다. 채권 ETF 는 남긴다"""
+        from app.api.routes import search as R
+        from app.core.cache import cache
+        from app.core.config import settings
+        monkeypatch.setattr(settings, "FINNHUB_API_KEY", "test")
+        monkeypatch.setattr(R.finnhub_service, "search", lambda q: [
+            {"symbol": "CCZ", "name": "COMCAST HOLDINGS CORP", "market": "US"}, {"symbol": "BNDX", "name": "VANGUARD TOTAL INTL BOND", "market": "ETF"},
+            {"symbol": "CMCSA", "name": "COMCAST CORP", "market": "US"}])
+        이름 = {"CCZ": "컴캐스트 홀딩스 후순위 채권 2% 만기 2029년 10월", "BNDX": "뱅가드 해외 채권 ETF"}
+        monkeypatch.setattr(R, "with_ko_name", lambda r: {**r, "name": 이름.get(r["symbol"], r["name"])})
+
+        async def 국내없음(q):
+            return []
+        monkeypatch.setattr(R, "_naver_search", 국내없음)
+        cache.delete("search:ALL:comcast")
+        for 길 in ("/api/v1/search", "/api/v1/search/suggest"):
+            r = TestClient(app).get(길, params={"q": "comcast"}).json()["results"]
+            assert [x["symbol"] for x in r] == ["BNDX", "CMCSA"], 길
+        cache.delete("search:ALL:comcast")
+
 
 def test_종목_상세는_한글_이름_영문은_name_en(네이버, monkeypatch):
     from app.api.routes.stocks import price as P

@@ -62,7 +62,7 @@ class Test제한_범위:
 
         import app.api.routes.stocks  # noqa: F401  — 종목 길을 다 올린다
         제한기들 = {}
-        for 이름, 모듈 in list(sys.modules.items()):
+        for 이름, 모듈 in sys.modules.copy().items():
             if 이름.startswith("app.") and isinstance(getattr(모듈, "limiter", None), Limiter):
                 제한기들[id(모듈.limiter)] = (이름, 모듈.limiter)
         assert len(제한기들) >= 13, sorted(n for n, _ in 제한기들.values())

@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.http import SSL
 from app.core.rate_limit_key import 제한열쇠
 from app.services.listings.ticker_service import search_stocks, with_ko_name
+from app.services.listings.us_listing import 주식아닌이름인가
 from app.services.market.finnhub_service import finnhub_service
 
 router = APIRouter(prefix="/search", tags=["검색"])
@@ -64,6 +65,13 @@ async def _naver_search(q: str) -> list[dict]:
         return []
 
 
+async def _해외찾기(q: str) -> list[dict]:
+    """Finnhub 의 미국 종목 검색. 이름은 영문이라 한글 이름(별칭 → 네이버)이 있으면 그걸로 바꾸고 영문은 name_en 으로 둔다.
+    회사채도 찾아 주는데('컴캐스트 홀딩스 후순위 채권 …' CCZ) 상장 목록에 없어 눌러도 빈 화면이라 뺀다"""
+    결과 = await asyncio.get_running_loop().run_in_executor(None, finnhub_service.search, q) or []
+    return [r for r in map(with_ko_name, 결과) if r.get("market") == "ETF" or not 주식아닌이름인가(None, r.get("name"))]
+
+
 @router.get("")
 @limiter.limit("30/minute")
 async def search_route(
@@ -91,10 +99,9 @@ async def search_route(
         # 늘 빈손으로 와서 내장 DB 로 넘어갔다. 내장 DB 가 '애플'·'테슬라'
         # 같은 한글 이름을 알므로 바로 그쪽으로 간다(결과는 같고 왕복이 준다)
         if settings.FINNHUB_API_KEY and not re.search(r"[가-힣]", q):
-            loop = asyncio.get_running_loop()
-            결과 = await loop.run_in_executor(None, finnhub_service.search, q) or []
-        # 폴백: 내장 DB. Finnhub 이름은 영문이다 — 한글 이름(별칭 → 네이버)이 있으면 그걸로, 영문은 name_en 으로
-        return ([with_ko_name(r) for r in 결과]
+            결과 = await _해외찾기(q)
+        # 폴백: 내장 DB
+        return (결과
                 or [r for r in search_stocks(q, "US") if r.get("market") in ("US", "ETF")])
 
     # 국내(네이버)와 해외(Finnhub)를 **동시에** 묻는다. 예전에는 네이버가
@@ -161,9 +168,7 @@ async def suggest(request: Request, q: str = Query(..., min_length=1, max_length
     """자동완성 — 상위 5개"""
     kr = await _naver_search(q)
     if settings.FINNHUB_API_KEY:
-        loop = asyncio.get_running_loop()
-        us = await loop.run_in_executor(None, finnhub_service.search, q)
-        us = [with_ko_name(r) for r in us[:3]]
+        us = (await _해외찾기(q))[:3]
     else:
         us = search_stocks(q, "US")[:3]
     return {"results": (kr + us)[:5]}

@@ -142,6 +142,10 @@ class Test종목_화면과_스크리닝:
         상세, 지표 = 화면("ETF", "AGG", 100.0, {"per": 121.66, "dividend_yield": 1.0})
         assert (상세["per"], 지표["per"]) == (None, None) and S._표["ETF"].보일줄("AGG")["why"]["per"] == "해당 없음"
         assert 상세["dividend_yield"] == 지표["dividend_yield"] == 3.9
+        # 야후에 묻기 전에도 이름으로 안다
+        S._표["ETF"] = 만들기("ETF", [{"symbol": "AGG", "price": 100.0, "market": "ETF", "name_en": "iShares Core U.S. Aggregate Bond ETF"}], [], {})
+        상세, 지표 = 화면("ETF", "AGG", 100.0, {"per": 121.66, "dividend_yield": 1.0})
+        assert (상세["per"], 지표["per"]) == (None, None) and S._표["ETF"].보일줄("AGG")["why"]["per"] == "해당 없음"
 
     def test_신흥국_ETF_의_틀린_PER_도_어디서나_빈칸(self, 화면):
         """야후의 신흥국 전체 ETF PER 은 4배대다 — 스크리닝에서만 비우면 종목 화면에는 그대로 남는다"""

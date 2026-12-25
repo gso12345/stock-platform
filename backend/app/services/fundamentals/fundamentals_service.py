@@ -437,6 +437,7 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
         받은정보,
         배수_가림,
         베타달수,
+        이익없음,
         잠식칸,
         최근칸,
         호가이익칸,
@@ -457,7 +458,7 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
     if 줄.get(잠식칸):
         값.update(dict.fromkeys(_자본으로_나눈칸))
         먼저칸.update(_자본으로_나눈칸)
-    if 갈래 == "ETF" and int(줄.get(물음칸) or 0) & (받은정보 | 틀린PER):
+    if 갈래 == "ETF" and int(줄.get(물음칸) or 0) & (받은정보 | 틀린PER | 이익없음):
         값.setdefault("per", None)
     if 0 < (줄.get(달수칸) or 0) < 베타달수:
         값.setdefault("beta", None)                         # 상장한 지 1년이 안 됐다 — 야후는 다섯 달 치로도 적는다(SK하이닉스 ADR 2.48)
