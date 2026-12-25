@@ -58,9 +58,18 @@ _허용글자 = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
 #   · 섞인 것: 회사채 'Senior Notes due 2030'(% 와 notes 사이에 senior)·'Mortgage Bonds'·스팩의 'Unit'(단수)·
 #     'Tangible Equity Units'·'Perpetual … Preference Shares' 가 주식으로 들어와 스크리닝에 100곳 넘게 섞였고,
 #     같은 회사가 채권마다 한 줄씩 여러 번 나왔다(PennyMac 셋 · Adamas 다섯)
+#   · 채권이라는 말이 없는 채권: 컴캐스트의 'ZONES'(회사 전체의 2,237억 달러짜리로 섰다), 회사채를 담아 쪼갠 신탁(STRATS·CorTS ·
+#     '… Corp Backed Tr Certs'), 테네시밸리공사(주식이 없는 정부 회사 — 'Common Stock' 이라 적힌 것도 채권이다)
 _버릴말 = re.compile(
     r"preferred|\bpfd\b|warrant|\bunits?\b|\brights\b|when issued|\bnotes\b|subordinated|debenture|\bbonds\b"
-    r"|perpetual|preference shares?")   # 'Tangible Equity Units' 는 units 로 걸린다
+    r"|perpetual|preference shares?"    # 'Tangible Equity Units' 는 units 로 걸린다
+    r"|\bzones\b|strats\b|\bcorts\b|\bparrs\b|synthetic fixed-income|backed tr(ust)?\b|(securities|asset)[- ](backed|bkd)"
+    r"|capital trust [ivx]+\b|\btr ctfs?\b|tennessee valley authority")
+#: 네이버의 한국어 이름으로 본 채권·우선주 — '컴캐스트 홀딩스 후순위 채권 2% 만기 2029년 10월', '카디즈 우선주 8.875%'. 이자율이 없는
+#: '방쿠 브라데스쿠 우선주 ADR' 은 보통주처럼 거래되는 종목이다
+_버릴한글 = re.compile(r"채권|만기 ?20\d\d|우선주.*(%|시리즈)|%.*우선주")
+#: 목록이 ETF 라고 표시하지 않은 상장지수증권(VXX·FNGO …)과 금 신탁(BAR) — 회사가 아니라 펀드다
+_펀드말 = re.compile(r"\betns?\b|exchange[- ]traded|\bgraniteshares\b")
 #: 지분 단위 — 이 말이 있으면 'units' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다)
 _지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit")
 
@@ -70,11 +79,29 @@ def _버릴이름인가(이름: str) -> bool:
     걸린것 = [m for m in _버릴말.finditer(낮춘것)
              # 이름 맨 앞의 'Unit'(회사 이름 — Unit Corporation)은 주식 종류가 아니다
              if not (m.group(0).startswith("unit") and m.start() == 0)]
+    if "american depositary" in 낮춘것 and "%" not in 낮춘것:
+        # 브라질 회사의 우선주를 담은 예탁증서(이타우·페트로브라스) — 그 회사의 대표 종목이다. 이자율이 적힌 것만 우선주다
+        걸린것 = [m for m in 걸린것 if m.group(0) != "preferred"]
     if not 걸린것:
         return False
     if _지분말.search(낮춘것) and all(m.group(0).startswith("unit") for m in 걸린것):
         return False
     return True
+
+
+def 주식아닌이름인가(영문: str | None, 한글: str | None = None) -> bool:
+    """영문 이름이나 한국어 이름이 우선주·채권인가 — 상장 목록 밖(나스닥 업종 목록·야후)에서 온 종목을 거를 때. 그쪽의 영문 이름은
+    회사 이름뿐이라('Comcast Holdings Corp.') 한국어 이름까지 봐야 안다"""
+    return bool((영문 and _버릴이름인가(영문)) or (한글 and _버릴한글.search(한글)))
+
+
+def 종류(이름: str, etf: bool) -> str | None:
+    """상장 목록의 한 줄이 무엇인가 — "ETF"·"US"(주식), 담지 않을 것(우선주·채권 …)은 None. ETF 는 이름으로 거르지 않는다 —
+    'iShares Preferred and Income Securities ETF'(PFF)·채권 ETF·ETN('Notes')은 멀쩡한 펀드인데, 우선주·채권을 거르는 낱말에 걸려
+    검색·ETF 스크리닝에서 빠졌다"""
+    if etf or _펀드말.search(이름.lower()):
+        return "ETF"
+    return None if _버릴이름인가(이름) else "US"
 
 # 목록이 이만큼도 안 되면 받다 만 것으로 본다. 실제 상장 종목은 나스닥만
 # 해도 4,000개가 넘는다.
@@ -136,9 +163,8 @@ def _파싱(본문: str, 기본거래소: str) -> list[dict]:
         이름 = 칸[이름열].strip()
         etf = (etf열 is not None and len(칸) > etf열
                and 칸[etf열].strip().upper() == "Y")
-        # ETF 는 이름으로 거르지 않는다 — 'iShares Preferred and Income Securities ETF'(PFF)·채권 ETF·ETN('Notes')은
-        # 멀쩡한 펀드인데, 우선주·채권을 거르는 낱말에 걸려 검색·ETF 스크리닝에서 빠졌다
-        if not 이름 or (not etf and _버릴이름인가(이름)):
+        갈래 = 종류(이름, etf) if 이름 else None
+        if 갈래 is None:
             continue
         sym = _심볼정리(칸[심볼열])
         if not sym:
@@ -152,7 +178,7 @@ def _파싱(본문: str, 기본거래소: str) -> list[dict]:
             # 그런 것은 위에서 이미 걸러졌고, 남은 것도 80자면 충분하다.
             "n": 이름[:80],
             "x": 거래소,
-            "m": "ETF" if etf else "US",
+            "m": 갈래,
         })
     return rows
 

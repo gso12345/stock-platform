@@ -26,7 +26,7 @@ from numbers import Real
 from app.core.cache import cache
 from app.core.cpu import 낮은_우선순위
 from app.core.lazy_modules import pd
-from app.services.listings.us_listing import _버릴이름인가
+from app.services.listings.us_listing import _버릴이름인가, 주식아닌이름인가
 from app.services.market import yahoo_crumb
 from app.services.market.foreign_cap import 국내_ADR
 from app.services.screening import sources, store
@@ -222,7 +222,10 @@ def _미국기초() -> list[dict]:
             continue                        # 목록에도 나스닥 주식 목록에도 없다(지수·환율 등)
         업종, 산업, 나라 = 분류.get(sym, ("", "", ""))
         영문 = r.get("name") if r.get("name") not in (None, "", sym) else (t or {}).get("n")
-        out.append({"symbol": sym, "name": 한글이름(sym) or 영문 or sym, "name_en": 영문, "market": "US",
+        한글 = 한글이름(sym)
+        if 주식아닌이름인가(영문, 한글):
+            continue                        # 상장 목록에서 뺀 채권·우선주가 나스닥 업종 목록에는 있다
+        out.append({"symbol": sym, "name": 한글 or 영문 or sym, "name_en": 영문, "market": "US",
                     "exchange": (t or {}).get("x"), "price": r.get("price"),
                     "change_rate": r.get("change_rate"), "volume": r.get("volume"),
                     "market_cap": r.get("market_cap") or None, "currency": "USD",

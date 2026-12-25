@@ -213,6 +213,17 @@ class TestDB_저장:
         assert 담긴것["SYM0007"]["n"] == "Test Company 7"
         assert ts.us_status()["db_rows"] == 50
 
+    def test_담아_둔_목록에도_지금의_거르는_규칙을_쓴다(self, 빈테이블, monkeypatch):
+        """안 그러면 규칙을 고친 뒤에도 하루에 한 번 새로 받을 때까지 채권이 주식으로 남는다"""
+        ts._save_us_to_db([{"s": "TVC", "n": "Tennessee Valley Authority Common Stock", "x": "NYSE", "m": "US"},
+                           {"s": "VXX", "n": "iPath Series B S&P 500 VIX Short-Term Futures ETN", "x": "AMEX", "m": "US"},
+                           {"s": "PFF", "n": "iShares Preferred and Income Securities ETF", "x": "NASDAQ", "m": "ETF"},
+                           {"s": "QZQ", "n": "Qzq Corp - Common Stock", "x": "NYSE", "m": "US"}])
+        monkeypatch.setattr(ts, "_us_db", [])
+        assert ts._load_us_from_db() is True
+        담긴것 = {r["s"]: r["m"] for r in ts._us_db}
+        assert "TVC" not in 담긴것 and [담긴것[s] for s in ("VXX", "PFF", "QZQ")] == ["ETF", "ETF", "US"]
+
     def test_상장폐지된_종목은_지운다(self, 빈테이블):
         from app.db.database import SessionLocal
         from app.models.stock import UsTicker

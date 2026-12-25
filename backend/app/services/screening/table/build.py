@@ -35,6 +35,7 @@ from .columns import (
     흐름해수,
 )
 from .corrections import (
+    _ETF_PER_고르기,
     _ETF_시총,
     _형제_SEC,
     _국내_시총,
@@ -217,7 +218,7 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
     # 해마다 숫자 칸으로 들고, 화면에 보낼 줄에서만 목록으로 엮는다(_줄)
     with np.errstate(divide="ignore", invalid="ignore"):
         주식수 = (시총 / 가격.where(가격 > 0)).where(시총 > 0).to_numpy(dtype=float)
-    끝해, 흐름매출, 흐름eps, 어림eps = 원천_흐름(시장, idx, 원천, 주식수)
+    끝해, 흐름매출, 흐름eps, 어림eps = 원천_흐름(시장, idx, 원천, 주식수, 가격.to_numpy(dtype=float))
     # 장부 EPS 가 시세 1주의 것이 아닌 회사(ADR·다른 종류 주식)는 흐름도 시세 1주로 맞춘다(성장률은 그대로다)
     배율 = 낸.pop("_eps배율", None)
     if 배율 is not None:
@@ -304,6 +305,7 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         # 미국 시세표가 순위 사진(수백 곳)부터 다시 차서 SPY·QQQ 가 기초 줄에 없었다 — 나라가 비어 해외 ETF 가 4곳만 나왔다
         나라 = 칸들.get("country", pd.Series(None, index=idx, dtype=object))
         칸들["country"] = 나라.where(나라.notna(), 칸들["market"].map(lambda m: "대한민국" if m == "KR" else "미국"))
+        _ETF_PER_고르기(칸들, idx)
     for 칸 in 목록칸:
         if 칸 in 풍.columns:
             # 원천의 흐름을 쓰는 줄에는 야후 흐름을 두지 않는다(_줄 이 원천 흐름 위에 덮어쓴다)

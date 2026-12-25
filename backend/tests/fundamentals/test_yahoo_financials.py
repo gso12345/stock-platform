@@ -171,6 +171,35 @@ class Test재무표:
             표.loc["EBIT", "2025-12-31"]
 
 
+class Test돈_이름표가_틀린_해:
+    """야후는 YPF·에넬 칠레의 2022년 달러 장부를 '페소' 라 적는다 — 바꾸면 매출 184억 달러가 1,132만 달러였다"""
+    환율 = {"ARSUSD=X": [(_초("2026-12-24"), 1 / 1500)], "CNYUSD=X": [(_초("2026-12-24"), 0.14)], "KRWUSD=X": [(_초("2026-12-24"), 1 / 1400)]}
+
+    def _받기(self, monkeypatch, 매출들: dict, 돈들: dict) -> dict:
+        _가짜야후(monkeypatch, 재무={"annualOperatingRevenue": 매출들, "annualNetIncome": {d: v / 10 for d, v in 매출들.items()}},
+              돈=돈들, 환율=self.환율)
+        return Y.골라받기("QZQ", ("annualOperatingRevenue", "annualNetIncome"))
+
+    def test_가까운_해의_돈으로_바로잡는다(self, monkeypatch):
+        해 = ["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"]
+        r = self._받기(monkeypatch, dict(zip(해, [18437e6, 16995e6, 19124e6, 18284e6])), dict(zip(해, ["ARS", "USD", "USD", "USD"])))
+        assert r["annualOperatingRevenue"]["2022-12-31"] == (18437e6, "USD") and r["annualNetIncome"]["2022-12-31"][1] == "USD"
+
+    @pytest.mark.parametrize("매출들, 돈들", [
+        ([1.4e12, 1.05e9, 1.1e9], ["KRW", "USD", "USD"]),          # 원으로 적다가 달러로 바꾼 회사
+        ([7.1e9, 1.02e9, 1.1e9], ["CNY", "USD", "USD"]),           # 위안 → 달러(일곱 배라 헷갈리기 쉽다)
+        ([1.4e12, 1.5e12, 1.6e12], ["KRW", "KRW", "KRW"]),
+    ])
+    def test_장부_돈을_정말_바꾼_회사는_그대로(self, monkeypatch, 매출들, 돈들):
+        해 = ["2023-12-31", "2024-12-31", "2025-12-31"]
+        r = self._받기(monkeypatch, dict(zip(해, 매출들)), dict(zip(해, 돈들)))
+        assert [r["annualOperatingRevenue"][d] for d in 해] == list(zip(매출들, 돈들))
+
+    def test_환율을_못_받으면_적힌_대로_둔다(self, monkeypatch):
+        r = self._받기(monkeypatch, {"2024-12-31": 5e9, "2025-12-31": 6e9}, {"2024-12-31": "CLP", "2025-12-31": "USD"})
+        assert r["annualOperatingRevenue"]["2024-12-31"] == (5e9, "CLP")
+
+
 class Test여섯표:
     def test_한_번_묻고_나눠_쓴다(self, monkeypatch):
         물음 = _가짜야후(monkeypatch)
