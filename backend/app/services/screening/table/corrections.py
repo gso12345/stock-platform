@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 from app.core.lazy_modules import np, pd
 from app.services.listings.us_listing import _버릴이름인가
@@ -11,7 +12,7 @@ from app.services.market import share_counts as 주식수
 from app.services.market.foreign_cap import 국내_ADR
 
 from .cells import _글자, _먼저, _목록, _수
-from .columns import 물음칸, 성장칸, 최근칸, 흐름해수
+from .columns import 틀린PER, 물음칸, 성장칸, 최근칸, 흐름해수
 
 #: 1년 배당이 시세의 이만큼을 넘으면 안 쓴다 — 주식을 합치기 전의 값이거나 다른 돈이거나 특별 배당이다(GMEX 760%)
 배당_한도 = 0.5
@@ -96,6 +97,44 @@ def _형제_SEC(sec: pd.DataFrame, 기: pd.DataFrame, 풍: pd.DataFrame, idx: pd
     덧 = sec.loc[list(별칭.values())].copy()
     덧.index = list(별칭)
     return pd.concat([sec, 덧])
+
+
+#: 이름이 이런 펀드는 이익이 없어 PER 도 없다 — 채권·대출·우선주, 선물로 원자재를 담는 펀드(Invesco DB·USCF·Teucrium). 주식이나
+#: 지분이라는 말이 같이 있으면 주식 펀드다('Preferred Stock' 은 우선주)
+_이익없는펀드 = re.compile(
+    r"\bbonds?\b|treasur|municipal|\bmuni\b|tax[- ]exempt|fixed income|(flexible|strategic|multi-?sector) income"
+    r"|floating[- ]rate|high[- ]yield(?! (equity|dividend))|\bloans?\b|\bclos?\b|\btips\b|mortgage[- ]backed|\bmbs\b|securitized"
+    r"|core[- ]plus income|ultra[- ]short|preferred|commodit|^(invesco db|united states|teucrium|breakwave) ", re.IGNORECASE)
+_주식펀드 = re.compile(r"(?<!preferred )\b(stocks?|equit(y|ies))\b", re.IGNORECASE)
+#: 한 종목을 스와프로 두 배 따라가거나 그 옵션을 파는 펀드 — 야후의 PER 이 그 종목의 것도 아니다(TTMI 27배의 두 배짜리가 415배,
+#: 소파이의 것이 6.5배). 종목 코드는 대문자라 대소문자를 가린다
+_한종목펀드 = re.compile(r"\b(Long|Short) (?!ET[FN]\b)[A-Z]{1,5}\b|\bDaily [A-Z]{1,5} (Bull|Bear)\b|\bYieldMax [A-Z]{1,5} Option\b")
+#: 이보다 작은 PER 은 틀린 값이다. 야후는 몇 나라 회사의 이익을 그 나라 돈으로 적은 채 달러 시세를 나눈다 — 브라질(EWZ) 0.23배,
+#: 필리핀(EPHE) 0.44배. 그 회사들이 조금 든 신흥국 전체(IEMG·VWO·EEM)는 4.2~4.5배로(브라질이 없는 EEMA 는 10.4배), 미국 밖 전체
+#: (VXUS·VEU)는 9배로(IXUS 는 13.9배) 나온다. 메모리 반도체(KMEM) 4.9배, 한국(EWY) 5.9배는 맞는 값이다
+_낮은PER = 3
+_넓은펀드_낮은PER = ((re.compile(r"emerging|\bem\b|latin america|frontier", re.IGNORECASE), 8),
+              (re.compile(r"\bex[- ]u\.?s\b|total international|all[- ]world|country rotation", re.IGNORECASE), 10))
+_높은PER = 200
+
+
+def _ETF_PER_고르기(칸들: dict, idx: pd.Index) -> None:
+    """PER 이 뜻이 없는 펀드(미국 단기국채 SHY 가 3,688배였다)와 틀린 값의 PER 을 비운다. 틀린 값이라 뺀 것은 적어 둔다(틀린PER) —
+    이익이 없는 펀드와 까닭이 다르다"""
+    if "per" not in 칸들:
+        return
+    per = 칸들["per"]
+    이름들 = 칸들["name_en"].tolist() if "name_en" in 칸들 else [None] * len(idx)
+    없음, 바닥 = np.zeros(len(idx), dtype=bool), np.full(len(idx), float(_낮은PER))
+    for i in np.flatnonzero(per.notna().to_numpy()):
+        if not isinstance(이름 := 이름들[i], str):
+            continue
+        없음[i] = bool(_한종목펀드.search(이름) or (_이익없는펀드.search(이름) and not _주식펀드.search(이름)))
+        바닥[i] = next((수 for 말, 수 in _넓은펀드_낮은PER if 말.search(이름)), _낮은PER)
+    틀림 = ((per < 바닥) | (per > _높은PER)) & ~없음
+    칸들["per"] = per.where(~(없음 | 틀림))
+    칸들[물음칸] = 칸들[물음칸] + 틀림 * float(틀린PER)
+
 
 #: 국내 회사 ADR 목록(국내_ADR — SK하이닉스 SKHY → 000660)은 foreign_cap 에 있다(대시보드 해외 순위도 쓴다)
 #: 원주 줄에서 그대로 가져오는 칸 — 회사의 비율이라 돈 단위·주식 수·시세와 상관없다
@@ -284,7 +323,8 @@ def _시세주_EPS(sec: pd.DataFrame, idx: pd.Index, 가격: pd.Series, 시총: 
     어긋남 = (견줌 > EPS_어긋남) | ((견줌 > 0) & (견줌 < 1 / EPS_어긋남))
     믿음 = eps.notna() & ~외국 & ~어긋남.fillna(False)
     쓸것 = eps.where(믿음, 몫)
-    배율 = (몫 / eps).where(~믿음 & 몫.notna() & eps.notna() & (eps != 0) & (np.sign(몫) == np.sign(eps)))
+    # 십만 배는 종류나 ADR 의 차이(버크셔 1,500배)가 아니라 단위를 틀리게 적은 것이다 — 그 해만 바로잡는다(history._단위_바로잡기)
+    배율 = (몫 / eps).where(~믿음 & 몫.notna() & eps.notna() & (eps != 0) & (np.sign(몫) == np.sign(eps)) & (견줌 < 1e5))
     return 쓸것, 배율
 
 

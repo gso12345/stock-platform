@@ -37,6 +37,14 @@ class Test상장목록:
         "First United Corporation - Common Stock",
         "Unit Corporation Common Stock",
         "Alibaba Group Holding Limited American Depositary Shares",
+        # 브라질·콜롬비아 회사의 우선주를 담은 예탁증서 — 그 회사의 대표 종목이다(이타우가 스크리닝과 찾기에서 빠져 있었다)
+        "Itau Unibanco Banco Holding SA American Depositary Shares (Each repstg 500 Preferred shares)",
+        "Petroleo Brasileiro S.A. Petrobras American Depositary Shares representing Preferred Shares",
+        # 새로 넣은 낱말과 비슷한 회사들
+        "STRATTEC SECURITY CORPORATION - Common Stock",
+        "John Hancock Income Securities Trust Common Stock",
+        "Ares Capital Corporation - Closed End Fund",
+        "Central Securities Corporation Common Stock",
     ])
     def test_주식과_합자회사_지분은_남긴다(self, 이름):
         assert not ul._버릴이름인가(이름), 이름
@@ -54,6 +62,16 @@ class Test상장목록:
         "Some Acquisition Corp. - Warrant",
         "Federal Agricultural Mortgage Corp Pfd Series C",
         "American Financial Group, Inc. 5.875% Subordinated Debentures due 2059",
+        "Some Shipping Inc. American Depositary Shares representing 9.25% Series E Preferred",
+        # 채권이라는 말이 없는 채권 — 컴캐스트의 것은 시가총액 2,237억 달러로, 테네시밸리공사의 것은 PER 0.19배로 서 있었다
+        "Comcast Holdings ZONES",
+        "Tennessee Valley Authority Common Stock",
+        "Dillard's Capital Trust I",
+        "Goldman Sachs Group Securities STRATS Trust for Goldman Sachs Group Securities, Series 2006-2",
+        "Synthetic Fixed-Income Securities, Inc. on behalf of STRATS(SM) Trust for Wal-Mart Stores, Inc. Securities, Series 2004-5",
+        "Structured Products Corp 8.205% CorTS 8.205% Corporate Backed Trust Securities (CorTS)",
+        "Lehman ABS 3.50 3.50% Adjustable Corp Backed Tr Certs GS Cap I",
+        "PPlus Tr GSC-2 Tr Ctf Fltg Rate",
     ])
     def test_채권_유닛_우선은_뺀다(self, 이름):
         assert ul._버릴이름인가(이름), 이름
@@ -68,6 +86,29 @@ class Test상장목록:
                 "AEAQU|Activate Energy Acquisition Corp. - Unit|Q|N|N|100|N|N\n")
         줄 = {r["s"]: r["m"] for r in ul._파싱(본문, "NASDAQ")}
         assert 줄 == {"PFF": "ETF", "FNGU": "ETF", "MPLX": "US"}
+
+    @pytest.mark.parametrize("이름", ["iPath Series B S&P 500 VIX Short-Term Futures ETN", "GraniteShares Gold Trust Shares of Beneficial Interest",
+                                     "MicroSectors FANG  Index 2X Leveraged ETNs due January 8, 2038", "iPath Series B Carbon Exchange-Traded Notes"])
+    def test_목록이_ETF_라고_안_적은_지수연동증권도_ETF_다(self, 이름):
+        """나스닥 목록의 ETF 칸이 'N' 이라 VXX 가 주식 스크리닝에 회사처럼 섰다"""
+        assert ul.종류(이름, etf=False) == "ETF" and ul.종류("Apple Inc. - Common Stock", etf=False) == "US"
+
+    @pytest.mark.parametrize("영문, 한글, 뺀다", [
+        ("Comcast Holdings Corp.", "컴캐스트 홀딩스 후순위 채권 2% 만기 2029년 10월", True),
+        ("Cadiz Inc.", "카디즈 우선주 8.875%", True),
+        ("MainStreet Bancshares, Inc.", "메인스트리트 뱅크셰어스 우선주 시리즈 A 7.50%", True),
+        ("Banco Bradesco S.A.", "방쿠 브라데스쿠 우선주 ADR", False), ("Joint Stock Company Kaspi.kz", "카스피.kz 우선주", False),
+        ("Apple Inc.", "애플", False), ("Apple Inc.", None, False)])
+    def test_나스닥_업종_목록에서_온_채권은_한국어_이름으로도_가린다(self, monkeypatch, 영문, 한글, 뺀다):
+        """상장 목록에서 뺀 종목도 나스닥 업종 목록에 있으면 표에 든다 — 그쪽 영문 이름은 회사 이름뿐이다"""
+        from app.services.listings import ticker_service
+        from app.services.market import ranking_service as R
+        monkeypatch.setattr(ticker_service, "get_us_db", lambda: [])
+        monkeypatch.setattr(R, "나스닥_분류", lambda: {"QZQ": ("Technology", "", "United States")})
+        monkeypatch.setattr(R, "나스닥_상장해", lambda: {})
+        monkeypatch.setattr(S, "한글이름", lambda s: 한글)
+        S.cache.set(R.US_ROWS_CK, [{"symbol": "QZQ", "name": 영문, "price": 10.0, "market_cap": 1e9}], 60)
+        assert [r["symbol"] for r in S._미국기초()] == ([] if 뺀다 else ["QZQ"])
 
 
 # ── ④ 한 회사의 여러 종류 ──────────────────────────────────────

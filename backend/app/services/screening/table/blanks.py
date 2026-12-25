@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 물음칸, 받은정보, 잠식칸
+from .columns import 틀린PER, 달수칸, 물은보수, 물은예상, 물은재무, 물은정보, 물음칸, 받은정보, 베타달수, 잠식칸
 
 적자, 적자예상, 흑자예상, 추정없음 = "적자", "적자 예상", "흑자 예상", "추정 없음"
 흑자전환, 적자전환, 적자지속, 역성장 = "흑자 전환", "적자 전환", "적자 지속", "역성장"
@@ -17,8 +17,6 @@ from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 물
 
 #: 1년 시세의 종가가 이보다 적으면 상장한 지 1년이 안 됐다(prices.일년_최소거래일 과 같은 수)
 _일년날수 = 235
-#: 베타는 견줄 달이 이만큼 있어야 낸다(prices.베타_최소달 과 같은 수)
-_베타달수 = 12
 #: 시세에서 나오는 칸 → (종가가 며칠치 있어야 나오나, 모자랄 때의 낱말)
 _시세칸들 = {"rsi": (15, 한달미만), "return_1m": (22, 한달미만), "return_3m": (64, 석달미만), "return_1y": (_일년날수, 일년미만),
          "pct_from_52w_high": (1, 일년미만), "pct_from_52w_low": (1, 일년미만)}
@@ -40,7 +38,7 @@ class _형편:
             return _수(r.get(칸))
         self.r, self.줄, self.수 = r, 줄, 수
         self.물음 = int(수(물음칸) or 0)
-        self.종가수, self.달수 = 수("_종가수"), 수("_달수")
+        self.종가수, self.달수 = 수("_종가수"), 수(달수칸)
         self.갓상장 = self.종가수 is not None and 0 < self.종가수 < _일년날수
         self.eps, self.순이익, self.매출 = 수("eps"), 수("earnings"), 수("revenue")
         self.선행 = 수("forward_eps")
@@ -147,7 +145,7 @@ class _형편:
     def beta(self) -> str | None:
         if self.달수 is None:
             return None
-        return 일년미만 if 0 < self.달수 < _베타달수 or self.갓상장 else 자료없음
+        return 일년미만 if 0 < self.달수 < 베타달수 or self.갓상장 else 자료없음
 
     def 시세칸(self, 칸: str) -> str | None:
         날수, 낱말 = _시세칸들[칸]
@@ -159,7 +157,10 @@ class _형편:
         return 자료없음 if self.물음 & 물은보수 else None
 
     def ETF_per(self) -> str | None:
-        """채권·원자재 ETF 는 이익이 없어 PER 도 없다 — 야후가 그 ETF 를 알고도 안 준 때만 그렇게 적는다. 국내 ETF 의 PER 은 주는 곳이 없다"""
+        """채권·원자재 ETF 는 이익이 없어 PER 도 없다 — 야후가 그 ETF 를 알고도 안 준 때만 그렇게 적는다. 틀린 값이라 뺀 것
+        (corrections._ETF_PER_고르기)과, PER 을 주는 곳이 없는 국내 ETF 는 자료가 없는 것이다"""
+        if self.물음 & 틀린PER or self.r.get("market") == "KR":
+            return 자료없음
         if not self.물음 & 물은정보:
             return None
         return 해당없음 if self.물음 & 받은정보 and not self.갓상장 else 자료없음

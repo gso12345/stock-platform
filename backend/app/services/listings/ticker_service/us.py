@@ -86,6 +86,7 @@ def _load_us_from_db() -> bool:
 
         from app.db.database import SessionLocal
         from app.models.stock import UsTicker
+        from app.services.listings.us_listing import 종류
 
         with SessionLocal() as db:
             rows = db.execute(select(UsTicker)).scalars().all()
@@ -94,7 +95,9 @@ def _load_us_from_db() -> bool:
                 return False
             listing, newest = [], None
             for r in rows:
-                listing.append({"s": r.symbol, "n": r.name, "x": r.exchange, "m": r.market})
+                # 거르는 규칙이 바뀌었으면 담아 둔 목록에도 바로 — 안 그러면 하루 뒤 새로 받을 때까지 옛 규칙이다
+                if 갈래 := 종류(r.name or "", r.market == "ETF"):
+                    listing.append({"s": r.symbol, "n": r.name, "x": r.exchange, "m": 갈래})
                 if r.updated_at and (newest is None or r.updated_at > newest):
                     newest = r.updated_at
         _apply_us(listing, f"DB {len(listing)}개")

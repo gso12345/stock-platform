@@ -381,6 +381,17 @@ class Test해외순위:
         위 = R._sort_us(줄들, "상승률", 장거름=False)
         assert {r["symbol"]: r.get("name_ko") for r in 위}["NVDA"] == "엔비디아"
 
+    def test_채권은_순위에_안_선다(self, monkeypatch):
+        """나스닥 전종목 표에는 컴캐스트의 채권(CCZ)이 회사 이름으로, 시가총액 2,237억 달러로 있다 — 한국어 이름을 봐야 안다"""
+        monkeypatch.setattr(S, "한글이름", {"CCZ": "컴캐스트 홀딩스 후순위 채권 2% 만기 2029년 10월", "BNDX": "뱅가드 해외 채권 ETF"}.get)
+        줄들 = [{"symbol": "CCZ", "name": "Comcast Holdings Corp.", "price": 61.0, "market_cap": 9e12, "change_rate": 9.0},
+              {"symbol": "TVC", "name": "Tennessee Valley Authority Common Stock", "price": 22.0, "market_cap": 8e12, "change_rate": 8.0},
+              {"symbol": "BNDX", "name": "Vanguard Total International Bond ETF", "price": 48.0, "market_cap": 7e12, "change_rate": 7.0, "kind": "ETF"},
+              *(dict(r, name="Qzq Corp", change_rate=1.0) for r in _순위줄들()[:2])]
+        for 갈래 in ("시가총액", "상승률"):
+            위 = R._sort_us(줄들, 갈래, 장거름=False)
+            assert [r["symbol"] for r in 위][0] == "BNDX" and len(위) == 3 and [r["rank"] for r in 위] == [1, 2, 3], 갈래
+
 
 # ── 종목 상세 ────────────────────────────────────────────────
 

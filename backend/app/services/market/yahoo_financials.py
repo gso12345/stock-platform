@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from app.core.cache import cache
@@ -43,6 +44,8 @@ _현금흐름 = ("Operating Cash Flow", "Investing Cash Flow", "Financing Cash F
 
 #: 2016-12-31 부터(yfinance 와 같다) — 언제부터라 적든 야후는 연간 넷·분기 다섯쯤만 준다
 _언제부터 = 1483142400
+#: 회사의 크기를 보는 연간 줄 — 해마다 적힌 돈이 맞는지 견줄 때(앞의 것이 있으면 그것으로)
+_크기줄 = ("annualTotalRevenue", "annualOperatingRevenue", "annualTotalAssets", "annualStockholdersEquity")
 #: 받은 것을 담아 두는 시간(초). 두 탭이 나눠 쓰게만 — 오래 담는 것은 부른 쪽(메모리·DB)이 한다
 _보관초 = 600
 
@@ -113,6 +116,29 @@ def _값들(줄들: list):
                     yield 항목, 날, 수, 돈 if isinstance(돈, str) and 돈 else None
 
 
+def _돈이름_고치기(값: dict) -> None:
+    """연간 값에서 돈 이름표만 틀린 해를 그 자리에서 바로잡는다. 야후는 YPF·에넬 칠레의 2022년 달러 장부를 '페소' 라 적는다 — 적힌
+    대로 바꾸면 매출 184억 달러가 1,132만 달러가 되어 3년 성장률이 1,073% 였다. 장부 돈을 정말 바꾼 회사도 있으니, 적힌 돈으로는
+    가까운 해와 서른 배 넘게 어긋나고 그 해의 돈으로 보면 다섯 배 안일 때만"""
+    줄 = next((값[k] for k in _크기줄 if len(값.get(k) or ()) > 1), {})
+    돈들 = Counter(돈 for _, 돈 in 줄.values() if 돈)
+    if len(돈들) < 2:
+        return
+    기준돈 = 돈들.most_common(1)[0][0]
+    기준들 = {날: 수 for 날, (수, 돈) in 줄.items() if 돈 == 기준돈}
+    for 날, (수, 돈) in list(줄.items()):
+        if not 돈 or 돈 == 기준돈:
+            continue
+        기준 = 기준들[min(기준들, key=lambda d: abs(int(d[:4]) - int(날[:4])))]
+        배, 기준배 = 환율(돈, "USD"), 환율(기준돈, "USD")
+        if not (배 and 기준배 and 수 > 0 and 기준 > 0):
+            continue
+        if not 1 / 30 < 수 * 배 / (기준 * 기준배) < 30 and 1 / 5 < 수 / 기준 < 5:
+            for 항목, 칸들 in 값.items():
+                if 항목.startswith("annual") and 칸들.get(날, (0, None))[1] == 돈:
+                    칸들[날] = (칸들[날][0], 기준돈)
+
+
 def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]":
     """시계열 목록 → {항목: {날: (수, 돈)}}. 야후가 뺀 총매출('…TotalRevenue')은 되살려 넣는다(되살린_총매출).
 
@@ -122,6 +148,7 @@ def _모으기(줄들: list) -> "dict[str, dict[str, tuple[float, str | None]]]"
     값: dict = {}
     for 항목, 날, 수, 돈 in _값들(줄들):
         값.setdefault(항목, {})[날] = (수, 돈)
+    _돈이름_고치기(값)
     if any(항목.endswith("TotalRevenue") for 항목 in 값):
         return 값                                    # 야후가 다시 주기 시작했으면 그것을
 

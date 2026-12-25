@@ -9,7 +9,19 @@ from app.core.lazy_modules import np, pd
 from app.services.screening.names_ko import 나라_이름, 산업_이름
 
 from .blanks import 까닭들
-from .columns import _정수칸, 물음칸, 배수칸, 성장칸, 업종_한글, 음수없는칸, 잠식칸, 장부돈칸, 최근칸, 호가이익칸
+from .columns import (
+    _정수칸,
+    달수칸,
+    물음칸,
+    배수칸,
+    성장칸,
+    업종_한글,
+    음수없는칸,
+    잠식칸,
+    장부돈칸,
+    최근칸,
+    호가이익칸,
+)
 from .history import _흐름_엮기
 
 
@@ -75,12 +87,12 @@ class 스크리닝표:
         return _화면줄({"symbol": 종목, **self.df.loc[종목].to_dict()}, self.시장)
 
     def 한줄(self, 종목: str) -> dict | None:
-        """한 종목의 값 그대로(0 이하인 배수까지) + 퀀트와 종목 화면이 보는 안쪽 칸(성장칸·최근칸·호가이익칸·잠식칸·물음칸·장부돈칸). 없으면 None"""
+        """한 종목의 값 그대로(0 이하인 배수까지) + 퀀트와 종목 화면이 보는 안쪽 칸(성장칸·최근칸·호가이익칸·잠식칸·물음칸·달수칸·장부돈칸). 없으면 None"""
         if 종목 not in self.df.index:
             return None
         r = {"symbol": 종목, **self.df.loc[종목].to_dict()}
         줄 = _줄(r)
-        for k in (*성장칸, 최근칸, 호가이익칸, 잠식칸, 물음칸):
+        for k in (*성장칸, 최근칸, 호가이익칸, 잠식칸, 물음칸, 달수칸):
             v = r.get(k)
             if isinstance(v, (int, float)) and math.isfinite(v):
                 줄[k] = float(v)

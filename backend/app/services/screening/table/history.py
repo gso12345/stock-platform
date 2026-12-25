@@ -175,6 +175,33 @@ def _매출_야후로(sec벌: tuple, 야후벌: tuple, 주식수: np.ndarray) ->
     return np.where(새해, 끝 + 1, 끝), 잇기(매출, 야매출[:, -1]), 잇기(eps, 새eps), 잇기(순익, 야순익[:, -1])
 
 
+#: 한 해의 1주 몫이 시세의, 그리고 다른 해들의 이만큼(배)을 넘으면 단위를 틀리게 적은 것이다
+_EPS_튐 = 100
+#: 매출이 다음 해의 이만큼분의 1도 안 되면(다음 해가 10억 달러를 넘는 회사) 돈이나 단위가 틀린 해다 — 크게 뛴 코어위브도 14배다
+_매출_튐, _큰매출 = 300, 1e9
+
+
+def _단위_바로잡기(벌: tuple, 주식수: np.ndarray, 가격: np.ndarray) -> tuple:
+    """미국 흐름에서 한 해만 단위가 틀린 값. 1주 몫을 천·백만 배로 적어 낸 해(선벨트 2026년 315만 달러 — EPS 성장 9,482%)는 순이익 ÷
+    주식 수에 맞는 단위로 되돌리고, 안 맞으면(플로우코의 상장 전 32,729달러) 비운다. 매출이 틀린 해는 통째로 비운다 — 야후가 달러
+    장부를 페소라 적어 천오백분의 1로 바꿔 담은 YPF(새로 받는 줄은 yahoo_financials._돈이름_고치기 가 바로잡는다)"""
+    끝해, 매출, eps, 순익 = 벌
+    with np.errstate(divide="ignore", invalid="ignore"):
+        다른해 = np.stack([np.fmax.reduce(np.abs(np.delete(eps, i, axis=1)), axis=1) for i in range(흐름해수)], axis=1)
+        튐 = (eps > _EPS_튐 * 다른해) & (eps > _EPS_튐 * 가격[:, None])
+        if 튐.any():
+            한주, 고친 = 순익 / 주식수[:, None], np.full_like(eps, np.nan)
+            for 단위 in (1e3, 1e6):
+                v = eps / 단위
+                고친 = np.where((v < 3 * 한주) & (3 * v > 한주), v, 고친)
+            eps = np.where(튐, 고친, eps)
+        틀림, 뒤 = np.zeros(매출.shape, dtype=bool), 매출[:, -1]
+        for i in range(흐름해수 - 2, -1, -1):
+            틀림[:, i] = (매출[:, i] > 0) & (뒤 >= _큰매출) & (뒤 > _매출_튐 * 매출[:, i])
+            뒤 = np.where(틀림[:, i] | np.isnan(매출[:, i]), 뒤, 매출[:, i])
+    return 끝해, *(np.where(틀림, np.nan, 판) for 판 in (매출, eps, 순익))
+
+
 def _반년결산(야후: pd.DataFrame | None, idx: pd.Index) -> np.ndarray:
     """반년마다 결산하는 회사인가(리츠) — 네이버는 반년치를 한 해라고 준다"""
     반년 = _수(야후, "half", idx)
@@ -231,11 +258,11 @@ def _국내흐름_잇기(매출: dict, eps: dict, 야후: pd.DataFrame | None, i
     return 새매출, 새eps
 
 
-def 원천_흐름(시장: str, idx: pd.Index, 원천: dict,
-          주식수: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def 원천_흐름(시장: str, idx: pd.Index, 원천: dict, 주식수: np.ndarray,
+          가격: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """원천에서 낸 4년 흐름 → (끝해[줄], 매출[줄, 4], EPS[줄, 4], EPS 를 순이익 ÷ 지금 주식 수로 어림한 줄[줄]).
       미국  SEC 의 네 해, 매출은 같은 해의 야후 것(_매출_야후로). SEC 의 것이 덜 찬 회사(막 상장했거나 매출 이름표를 바꾼 곳)는
-            야후 재무의 네 해
+            야후 재무의 네 해. 한 해만 단위가 틀린 값은 _단위_바로잡기
       국내  DART·네이버의 매출, KRX·네이버의 EPS 를 야후 재무로 이어 네 해(_국내흐름_잇기)
     EPS 가 한 해도 없는 회사는 해마다 순이익 ÷ 지금 주식 수(시가총액 ÷ 시세)로 어림한다 — EPS 를 주식 종류별로만 적는 곳(알파벳
     A·B·C — SEC frames 에 없다), 야후 재무로 채운 곳(야후는 EPS 를 안 준다). 마지막 해는 표의 EPS(순이익 × 시세 ÷ 시가총액)와 같다"""
@@ -253,6 +280,7 @@ def 원천_흐름(시장: str, idx: pd.Index, 원천: dict,
         if 야후 is not None:
             야후벌 = _네해(_해마다(야후, "rev", idx), {}, _해마다(야후, "ni", idx), n)
             벌 = _더찬것(_매출_야후로(벌, 야후벌, 주식수), 야후벌)
+        벌 = _단위_바로잡기(벌, 주식수, 가격)
     끝해, 매출4, eps4, 순익4 = 벌
     어림 = np.isnan(eps4).all(axis=1) & ~np.isnan(순익4).all(axis=1) & np.isfinite(주식수)
     if 어림.any():

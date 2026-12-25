@@ -3,6 +3,7 @@ import logging
 import threading
 
 from app.core.cache import cache
+from app.services.listings.us_listing import 주식아닌이름인가
 
 from . import us_state
 from .common import ALLOWED_CATEGORIES
@@ -146,13 +147,19 @@ def _sort_us(rows: list[dict], category: str, 장거름: bool = True, 묶음: di
     except Exception:
         한글이름 = None
     위 = []
-    for i, r in enumerate(sortable[:100]):
-        줄 = dict(r, rank=i + 1)
+    for r in sortable:
+        if len(위) == 100:
+            break
+        이름 = 한글이름(r.get("symbol") or "") if 한글이름 else None
+        # 나스닥 전종목 표에는 상장 목록에서 뺀 채권도 있다 — 컴캐스트의 채권(CCZ)이 시가총액 2,237억 달러로 50위 바로 밑이었다
+        if r.get("kind") != "ETF" and 주식아닌이름인가(r.get("name"), 이름):
+            continue
+        줄 = dict(r, rank=len(위) + 1)
         # 언제 장의 값인가 — 화면이 'M/D HH:MM 기준' 으로 보여 준다
         if r.get("regular_time"):
             줄["as_of"] = r["regular_time"]
         # 스크리닝·관심종목과 같은 한글 이름(엔비디아·TSMC) — 이름(name)은 영문 그대로 둔다(스크리닝 찾기가 쓴다)
-        if 한글이름 and (이름 := 한글이름(r.get("symbol") or "")):
+        if 이름:
             # 묶은 대표는 종류를 뗀 이름('알파벳 Class C' → '알파벳') — 스크리닝과 같게
             줄["name_ko"] = 보일이름(이름) if r.get("symbol") in 묶음 else 이름
         위.append(줄)

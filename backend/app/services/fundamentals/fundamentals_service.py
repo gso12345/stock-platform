@@ -430,7 +430,17 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
     먼저 쓰는 칸이 None 이면 '없다' 는 뜻이라 원천의 것도 지운다 — 적자 회사의 PER, 이익이 줄어든 회사의 PEG(야후의 국내 PEG 는
     지난 회계연도 EPS 로 낸 것이라 삼성에스디에스가 626배였다), 자본잠식인 회사의 ROE·PBR·부채비율(맥도날드 ROE 95%), 채권·원자재
     ETF 의 PER"""
-    from app.services.screening.table import 물음칸, 받은정보, 배수_가림, 잠식칸, 최근칸, 호가이익칸
+    from app.services.screening.table import (
+        틀린PER,
+        달수칸,
+        물음칸,
+        받은정보,
+        배수_가림,
+        베타달수,
+        잠식칸,
+        최근칸,
+        호가이익칸,
+    )
     최근, 보일 = bool(줄.get(최근칸)), 배수_가림(줄)
     값 = {칸: 보일.get(표칸) for 칸, 표칸 in _표에서.items() if 줄.get(표칸) is not None}
     for 배수, 주당 in (("per", "eps"), ("forward_per", "forward_eps")):
@@ -447,8 +457,10 @@ def 표의_지표(줄: dict, 갈래: str, 가격: "float | None" = None) -> "tup
     if 줄.get(잠식칸):
         값.update(dict.fromkeys(_자본으로_나눈칸))
         먼저칸.update(_자본으로_나눈칸)
-    if 갈래 == "ETF" and int(줄.get(물음칸) or 0) & 받은정보:
+    if 갈래 == "ETF" and int(줄.get(물음칸) or 0) & (받은정보 | 틀린PER):
         값.setdefault("per", None)
+    if 0 < (줄.get(달수칸) or 0) < 베타달수:
+        값.setdefault("beta", None)                         # 상장한 지 1년이 안 됐다 — 야후는 다섯 달 치로도 적는다(SK하이닉스 ADR 2.48)
     if 갈래 == "KR" or (갈래 == "US" and 최근):
         값.setdefault("peg", None)
         먼저칸.add("peg")

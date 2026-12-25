@@ -143,6 +143,21 @@ class Test종목_화면과_스크리닝:
         assert (상세["per"], 지표["per"]) == (None, None) and S._표["ETF"].보일줄("AGG")["why"]["per"] == "해당 없음"
         assert 상세["dividend_yield"] == 지표["dividend_yield"] == 3.9
 
+    def test_신흥국_ETF_의_틀린_PER_도_어디서나_빈칸(self, 화면):
+        """야후의 신흥국 전체 ETF PER 은 4배대다 — 스크리닝에서만 비우면 종목 화면에는 그대로 남는다"""
+        S._표["ETF"] = 만들기("ETF", [{"symbol": "EEM", "price": 50.0, "market": "ETF", "name_en": "iShares MSCI Emerging Markets ETF"}], [],
+                           {"etf_info": 원천표("etf_info", {"EEM": {"expense_ratio": 0.72, "per": 4.19}})})
+        상세, 지표 = 화면("ETF", "EEM", 50.0, {"per": 4.19, "beta": 0.7})
+        assert (상세["per"], 지표["per"]) == (None, None) and S._표["ETF"].보일줄("EEM")["why"]["per"] == "자료 없음"
+        assert 상세["beta"] == 0.7
+
+    def test_상장한_지_1년이_안_된_종목의_베타는_어디서나_빈칸(self, 화면):
+        """SK하이닉스 ADR — 야후는 다섯 달 치로 2.48 이라 적고, 스크리닝은 '1년 미만' 이라 비웠다"""
+        S._표["US"] = 만들기("US", [{"symbol": "QZQ", "price": 40.0, "market_cap": 400.0}], [],
+                          {"us_px": 원천표("us_px", {"QZQ": {"months": 5, "days": 110}})})
+        상세, 지표 = 화면("US", "QZQ", 40.0, {"beta": 2.48})
+        assert (상세["beta"], 지표["beta"]) == (None, None) and S._표["US"].보일줄("QZQ")["why"]["beta"] == "1년 미만"
+
 
 class Test표의_지표:
     """먼저 쓰는 칸과 빈 칸만 채우는 칸을 가른다 — 줄은 스크리닝 표의 한 줄(service.한종목)"""

@@ -387,6 +387,26 @@ class TestETF_표:
         assert self._하나("AGG", 요약, expense_ratio=0.03, per=20.0)["per"] == 20.0
         assert self._하나("AGG", 요약)["per"] == 121.66, "호가가 그 ETF 를 모르면 요약의 것이라도"
 
+    @pytest.mark.parametrize("이름, per, 까닭", [
+        ("iShares 1-3 Year Treasury Bond ETF", 3687.73, "해당 없음"),
+        ("iShares iBoxx $ High Yield Corporate Bond ETF", 10.5, "해당 없음"),
+        ("iShares Preferred and Income Securities ETF", 3.43, "해당 없음"), ("Virtus InfraCap U.S. Preferred Stock ETF", 12.0, "해당 없음"),
+        ("Invesco DB Commodity Index Tracking Fund", 6.84, "해당 없음"), ("United States Oil Fund, LP", 9.0, "해당 없음"),
+        ("Tradr 2X Long TTMI Daily ETF", 414.84, "해당 없음"), ("Direxion Daily MSFT Bull 2X Shares", 21.51, "해당 없음"),
+        ("iShares MSCI Brazil ETF", 0.23, "자료 없음"), ("iShares MSCI Emerging Markets ETF", 4.19, "자료 없음"),
+        ("Vanguard Total International Stock Index Fund ETF Shares", 9.12, "자료 없음"), ("Some Theme ETF", 260.0, "자료 없음"),
+        # 맞는 값 — 메모리 반도체와 한국은 정말 낮다(SK하이닉스 4.5배)
+        ("Kurv Memory Select ETF", 4.9, None), ("iShares MSCI South Korea ETF", 5.9, None), ("iShares MSCI Emerging Markets Asia ETF", 10.37, None),
+        ("iShares Core MSCI Total International Stock ETF", 13.92, None), ("Vanguard High Dividend Yield Index Fund ETF Shares", 18.77, None),
+        ("VanEck Mortgage REIT Income ETF", 15.6, None), ("First Trust Enhanced Stocks, Bonds & Gold ETF", 20.81, None),
+        ("Direxion Daily S&P 500 Bull 3X Shares", 22.4, None), ("First Trust Long/Short Equity ETF", 19.0, None),
+        ("Even Herd Long Short ETF", 15.74, None), ("State Street SPDR S&P 500 ETF Trust", 22.46, None)])
+    def test_PER_이_뜻이_없는_펀드와_틀린_값은_비운다(self, 이름, per, 까닭):
+        """운영에서 미국 단기국채가 3,688배, 신흥국 ETF 가 모두 4배대였다 — 야후가 몇 나라 회사의 이익을 그 나라 돈으로 적은 채 나눈다"""
+        줄 = 만들기("ETF", [{"symbol": "QZE", "price": 50.0, "market": "ETF", "name_en": 이름}], [],
+                 {"etf_info": 원천표("etf_info", {"QZE": {"at": 1.0, "per": per, "expense_ratio": 0.1}})}).보일줄("QZE")
+        assert (줄.get("per"), 줄.get("why", {}).get("per")) == ((None, 까닭) if 까닭 else (per, None))
+
     def test_터무니없는_베타는_비운다(self):
         """변동성 ETF UVXY — 야후 요약의 세 해 베타가 −133 이다(운영)"""
         줄 = self._하나("UVXY", [{"symbol": "UVXY", "beta": -133.0}], expense_ratio=0.95)
