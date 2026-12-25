@@ -171,7 +171,8 @@ describe("글쓰기 화면에 실제로 붙어 있다", () => {
        그러면 정작 글자가 안 담긴다 */
     const i = s.indexOf("const 쓴것 = useMemo");
     const 묶음 = s.slice(i, s.indexOf("}), [", i));
-    expect(묶음).not.toContain("image");
+    expect(묶음).toContain("body");
+    expect(묶음).not.toMatch(/사진|image/);
   });
 });
 
@@ -184,8 +185,7 @@ describe("안 변하는 값을 헛되이 다시 묻지 않는다", () => {
        (constants/portfolioQuery 의 하루수명). 그래서 여기서는 '60초가
        아니다' 와 '300초짜리 값을 쓴다' 를 따로 본다 — 리터럴만 찾으면
        상수로 옮긴 파일이 애먼 실패로 걸린다. */
-    for (const rel of ["pages/MyPage.tsx", "pages/UserProfile.tsx",
-                       "pages/FeedWrite.tsx", "components/portfolio/PortfolioSnapshot.tsx"]) {
+    for (const rel of ["pages/MyPage.tsx", "pages/UserProfile.tsx", "pages/FeedWrite.tsx"]) {
       const t = 코드만(소스(rel));
       const i = t.indexOf('queryKey: ["exchange-rate"]');
       expect(i, `${rel} 에 환율 조회가 없다`).toBeGreaterThan(-1);

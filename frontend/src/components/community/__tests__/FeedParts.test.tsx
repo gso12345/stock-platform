@@ -5,14 +5,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { Trash2 } from "lucide-react";
-
-vi.mock("@/api/stocks", async (원본) => ({
-  ...(await 원본<any>()),
-  dashboardApi: { getExchangeRate: vi.fn(() => Promise.resolve({ value: 1000 })) },
-}));
 
 import 글메뉴 from "../PostMenu";
 import 신고창, { 신고보내기, 신고사유들 } from "../ReportModal";
@@ -20,10 +14,7 @@ import 사진보기, { 배율맞추기, 최대배율 } from "../PhotoViewer";
 import 종목칩, { 종목이름, 갈수있는태그 } from "../StockChips";
 import 포트폴리오띠 from "../PortfolioStrip";
 
-const 감싸기 = (아이: React.ReactElement) => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MemoryRouter>{아이}</MemoryRouter></QueryClientProvider>);
-};
+const 감싸기 = (아이: React.ReactElement) => render(<MemoryRouter>{아이}</MemoryRouter>);
 
 describe("⋯ 메뉴", () => {
   it("누르면 열리고, 고른 일을 하고 닫힌다", async () => {
@@ -160,7 +151,7 @@ describe("사진 크게 보기", () => {
 
   it("X·Esc·검은 바깥을 누르면 닫힌다 — 사진 자체를 누르면 안 닫힌다", () => {
     const 닫기 = vi.fn();
-    render(<사진보기 주소="/a.png" 닫기={닫기} />);
+    render(<사진보기 주소들={["/a.png"]} 닫기={닫기} />);
     fireEvent.click(사진());
     expect(닫기).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("dialog", { name: "사진 크게 보기" }));
@@ -172,14 +163,14 @@ describe("사진 크게 보기", () => {
   });
 
   it("뒤 화면이 같이 스크롤되지 않게 막고, 닫으면 풀어 준다", () => {
-    const { unmount } = render(<사진보기 주소="/a.png" 닫기={() => {}} />);
+    const { unmount } = render(<사진보기 주소들={["/a.png"]} 닫기={() => {}} />);
     expect(document.body.style.overflow).toBe("hidden");
     unmount();
     expect(document.body.style.overflow).toBe("");
   });
 
   it("두 번 누르면 키우고, 또 두 번 누르면 원래대로", () => {
-    render(<사진보기 주소="/a.png" 닫기={() => {}} />);
+    render(<사진보기 주소들={["/a.png"]} 닫기={() => {}} />);
     fireEvent.doubleClick(사진());
     expect(사진().style.transform).toContain("scale(2.5)");
     fireEvent.doubleClick(사진());
@@ -187,7 +178,7 @@ describe("사진 크게 보기", () => {
   });
 
   it("두 손가락을 벌리면 그만큼 키운다 — 4배까지", () => {
-    render(<사진보기 주소="/a.png" 닫기={() => {}} />);
+    render(<사진보기 주소들={["/a.png"]} 닫기={() => {}} />);
     fireEvent.pointerDown(사진(), { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerDown(사진(), { pointerId: 2, clientX: 200, clientY: 100 });   // 100px 떨어짐
     fireEvent.pointerMove(사진(), { pointerId: 2, clientX: 300, clientY: 100 });   // 200px → 2배
@@ -198,7 +189,7 @@ describe("사진 크게 보기", () => {
 
   it("원래 크기에서 아래로 밀면 닫히고, 조금만 끌면 제자리로", () => {
     const 닫기 = vi.fn();
-    render(<사진보기 주소="/a.png" 닫기={닫기} />);
+    render(<사진보기 주소들={["/a.png"]} 닫기={닫기} />);
     fireEvent.pointerDown(사진(), { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(사진(), { pointerId: 1, clientX: 100, clientY: 110 });
     fireEvent.pointerUp(사진(), { pointerId: 1, clientX: 100, clientY: 110 });
@@ -213,7 +204,7 @@ describe("사진 크게 보기", () => {
 
   it("키운 채 끌면 옮긴다(닫지 않는다)", () => {
     const 닫기 = vi.fn();
-    render(<사진보기 주소="/a.png" 닫기={닫기} />);
+    render(<사진보기 주소들={["/a.png"]} 닫기={닫기} />);
     fireEvent.doubleClick(사진());
     fireEvent.pointerDown(사진(), { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(사진(), { pointerId: 1, clientX: 130, clientY: 300 });
@@ -226,6 +217,66 @@ describe("사진 크게 보기", () => {
     expect(배율맞추기(0.3)).toBe(1);
     expect(배율맞추기(2.2)).toBe(2.2);
     expect(배율맞추기(9)).toBe(4);
+  });
+
+  describe("여러 장", () => {
+    const 셋 = ["/a.png", "/b.png", "/c.png"];
+    const 지금사진 = () => screen.getByRole("img") as HTMLImageElement;
+    const 밀기 = (x: number) => {
+      fireEvent.pointerDown(지금사진(), { pointerId: 1, clientX: 200, clientY: 100 });
+      fireEvent.pointerMove(지금사진(), { pointerId: 1, clientX: 200 + x, clientY: 104 });
+      fireEvent.pointerUp(지금사진(), { pointerId: 1, clientX: 200 + x, clientY: 104 });
+    };
+
+    it("누른 사진부터 보여 주고, 몇 번째인지 말한다", () => {
+      render(<사진보기 주소들={셋} 처음={1} 닫기={() => {}} />);
+      expect(지금사진()).toHaveAttribute("src", "/b.png");
+      expect(지금사진()).toHaveAttribute("alt", "첨부 사진 2");
+      expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    });
+
+    it("옆으로 밀면 넘어가고, 조금만 밀면 제자리 — 처음과 끝에서는 더 안 간다", () => {
+      const 닫기 = vi.fn();
+      render(<사진보기 주소들={셋} 닫기={닫기} />);
+      밀기(-120);
+      expect(지금사진()).toHaveAttribute("src", "/b.png");
+      밀기(-20);
+      expect(지금사진()).toHaveAttribute("src", "/b.png");
+      expect(지금사진().style.transform).toContain("translate(0px, 0px)");
+      밀기(-120);
+      밀기(-120);                                              // 마지막 사진 — 갈 곳이 없다
+      expect(지금사진()).toHaveAttribute("src", "/c.png");
+      밀기(120);
+      밀기(120);
+      밀기(120);
+      expect(지금사진()).toHaveAttribute("src", "/a.png");
+      expect(닫기).not.toHaveBeenCalled();
+    });
+
+    it("화살표 단추와 ← → 키로도 넘긴다 — 처음·끝에서는 그쪽 단추가 없다", () => {
+      render(<사진보기 주소들={셋} 닫기={() => {}} />);
+      expect(screen.queryByRole("button", { name: "이전 사진" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "다음 사진" }));
+      expect(지금사진()).toHaveAttribute("src", "/b.png");
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(지금사진()).toHaveAttribute("src", "/c.png");
+      expect(screen.queryByRole("button", { name: "다음 사진" })).toBeNull();
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(지금사진()).toHaveAttribute("src", "/b.png");
+    });
+
+    it("넘기면 키운 것은 원래 크기로", () => {
+      render(<사진보기 주소들={셋} 닫기={() => {}} />);
+      fireEvent.doubleClick(지금사진());
+      fireEvent.click(screen.getByRole("button", { name: "다음 사진" }));
+      expect(지금사진().style.transform).toContain("scale(1)");
+    });
+
+    it("한 장이면 몇 번째인지도 화살표도 없다", () => {
+      render(<사진보기 주소들={["/a.png"]} 닫기={() => {}} />);
+      expect(screen.queryByText("1 / 1")).toBeNull();
+      expect(screen.queryByRole("button", { name: /사진$/ })).toBeNull();
+    });
   });
 });
 
@@ -291,53 +342,44 @@ describe("갈수있는태그 — 글의 종목 태그 거르기", () => {
 
 describe("포트폴리오 색 띠", () => {
   const 넷 = [
-    { symbol: "005930", market: "KR", name: "삼성전자", shares: 50, avg_price: 68000, current_price: 70000 },   // 3,500,000
-    { symbol: "000660", market: "KR", name: "SK하이닉스", shares: 10, avg_price: 180000, current_price: 200000 }, // 2,000,000
-    { symbol: "NVDA", market: "US", name: "엔비디아", shares: 10, avg_price: 90, current_price: 100 },              // 1,000,000 (환율 1000)
-    { symbol: "035720", market: "KR", name: "카카오", shares: 10, avg_price: 50000, current_price: 50000 },        //   500,000
+    { symbol: "005930", market: "KR", name: "삼성전자", weight: 0.5 },
+    { symbol: "000660", market: "KR", name: "SK하이닉스", weight: 0.2857 },
+    { symbol: "NVDA", market: "US", name: "엔비디아", weight: 0.1429 },
+    { symbol: "035720", market: "KR", name: "카카오", weight: 0.0714 },
   ];
 
-  it("큰 것부터 셋까지 이름과 비중, 나머지는 '외 n종목'", async () => {
+  it("큰 것부터 셋까지 이름과 비중, 나머지는 '외 n종목'", () => {
     감싸기(<포트폴리오띠 items={넷} />);
-    // 환율을 받은 뒤의 비중 — 원 그래프와 같은 셈
-    expect(await screen.findByText("14.3%")).toBeInTheDocument();       // 엔비디아 1,000,000 / 7,000,000
-    expect(screen.getByText("50.0%")).toBeInTheDocument();
-    expect(screen.getByText("28.6%")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "삼성전자50.0%", "SK하이닉스28.6%", "엔비디아14.3%",
     ]);
     expect(screen.getByText("외 1종목")).toBeInTheDocument();
   });
 
-  it("띠는 모든 종목의 비중을 이름과 함께 읽어 준다(화면 읽기)", async () => {
+  it("띠는 모든 종목의 비중을 이름과 함께 읽어 준다(화면 읽기)", () => {
     감싸기(<포트폴리오띠 items={넷} />);
-    await screen.findByText("14.3%");
     expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
       "종목 비중 — 삼성전자 50.0%, SK하이닉스 28.6%, 엔비디아 14.3%, 카카오 7.1%");
   });
 
-  it("셋 이하면 '외' 줄이 없고(딱 셋이어도 '외 0종목' 없이), 값이 없으면 아무것도 안 그린다", async () => {
-    const { container, unmount } = 감싸기(<포트폴리오띠 items={넷.slice(0, 3)} />);
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
+  it("셋 이하면 '외' 줄이 없고(딱 셋이어도 '외 0종목' 없이), 몫을 모르면 아무것도 안 그린다", () => {
+    const { unmount } = 감싸기(<포트폴리오띠 items={넷.slice(0, 3)} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByText(/외 \d+종목/)).toBeNull();
     unmount();
-    const 빈것 = 감싸기(<포트폴리오띠 items={[{ ...넷[0], shares: 0 }]} />);
+    const 빈것 = 감싸기(<포트폴리오띠 items={[{ ...넷[0], weight: null }]} />);
     expect(빈것.container.innerHTML).toBe("");
-    expect(container).toBeTruthy();
   });
 
-  it("띠 색은 원 그래프와 같은 차례(계열 색) — 열하나 이상이면 열하나째부터 기타 회색, 돌려 쓰지 않는다", async () => {
+  it("띠 색은 원 그래프와 같은 차례(계열 색) — 열하나 이상이면 열하나째부터 기타 회색, 돌려 쓰지 않는다", () => {
     /* 글을 열면 나오는 원 그래프(PortfolioChart)와 같은 색이어야 '어느 칸이 어느 종목' 인지 이어진다 */
     const { unmount } = 감싸기(<포트폴리오띠 items={넷} />);
-    await screen.findByText("14.3%");
     const 띠색 = () => [...screen.getByRole("img").querySelectorAll("span")].map((x) => (x as HTMLElement).style.backgroundColor);
     expect(띠색()).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"]);
     unmount();
-    const 열 = Array.from({ length: 12 }, (_, i) => ({
-      symbol: `00${i}`, market: "KR", name: `종목${i}`, shares: 10, avg_price: 1000, current_price: 1000 * (20 - i),
-    }));
-    감싸기(<포트폴리오띠 items={열} />);
-    await waitFor(() => expect(띠색()).toHaveLength(12));
+    const 열둘 = Array.from({ length: 12 }, (_, i) => ({ symbol: `00${i}`, market: "KR", name: `종목${i}`, weight: (20 - i) / 174 }));
+    감싸기(<포트폴리오띠 items={열둘} />);
+    expect(띠색()).toHaveLength(12);
     // 계열 색 열을 다 쓴다(원은 열 + 기타) — 예전엔 일곱·여덟째까지만 색이었다
     expect(띠색().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `var(--chart-${i + 1})`));
     expect(new Set(띠색().slice(10))).toEqual(new Set(["var(--chart-other)"]));

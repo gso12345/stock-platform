@@ -101,7 +101,7 @@ describe("글쓰기 화면이 갖춰야 할 칸", () => {
     expect(screen.getByPlaceholderText(/종목 검색/)).toBeInTheDocument();
     expect(screen.getByLabelText(/제목/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^내용$/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/태그/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "태그" })).toBeInTheDocument();
   });
 
   it("사진과 투표도 그대로 있다", () => {
@@ -227,16 +227,16 @@ describe("앱의 글쓰기 화면처럼(피드 12번)", () => {
   /* 상자 안 서식 대신 아바타 옆 큰 입력칸, 종목은 칩, 사진·투표·태그 단추는 화면 아래에 붙는다 */
   it("도구줄은 화면 아래에 붙는다(휴대폰 — 아래 탭은 숨겼다)", () => {
     그리기(<FeedWrite />);
-    const 줄 = screen.getByRole("button", { name: /사진 첨부/ }).parentElement!.parentElement as HTMLElement;
-    expect(줄.className).toContain("fixed");
+    const 줄 = screen.getByRole("button", { name: /사진 첨부/ }).closest(".fixed") as HTMLElement;
+    expect(줄).not.toBeNull();
     expect(줄.style.bottom).toBe("0px");
   });
 
   it("도구줄의 '태그' 는 늘 보이는 태그칸으로 데려간다", async () => {
     const u = userEvent.setup();
     그리기(<FeedWrite />);
-    await u.click(screen.getByRole("button", { name: "태그" }));
-    expect(screen.getByLabelText(/태그/)).toHaveFocus();
+    await u.click(screen.getByRole("button", { name: "종목 태그" }));
+    expect(screen.getByRole("textbox", { name: "태그" })).toHaveFocus();
   });
 
   it("고른 종목은 이름 칩이 되고, 지우면 다시 검색칸", async () => {

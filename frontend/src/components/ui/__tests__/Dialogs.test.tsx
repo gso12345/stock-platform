@@ -175,8 +175,8 @@ describe("브라우저 기본 창이 남아 있지 않은가", () => {
     "pages/Feed.tsx",
     "pages/FeedWrite.tsx",
     "pages/PostDetail.tsx",
+    "pages/MyPosts.tsx",
     "components/community/CommunityTab.tsx",
-    "components/community/PostDetailModal.tsx",
   ];
 
   it.each(고친파일)("%s 에 confirm/alert 이 없다", (f) => {

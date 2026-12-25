@@ -16,7 +16,7 @@ export function use사진들(처음: readonly string[] = []) {
     for (const 파일 of 파일들.slice(0, 남은자리)) {
       try {
         const 줄인것 = await compressImage(파일);
-        set사진들((앞) => [...앞, 줄인것].slice(0, PHOTO_MAX));
+        set사진들((앞) => (앞.includes(줄인것) ? 앞 : [...앞, 줄인것].slice(0, PHOTO_MAX)));   // 같은 사진은 한 번만
       } catch (e) {
         까닭 = e instanceof Error ? e.message : "사진을 붙이지 못했어요";
       }

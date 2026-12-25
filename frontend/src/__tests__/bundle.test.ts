@@ -80,7 +80,7 @@ describe.skipIf(!빌드있음)("첫 진입에 받는 JS", () => {
     /* 고치기 전 817KB. 넉넉히 잡아도 이 선을 넘으면 뭔가 또 딸려온 것이다.
        500 → 510(2026-12): 앱을 열자마자 지난번 피드·공모주를 보여 주는 코드(queryPersist)가 모든 화면이 함께 받는
        뼈대(index)에 0.4KB 더해 500.4KB 가 됐다. 새로 딸려 온 묶음은 없다 — 포트폴리오 담기 창(10KB)은 그 글을 열 때
-       따로 받게 뺐다(PostDetailModal 의 lazy).
+       따로 받게 뺐다(PostRow 의 lazy).
        510 → 515(2026-12-19): 국내 ETF 를 'KR' 대신 'ETF' 로 보이게(사용자: "한국 ETF는 KR로 나와") 검색창·시장 배지가
        ETF 판별(utils/etf, 1KB)을 쓴다 — 둘 다 모든 화면에 있어 그것이 종목 상세 묶음에서 뼈대로 옮겨 왔다(실측 510.26KB).
        새로 딸려 온 묶음은 없다.
@@ -93,8 +93,12 @@ describe.skipIf(!빌드있음)("첫 진입에 받는 JS", () => {
     expect(kb, `피드가 ${kb.toFixed(0)}KB 를 받는다`).toBeLessThan(520);
   });
 
-  it("포트폴리오 담기 창은 피드가 처음 받는 것에 없다 — 그 글을 열 때 따로", () => {
-    expect(받는것("Feed-").filter((f) => f.startsWith("포트폴리오담기")), "피드에 담기 창이 딸려 왔다").toEqual([]);
+  it("포트폴리오 담기와 글 고치기 창은 피드가 처음 받는 것에 없다 — 여는 때 따로", () => {
+    const 피드 = 받는것("Feed-");
+    for (const 창 of ["PostPortfolio-", "PostEditor-"]) {
+      expect(readdirSync(ASSETS).some((f) => f.startsWith(창)), `${창} 묶음을 못 찾았다`).toBe(true);
+      expect(피드.filter((f) => f.startsWith(창)), `피드에 ${창} 이 딸려 왔다`).toEqual([]);
+    }
   });
 
   it("내 자산도 이제는 recharts 를 미리 안 받는다", () => {
@@ -162,17 +166,19 @@ describe("소스 쪽 약속", () => {
   });
 
   it("피드가 포트폴리오 그림을 정적으로 걸지 않는다", () => {
-    /* 피드 목록은 이제 원 그래프 대신 색 띠(포트폴리오띠)를 그린다 — 띠는 차트 묶음 없이 그린다.
-       원 그래프는 댓글 창(PostDetailModal)에서만 나오고, 거기서도 PortfolioSnapshot 이 차트를 따로 받는다 */
-    const 피드 = 화면원문("pages/Feed.tsx");
-    const 띠 = readFileSync(join(process.cwd(), "src/components/community/PortfolioStrip.tsx"), "utf8");
-    const 그림 = readFileSync(join(process.cwd(), "src/components/portfolio/PortfolioSnapshot.tsx"), "utf8");
-    for (const s of [피드, 띠]) {
+    /* 피드 목록은 원 그래프 대신 색 띠(포트폴리오띠)를 그린다 — 띠는 차트 묶음 없이 그린다. 원 그래프와 담기 창
+       (PostPortfolio)은 글을 펼친 화면에서만 나오고, 거기서도 PortfolioSnapshot 이 차트를 따로 받는다 */
+    const 읽기 = (길: string) => readFileSync(join(process.cwd(), "src", 길), "utf8");
+    const 펼친것 = 읽기("components/community/post/PostPortfolio.tsx");
+    const 피드 = 화면원문("pages/Feed.tsx").replace(펼친것, "");
+    for (const s of [피드, 읽기("components/community/PortfolioStrip.tsx")]) {
       expect(s).not.toMatch(/^import PortfolioSnapshot from/m);
-      expect(s).not.toMatch(/^import .*PortfolioChart/m);
+      expect(s).not.toMatch(/^import .*(PortfolioChart|PostPortfolio|PostEditor)/m);
       expect(s).not.toMatch(/from "recharts"/);
     }
-    expect(그림).toMatch(/lazy\(\(\) => import\("\.\/PortfolioChart"\)\)/);
+    expect(피드).toMatch(/lazy\(\(\) => import\("\.\/PostPortfolio"\)\)/);
+    expect(피드).toMatch(/lazy\(\(\) => import\("\.\/PostEditor"\)\)/);
+    expect(읽기("components/portfolio/PortfolioSnapshot.tsx")).toMatch(/lazy\(\(\) => import\("\.\/PortfolioChart"\)\)/);
   });
 
   it("preload 를 손대서 해결한 척하지 않는다", () => {

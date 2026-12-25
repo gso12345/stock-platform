@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { use이스케이프 } from "@/hooks/useEscape";
 import type { 글자료 } from "../types";
 import { 새댓글칸 } from "./CommentInput";
 import { 댓글목록 } from "./CommentList";
@@ -22,18 +23,13 @@ export default function 댓글창({ 글, 일, 위에창, 닫기 }: {
 }) {
   const 댓글 = use댓글(글.id);
   const 칸 = useRef<HTMLTextAreaElement>(null);
-  const 막음 = 위에창 || 댓글.창열림;
 
   useEffect(() => {
     const 원래 = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = 원래; };
   }, []);
-  useEffect(() => {
-    const 키 = (e: KeyboardEvent) => { if (e.key === "Escape" && !막음) 닫기(); };
-    window.addEventListener("keydown", 키);
-    return () => window.removeEventListener("keydown", 키);
-  }, [닫기, 막음]);
+  use이스케이프(위에창 || 댓글.창열림 ? undefined : 닫기);
 
   return (
     <>
@@ -45,7 +41,7 @@ export default function 댓글창({ 글, 일, 위에창, 닫기 }: {
             <h2 className="text-sm font-bold text-text-primary">댓글</h2>
             <button type="button" onClick={닫기} aria-label="닫기"
               className="p-2 rounded-full text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors">
-              <X size={18} />
+              <X size={17} />
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-border">

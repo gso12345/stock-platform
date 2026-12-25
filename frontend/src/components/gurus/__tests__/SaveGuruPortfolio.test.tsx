@@ -17,7 +17,7 @@ vi.mock("@/api/stocks", () => ({
 }));
 vi.mock("@/hooks/useExchangeRate", () => ({ useExchangeRate: () => 1400 }));
 
-import 대가담기, { 대가담을것, 금액나누기, 담을줄, 대가폴더이름, 대가포트폴리오이름, 한번에최대 } from "../SaveGuruPortfolio";
+import 대가담기, { 대가담을것, 대가폴더이름, 대가포트폴리오이름, 한번에최대 } from "../SaveGuruPortfolio";
 import { watchlistApi, watchlistFolderApi, portfolioApi } from "@/api/stocks";
 import type { 대가종목 } from "@/api/gurus";
 import { useAuthStore } from "@/store/authStore";
@@ -90,38 +90,6 @@ describe("담을 것 고르기", () => {
     expect(대가포트폴리오이름("워런 버핏")).toBe("워런 버핏 따라하기");
     expect(대가폴더이름("가".repeat(80))).toHaveLength(50);
     expect(대가폴더이름("  ")).toBe("투자 대가 포트폴리오");
-  });
-});
-
-describe("금액나누기 — 넣을 돈을 비중대로, 오늘 시세로", () => {
-  const 고른것 = 대가담을것(버핏);
-  const 시세 = new Map([["AAPL", 200], ["AXP", 300], ["BAC", 40]]);
-
-  it("시세가 있는 것끼리 비중을 다시 나눈다 — 넷째 자리에서 버려 넣을 돈을 넘지 않는다", () => {
-    const { 줄: 나눈, 뺀것 } = 금액나누기(고른것, 시세, 7000);
-    // AAPL 40 · AXP 20 · BAC 10 (SPY 는 시세 없음) → 4/7 · 2/7 · 1/7
-    expect(나눈.map((x) => [x.symbol, x.shares])).toEqual([["AAPL", 20], ["AXP", 6.6666], ["BAC", 25]]);
-    expect(뺀것).toEqual(["SPY"]);
-    expect(나눈.reduce((s, x) => s + x.달러, 0)).toBeLessThanOrEqual(7000);
-  });
-
-  it("너무 적어 0주가 되는 것은 뺀다 · 돈이 0 이면 다 뺀다", () => {
-    const 비싼 = new Map([["AAPL", 200], ["AXP", 1e9], ["BAC", 40]]);
-    expect(금액나누기(고른것, 비싼, 70).뺀것).toEqual(["SPY", "AXP"]);
-    expect(금액나누기(고른것, 시세, 0)).toEqual({ 줄: [], 뺀것: ["AAPL", "AXP", "BAC", "SPY"] });
-  });
-});
-
-describe("담을줄 — 고른 통화로 서버에 보낼 한 줄", () => {
-  const 줄 = { symbol: "AAPL", market: "US", name: "애플", shares: 1.5, price: 201.37, 달러: 302.055 };
-  it("원화 — 평단을 원(시세 × 환율, 원 단위 반올림)으로, 매수 환율 없이", () => {
-    expect(담을줄(줄, "KRW", 1387.6)).toEqual({
-      symbol: "AAPL", market: "US", name: "애플", shares: 1.5, avg_price: 279421, currency: "KRW", input_exchange_rate: null,
-    });
-  });
-  it("달러 — 평단은 달러 그대로, 매수 환율은 오늘 환율(모르면 비움)", () => {
-    expect(담을줄(줄, "USD", 1387.6)).toMatchObject({ avg_price: 201.37, currency: "USD", input_exchange_rate: 1387.6 });
-    expect(담을줄(줄, "USD", 0)).toMatchObject({ currency: "USD", input_exchange_rate: null });
   });
 });
 

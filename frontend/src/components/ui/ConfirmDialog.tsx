@@ -20,6 +20,7 @@
  */
 import { Modal } from "./Modal";
 import { AlertTriangle } from "lucide-react";
+import { use이스케이프 } from "@/hooks/useEscape";
 
 export default function ConfirmDialog({
   title, message, 대상, 위험 = true, 확인글 = "확인", 진행중 = false, onConfirm, onClose,
@@ -36,6 +37,7 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  use이스케이프(진행중 ? undefined : onClose);
   return (
     <Modal maxWidth="max-w-sm" onClose={진행중 ? () => {} : onClose}>
       <div className="p-5 flex flex-col gap-4">
