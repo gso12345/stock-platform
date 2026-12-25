@@ -1,0 +1,69 @@
+name: 배포 뒤 - 고친 값이 나오나(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/dep-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}
+          def 받기(u, 몸=None):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H), timeout=60) as r: return json.loads(r.read()), round(time.time() - t, 1)
+              except urllib.error.HTTPError as e: return {"_": e.code}, round(time.time() - t, 1)
+              except Exception as e: return {"_": type(e).__name__}, round(time.time() - t, 1)
+          때 = lambda v=None: time.strftime("%H:%M:%S", time.gmtime((v or time.time()) + 9 * 3600))
+          끝 = time.time() + 330; 앞 = None
+          while time.time() < 끝:
+              d, 초 = 받기("/health")
+              n = (d.get("jobs") or {}).get("started")
+              새 = isinstance(n, int) and (n < 40 or (앞 is not None and n < 앞))
+              print("@@", 때(), "health", d, 초, "새 서버" if 새 else "아직", flush=True)
+              if 새: break
+              앞 = n if isinstance(n, int) else 앞
+              time.sleep(15)
+          볼것 = {"US": ["SKHY", "KR", "KMB", "VISN", "TPL", "SONY", "FUTU", "MTB", "HBAN", "FIX", "CPT", "WAFD", "AMCR", "SMCI", "JCI", "RBLX", "LVS", "MCD", "SBUX", "CRM"],
+                "KR": ["058470", "263750", "042700", "486510", "0082N0", "011810", "005935", "005930", "293490", "096770"],
+                "ETF": ["VGT", "VYM", "JEPI", "BND", "GLD", "AGG", "QQQ", "SCHD", "ARKK"]}
+          칸 = {"US": ("price", "eps", "per", "forward_eps", "forward_per", "pbr", "dividend_yield", "roe", "revenue", "earnings"),
+               "KR": ("price", "eps", "per", "forward_eps", "forward_per", "ev_ebitda", "roe", "debt_ratio", "beta", "revenue", "earnings"),
+               "ETF": ("price", "per", "expense_ratio", "beta", "dividend_yield")}
+          def 줄임(v): return f"{v / 1e8:,.0f}억" if isinstance(v, (int, float)) and abs(v) >= 1e8 else round(v, 3) if isinstance(v, float) else v
+          def 물음(M, q="", 몇=100, 앞=0): return 받기("/api/v1/screening/run", {"market": M, "filters": {}, "limit": 몇, "offset": 앞, "sort_by": "market_cap", "sort_order": "desc", "q": q})
+          def 보기(회):
+              for M in ("KR", "US", "ETF"):
+                  d, 초 = 물음(M, ",".join(볼것[M]))
+                  print("@@", 회, 때(), M, "줄", d.get("total"), "짓는 중", d.get("building"), "못 지음", d.get("failed"), "지은 때", d.get("as_of"), d.get("_"), 초, flush=True)
+                  줄 = {r["symbol"]: r for r in d.get("results") or []}
+                  for s in 볼것[M]:
+                      r = 줄.get(s)
+                      if not r: print("@@  ", s, "없음", flush=True); continue
+                      꼴 = {k: 줄임(r[k]) if r.get(k) is not None else "·" + str((r.get("why") or {}).get(k, "")) for k in 칸[M]}
+                      해 = [줄임(v) for v in r.get("rev_hist") or []]
+                      print("@@  ", s, r["name"], 꼴, r.get("fin_years"), 해, [None if v is None else round(v, 2) for v in r.get("eps_hist") or []], flush=True)
+          def 빈칸():
+              for M, k들 in (("US", ("forward_per", "per", "eps")), ("KR", ("forward_per", "per", "revenue")), ("ETF", ("per", "expense_ratio", "beta"))):
+                  셈 = {}
+                  for 앞 in (0, 300, 900, 1500):
+                      d, _ = 물음(M, "", 100, 앞)
+                      for k in k들:
+                          까닭 = {}
+                          for r in d.get("results") or []:
+                              if r.get(k) is None: w = str((r.get("why") or {}).get(k, "?")); 까닭[w] = 까닭.get(w, 0) + 1
+                          셈.setdefault(k, []).append((앞, 까닭))
+                      time.sleep(1.6)
+                  for k, v in 셈.items(): print("@@", 때(), M, k, "빈칸/100:", v, flush=True)
+          보기(1)
+          time.sleep(60); h, _ = 받기("/health"); print("@@", 때(), h.get("jobs"), flush=True)
+          보기(2); 빈칸()
+          for i in range(3):
+              time.sleep(50); h, _ = 받기("/health"); print("@@", 때(), h.get("jobs"), flush=True)
+          빈칸(); 보기(3)
+          PY
