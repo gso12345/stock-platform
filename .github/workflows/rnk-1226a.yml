@@ -1,0 +1,35 @@
+name: 해외 순위에 채권이 섞였나(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/rnk-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, re, time, urllib.parse, urllib.request
+          B = "https://stock-platform-ksmu.onrender.com/api/v1"
+          H = {"User-Agent": "Mozilla/5.0 deploy-check", "Accept": "application/json"}
+          영 = re.compile(r"preferred|\bpfd\b|warrant|\bnotes\b|debenture|\bbonds\b|\bzones\b|strats\b|\bcorts\b|\bparrs\b|synthetic fixed|tennessee valley|\betns?\b", re.I)
+          한 = re.compile(r"채권|만기 ?20\d\d|우선주|스트라츠")
+          def 받기(길):
+              for 회 in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + 길, headers=H), timeout=60) as r: return json.loads(r.read())
+                  except Exception as e: 말 = f"{type(e).__name__} {e}"; time.sleep(4)
+              return 말
+          for c in ("시가총액", "거래대금", "거래량", "상승률", "하락률"):
+              답 = 받기("/dashboard/rankings/us?category=" + urllib.parse.quote(c))
+              줄들 = 답 if isinstance(답, list) else (답.get("rows") or 답.get("items") or 답.get("results") or 답.get("data") or []) if isinstance(답, dict) else []
+              print("@@순위", c, len(줄들), "" if 줄들 else str(답)[:200], flush=True)
+              for r in 줄들:
+                  이름 = f"{r.get('name') or ''} / {r.get('name_ko') or ''}"
+                  if 영.search(이름) or 한.search(이름) or r.get("symbol") in ("CCZ", "TVC", "TVE", "VXX"): print("@@섞임", c, r.get("rank"), r.get("symbol"), "|", 이름[:120], "|", r.get("market_cap"), flush=True)
+              if c == "시가총액": print("@@끝쪽", [(r.get("rank"), r.get("symbol"), round((r.get("market_cap") or 0) / 1e9)) for r in 줄들[55:100]], flush=True)
+              time.sleep(2)
+          print("@@끝", flush=True)
+          PY
