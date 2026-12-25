@@ -6,7 +6,7 @@ service 가 정한다. 통째로 받는 것은 {"at": 받은 때, "rows": {종�
 여기 있는 것은 KRX·GitHub·네이버·DART·SEC·환율이고, 나머지는 갈래마다 파일이 따로 있다. service 는 모두 sources 를 거쳐 부른다:
   prices      1년 시세의 지표와 베타(야후 spark · 네이버 차트)
   statements  야후 연간 재무(해외·국내)
-  quotes      예상 EPS·배당·ETF 총보수(야후 묶음 호가 · 핀허브 · 네이버), 업종(야후 검색)
+  quotes      예상 EPS·배당·ETF 총보수(야후 분류별 목록·묶음 호가 · 핀허브 · 네이버), 업종(야후 검색)
 """
 from __future__ import annotations
 
@@ -33,11 +33,13 @@ from app.services.screening.quotes import (  # noqa: F401
     ETF보수_판,
     ETF정보_판,
     국내_ETF정보,
+    미국_ETF목록,
     미국_ETF보수,
     미국_ETF정보,
     미국_예상PER,
     예상PER_판,
     덜받음,
+    미국_목록호가,
     미국_묶음호가,
     미국_업종,
     이름_호가,
@@ -69,8 +71,9 @@ log = logging.getLogger(__name__)
 SEC_판 = 2
 #: 네이버 종목 줄의 판 — 연간 실적(매출·이익·흐름)이 붙은 줄. 옛 판 줄은 받은 지 20시간이 안 됐어도 먼저 다시 받는다.
 #: 3(2026-12): 네이버가 EPS·BPS·예상 EPS 를 '31,809원' 처럼 '원' 을 붙여 줘서 못 읽던 것을 읽는다(price_fetcher._parse_kr_num)
-#: — 옛 판 줄은 그 칸들이 비어 있다. 4(2026-12): 순이익이 지배주주의 몫(EPS·PER 와 같은 기준)
-네이버_판 = 4
+#: — 옛 판 줄은 그 칸들이 비어 있다. 4(2026-12): 순이익이 지배주주의 몫(EPS·PER 와 같은 기준). 5(2026-12): 예상 EPS 를 연간 실적의
+#: 추정 열에서도 읽는다
+네이버_판 = 5
 
 #: 환율의 판 — 2(2026-12): '1달러 = 그 돈 얼마' 로 묻는다(환율들)
 환율_판 = 2
@@ -156,7 +159,10 @@ async def _네이버_여럿(코드들: list[str], 동시: int) -> dict[str, dict
                     try:
                         r = await asyncio.wait_for(cl.get(NAVER_연간.format(코드=code)), timeout=10)
                         if r.status_code == 200:
-                            d["_연간"] = 네이버_연간_읽기(r.json())
+                            j = r.json()
+                            d["_연간"] = 네이버_연간_읽기(j)
+                            if d.get("forward_eps") is None:
+                                d["forward_eps"] = 네이버_예상EPS(j)
                     except Exception:
                         pass
             if d:
@@ -298,6 +304,12 @@ def 네이버_컨센서스_읽기(j) -> list[dict]:
         if len(줄) > 3:
             out.append(줄)
     return out
+
+
+def 네이버_예상EPS(j) -> float | None:
+    """네이버 종목 연간 실적 → 가장 가까운 추정 해의 EPS. 종목 종합의 '추정 EPS' 가 N/A 인 종목도 여기에는 든 곳이 많다(한미반도체
+    2,761원 — '추정 없음' 이던 시가총액 1,000위 안 120곳 가운데 58곳). 둘 다 있는 30곳을 견줘 보니 모두 같은 값이다"""
+    return next((v for 줄 in 네이버_컨센서스_읽기(j) if (v := 줄.get("eps_est"))), None)
 
 
 def 국내_네이버(코드들: list[str], 동시: int = 4) -> dict[str, dict]:

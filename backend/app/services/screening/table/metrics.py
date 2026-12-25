@@ -8,7 +8,7 @@ from collections.abc import Callable
 from app.core.lazy_modules import np, pd
 
 from .cells import _나눔, _먼저, _수
-from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 시세만칸
+from .columns import 물은보수, 물은예상, 물은재무, 물은정보, 받은정보, 시세만칸
 from .corrections import _시세주_EPS, _순이익_단위, _주당_주식수, 배당_한도
 from .history import 야후매출만
 
@@ -96,8 +96,8 @@ def _시세칸(둠: _둠, idx: pd.Index, 가격: pd.Series, 시세: pd.DataFrame
 
 
 # ── 국내 ────────────────────────────────────────────────────
-def _국내재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series, 비율칸: bool = False) -> dict:
-    """마지막 회계연도의 재무 한 벌(DART · 네이버 연간 실적) → 칸들. 네이버는 ROE·부채비율을 낸 값으로 준다(비율칸)"""
+def _국내재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series) -> dict:
+    """마지막 회계연도의 재무 한 벌(DART) → 칸들"""
     if df is None:
         return {}
     매출, 순이익, 자본 = _수(df, "revenue", idx), _수(df, "net_income", idx), _수(df, "equity", idx)
@@ -105,11 +105,30 @@ def _국내재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series, 비
         "revenue": 매출, "earnings": 순이익,
         "operating_margin": _나눔(_수(df, "op_income", idx), 매출, 100),
         "profit_margin": _나눔(순이익, 매출, 100),
-        "roe": _수(df, "roe", idx) if 비율칸 else _나눔(순이익, 자본, 100),
-        "roa": None if 비율칸 else _나눔(순이익, _수(df, "assets", idx), 100),
-        "debt_ratio": _수(df, "debt_ratio", idx) if 비율칸 else _나눔(_수(df, "liabilities", idx), 자본, 100),
+        "roe": _나눔(순이익, 자본, 100),
+        "roa": _나눔(순이익, _수(df, "assets", idx), 100),
+        "debt_ratio": _나눔(_수(df, "liabilities", idx), 자본, 100),
         "ps_ratio": _나눔(시총, 매출),
     }
+
+
+def _네이버재무(df: pd.DataFrame | None, idx: pd.Index, 시총: pd.Series, 지금자본: pd.Series) -> dict:
+    """네이버 연간 실적 한 벌 → 칸들. ROE·부채비율은 네이버가 낸 것을 쓴다 — 자본이 마이너스를 지나온 회사만 빼고. 네이버의 ROE 는
+    순이익 ÷ (지난해와 올해 자본의 평균)이라, 상장하며 우선주를 보통주로 바꾸거나 증자로 자본잠식을 벗어난 회사는 부호가 뒤집혀 온다
+    (적자 313억 원인 글로벌테크놀로지가 ROE 953%). 그런 곳은 지금 자본(최근 분기 — BPS × 주식 수)으로 다시 내고, 그때의 음수
+    부채비율은 지금 자본이 플러스면 버린다(지금도 마이너스면 둔다 — 자본잠식이라는 표시다)"""
+    if df is None:
+        return {}
+    칸들 = _국내재무(df, idx, 시총)
+    순이익, roe, 부채 = 칸들["earnings"], _수(df, "roe", idx), _수(df, "debt_ratio", idx)
+    if roe is not None and 순이익 is not None:
+        뒤집힘 = roe * 순이익 < 0
+        if 부채 is not None:
+            뒤집힘 |= 부채 < 0
+        roe = roe.where(~뒤집힘, _나눔(순이익, 지금자본, 100))
+    if 부채 is not None:
+        부채 = 부채.where(~((부채 < 0) & (지금자본 > 0)))
+    return {**칸들, "roe": roe, "debt_ratio": 부채}
 
 
 def _국내야후(원천: dict, idx: pd.Index, 시총: pd.Series) -> tuple[dict, dict]:
@@ -170,7 +189,7 @@ def _국내(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
     _시세칸(둠, idx, 가격, 원천.get("kr_px"), (krx, 깃헙, 네이버))
     # 재무 — 최근 1년 실적(야후) → 마지막 회계연도: DART(연결 재무제표) → 네이버 연간 실적 → 야후. 칸 제목이 '매출(1년)' 이고 PER 도
     # 최근 네 분기의 것이다. 칸마다 한 원천의 값끼리 낸다(DART 매출 ÷ 네이버 영업이익 처럼 섞지 않는다)
-    재무들 = [야후먼저, _국내재무(dart, idx, 시총), _국내재무(네이버, idx, 시총, 비율칸=True), 야후칸]
+    재무들 = [야후먼저, _국내재무(dart, idx, 시총), _네이버재무(네이버, idx, 시총, bps * 주식수), 야후칸]
     for 칸 in ("revenue", "earnings", "operating_margin", "profit_margin", "roe", "roa", "debt_ratio", "ps_ratio",
               "fcf", "net_debt", "current_ratio", "ev_ebitda", "_ebitda"):
         둠(칸, *(재무.get(칸) for 재무 in 재무들))
@@ -219,7 +238,7 @@ def _미국(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
     둠("eps", 시세eps, 호가eps)
     둠("per", _나눔(가격, 시세eps), _나눔(가격, 호가eps))
     둠("dividend_yield", 배당률, 호가배당, _배당_없음(원천.get("us_fin"), idx))
-    # 내년 예상 — 야후 묶음 호가 → 핀허브(열쇠가 막혀 야후가 못 준 종목). 예상이 적자면 배수도 음수로 둔다(종목별 야후 줄도 그렇다)
+    # 내년 예상 — 야후 호가 → 핀허브(야후가 못 준 종목). 예상이 적자면 배수도 음수로 둔다(종목별 야후 줄도 그렇다)
     선행eps = _먼저(idx, _수(호가, "forward_eps", idx), _수(원천.get("us_fh"), "forward_eps", idx))
     둠("forward_eps", 선행eps)
     둠("forward_per", _나눔(가격, 선행eps, 양수만=False))
@@ -229,7 +248,7 @@ def _미국(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, �
 
 # ── ETF ─────────────────────────────────────────────────────
 def _ETF(idx: pd.Index, 가격: pd.Series, 시총: pd.Series, 원천: dict, 둠: _둠) -> None:
-    """ETF 표는 미국·국내가 함께다. 분배금은 네이버 해외 목록의 1년 주당 배당 → 묶음 호가·네이버 종합의 분배율. 네이버의 0 은 막
+    """ETF 표는 미국·국내가 함께다. 분배금은 네이버 해외 목록의 1년 주당 배당 → 야후 호가·네이버 종합의 분배율. 네이버의 0 은 막
     상장해 아직 못 센 것이기도 해서 뒤의 것이 있으면 그것을 쓴다"""
     정보 = 원천.get("etf_info")
     dps, 분배율 = _수(원천.get("us_nv"), "dps", idx), _수(정보, "dividend_yield", idx)
@@ -262,7 +281,8 @@ def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict, 뒤�
     시작한 날 다시 물을 때까지 몇천 곳의 순부채·유동비율이 '자료 없음' 이었다(운영).
 
     뒤에안묻는 — 두 번째 원천(핀허브 예상 PER · 네이버 해외 ETF 총보수)에는 묻지 않는 종목인가: 우선주·워런트, 국내 ETF. 그 원천을 아예 안
-    쓰는 때(열쇠가 없다 — 원천의 '끈것')와 함께, 첫 원천에 물은 것으로 끝이다"""
+    쓰는 때(열쇠가 없다 — 원천의 '끈것')와 함께, 첫 원천에 물은 것으로 끝이다. ETF 는 야후가 그 종목을 알고 답했는지(받은정보)도 —
+    물었는데 모르는 종목의 빈 PER 을 '해당 없음' 이라 적지 않게"""
     판들, 끈것 = 원천.get("줄판") or {}, 원천.get("끈것") or ()
     요약 = _수(풍, "info_at", idx)
     안물음 = np.zeros(len(idx), dtype=bool)
@@ -278,4 +298,13 @@ def 물은것(시장: str, idx: pd.Index, 풍: pd.DataFrame, 원천: dict, 뒤�
         for 원 in 뒤:
             물음 = 물었나(원) | (물음 & (np.ones(len(idx), dtype=bool) if 원 in 끈것 else 안물음 if 뒤에안묻는 is None else 뒤에안묻는))
         합 = 합 + np.where(물음, float(무엇), 0.0)
+    if 시장 == "ETF":
+        앎 = 요약 | idx.isin(ETF_아는곳(원천.get("etf_info")))
+        합 = 합 + np.where(앎 if 뒤에안묻는 is None else 앎 & ~뒤에안묻는, float(받은정보), 0.0)
     return pd.Series(합, index=idx)
+
+
+def ETF_아는곳(정보: pd.DataFrame | None) -> list:
+    """야후 호가가 답한 ETF 들 — 총보수·순자산·PER 가운데 하나라도 왔다(물었는데 모르는 종목은 빈 줄로 남는다)"""
+    칸들 = [] if 정보 is None else [k for k in ("expense_ratio", "net_assets", "per") if k in 정보.columns]
+    return list(정보.index[정보[칸들].notna().any(axis=1)]) if 칸들 else []

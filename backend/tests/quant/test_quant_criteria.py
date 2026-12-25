@@ -148,6 +148,11 @@ class Test자본잠식:
         m = self._모으기(monkeypatch, {"per": 15.0, "roe": 80.0}, [{"revenue": 100}], 줄={"pbr": -4.0, "sector": "기술"})
         assert m["_자본잠식"] is True and "roe" not in m
 
+    def test_표가_자본잠식이라고_가려_두면_PBR_이_비었어도_자본잠식(self, monkeypatch):
+        """SEC·DART 로 낸 PBR 은 자본이 양수일 때만 있다 — 맥도날드의 표에는 PBR 이 빈칸이다"""
+        m = self._모으기(monkeypatch, {"per": 15.0, "roe": 95.0}, [{"revenue": 100}], 줄={"_자본잠식": 1.0, "sector": "경기소비재"})
+        assert m["_자본잠식"] is True and "roe" not in m
+
     def test_표가_자본이_양수라고_하면_표를_믿는다(self, monkeypatch):
         m = self._모으기(monkeypatch, {"per": 15.0, "pbr": -2.0},
                          [{"revenue": 100}], 줄={"pbr": 3.0, "debt_ratio": 120.0, "sector": "기술"})
@@ -640,6 +645,14 @@ class Test자본잠식은_무리에서도_같은_규칙:
         assert np.isnan(점수["roe"][i]).all() and (점수["pbr"][i] == 0).all()
         은행아닌 = [j for j in i if df["sector"].iloc[j] != "금융"]
         assert 은행아닌 and (점수["debt_ratio"][은행아닌] == 0).all()
+
+    def test_PBR_이_비었어도_표가_가려_둔_곳은_최저점(self):
+        df = 가짜표()
+        잠식 = df.index[:30]
+        df.loc[잠식, ["pbr", "roe", "debt_ratio"]] = np.nan
+        df["_자본잠식"] = pd.Series(1.0, index=잠식).reindex(df.index)
+        점수 = QS.점수_풀기(QP.표에서_분포("US", df)["scores"]["pbr"])
+        assert (점수[[df.index.get_loc(s) for s in 잠식]] == 0).all() and np.nanmax(점수) > 50
 
 
 class TestPSR:

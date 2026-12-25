@@ -60,6 +60,7 @@ log = logging.getLogger(__name__)
 시세_수명 = 20 * 3600
 #: 베타(다섯 해 월별 시세)는 한 달에 한 달치만 바뀐다 — 1년 시세를 다시 받을 때 이보다 묵었으면 같이 다시 센다
 베타_수명 = 25 * 86400
+큰베타 = 5
 #: 재무(야후 — 종목마다 요청 하나). 해외는 시가총액 이만큼까지 — SEC 묶음 자료는 지난 회계연도 것이라 최근 1년 실적·최근 분기
 #: 자본을 얹고, 거기 없는 칸(순부채·유동비율·EBITDA)을 채운다. 그 밖은 SEC 에 없는 회사(국제회계기준으로 적는 SAP·소니 …)만
 #: 묻는다. 큰 것부터 물어 해외는 열 시간, 국내는 다섯 시간이면 찬다. 석 달에 한 번 바뀌는 값이라 이레마다 다시 본다
@@ -67,8 +68,10 @@ log = logging.getLogger(__name__)
 재무_간격 = int(os.getenv("SCREEN_FIN_EVERY_SEC", 600))
 재무_상위 = int(os.getenv("SCREEN_FIN_TOP", 10000))
 재무_수명 = 7 * 86400
-#: 예상 EPS·배당(야후 묶음 호가 — 60종목에 요청 하나). 시세로 나누는 값이라 날마다 다시 볼 까닭은 예상치뿐이다
+#: 예상 EPS·배당(야후 분류별 목록 → 거기 없는 종목은 묶음 호가). 시세로 나누는 값이라 날마다 다시 볼 까닭은 예상치뿐이다
 호가_한번, 호가_간격, 호가_수명 = 300, 600, 20 * 3600
+#: 분류별 목록을 다시 받기까지 — 다 받았으면, 막혀서 덜 받았으면. ETF 목록은 그날 거래가 많은 차례라 날마다 새 종목이 든다
+목록_간격, 목록_쉼 = 19 * 3600, 3600
 #: 야후가 예상 EPS 를 안 준 해외 종목(핀허브) — 종목마다 요청 하나. 분당 60번 한도를 종목 상세(한 번 열 때 세 번)와 나눠 쓴다
 예상_한번, 예상_간격, 예상_수명 = 20, 50, 3 * 86400
 #: ETF 의 PER·총보수·분배금 — 거의 안 바뀐다
@@ -113,6 +116,8 @@ _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "u
            "us_fin": ("US", "재무_한번", "재무_수명"), "kr_fin": ("KR", "재무_한번", "재무_수명"),
            "us_q": ("US", "호가_한번", "호가_수명"), "us_fh": ("US", "예상_한번", "예상_수명"),
            "etf_info": ("ETF", "정보_한번", "정보_수명"), "etf_fee": ("ETF", "보수_한번", "보수_수명")}
+#: 묶음으로 묻기 전에 야후의 분류별 목록으로 한꺼번에 받는 원천 → 받는 법(sources). 열쇠 없이 된다
+_목록으로 = {"us_q": "미국_목록호가", "etf_info": "미국_ETF목록"}
 #: 받는 동안·짓는 동안 잠깐 더 쓰는 메모리(MB) — 운영 크기의 자료로 잰 값에 여유를 조금 더했다(memory.has_headroom).
 #: 여기 없는 원천은 몇백 곳씩 나눠 받아 15MB 가 안 된다
 _원천_더쓸, 표_더쓸 = {"us_sec": 35}, 25
@@ -150,6 +155,8 @@ _불러오기잠금 = threading.Lock()
 _쌓임: dict[str, list] = {}
 #: _모아짓기 원천 → 표를 새로 짓게 한 뒤 받은 수
 _모인수: dict[str, int] = {}
+#: 목록으로 받는 원천 → 이때부터 목록을 다시 받는다
+_목록때: dict[str, float] = {}
 
 _원천일꾼 = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-src", initializer=낮은_우선순위)
 _표일꾼 = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-table", initializer=낮은_우선순위)
@@ -167,6 +174,7 @@ def 비우기() -> None:
         _원천_읽음[0] = False
         _쌓임.clear()
         _모인수.clear()
+        _목록때.clear()
 
 
 def 원천_다시(칸: str) -> None:
@@ -388,14 +396,15 @@ def _재무_받기(심볼들: list[str], 표: 스크리닝표) -> dict[str, dict
 
 def _베타_잇기(받음: dict[str, dict], 있던: pd.DataFrame | None, 묻기) -> None:
     """1년 시세로 받은 줄들에 베타를 붙인다 — 받은 지 베타_수명이 안 된 것은 있던 값을 그대로, 나머지는 묻는다(묻기: {종목} →
-    {종목: {beta, months}}). 못 받으면 있던 값을 두고 다음에 다시 묻는다"""
+    {종목: {beta, months}}). 못 받으면 있던 값을 두고 다음에 다시 묻는다. 유난히 큰 값은 그 안에도 다시 묻는다 — 감자·병합 뒤의 월별
+    시세가 아직 안 고쳐져 튄 것일 수 있다"""
     지금 = time.time()
     옛 = {}
     if 있던 is not None and "beta_at" in 있던.columns:
         칸들 = [k for k in ("beta", "months", "beta_at") if k in 있던.columns]
         옛 = {s: {k: v for k, v in 줄.items() if v == v}
              for s, 줄 in 있던.loc[있던.index.isin(list(받음)), 칸들].to_dict("index").items()}
-    물을 = [s for s in 받음 if 지금 - 옛.get(s, {}).get("beta_at", 0.0) > 베타_수명]
+    물을 = [s for s in 받음 if 지금 - (줄 := 옛.get(s, {})).get("beta_at", 0.0) > 베타_수명 or abs(줄.get("beta") or 0.0) > 큰베타]
     새것 = 묻기(물을) if 물을 else {}
     for s in 받음:
         받음[s] = {**받음[s], **({**새것[s], "beta_at": 지금} if s in 새것 else 옛.get(s, {}))}
@@ -477,6 +486,14 @@ def _안물을것(칸: str, 표: 스크리닝표, 있던: dict) -> set:
     return set()
 
 
+def _목록_받기(칸: str, 표: 스크리닝표) -> dict[str, dict]:
+    """야후의 분류별 목록에서 우리 표에 있는 종목만 → {종목: 줄}. 목록에 없는 종목은 '값이 없다' 가 아니다 — 묶음으로 따로 묻는다"""
+    받음 = getattr(sources, _목록으로[칸])()
+    _목록때[칸] = time.time() + (목록_쉼 if not 받음 or isinstance(받음, sources.덜받음) else 목록_간격)
+    있는 = set(표.df.index)
+    return {s: 줄 for s, 줄 in 받음.items() if s in 있는}
+
+
 def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
     """표에서 시가총액 큰 것부터, 받은 지 오래된 것 몇 곳씩 → 이번에 받은 줄만. 물었는데 안 온 종목은 있던 값 그대로 때만 새로 적는다.
     빈것만 — 묵은 것은 두고, 한 번도 안 물었거나 옛 받는 법으로 받은 것만"""
@@ -487,14 +504,21 @@ def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
         return None
     있던표 = _원천.get(칸)
     있던, 판들 = ({} if 있던표 is None or k not in 있던표.columns else 있던표[k].to_dict() for k in ("at", "v"))
-    지금 = time.time()
-    안물음, 판 = _안물을것(칸, 표, 있던), _줄판들.get(칸)
+    지금, 판 = time.time(), _줄판들.get(칸)
+    판칸 = {} if 판 is None else {"v": 판}          # 판도 남긴다 — 안 남기면 옛 판 줄로 남아 맨 앞에 다시 뽑힌다(멈춤)
 
     def 받을까(c: str) -> bool:
         # 받은 지 오래된 것 — 또는 옛 받는 법으로 받은 줄(판이 다르다: 네이버 연간 실적이 없는 줄)
         return (c not in 있던 or (판 is not None and 판들.get(c) != 판)
                 or (not 빈것만 and 지금 - float(있던[c] or 0) > 수명))
-    고를 = [c for c in 표.df.index if c not in 안물음 and 받을까(c)][:한번]
+    받을것 = [c for c in 표.df.index if 받을까(c)]
+    # 전 종목이 차기 전의 표(_목록전_표)로는 안 받는다 — 나중에 든 종목이 다음 목록(열아홉 시간 뒤)까지 빈다
+    if (칸 in _목록으로 and len(받을것) > 한번 and 시장 not in _목록전_표 and 지금 >= _목록때.get(칸, 0.0)
+            and (목록것 := _목록_받기(칸, 표))):
+        _쌓임.setdefault(칸, [0, 0.0])[0] += len(목록것)
+        return {"at": 지금, "rows": {c: {**줄, **판칸} for c, 줄 in 목록것.items()}}
+    안물음 = _안물을것(칸, 표, 있던)
+    고를 = [c for c in 받을것 if c not in 안물음][:한번]
     if not 고를:
         return None
     받음 = _종목들_받기(칸, 고를, 표)
@@ -507,7 +531,6 @@ def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
     옛줄 = ({} if 있던표 is None else
            {c: {k: v for k, v in 줄.items() if v is not None and v == v}
             for c, 줄 in 있던표.loc[있던표.index.isin(못받음)].to_dict("index").items()})
-    판칸 = {} if 판 is None else {"v": 판}          # 판도 남긴다 — 안 남기면 옛 판 줄로 남아 맨 앞에 다시 뽑힌다(멈춤)
     _쌓임.setdefault(칸, [0, 0.0])[0] += len(받음)
     return {"at": 지금, "rows": {**{c: {**옛줄.get(c, {}), "at": 지금 - 수명 + _다시묻기.get(칸, 수명), **판칸} for c in 못받음},
                                **{c: {**줄, **판칸} for c, 줄 in 받음.items()}}}

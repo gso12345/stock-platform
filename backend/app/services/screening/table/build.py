@@ -21,10 +21,12 @@ from .columns import (
     글자칸,
     목록칸,
     물음칸,
+    베타_한도,
     속칸,
     숫자칸,
     업종_한글,
     요약_묵음,
+    잠식칸,
     장부돈칸,
     최근칸,
     흐름성장칸,
@@ -42,7 +44,7 @@ from .corrections import (
     _주식수_맞추기,
 )
 from .history import _연평균, _원천_흐름_설명, _전년대비, _흐름_달러로, 원천_흐름
-from .metrics import PEG, _이익성장, 물은것, 원천에서_낸값
+from .metrics import ETF_아는곳, PEG, _이익성장, 물은것, 원천에서_낸값
 from .table import 스크리닝표
 
 
@@ -140,6 +142,17 @@ def _뒤에안묻는(시장: str, idx: pd.Index, 기: pd.DataFrame) -> np.ndarra
     return None
 
 
+def _자본잠식_가리기(칸들: dict, idx: pd.Index) -> None:
+    """지금 자본이 0 이하인 회사를 적고(잠식칸) ROE 를 비운다 — 적자를 마이너스 자본으로 나누면 플러스가 된다(라스베이거스샌즈 207%).
+    PBR 이 있으면 그것으로 가린다(야후·네이버의 최근 분기). 없으면 자본, 그것도 모르면 네이버의 부채비율(지난 회계연도 말)"""
+    pbr, 자본, 부채 = (칸들.get(칸, pd.Series(np.nan, index=idx)) for 칸 in ("pbr", "_자본", "debt_ratio"))
+    잠식 = (pbr < 0) | (pbr.isna() & ((자본 <= 0) | (자본.isna() & (부채 < 0))))
+    if 잠식.any():
+        칸들[잠식칸] = 잠식.astype(float).where(잠식)
+        if "roe" in 칸들:
+            칸들["roe"] = 칸들["roe"].where(~잠식)
+
+
 def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict | None = None) -> 스크리닝표:
     """기초 줄(전 종목) ∪ 종목별 야후 줄 → 한 시장의 표. 원천은 service 가 들고 있는 것
     ({"kr_krx": DataFrame, "kr_naver": …, "kr_dart": …, "us_sec": …, "us_fin": …})"""
@@ -168,6 +181,9 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
         칸들["market_cap"] = 시총
     elif 시장 == "ETF":
         칸들["market_cap"] = 시총 = _ETF_시총(idx, 가격, 시총, 칸들["volume"], 원천)
+        if "per" in 풍.columns:
+            # 야후 호가가 답한 ETF 는 거기 PER 이 없으면 없는 것이다 — 종목별 요약의 것은 묵은 곳이 있다(채권 ETF 인 AGG 가 121배)
+            풍 = 풍.assign(per=풍["per"].where(~풍.index.isin(ETF_아는곳(원천.get("etf_info")))))
     # 상장한 해(나스닥) — 화면이 새로 상장한 종목에 '첫 연간 공시 전' 을 알린다(재무 칸이 비는 까닭)
     if (상장해 := _수(기, "ipo_year", idx)) is not None and 상장해.notna().any():
         칸들["ipo_year"] = 상장해
@@ -302,8 +318,12 @@ def 만들기(시장: str, 기초: list[dict], 풍부: list[dict], 원천: dict 
             칸들["forward_per"] = _먼저(idx, 칸들.get("forward_per"), _나눔(가격, 칸들["forward_eps"], 양수만=False))
             if (성장 := _이익성장(칸들["forward_eps"], 칸들.get("eps"))) is not None:
                 칸들["forward_eps_growth"] = 성장
-    if 시장 != "ETF" and (peg := PEG(칸들, idx)).notna().any():
-        칸들["peg_ratio"] = peg
+    if 시장 != "ETF":
+        if (peg := PEG(칸들, idx)).notna().any():
+            칸들["peg_ratio"] = peg
+        _자본잠식_가리기(칸들, idx)
+    if "beta" in 칸들:
+        칸들["beta"] = 칸들["beta"].where(칸들["beta"].abs() <= 베타_한도)
 
     df = pd.DataFrame(칸들, index=idx)
     df.index.name = "symbol"

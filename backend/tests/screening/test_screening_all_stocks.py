@@ -1251,6 +1251,8 @@ def 원천켜기(monkeypatch):
         "국내_연간재무": lambda 거래소: 부름.append(("krfin", sorted(거래소))) or {},
         "미국_업종": lambda 심볼들: {},
         "미국_묶음호가": lambda 심볼들: 부름.append(("q", list(심볼들))) or {},
+        "미국_목록호가": lambda: {},
+        "미국_ETF목록": lambda: {},
         "미국_예상PER": lambda 시세들, 나라없음=(): 부름.append(("fh", list(시세들))) or {},
         "미국_ETF보수": lambda 거래소들: {},
         "미국_ETF정보": lambda 심볼들: {},
@@ -1539,21 +1541,31 @@ class Test_네이버_연간:
         r = sources.네이버_연간_읽기(_네이버연간([("202412", "N")], {"매출액": ["100"], "영업이익률": ["9.0"]}))
         assert r["revenue"] == 100e8 and "op_income" not in r, "영업이익 행이 없으면 비율 행을 금액으로 읽지 않는다"
 
+    def test_예상_EPS_는_가장_가까운_추정_해의_것(self):
+        """한미반도체 — 종목 종합의 '추정 EPS' 는 N/A 인데 연간 실적의 추정 열에는 2,761원이 있다"""
+        assert sources.네이버_예상EPS(_삼성연간) == 5500.0
+        열 = [("202512", "N"), ("202612", "Y"), ("202712", "Y")]
+        assert sources.네이버_예상EPS(_네이버연간(열, {"EPS": ["100", "-", "-"]})) is None
+        assert sources.네이버_예상EPS(_네이버연간(열, {"EPS": ["100", "-", "85"]})) == 85.0
+        assert sources.네이버_예상EPS(_네이버연간(열, {"EPS": ["100", "-20", "85"]})) == -20.0, "적자 예상은 적자 예상이다"
+        assert sources.네이버_예상EPS(None) is None
+
     def test_종목_응답에_연간_실적을_붙인다(self, monkeypatch):
         from app.core import health
         price_fetcher = 한몸("app.services.market.price_fetcher")
         import httpx as _httpx
 
         async def 하나(cl, code):
-            return {"per": 12.0, "price": 70000.0}
+            return {"per": 12.0, "price": 70000.0, "forward_eps": 90.0 if code == "035420" else None}
         물음: list = []
         monkeypatch.setattr(price_fetcher, "_fetch_naver_one", 하나)
-        monkeypatch.setattr(_httpx, "AsyncClient", 가짜네이버({"005930": _삼성연간, "000660": RuntimeError("x")}, 물음))
+        monkeypatch.setattr(_httpx, "AsyncClient", 가짜네이버({"005930": _삼성연간, "035420": _삼성연간, "000660": RuntimeError("x")}, 물음))
         줄들 = sources.국내_네이버(["005930", "000660", "035420"])
         assert 줄들["005930"]["rev_hist"][-1] == 3_008_709e8 and 줄들["005930"]["per"] == 12.0
+        assert (줄들["005930"]["forward_eps"], 줄들["035420"]["forward_eps"]) == (5500.0, 90.0), "종목 종합의 추정이 있으면 그것이 먼저다"
         assert 줄들["000660"] == {"per": 12.0, "at": 줄들["000660"]["at"], "v": sources.네이버_판}, "연간 실적을 못 받아도 지표는"
         assert sorted(u.split("/stock/")[1].split("/")[0] for u in 물음) == ["000660", "005930", "035420"]
-        assert "연간 실적 1" in {s["name"]: s for s in health.snapshot()}[sources.이름_네이버]["detail"]
+        assert "연간 실적 2" in {s["name"]: s for s in health.snapshot()}[sources.이름_네이버]["detail"]
 
 
 def test_네이버_종목_응답에서_스크리닝_칸만_담고_52주_고저는_이름을_바꾼다(monkeypatch):
