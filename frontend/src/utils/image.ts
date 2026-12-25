@@ -12,6 +12,8 @@ const JPEG_QUALITY = 0.7;
 
 /** 서버가 받는 상한(약 1.5MB)과 같은 기준. 넘으면 저장 단계에서 422가 난다 */
 export const IMAGE_MAX_CHARS = 1_500_000;
+/** 글 하나에 붙이는 사진을 모두 합친 크기. 서버는 요청 하나를 1MB 까지 받는다(core/body_limit) — 글이 쓸 자리를 남긴다 */
+export const PHOTOS_MAX_CHARS = 900_000;
 
 export async function compressImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

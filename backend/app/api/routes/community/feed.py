@@ -1,162 +1,148 @@
-"""전체 피드 — 정렬·시장·검색. 공통 부분은 캐시에 두고 보는 사람마다 다른 것만 붙인다."""
-from types import SimpleNamespace
+"""전체 피드 — 정렬·시장·검색·팔로잉, 새 글이 있나 묻기. 공통 부분은 캐시에 두고 보는 사람마다 다른 것만 붙인다."""
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import and_, case, func, select
-from sqlalchemy.orm import Session, defer
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from app.core import after_answer
 from app.core.cache import cache
 from app.core.deps import get_current_user
-from app.db.database import get_db
-from app.models.community import StockComment, StockPost, StockPostPollVote, UserFollow, UserProfile
-from app.models.user import User
+from app.db.database import SessionLocal, get_db, 읽기만, 읽기엔진
+from app.models.community import StockPost, UserBlock, UserFollow
 
-from ._common import _COMMENT_VISIBLE
+from .blocks import 내가막은칸
 from .content import _SEARCH_Q_MAX
-from .serialize import _ser_post, _개인화
+from .load import FEED_TTL, 같이보는목록, 글목록, 댓글수칸, 목록_들고있기
+from .serialize import _개인화
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
-
-#: 피드 공통 부분을 캐시에 두는 시간(초).
-#
-#  글이 바뀌면 피드캐시_비우기() 로 바로 버리므로, 길게 잡아도 새 글·지운 글은 곧바로 보인다. 이 시간만큼 늦을 수
-#  있는 것은 댓글 수처럼 '조금 늦어도 되는' 값뿐이다. 짧게 잡으면(예전 30초·180초) 그때마다 누군가가 글 스무 개와
-#  작성자·투표·댓글 수를 DB 에서 다시 모으는 값을 통째로 치러 '들어갈 때마다 느리다' 가 된다(DB 가 멀리 있다).
-FEED_TTL = 900
+#: '오늘 인기' 가 보는 시간. 시간이 흐르는 것만으로 목록이 달라지므로 캐시도 짧게 둔다
+오늘 = timedelta(hours=24)
+오늘인기_들고있기 = 300
+#: 화면이 처음에 부르는 쪽의 크기 — 미리 만들어 두는 것도 이 크기다
+첫쪽_크기 = 20
 
 
 @router.get("/feed")
+@읽기만
 def get_feed(
     page:      int = Query(1, ge=1, le=100_000),
     limit:     int = Query(20, ge=1, le=50),
-    sort:      Literal["latest", "likes"] = Query("latest"),
+    sort:      Literal["latest", "likes", "hot"] = Query("latest"),
     market:    Optional[str] = Query(None),
     following: bool = Query(False),
     q:         Optional[str] = Query(None, max_length=_SEARCH_Q_MAX),
     db:        Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    """sort — latest 최신, likes 좋아요 많은 순, hot 오늘 인기(하루 안에 쓴 글 중 좋아요·댓글이 많은 순)."""
     uid = current_user.id if current_user else None
     검색어 = (q or "").strip().lower()
     if market not in ("KR", "US", "ETF"):
         market = None          # 모르는 값은 전체로 — 그대로 두면 아래 캐시 이름이 보낸 글자마다 하나씩 생긴다
 
-    # ── 캐시 ──
-    # 피드 한 번 여는 데 DB 왕복이 최대 7번이다 (전체 개수·글·프로필·
-    # 댓글 수·팔로우·좋아요·투표). DB 가 원격이라 왕복마다 지연이 붙고,
-    # CPU 0.15개에서는 그게 그대로 체감된다.
-    #
-    # 그런데 그중 대부분은 '누가 보든 같은' 내용이다. 사람마다 다른 건
-    # 좋아요 눌렀는지·내 글인지·팔로우 중인지·어디에 투표했는지 네 가지뿐.
-    # 그래서 공통 부분만 캐시하고 개인 항목은 꺼낸 뒤 덧칠한다.
-    #
-    # '팔로잉만 보기'는 애초에 사람마다 목록이 달라 캐시하지 않는다.
-    # 검색 결과도 '누가 보든 같은' 내용이라 캐시가 그대로 먹는다. 다만
-    # 검색어마다 칸이 따로 생기므로, 키에 검색어를 넣되 길이를 이미 막아 뒀다
-    캐시키 = (None if (following and uid)
-              else f"feed:{sort}:{market or 'ALL'}:{page}:{limit}:{검색어}")
-    공통 = cache.get(캐시키) if 캐시키 else None
-    if 공통 is not None:
-        return _피드응답(_개인화(db, uid, 공통, 팔로우=False))
-
-
-    질의 = db.query(StockPost).filter(StockPost.is_deleted.isnot(True), StockPost.is_blinded.isnot(True))
-
+    # '팔로잉만 보기'는 사람마다 목록이 달라 캐시하지 않는다
     if following and uid:
-        followed_ids = [
-            r[0] for r in db.query(UserFollow.following_id).filter(UserFollow.follower_id == uid).all()
-        ]
-        if followed_ids:
-            질의 = 질의.filter(StockPost.user_id.in_(followed_ids))
-        else:
-            return {"total": 0, "page": page, "items": []}
+        내가따르는 = select(UserFollow.following_id).where(UserFollow.follower_id == uid)
+        글들, 전체 = 글목록(db, StockPost.user_id.in_(내가따르는), ~내가막은칸(uid, StockPost.user_id).correlate(StockPost),
+                          *_조건(sort, market, 검색어), 차례=_차례(sort),
+                          건너뛰기=(page - 1) * limit, 몇개=limit, uid=uid)
+        return JSONResponse({"total": 전체, "page": page, "items": 글들})
+    return JSONResponse(_개인화(db, uid, _공통피드(db, sort, market, page, limit, 검색어)))
 
+
+def _공통피드(db: Session, sort: str, market: Optional[str], page: int, limit: int, 검색어: str = "",
+            새로: bool = False) -> dict:
+    """누가 보든 같은 부분. 사람마다 다른 것(좋아요·저장·투표)은 꺼낸 뒤 덧칠한다 — 그래서 캐시 하나를 모두가 쓴다."""
+    def 만들기() -> dict:
+        글들, 전체 = 글목록(db, *_조건(sort, market, 검색어), 차례=_차례(sort),
+                          건너뛰기=(page - 1) * limit, 몇개=limit)
+        return {"total": 전체, "page": page, "items": 글들}
+
+    초 = 오늘인기_들고있기 if sort == "hot" and not 검색어 else 목록_들고있기(page, 검색어)
+    # 검색어마다 칸이 따로 생기지만 검색어 길이를 이미 막아 뒀다
+    return 같이보는목록(f"feed:{sort}:{market or 'ALL'}:{page}:{limit}:{검색어}", 만들기, 초, 새로)
+
+
+def _조건(sort: str, market: Optional[str], 검색어: str) -> list:
+    조건 = []
     if market:
-        질의 = 질의.filter(StockPost.market == market)
+        조건.append(StockPost.market == market)
     if 검색어:
         # LIKE 의 와일드카드를 검색어에 그대로 두면 "%" 한 글자로 전체가
         # 걸린다. 이스케이프하고 escape 문자를 명시한다 (DB 기본값이 다르다)
         패턴 = "%" + 검색어.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        질의 = 질의.filter(StockPost.search_text.like(패턴, escape="\\"))
+        조건.append(StockPost.search_text.like(패턴, escape="\\"))
+    if sort == "hot":
+        조건 += [StockPost.created_at >= datetime.now(timezone.utc) - 오늘, _반응수() > 0]
+    return 조건
+
+
+def _반응수():
+    return func.coalesce(StockPost.like_count, 0) + 댓글수칸
+
+
+def _차례(sort: str) -> tuple:
+    최신 = (StockPost.created_at.desc(), StockPost.id.desc())
     if sort == "likes":
-        질의 = 질의.order_by(StockPost.like_count.desc(), StockPost.created_at.desc())
-    else:
-        질의 = 질의.order_by(StockPost.created_at.desc())
-    """왕복을 줄인다. 예전엔 전체 개수·글·작성자·프로필·댓글 수·투표를 하나씩 물어, 캐시가 빈 첫 사람이 DB 를
-    여섯 번 오갔다(로그인했으면 덧칠까지 아홉 번 — 원격 DB 라 한 번마다 지연이 붙는다).
-
-      · 전체 개수는 글과 같이 — 창 함수 count() over () 는 LIMIT 전의 줄 수다
-      · 댓글 수는 글 줄마다 붙인다(지운 것·가린 것 빼고 — _댓글수 와 같은 조건)
-      · 작성자와 프로필은 한 번에. 프로필 사진(base64 원본, 한 장에 수 KB)은 안 읽는다 — 목록에는
-        주소만 싣는다(_사진주소). 있는지와 고친 때만 있으면 된다
-      · 투표는 투표가 달린 글이 있을 때만"""
-    전체수 = func.count(StockPost.id).over().label("전체수")
-    댓글수 = (select(func.count(StockComment.id))
-              .where(StockComment.post_id == StockPost.id, *_COMMENT_VISIBLE)
-              .correlate(StockPost)
-              .scalar_subquery()
-              .label("댓글수"))
-    줄들 = (
-        질의.add_columns(전체수, 댓글수)
-        .options(
-            defer(StockPost.comment_count),
-            defer(StockPost.updated_at),
-            # 이미지를 안 읽는 것이 목록 속도의 핵심이다. 응답에서만 빼면
-            # SELECT 는 여전히 이미지를 통째로 끌어온다.
-            defer(StockPost.image_data),
-        )
-        .offset((page - 1) * limit)
-        .limit(limit)
-        .all()
-    )
-    posts = [줄[0] for 줄 in 줄들]
-    # 끝을 넘긴 쪽이면 줄이 없어 개수도 없다 — 그때만 따로 센다
-    total = int(줄들[0][1]) if 줄들 else (질의.order_by(None).count() if page > 1 else 0)
-    feed_comment_counts = {줄[0].id: int(줄[2] or 0) for 줄 in 줄들}
-
-    user_ids = list({p.user_id for p in posts})
-    users_map: dict = {}
-    profiles_map: dict = {}
-    if user_ids:
-        사진있음 = case((and_(UserProfile.avatar_url.isnot(None), UserProfile.avatar_url != ""), True),
-                       else_=False)
-        for 번호, 이름, 프로필번호, 별명, 색, 고친때, 사진 in (
-            db.query(User.id, User.username, UserProfile.id, UserProfile.nickname,
-                     UserProfile.avatar_color, UserProfile.updated_at, 사진있음)
-              .outerjoin(UserProfile, UserProfile.user_id == User.id)
-              .filter(User.id.in_(user_ids))
-              .all()
-        ):
-            users_map[번호] = SimpleNamespace(id=번호, username=이름)
-            if 프로필번호 is not None:
-                #: _사진주소 는 사진이 '있는지' 와 고친 때만 본다 — 원본 대신 표시만 담는다
-                profiles_map[번호] = SimpleNamespace(user_id=번호, nickname=별명, avatar_color=색,
-                                                     updated_at=고친때, avatar_url="있음" if 사진 else None)
-
-    # 투표 일괄 조회 (N+1 방지) — 투표가 달린 글만. 본문(JSON)에 "poll" 이 없으면 투표가 없다
-    feed_poll_votes: dict = {}
-    투표글 = [p.id for p in posts if '"poll"' in (p.content or "")]
-    if 투표글:
-        for v in db.query(StockPostPollVote).filter(StockPostPollVote.post_id.in_(투표글)).all():
-            feed_poll_votes.setdefault(v.post_id, []).append(v)
-
-    # 공통 부분만 만든다 — uid 를 넘기지 않으므로 개인 항목은 전부 비어 있다.
-    # 팔로우 여부는 피드 화면이 안 쓴다 — 싣지도 묻지도 않는다(덧칠 때 왕복 하나가 줄어든다)
-    공통 = {"total": total, "page": page, "items": [
-        {k: v for k, v in _ser_post(p, None, db, profiles_map, feed_comment_counts, set(), feed_poll_votes, set(),
-                                    이미지빼기=True, users_map=users_map).items() if k != "is_following"}
-        for p in posts
-    ]}
-    if 캐시키:
-        cache.set(캐시키, 공통, FEED_TTL)
-    return _피드응답(_개인화(db, uid, 공통, 팔로우=False))
+        return (StockPost.like_count.desc(), *최신)
+    if sort == "hot":
+        return (_반응수().desc(), *최신)
+    return 최신
 
 
-def _피드응답(본문: dict) -> JSONResponse:
-    """피드는 JSON 으로 바로 낸다 — 돌려준 dict 를 FastAPI 가 jsonable_encoder 로 한 칸씩 다시 훑는데, 캐시에서
-    꺼내 덧칠만 한 응답에서는 그게 CPU 의 절반 가까이였다(점검). 담긴 값은 전부 JSON 그대로의 꼴(글자·수·참거짓·
-    목록·사전)이다 — 날짜도 이미 글자로 바꿔 담는다(_ser_post)."""
-    return JSONResponse(본문)
+# ── 새 글이 있나 ──────────────────────────────────────────────
+@router.get("/feed/latest")
+@읽기만
+def count_new_posts(
+    after:  int = Query(..., ge=0),
+    market: Optional[str] = Query(None),
+    db:     Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """화면에 떠 있는 가장 새 글(after) 뒤로 몇 개가 더 올라왔나 — '새 글 보기' 버튼. 한 쪽을 넘으면 capped.
+
+    최신순 첫 쪽(대개 캐시에 있다)에서 센다. 내가 쓴 글과 내가 막은 사람의 글은 빼고 센다."""
+    if market not in ("KR", "US", "ETF"):
+        market = None
+    글들 = _공통피드(db, "latest", market, 1, 첫쪽_크기)["items"]
+    새글 = [g for g in 글들 if g["id"] > after]
+    if current_user and 새글:
+        새글 = [g for g in 새글 if g["user_id"] != current_user.id]
+        막은 = _그중막은(db, current_user.id, {g["user_id"] for g in 새글})
+        새글 = [g for g in 새글 if g["user_id"] not in 막은]
+    return JSONResponse({"count": len(새글), "capped": len(새글) >= 첫쪽_크기})
+
+
+def _그중막은(db: Session, 나: int, 사람들: set[int]) -> set[int]:
+    if not 사람들:
+        return set()
+    return {r[0] for r in db.query(UserBlock.blocked_id)
+            .filter(UserBlock.blocker_id == 나, UserBlock.blocked_id.in_(사람들)).all()}
+
+
+# ── 미리 만들어 두기 ──────────────────────────────────────────
+def 첫쪽_데우기(새로: bool = False) -> None:
+    """피드의 첫 쪽(최신순·전체)을 만들어 둔다 — 글이 바뀌어 캐시를 비운 뒤, 서버가 뜬 뒤, 캐시가 끝나기 전에.
+    그다음 들어온 사람은 만들어진 것을 받는다."""
+    db = SessionLocal(bind=읽기엔진)
+    try:
+        _공통피드(db, "latest", None, 1, 첫쪽_크기, 새로=새로)
+    except Exception as e:
+        log.info("피드 첫 쪽을 미리 못 만들었습니다: %s", type(e).__name__)
+    finally:
+        db.close()
+
+
+def 첫쪽_챙기기() -> None:
+    """첫 쪽이 없거나 2분 안에 끝나면 새로 만들게 맡긴다 — 1분마다(scheduler/periodic)."""
+    열쇠 = f"feed:latest:ALL:1:{첫쪽_크기}:"
+    나이 = cache.age(열쇠)
+    if cache.get(열쇠) is None or 나이 is None or 나이 > FEED_TTL - 120:
+        after_answer.뒤에서(첫쪽_데우기, True)

@@ -16,5 +16,7 @@ export const POLL_QUESTION_MAX = 100;
 export const POLL_OPTION_MAX = 50;
 export const POLL_OPTION_MIN_COUNT = 2;
 export const POLL_OPTION_MAX_COUNT = 4;
+/** 글 하나에 붙일 수 있는 사진 수 */
+export const PHOTO_MAX = 4;
 /** 1:1 메시지 한 번에 보낼 수 있는 글자 수 — 서버(routes/dm.py 메시지_최대)와 같아야 한다 */
 export const DM_MAX = 1000;

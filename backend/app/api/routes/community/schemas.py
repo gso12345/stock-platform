@@ -1,9 +1,12 @@
 """커뮤니티가 받는 값과 한도. 화면(frontend/src/constants/community.ts)과 같은 숫자를 쓴다."""
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from ._common import _IMAGE_MAX_CHARS
+from .photos import 사진최대
+
+_사진 = Annotated[str, StringConstraints(min_length=1, max_length=_IMAGE_MAX_CHARS)]
 
 # ── 첨부물 ────────────────────────────────────────────────────
 #
@@ -50,6 +53,8 @@ class PortfolioItemIn(BaseModel):
     symbol:    str = _SymbolIn
     market:    Literal["KR", "US", "ETF"]
     name:      str = Field("", max_length=100)
+    #: 전체에서 차지하는 비중(0~1). 화면이 지금 시세로 셈해 보낸다. 없으면 서버가 아래 금액으로 낸다
+    weight:    Optional[float] = Field(None, ge=0, le=1)
     shares:    float = Field(0, ge=0, le=1e12)
     avg_price: float = Field(0, ge=0, le=1e12)
     currency:  Optional[str] = Field(None, max_length=8)
@@ -92,12 +97,16 @@ class PostCreate(BaseModel):
     title:     str = ""
     body:      str = ""
     content:   str = ""  # backwards compat: old frontend sends {content}
-    image:     str = Field("", max_length=_IMAGE_MAX_CHARS)
+    image:     str = Field("", max_length=_IMAGE_MAX_CHARS)      # 예전 화면은 사진 하나를 여기로 보낸다
+    #: 사진들(data:image/…) — 보일 차례대로
+    images:    list[_사진] = Field(default_factory=list, max_length=사진최대)
     poll:      Optional[PollIn] = None
     # 직접 붙이는 태그는 화면에서 5개까지지만, 포트폴리오 공유는 보유 종목
     # 수만큼 태그가 자동으로 붙는다. 5로 잡으면 종목이 많은 사람은 공유가 막힌다.
     tags:      list[TagIn] = Field(default_factory=list, max_length=_TAGS_MAX)
     portfolio: Optional[list[PortfolioItemIn]] = Field(None, max_length=_PORTFOLIO_MAX)
+    #: 수량·평균단가까지 보일까. 고르지 않으면 비중만 담는다(shared_portfolio)
+    portfolio_amounts: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -131,10 +140,22 @@ class PostUpdate(BaseModel):
     body:  str = ""
     tags:  Optional[list[TagIn]] = Field(None, max_length=_TAGS_MAX)
     poll:  Optional[PollIn] = None
-    image: Optional[str] = Field(None, max_length=_IMAGE_MAX_CHARS)
+    image: Optional[str] = Field(None, max_length=_IMAGE_MAX_CHARS)      # 예전 화면(posts._새사진목록)
+    #: 고친 뒤의 사진들 — 남길 사진은 받은 주소 그대로, 새 사진은 data:image/…. 보일 차례대로. 없으면 사진은 그대로 둔다
+    images: Optional[list[_사진]] = Field(None, max_length=사진최대)
 
     _body  = field_validator("body")(classmethod(lambda cls, v: _check_body(v)))
     _title = field_validator("title")(classmethod(lambda cls, v: _check_title(v)))
+
+
+# ── 좋아요·저장 ───────────────────────────────────────────────
+class LikeIn(BaseModel):
+    """켜려는지 끄려는지. 화면이 보이는 상태를 함께 보내면 두 번 눌려도 어긋나지 않는다."""
+    liked: bool
+
+
+class SaveIn(BaseModel):
+    saved: bool
 
 
 # ── 댓글 수정 ─────────────────────────────────────────────────

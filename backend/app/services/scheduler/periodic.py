@@ -71,6 +71,18 @@ async def _쉬는동안_채우기(counter: int) -> None:
             log.debug("쉬는 동안 스크리닝 채우기 건너뜀: %s", type(e).__name__)
 
 
+async def _피드_챙기기() -> None:
+    """모아 둔 조회수를 DB 에 더하고, 피드 첫 쪽이 곧 끝나면 미리 새로 만든다. 값이 싸서(질의 한두 번) 아무도 안 쓰는
+    동안에도 한다 — 그래야 다음에 처음 들어온 사람이 기다리지 않는다."""
+    try:
+        from app.api.routes.community.feed import 첫쪽_챙기기
+        from app.api.routes.community.views import 조회수_넣기
+        await asyncio.get_running_loop().run_in_executor(None, 조회수_넣기)
+        첫쪽_챙기기()
+    except Exception as e:
+        log.debug("피드 챙기기 건너뜀: %s", type(e).__name__)
+
+
 async def periodic_refresh():
     """30초마다 국내 지수, 60초마다 미국 지수 + 환율 + 순위, 5분마다 종목 + 뉴스, 24시간마다 펀더멘털 DB 갱신"""
     from app.services.market.ranking_service import refresh_kr_rankings_from_naver
@@ -106,6 +118,7 @@ async def periodic_refresh():
                 await asyncio.get_running_loop().run_in_executor(None, flush_to_db)
             except Exception:
                 pass
+            await _피드_챙기기()
 
         # 아무도 안 쓰는 동안에는 갱신할 이유가 없다. Render 무료 플랜은
         # CPU가 0.1개뿐이라, 백그라운드가 계속 도는 것만으로 사용자가 실제로

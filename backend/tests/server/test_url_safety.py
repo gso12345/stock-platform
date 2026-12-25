@@ -8,6 +8,7 @@
 보안 코드는 나중에 누가 손대도 조용히 뚫리면 안 되므로 테스트로 못 박아 둔다.
 """
 import pytest
+from community_lab import 사진
 from fastapi import HTTPException
 
 from app.api.routes.admin.banners import _safe_link_url
@@ -99,8 +100,15 @@ class TestPopupLink:
 class TestUploadedImage:
     @pytest.mark.parametrize("mime", ["jpeg", "png", "gif", "webp"])
     def test_허용된_이미지_형식은_통과한다(self, mime):
-        v = f"data:image/{mime};base64,AAAA"
+        v = 사진(형식=mime)
         assert _validate_uploaded_image(v) == v
+
+    @pytest.mark.parametrize("mime, 속", [("jpeg", "png"), ("png", "jpeg"), ("gif", "webp"), ("webp", "gif")])
+    def test_이름과_속이_다르면_막는다(self, mime, 속):
+        """앞에 적힌 이름만 믿으면 사진이 아닌 것도 사진 주소로 내준다"""
+        with pytest.raises(HTTPException) as e:
+            _validate_uploaded_image(사진(형식=속).replace(f"image/{속}", f"image/{mime}"))
+        assert e.value.status_code == 422
 
     def test_이미지를_안_넣으면_빈_값으로_통과한다(self):
         assert _validate_uploaded_image("") == ""

@@ -7,7 +7,7 @@
 import json
 
 import pytest
-from helpers import 원문, 한몸
+from helpers import 한몸
 from starlette.middleware.gzip import GZipMiddleware
 
 
@@ -1340,10 +1340,14 @@ class Test프로필사진은_주소로:
         c, _ = 사람과_글
         assert c.get("/api/v1/community/users/987654321/avatar").status_code == 404
 
-    def test_사진을_바꾸면_서버가_들고_있던_것도_버린다(self, 사람과_글):
-        본문 = 원문("app.api.routes.community")
-        i = 본문.index("p.avatar_url = body.avatar_url or None")
-        assert 'cache.delete(f"avatar:{p.user_id}")' in 본문[i:i + 200]
+    def test_사진을_바꾸면_서버가_들고_있던_것도_버린다(self, 마당):
+        from community_lab import 사진, 사진속
+        가 = 마당.사람("가")
+        가.글쓰기()
+        for 글자 in ("옛", "새"):
+            가.하기("/profile/me", {"avatar_url": 사진(글자)}, 200, "PUT")
+            주소 = 마당.손님.피드()[0]["avatar_url"]
+            assert 마당.손님.부르기("GET", "/api/v1" + 주소).content == 사진속(글자)
 
 
 def test_댓글과_알림도_사진은_주소로():

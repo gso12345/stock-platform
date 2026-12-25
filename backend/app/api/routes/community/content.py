@@ -48,8 +48,11 @@ def _이미지쪼개기(data_uri: str) -> tuple[str | None, bytes | None]:
         return None, None
 
 
-def encode_content(title: str, body: str, image: str = "", poll: Optional[dict] = None, tags: Optional[list] = None, portfolio: Optional[list] = None) -> str:
-    return json.dumps({
+def encode_content(title: str, body: str, image: str = "", poll: Optional[dict] = None, tags: Optional[list] = None,
+                   portfolio: Optional[list] = None, images: Optional[list[str]] = None,
+                   portfolio_amounts: bool = False) -> str:
+    """image — 사진 표(stock_post_images)가 생기기 전의 글에만 남아 있는 칸. 새 글은 images 에 사진 이름만 적는다."""
+    담을것 = {
         "v":         1,
         "title":     title.strip(),
         "body":      body.strip(),
@@ -57,7 +60,12 @@ def encode_content(title: str, body: str, image: str = "", poll: Optional[dict] 
         "poll":      _plain(poll) or None,
         "tags":      _plain(tags) or [],
         "portfolio": _plain(portfolio) or None,
-    }, ensure_ascii=False)
+    }
+    if images:
+        담을것["images"] = images
+    if portfolio_amounts and 담을것["portfolio"]:
+        담을것["portfolio_amounts"] = True
+    return json.dumps(담을것, ensure_ascii=False)
 
 def decode_content(raw: str) -> dict:
     try:
@@ -70,10 +78,13 @@ def decode_content(raw: str) -> dict:
                 "poll":      d.get("poll"),
                 "tags":      d.get("tags", []),
                 "portfolio": d.get("portfolio"),
+                "images":    [k for k in (d.get("images") or []) if isinstance(k, str)],
+                "portfolio_amounts": bool(d.get("portfolio_amounts")),
             }
     except Exception:
         pass
-    return {"title": "", "body": raw, "image": "", "poll": None, "tags": [], "portfolio": None}
+    return {"title": "", "body": raw, "image": "", "poll": None, "tags": [], "portfolio": None,
+            "images": [], "portfolio_amounts": False}
 
 # ── 검색용 납작한 사본 ────────────────────────────────────────
 # content 는 JSON 이라 DB 가 안을 들여다볼 수 없다. 매번 꺼내 파싱해서

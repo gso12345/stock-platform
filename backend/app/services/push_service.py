@@ -23,6 +23,7 @@ from app.core import webpush
 from app.core.config import 앱주소
 from app.core.http import SSL
 from app.core.inputs import 알림기기_최대
+from app.core.names import 보이는이름
 
 log = logging.getLogger(__name__)
 
@@ -145,16 +146,23 @@ def 알림_내용(db, n) -> dict:
         return {"title": "투자 대가 새 공시", "body": n.preview or "새 13F 공시가 나왔어요",
                 "url": f"/gurus/{quote(n.symbol)}" if n.symbol else "/gurus",
                 "tag": f"guru-{n.symbol or n.id}"}
-    from app.models.community import UserProfile
-    from app.models.user import User
-    별명 = (db.query(UserProfile.nickname).filter(UserProfile.user_id == n.actor_id).scalar()
-            if n.actor_id else None)
-    이름 = 별명 or ((db.query(User.username).filter(User.id == n.actor_id).scalar() if n.actor_id else None)
-                   or "누군가")
+    from app.models.community import Notification, UserProfile
+    이름 = "누군가"
+    if n.actor_id:
+        이름 = 보이는이름(n.actor_id, db.query(UserProfile.nickname).filter(UserProfile.user_id == n.actor_id).scalar())
     주소 = (f"/profile/{n.actor_id}" if n.kind == "follow" and n.actor_id
             else f"/post/{n.post_id}" if n.post_id else "/notifications")
-    return {"title": f"{이름}{_말.get(n.kind, '님의 새 알림')}", "body": n.preview or "",
-            "url": 주소, "tag": f"{n.kind}-{n.id}"}
+    말, 꼬리 = _말.get(n.kind, "님의 새 알림"), n.id
+    if n.kind in ("post_like", "comment_like"):
+        # 좋아요는 같은 글(댓글)끼리 알림판의 한 칸에 모인다 — 알림함과 같다(routes/community/notifications)
+        꼬리 = n.comment_id if n.kind == "comment_like" else n.post_id
+        몇명 = (db.query(Notification.id)
+                .filter(Notification.user_id == n.user_id, Notification.kind == n.kind,
+                        Notification.post_id == n.post_id, Notification.is_read.isnot(True),
+                        *([Notification.comment_id == n.comment_id] if n.kind == "comment_like" else [])).count())
+        if 몇명 > 1:
+            말 = 말.replace("님이", f"님 외 {몇명 - 1}명이", 1)
+    return {"title": f"{이름}{말}", "body": n.preview or "", "url": 주소, "tag": f"{n.kind}-{꼬리}"}
 
 
 # ── 보내기 ────────────────────────────────────────────────────
@@ -236,9 +244,7 @@ def 알림_보내기(알림_id들: list) -> None:
 def 메시지_내용(db, m, t) -> dict:
     """1:1 메시지 한 줄 → 푸시. 방마다 한 칸(tag) — 연달아 와도 알림판이 그 대화 하나로 묶인다(새 것이 오면 다시 울린다)"""
     from app.models.community import UserProfile
-    from app.models.user import User
-    별명 = db.query(UserProfile.nickname).filter(UserProfile.user_id == m.sender_id).scalar()
-    이름 = 별명 or db.query(User.username).filter(User.id == m.sender_id).scalar() or "누군가"
+    이름 = 보이는이름(m.sender_id, db.query(UserProfile.nickname).filter(UserProfile.user_id == m.sender_id).scalar())
     return {"title": f"{이름}님의 메시지", "body": " ".join((m.body or "").split())[:100],
             "url": f"/messages/{t.id}", "tag": f"dm-{t.id}"}
 

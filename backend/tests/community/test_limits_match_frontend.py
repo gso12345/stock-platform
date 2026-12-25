@@ -31,6 +31,7 @@ def 화면():
     ("BODY_MAX",            lambda: C._BODY_MAX),
     ("TITLE_MAX",           lambda: C._TITLE_MAX),
     ("COMMENT_MAX",         lambda: C._COMMENT_MAX),
+    ("PHOTO_MAX",           lambda: C.사진최대),
 ])
 def test_길이_제한이_서버와_같다(화면, 이름, 서버값):
     assert 이름 in 화면, f"{이름}이 프런트엔드 상수에서 사라졌다"
@@ -44,6 +45,15 @@ def test_메시지_길이가_서버와_같다(화면):
     """화면이 1,000자 넘게 받으면 보내기를 눌렀을 때야 거부된다 — 쓴 글이 왜 안 가는지 모른다"""
     from app.api.routes import dm as D
     assert 화면.get("DM_MAX") == D.메시지_최대
+
+
+def test_사진을_다_붙인_글이_요청_한도_안에_든다(화면):
+    """서버는 요청 하나를 1MB 까지 받는다(core/body_limit). 화면은 사진 여러 장을 합쳐 그 안에 들게 줄여 보낸다 —
+    나머지(본문 2,000자·태그·투표·포트폴리오)가 쓸 자리도 남긴다."""
+    from app.core.body_limit import 본문최대
+    m = re.search(r"PHOTOS_MAX_CHARS\s*=\s*([\d_]+)", 화면글("utils/image.ts"))
+    assert m, "PHOTOS_MAX_CHARS 를 찾지 못했다"
+    assert int(m.group(1).replace("_", "")) + 100_000 <= 본문최대
 
 
 def test_투표_보기_개수가_서버와_같다(화면):

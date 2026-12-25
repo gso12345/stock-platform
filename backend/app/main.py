@@ -62,8 +62,10 @@ from app.models.community import (  # noqa: F401
     StockComment,
     StockCommentLike,
     StockPost,
+    StockPostImage,
     StockPostLike,
     StockPostPollVote,
+    StockPostSave,
     UserFollow,
     UserProfile,
 )
@@ -294,7 +296,7 @@ def _표_준비() -> list[str]:
 
         # 커뮤니티 테이블이 없으면 재생성 (이전 배포에서 create_all이 실패했을 경우 대비)
         community_tables = {"stock_posts", "stock_post_likes", "stock_comments", "stock_comment_likes", "user_profiles", "user_follows", "stock_post_poll_votes", "site_popups", "reports",
-                            "user_blocks", "dm_threads", "dm_messages"}
+                            "user_blocks", "dm_threads", "dm_messages", "stock_post_images", "stock_post_saves"}
         if not community_tables.issubset(set(tables)):
             try:
                 Base.metadata.create_all(bind=engine)
@@ -477,7 +479,7 @@ def _표_준비() -> list[str]:
 
 
 def _뒤늦은_손질() -> None:
-    """포트가 열린 뒤에 해도 되는 옛 자료 손질. 셋 다 대개 할 일이 없다 — 예전에는 뜰 때마다 이것까지 마쳐야 포트가
+    """포트가 열린 뒤에 해도 되는 옛 자료 손질. 다섯 다 대개 할 일이 없다 — 예전에는 뜰 때마다 이것까지 마쳐야 포트가
     열려서, 깨어나길 기다리는 사람이 그만큼 더 기다렸다."""
     # 1) 기존 portfolio_items 중 portfolio_id가 없는(=다중 포트폴리오 도입 이전) 항목을
     #    사용자별 "기본 포트폴리오"로 일괄 편입
@@ -521,7 +523,23 @@ def _뒤늦은_손질() -> None:
     except Exception as _bf_err:
         _startup_log.warning(f"검색문장 채우기 스킵: {_bf_err}")
 
-    # 3) 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다(app/models/usage.py 참고)
+    # 3) 좋아요·투표·팔로우가 한 사람에 한 줄만 남게 — 표에 유일 색인이 없으면 붙인다(app/db/unique_pairs.py)
+    try:
+        from app.db.unique_pairs import 붙이기
+        붙이기(engine)
+    except Exception as _uq_err:
+        _startup_log.warning(f"유일 색인 확인 스킵: {type(_uq_err).__name__}")
+
+    # 4) 글·댓글의 좋아요 수를 실제로 누른 수와 맞춘다 — 어긋난 줄만 고친다(대개 없다)
+    try:
+        from app.api.routes.community.reactions import 좋아요수_맞추기
+        _n = 좋아요수_맞추기()
+        if _n:
+            _startup_log.info(f"좋아요 수를 맞춤: {_n}건")
+    except Exception as _lk_err:
+        _startup_log.warning(f"좋아요 수 맞추기 스킵: {type(_lk_err).__name__}")
+
+    # 5) 사용 통계 — system_settings 의 옛 JSON 칸을 새 표로 한 번만 옮긴다(app/models/usage.py 참고)
     try:
         from app.core.trends import 옛기록_옮기기
         옛기록_옮기기()
@@ -621,6 +639,15 @@ async def lifespan(application: FastAPI):
         await asyncio.wait_for(같이쓰는것_닫기(), timeout=5)
     except Exception as _cl_err:
         logging.getLogger(__name__).warning(f"같이 쓰는 연결 닫기 실패: {_cl_err}")
+
+    # 답을 먼저 보내고 뒤로 넘긴 일(알림 쌓기)과 아직 안 넣은 조회수를 마저 넣는다
+    try:
+        from app.api.routes.community.views import 조회수_넣기
+        from app.core import after_answer
+        await asyncio.wait_for(asyncio.to_thread(after_answer.끄기), timeout=5)
+        await asyncio.wait_for(asyncio.to_thread(조회수_넣기), timeout=5)
+    except Exception as _af_err:
+        logging.getLogger(__name__).warning(f"종료 시 뒤로 넘긴 일을 못 마침: {type(_af_err).__name__}")
 
     # 끝날 때 — 아직 저장 안 한 사용 통계를 넣는다.
     #

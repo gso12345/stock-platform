@@ -30,10 +30,15 @@ async def run_startup_prefetch():
     log.info("=== 초기 프리페치 시작 ===")
 
     loop = asyncio.get_running_loop()
+    from app.api.routes.community.feed import 첫쪽_데우기
+    from app.core import after_answer, community_cache
     from app.services.listings.ticker_service import init_ticker_db
     from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.market.ranking_service import refresh_kr_rankings_from_naver
     from app.services.news_service import get_kr_news, get_us_news
+
+    # 피드 첫 쪽 — DB 를 한두 번 읽는 일이라 가장 먼저 해 둔다
+    after_answer.뒤에서(첫쪽_데우기)
 
     # 차례를 둔다. 예전에는 지수·환율·순위·금리·뉴스 여덟 가지를 한꺼번에
     # 돌렸는데, 0.15 CPU 에서 한꺼번에 돌리면 빨라지는 게 아니라 모두가 같이
@@ -65,6 +70,9 @@ async def run_startup_prefetch():
         loop.run_in_executor(None, get_kr_rates),
         return_exceptions=True,
     )
+    # 이제 종목 이름을 다 안다 — 그 전에 만든 목록에는 이름 자리에 코드가 있을 수 있어 버리고 다시 만든다
+    community_cache.목록_비우기()
+
     # 여기까지 오면 큰 라이브러리도 다 읽었다(core/lazy_modules) — 이제부터 쓰레기 청소가 그것들을 다시 훑지 않게 얼린다
     얼린수 = await loop.run_in_executor(None, memory.얼리기)
     log.info(f"뜰 때 읽은 객체 {얼린수:,}개를 청소 대상에서 뺐습니다")

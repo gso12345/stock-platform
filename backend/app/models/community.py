@@ -57,6 +57,34 @@ class StockPost(Base):
     comments = relationship("StockComment",     back_populates="post",    cascade="all, delete-orphan")
 
 
+class StockPostImage(Base):
+    """글에 붙인 사진 한 장. 글 하나에 여러 장일 수 있다.
+
+    주소에는 번호 대신 사진마다 새로 뽑은 글자(key)를 쓴다. 사진을 바꾸면 주소도 바뀌므로, 기기가 오래 들고 있어도
+    옛 사진이 새 사진 자리에 나오지 않는다. 몇 번째 사진인지는 글(content)의 images 에 key 가 차례로 적혀 있다 —
+    목록을 읽을 때 이 표를 안 본다."""
+    __tablename__ = "stock_post_images"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    post_id    = Column(Integer, ForeignKey("stock_posts.id"), nullable=False, index=True)
+    key        = Column(String(32), nullable=False, unique=True)
+    mime       = Column(String(30), nullable=False)
+    #: 원본 바이트 — 사진을 내줄 때만 읽는다
+    data       = deferred(Column(LargeBinary, nullable=False))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class StockPostSave(Base):
+    """저장한 글 — 나만 본다(글쓴이에게도 알리지 않는다)."""
+    __tablename__ = "stock_post_saves"
+    __table_args__ = (UniqueConstraint("post_id", "user_id"),)
+
+    id         = Column(Integer, primary_key=True, index=True)
+    post_id    = Column(Integer, ForeignKey("stock_posts.id"), nullable=False, index=True)
+    user_id    = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class StockPostLike(Base):
     __tablename__ = "stock_post_likes"
     __table_args__ = (UniqueConstraint("post_id", "user_id"),)
@@ -254,6 +282,8 @@ class Report(Base):
     #: 처리할 때 **무엇을 했나** — blind / delete / dismiss. '처리 취소' 가 이걸 보고
     #  되돌린다. 없으면 무엇을 되돌려야 할지 몰라, 작성자가 스스로 지운 글까지
     #  되살릴 수 있다.
+    #  auto 는 처리 전(pending)에만 붙는다 — 신고가 여러 사람에게서 모여 저절로 가려졌다는 표시다
+    #  (routes/community/reports.py). 관리자가 '기각' 하면 이걸 보고 다시 보이게 한다.
     action      = Column(String(20), nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
 

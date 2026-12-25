@@ -1,175 +1,247 @@
-"""
-피드가 느리던 진짜 이유 — "피드 글 불러오는 속도가 너무 느려"
+"""글 사진 — 여러 장, 고치기, 지우기, 예전 글.
 
-DB 쪽은 이미 손봤다(인덱스도 있고 공통 부분은 캐시한다). 그런데도 느렸다.
+사진은 글 본문 밖의 표(stock_post_images)에 있고 목록에는 주소만 싣는다. 사진이 본문(base64)에 들어 있던 때는 글 스무 개를
+부르면 사진 스무 장이 통째로 따라와 목록 하나에 수 MB 가 오갔다.
 
-이미지가 base64 로 글 본문(content) 안에 들어 있는 것이 원인이었다. 피드
-한 페이지가 글 20개면 이미지 20장이 통째로 같이 온다. 화면에서는 높이
-192px 로 잘라 보여줄 뿐인데 원본을 다 받는 셈이라, 목록 한 번에 수 MB 가
-오갔다. 느린 회선에서는 이게 전부다.
+  1) 목록에는 주소만 — 사진 자체가 섞이면 다시 느려진다
+  2) 고친 대로 — 뺀 사진·바꾼 사진은 자료까지 비우고, 순서도 고친 대로
+  3) 지우거나 가린 글의 사진은 주소를 알아도 안 나온다
+  4) 사진 표가 생기기 전의 글도 그대로 보이고, 고치면 새 표로 옮긴다"""
+import json
 
-그래서 목록에서는 이미지를 빼고 '있다'는 표시만 보낸다. 이미지는 카드가
-화면에 들어올 때 따로 받고, 브라우저가 캐시한다.
-
-여기서 못 박는 것 —
-  1) 목록 응답에 이미지 본체가 없다 (이게 무너지면 느린 상태로 돌아간다)
-  2) 대신 '있다'는 것은 알려준다 (모르면 자리를 못 잡는다)
-  3) 따로 받는 자리가 실제로 그 이미지를 준다
-  4) 저장된 값이 깨져도 글이 통째로 죽지 않는다
-"""
-import base64
-
+import pytest
+from community_lab import 사진, 사진속
 from helpers import 한몸
+from sqlalchemy import text
+
+from app.core import community_cache
+from app.models.community import StockPost, StockPostImage
 
 C = 한몸("app.api.routes.community")
 
 
-
-# 1×1 픽셀 JPEG
-_픽셀 = base64.b64encode(bytes.fromhex(
-    "ffd8ffdb004300ff"
-)).decode()
-_이미지 = f"data:image/jpeg;base64,{_픽셀}"
+@pytest.fixture
+def 가(마당):
+    return 마당.사람("개미왕")
 
 
-class _가짜사용자:
-    id = 7
-    username = "나"
+def _바이트(누구, 주소: str, 기대: int = 200) -> bytes:
+    답 = 누구.부르기("GET", "/api/v1" + 주소)
+    assert 답.status_code == 기대, f"{주소} → {답.status_code}"
+    return 답.content
 
 
-class _가짜글:
-    def __init__(self, content, pid=1):
-        self.id = pid
-        self.user_id = 7
-        self.symbol = "005930"
-        self.market = "KR"
-        self.content = content
-        self.like_count = 0
-        self.view_count = 0
-        self.likes = []
-        self.user = _가짜사용자()
-        import datetime as _d
-        self.created_at = _d.datetime(2026, 1, 1)
+def _남은사진수(마당, 글: int) -> int:
+    with 마당.db() as s:
+        return s.query(StockPostImage).filter(StockPostImage.post_id == 글).count()
 
 
-def _글(이미지=_이미지):
-    return _가짜글(C.encode_content("제목", "본문", 이미지))
+def _옛글(마당, 누구, 칸에: bytes = b"", 본문에: str = "") -> dict:
+    """사진 표가 생기기 전의 글 — 사진이 글 표의 칸이나 본문 안에 하나 있다."""
+    with 마당.db() as s:
+        p = StockPost(symbol="005930", market="KR", user_id=누구.번호, content=C.encode_content("제목", "본문", 본문에),
+                      has_image=bool(칸에), image_mime="image/jpeg" if 칸에 else None, image_data=칸에 or None)
+        s.add(p)
+        s.commit()
+        번호 = p.id
+    return 누구.받기(f"/posts/{번호}")
 
 
-class Test목록은_가볍게:
-    def test_이미지빼기를_켜면_본체가_안_나간다(self):
-        """이게 무너지면 피드가 다시 수 MB 가 된다."""
-        r = C._ser_post(_글(), None, None, profiles_map={}, comment_counts={},
-                        following_ids=set(), poll_votes_map={}, liked_ids=set(),
-                        이미지빼기=True)
-        assert r["image"] == ""
+class Test올리기:
+    def test_여러_장을_올린_차례대로_보여_준다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("하나"), 사진("둘", "png"), 사진("셋", "webp")])
+        assert len(글["images"]) == 3 and 글["has_image"] is True
+        assert [_바이트(마당.손님, u) for u in 글["images"]] == [
+            사진속("하나"), 사진속("둘", "png"), 사진속("셋", "webp")]
+        답 = 마당.손님.부르기("GET", "/api/v1" + 글["images"][1])
+        assert 답.headers["content-type"] == "image/png"
+        # 주소에 사진마다 다른 글자가 있어 내용이 안 바뀐다 — 기기가 다시 안 묻는다. 중간 서버에는 안 남긴다
+        보관 = 답.headers["cache-control"]
+        assert "max-age=604800" in 보관 and "immutable" in 보관 and "private" in 보관
+        # 이미 눌러 담은 것이라 gzip 이 또 누르지 않게
+        assert 답.headers["content-encoding"] == "identity"
 
-    def test_그래도_있다는_것은_알려준다(self):
-        """모르면 화면이 자리를 못 잡고, 이미지가 뒤늦게 끼어들며 글이 밀린다."""
-        r = C._ser_post(_글(), None, None, profiles_map={}, comment_counts={},
-                        following_ids=set(), poll_votes_map={}, liked_ids=set(),
-                        이미지빼기=True)
-        assert r["has_image"] is True
+    def test_목록에는_주소만_싣는다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("무거운사진")])
+        for 길 in ("/feed", "/KR/005930/posts", f"/posts/{글['id']}"):
+            본문 = 마당.손님.부르기("GET", 길).text
+            assert "base64" not in 본문, 길
+            assert 글["images"][0] in 본문, 길
 
-    def test_이미지가_없는_글은_없다고_한다(self):
-        r = C._ser_post(_글(이미지=""), None, None, profiles_map={}, comment_counts={},
-                        following_ids=set(), poll_votes_map={}, liked_ids=set(),
-                        이미지빼기=True)
-        assert r["has_image"] is False
+    def test_목록을_읽을_때_사진을_안_읽는다(self, 마당, 가, 왕복):
+        가.글쓰기(images=[사진()])
+        왕복.clear()
+        마당.손님.피드()
+        마당.손님.받기("/KR/005930/posts")
+        assert 왕복 and not any("image_data" in q or "stock_post_images" in q for q in 왕복), 왕복
 
-    def test_안_켜면_예전처럼_그대로_보낸다(self):
-        """글 상세는 한 건이라 같이 보내도 된다. 목록만 빼는 것이다."""
-        r = C._ser_post(_글(), None, None, profiles_map={}, comment_counts={},
-                        following_ids=set(), poll_votes_map={}, liked_ids=set())
-        assert r["image"] == _이미지
+    def test_본문에는_사진_이름만_적는다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진()])
+        with 마당.db() as s:
+            담긴글 = json.loads(s.get(StockPost, 글["id"]).content)
+        assert 담긴글["image"] == "" and len(담긴글["images"]) == 1 and len(담긴글["images"][0]) < 40
 
-    def test_피드가_실제로_빼고_보낸다(self):
-        """부품이 옵션을 갖고 있어도 피드가 안 쓰면 소용없다."""
-        import inspect
-        본문 = inspect.getsource(C.get_feed)
-        assert "이미지빼기=True" in 본문, "피드가 이미지를 그대로 보내고 있다"
+    def test_네_장까지(self, 가):
+        assert len(가.글쓰기(images=[사진(c) for c in "가나다라"])["images"]) == 4
+        가.글쓰기(images=[사진(c) for c in "가나다라마"], 기대=422)
 
+    @pytest.mark.parametrize("값", [
+        "https://example.com/a.jpg",                              # 바깥 주소 — 보는 사람의 접속 정보가 그리로 간다
+        "data:text/html;base64,PGI+",
+        "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",             # 스크립트를 품을 수 있다
+        "data:image/png;base64,PGh0bWw+PC9odG1sPg==",             # 이름만 png
+        "data:image/jpeg;base64,!!!깨짐!!!",
+        사진(형식="png").replace("image/png", "image/jpeg"),       # 적힌 형식과 내용이 다르다
+    ])
+    def test_사진이_아니면_안_받는다(self, 마당, 가, 값):
+        가.글쓰기(images=[값], 기대=422)
+        가.글쓰기(image=값, 기대=422)
+        assert 마당.손님.피드() == []
 
-class Test따로_받는_자리:
-    def test_라우트가_등록돼_있다(self):
-        길 = {getattr(r, "path", "") for r in C.router.routes}
-        assert "/community/posts/{post_id}/image" in 길 or \
-               any(p.endswith("/posts/{post_id}/image") for p in 길), 길
-
-    def test_캐시하라고_알려준다(self):
-        """이미지는 바뀌지 않는다. 매번 다시 받으면 따로 뺀 뜻이 없다."""
-        import inspect
-        본문 = inspect.getsource(C.get_post_image)
-        assert "Cache-Control" in 본문
-        assert "max-age" in 본문
-
-    def test_허용한_형식만_내보낸다(self):
-        """본문에 담긴 값을 그대로 Content-Type 으로 쓰면, 누가 넣은
-        'text/html' 이 이미지인 척 브라우저에서 실행될 수 있다."""
-        import inspect
-        본문 = inspect.getsource(C.get_post_image)
-        assert "_SAFE_AVATAR_TYPES" in 본문
-
-    def test_깨진_값에_500_을_내지_않는다(self):
-        """500 이면 그 글 카드가 통째로 안 뜬다. 이미지 하나 때문에
-        글을 못 읽게 만들 이유가 없다."""
-        import inspect
-        본문 = inspect.getsource(C.get_post_image)
-        assert "except Exception" in 본문
-        assert "status_code=404" in 본문
+    def test_예전_화면은_하나를_image_로_보낸다(self, 마당, 가):
+        글 = 가.글쓰기(image=사진("옛화면"))
+        assert len(글["images"]) == 1 and _바이트(마당.손님, 글["images"][0]) == 사진속("옛화면")
+        # 예전 화면이 사진을 부르는 주소
+        답 = 마당.손님.부르기("GET", f"/posts/{글['id']}/image")
+        assert 답.content == 사진속("옛화면") and "max-age=300" in 답.headers["cache-control"]
 
 
-class Test이미지를_본문_밖으로:
-    """응답에서만 빼는 것으로는 부족했다.
+class Test고치기:
+    def test_사진을_빼면_자료도_없다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가"), 사진("나"), 사진("다")])
+        첫, 둘, 셋 = 글["images"]
+        _바이트(마당.손님, 둘)                                     # 서버가 들고 있게 한 뒤
+        고친글 = 가.고치기(글, images=[첫, 셋])
+        assert 고친글["images"] == [첫, 셋]
+        _바이트(마당.손님, 둘, 404)
+        assert _남은사진수(마당, 글["id"]) == 2
+        assert 마당.손님.받기(f"/posts/{글['id']}")["images"] == [첫, 셋]
 
-    이미지가 여전히 content 안에 있으면, 피드 SELECT 는 스무 건의 content 를
-    통째로(약 2MB) 끌어와 json.loads 한다. 응답 크기만 줄었을 뿐 읽는 비용은
-    그대로다. 그래서 컬럼으로 뺐다."""
+    def test_바꾸고_더하고_차례를_바꾼다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가"), 사진("나")])
+        첫, 둘 = 글["images"]
+        고친글 = 가.고치기(글, images=[둘, 사진("새것", "gif"), 첫])
+        assert [고친글["images"][0], 고친글["images"][2]] == [둘, 첫]
+        assert [_바이트(마당.손님, u) for u in 고친글["images"]] == [사진속("나"), 사진속("새것", "gif"), 사진속("가")]
+        # 피드에도 바로
+        assert 마당.손님.피드()[0]["images"] == 고친글["images"]
 
-    def test_목록_질의가_이미지를_안_읽는다(self):
-        """defer 가 빠지면 다시 스무 장을 끌어온다 — 이게 핵심이다."""
-        import inspect
-        for 함수 in (C.get_feed, C.list_posts):
-            본문 = inspect.getsource(함수)
-            assert "defer(StockPost.image_data)" in 본문, f"{함수.__name__} 가 이미지를 읽는다"
+    def test_모두_빼면_사진_없는_글이_된다(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가")])
+        고친글 = 가.고치기(글, images=[])
+        assert 고친글["images"] == [] and 고친글["has_image"] is False
+        _바이트(마당.손님, 글["images"][0], 404)
+        assert 마당.손님.부르기("GET", f"/posts/{글['id']}/image").status_code == 404
+        assert _남은사진수(마당, 글["id"]) == 0
 
-    def test_저장할_때_컬럼으로_뺀다(self):
-        import inspect
-        본문 = inspect.getsource(C.create_post)
-        assert "_이미지쪼개기" in 본문
-        assert "image_data" in 본문
-        # 쪼개졌으면 본문에서는 빼야 한다. 둘 다 넣으면 두 배로 무거워진다
-        assert '"" if 바이트 else image_val' in 본문
+    def test_글만_고치면_사진은_그대로(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가"), 사진("나")])
+        for 몸 in ({}, {"images": 글["images"]}, {"image": ""},
+                   {"images": ["https://api.example.com/api/v1" + u for u in 글["images"]]}):      # 화면이 주소를 붙여 보내도
+            assert 가.고치기({**글, "title": "고친 제목"}, **몸)["images"] == 글["images"], 몸
+        assert _남은사진수(마당, 글["id"]) == 2
 
-    def test_원본_바이트로_넣는다(self):
-        """base64 는 3바이트를 4글자로 부풀린다. 저장도 33% 더 먹고,
-        내보낼 때마다 디코딩해야 한다."""
-        형식, 바이트 = C._이미지쪼개기(_이미지)
-        assert 형식 == "image/jpeg"
-        assert isinstance(바이트, bytes)
-        assert 바이트 == base64.b64decode(_픽셀)
+    def test_예전_화면이_사진을_바꾸면_그것으로(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가")])
+        고친글 = 가.고치기(글, image=사진("새것"))
+        assert len(고친글["images"]) == 1 and _바이트(마당.손님, 고친글["images"][0]) == 사진속("새것")
+        _바이트(마당.손님, 글["images"][0], 404)
 
-    def test_허용하지_않는_형식은_안_쪼갠다(self):
-        """'data:image/svg+xml' 은 스크립트를 품을 수 있다."""
-        형식, 바이트 = C._이미지쪼개기("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
-        assert (형식, 바이트) == (None, None)
+    def test_남의_글_사진은_못_끌어온다(self, 마당, 가):
+        남의것 = 마당.사람().글쓰기(images=[사진("남")])["images"][0]
+        글 = 가.글쓰기(images=[사진("가")])
+        가.고치기(글, images=[남의것], 기대=422)
+        가.고치기(글, images=[남의것.replace("/images/", f"/../{글['id']}/images/")], 기대=422)
+        가.고치기(글, images=["/community/posts/1/images/abcdefgh1234"], 기대=422)
+        assert 마당.손님.받기(f"/posts/{글['id']}")["images"] == 글["images"], "거절했으면 그대로여야 한다"
+        assert _바이트(마당.손님, 글["images"][0]) == 사진속("가")
 
-    def test_이상한_값에_터지지_않는다(self):
-        for 값 in ("", "그냥글자", "data:image/jpeg;base64,!!!깨짐!!!", None):
-            assert C._이미지쪼개기(값) == (None, None), 값
+    def test_다섯_장으로는_못_늘린다(self, 가):
+        글 = 가.글쓰기(images=[사진(c) for c in "가나다라"])
+        가.고치기(글, images=[*글["images"], 사진("마")], 기대=422)
 
-    def test_옛_글도_계속_보인다(self):
-        """이미 저장된 글은 아직 content 안에 이미지가 있다. 컬럼만 보면
-        예전 글의 이미지가 통째로 사라진다."""
-        import inspect
-        본문 = inspect.getsource(C.get_post_image)
-        assert "decode_content" in 본문, "옛 글 폴백이 사라졌다"
-        본문2 = inspect.getsource(C._ser_post)
-        assert 'or parsed.get("image")' in 본문2, "옛 글의 has_image 가 항상 거짓이 된다"
 
-    def test_이미지는_gzip_을_건너뛴다(self):
-        """JPEG 은 이미 압축돼 있다. gzip 이 형식을 안 가리고 level 9 로
-        한 번 더 누르는데, 줄지도 않으면서 CPU 0.15개를 먹는다."""
-        import inspect
-        본문 = inspect.getsource(C.get_post_image)
-        assert '"Content-Encoding": "identity"' in 본문
+class Test안_보이는_글의_사진:
+    def test_지운_글(self, 마당, 가):
+        글 = 가.글쓰기(images=[사진("가")])
+        _바이트(마당.손님, 글["images"][0])                        # 서버가 들고 있게 한 뒤
+        가.지우기(글)
+        _바이트(마당.손님, 글["images"][0], 404)
+        assert _남은사진수(마당, 글["id"]) == 0
+
+    def test_가린_글은_다시_보일_때까지(self, 마당, 가):
+        관리자 = 마당.사람(관리자=True)
+        글 = 가.글쓰기(images=[사진("가")])
+        _바이트(마당.손님, 글["images"][0])
+        관리자.하기(f"/api/v1/admin/community/posts/{글['id']}/blind", 방법="PATCH")
+        _바이트(마당.손님, 글["images"][0], 404)
+        assert 마당.손님.부르기("GET", f"/posts/{글['id']}/image").status_code == 404
+        관리자.하기(f"/api/v1/admin/community/posts/{글['id']}/unblind", 방법="PATCH")
+        assert _바이트(마당.손님, 글["images"][0]) == 사진속("가")
+
+    def test_다른_글_번호로는_안_나온다(self, 마당, 가):
+        글, 다른글 = 가.글쓰기(images=[사진("가")]), 가.글쓰기()
+        _바이트(마당.손님, 글["images"][0].replace(f"/posts/{글['id']}/", f"/posts/{다른글['id']}/"), 404)
+
+    def test_지우는_사이에_읽던_사진은_담지_않는다(self):
+        판 = community_cache.지금판(community_cache.사진)
+        community_cache.사진_비우기(7)
+        community_cache.사진_담기(7, "abcdefgh", "image/jpeg", b"x", 판)
+        assert community_cache.사진_꺼내기(7, "abcdefgh") is None
+
+    def test_들고_있는_사진은_넘치면_오래된_것부터_버린다(self, monkeypatch):
+        monkeypatch.setattr(community_cache, "사진_상한", 25)
+        판 = community_cache.지금판(community_cache.사진)
+        for i in range(4):
+            community_cache.사진_담기(i, "abcdefgh", "image/jpeg", b"0123456789", 판)
+        assert [community_cache.사진_꺼내기(i, "abcdefgh") is not None for i in range(4)] == [False, False, True, True]
+
+
+class Test사진_표가_생기기_전의_글:
+    @pytest.mark.parametrize("어디", ["칸에", "본문에"])
+    def test_그대로_보인다(self, 마당, 가, 어디):
+        글 = _옛글(마당, 가, **{어디: 사진속("옛") if 어디 == "칸에" else 사진("옛")})
+        assert 글["images"] == [f"/community/posts/{글['id']}/image"] and 글["image"] == ""
+        assert _바이트(마당.손님, 글["images"][0]) == 사진속("옛")
+        assert "base64" not in 마당.손님.부르기("GET", "/feed").text
+
+    @pytest.mark.parametrize("어디", ["칸에", "본문에"])
+    def test_글만_고치면_그대로_둔다(self, 마당, 가, 어디):
+        글 = _옛글(마당, 가, **{어디: 사진속("옛") if 어디 == "칸에" else 사진("옛")})
+        고친글 = 가.고치기({**글, "title": "고침"}, images=글["images"])
+        assert 고친글["images"] == 글["images"] and _남은사진수(마당, 글["id"]) == 0
+        assert _바이트(마당.손님, 글["images"][0]) == 사진속("옛")
+
+    @pytest.mark.parametrize("어디", ["칸에", "본문에"])
+    def test_사진을_더하면_모두_새_표로_옮긴다(self, 마당, 가, 어디):
+        글 = _옛글(마당, 가, **{어디: 사진속("옛") if 어디 == "칸에" else 사진("옛")})
+        고친글 = 가.고치기(글, images=[사진("새것"), *글["images"]])
+        assert [_바이트(마당.손님, u) for u in 고친글["images"]] == [사진속("새것"), 사진속("옛")]
+        with 마당.db() as s:
+            칸, 본문 = s.execute(text("SELECT image_data, content FROM stock_posts WHERE id = :i"), {"i": 글["id"]}).first()
+        assert 칸 is None and "base64" not in 본문, "옛 자리에 같은 사진이 남았다"
+
+    @pytest.mark.parametrize("어디", ["칸에", "본문에"])
+    def test_사진을_빼면_비운다(self, 마당, 가, 어디):
+        글 = _옛글(마당, 가, **{어디: 사진속("옛") if 어디 == "칸에" else 사진("옛")})
+        assert 가.고치기(글, images=[])["images"] == []
+        assert 마당.손님.부르기("GET", f"/posts/{글['id']}/image").status_code == 404
+
+    def test_예전_화면이_본문의_사진을_뺀다(self, 마당, 가):
+        글 = _옛글(마당, 가, 본문에=사진("옛"))
+        assert 가.고치기(글, image="")["images"] == []
+
+    def test_깨진_사진은_404_글은_그대로(self, 마당, 가):
+        """여기서 500 이 나면 그 글이 통째로 안 뜬다."""
+        글 = _옛글(마당, 가, 본문에="data:image/jpeg;base64,!!!깨짐!!!")
+        assert 글["title"] == "제목"
+        assert 마당.손님.부르기("GET", f"/posts/{글['id']}/image").status_code == 404
+
+    def test_JSON_이_아니던_시절의_글(self, 마당, 가):
+        with 마당.db() as s:
+            p = StockPost(symbol="005930", market="KR", user_id=가.번호, content="그냥 글자")
+            s.add(p)
+            s.commit()
+            번호 = p.id
+        글 = 마당.손님.받기(f"/posts/{번호}")
+        assert 글["body"] == "그냥 글자" and 글["images"] == [] and 글["poll"] is None

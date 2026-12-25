@@ -6,10 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session, defer, selectinload
 
+from app.api.routes.community.removal import 글_지우기, 댓글_지우기
+from app.core import community_cache
 from app.db.database import get_db
 from app.models.user import User
 
 from ._common import limiter, require_admin, 관리기록
+from .reports import 남은신고_닫기, 저절로표시_떼기
 
 router = APIRouter()
 
@@ -111,17 +114,11 @@ def admin_delete_post(
     current: User    = Depends(require_admin),
 ):
     from app.models.community import StockPost
-    post = (
-        db.query(StockPost)
-        .filter(StockPost.id == post_id)
-        .options(defer(StockPost.comment_count), defer(StockPost.updated_at))
-        .first()
-    )
-    if not post:
+    if not db.query(StockPost.id).filter(StockPost.id == post_id).first():
         raise HTTPException(404, "게시글을 찾을 수 없습니다")
-    db.execute(text("DELETE FROM stock_post_poll_votes WHERE post_id = :pid"), {"pid": post_id})
-    db.delete(post)
+    글_지우기(db, post_id)
     db.commit()
+    community_cache.글_비우기(post_id)
     관리기록(db, current, "post.delete", "post", post_id)
 
 
@@ -136,7 +133,9 @@ def admin_blind_post(
     if not post:
         raise HTTPException(404, "게시글을 찾을 수 없습니다")
     post.is_blinded = True
+    저절로표시_떼기(db, post_id, None)
     db.commit()
+    community_cache.글_비우기(post_id)
     관리기록(db, current, "post.blind", "post", post_id)
     return {"id": post_id, "is_blinded": True}
 
@@ -152,7 +151,9 @@ def admin_unblind_post(
     if not post:
         raise HTTPException(404, "게시글을 찾을 수 없습니다")
     post.is_blinded = False
+    남은신고_닫기(db, post_id, None)
     db.commit()
+    community_cache.글_비우기(post_id)
     관리기록(db, current, "post.unblind", "post", post_id)
     return {"id": post_id, "is_blinded": False}
 
@@ -206,11 +207,12 @@ def admin_delete_comment(
     current:    User    = Depends(require_admin),
 ):
     from app.models.community import StockComment
-    comment = db.query(StockComment).filter(StockComment.id == comment_id).first()
-    if not comment:
+    글 = db.query(StockComment.post_id).filter(StockComment.id == comment_id).scalar()
+    if 글 is None:
         raise HTTPException(404, "댓글을 찾을 수 없습니다")
-    comment.is_deleted = True
+    댓글_지우기(db, comment_id)
     db.commit()
+    community_cache.댓글_비우기(글)
     관리기록(db, current, "comment.delete", "comment", comment_id)
 
 
@@ -224,8 +226,11 @@ def admin_blind_comment(
     comment = db.query(StockComment).filter(StockComment.id == comment_id).first()
     if not comment:
         raise HTTPException(404, "댓글을 찾을 수 없습니다")
+    글 = comment.post_id
     comment.is_blinded = True
+    저절로표시_떼기(db, None, comment_id)
     db.commit()
+    community_cache.댓글_비우기(글)
     관리기록(db, current, "comment.blind", "comment", comment_id)
     return {"id": comment_id, "is_blinded": True}
 
@@ -240,7 +245,10 @@ def admin_unblind_comment(
     comment = db.query(StockComment).filter(StockComment.id == comment_id).first()
     if not comment:
         raise HTTPException(404, "댓글을 찾을 수 없습니다")
+    글 = comment.post_id
     comment.is_blinded = False
+    남은신고_닫기(db, None, comment_id)
     db.commit()
+    community_cache.댓글_비우기(글)
     관리기록(db, current, "comment.unblind", "comment", comment_id)
     return {"id": comment_id, "is_blinded": False}
