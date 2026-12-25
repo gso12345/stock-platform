@@ -1,0 +1,33 @@
+name: 상장 목록에서 달라지는 종목 보기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/lst-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PYEOF'
+          from __future__ import annotations
+          import re, types, urllib.request
+          새글 = '_버릴말 = re.compile(\n    r"preferred|\\bpfd\\b|warrant|\\bunits?\\b|\\brights\\b|when issued|\\bnotes\\b|subordinated|debenture|\\bbonds\\b"\n    r"|perpetual|preference shares?"    # \'Tangible Equity Units\' 는 units 로 걸린다\n    r"|\\bzones\\b|strats\\b|\\bcorts\\b|\\bparrs\\b|synthetic fixed-income|backed tr(ust)?\\b|(securities|asset)[- ](backed|bkd)"\n    r"|capital trust [ivx]+\\b|\\btr ctfs?\\b|tennessee valley authority")\n#: 네이버의 한국어 이름으로 본 채권·우선주 — \'컴캐스트 홀딩스 후순위 채권 2% 만기 2029년 10월\', \'카디즈 우선주 8.875%\'. 이자율이 없는\n#: \'방쿠 브라데스쿠 우선주 ADR\' 은 보통주처럼 거래되는 종목이다\n_버릴한글 = re.compile(r"채권|만기 ?20\\d\\d|우선주.*(%|시리즈)|%.*우선주")\n#: 목록이 ETF 라고 표시하지 않은 상장지수증권(VXX·FNGO …)과 금 신탁(BAR) — 회사가 아니라 펀드다\n_펀드말 = re.compile(r"\\betns?\\b|exchange[- ]traded|\\bgraniteshares\\b")\n#: 지분 단위 — 이 말이 있으면 \'units\' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다)\n_지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit")\n\n\ndef _버릴이름인가(이름: str) -> bool:\n    낮춘것 = 이름.lower()\n    걸린것 = [m for m in _버릴말.finditer(낮춘것)\n             # 이름 맨 앞의 \'Unit\'(회사 이름 — Unit Corporation)은 주식 종류가 아니다\n             if not (m.group(0).startswith("unit") and m.start() == 0)]\n    if "american depositary" in 낮춘것 and "%" not in 낮춘것:\n        # 브라질 회사의 우선주를 담은 예탁증서(이타우·페트로브라스) — 그 회사의 대표 종목이다. 이자율이 적힌 것만 우선주다\n        걸린것 = [m for m in 걸린것 if m.group(0) != "preferred"]\n    if not 걸린것:\n        return False\n    if _지분말.search(낮춘것) and all(m.group(0).startswith("unit") for m in 걸린것):\n        return False\n    return True\n\n\ndef 주식아닌이름인가(영문: str | None, 한글: str | None = None) -> bool:\n    """영문 이름이나 한국어 이름이 우선주·채권인가 — 상장 목록 밖(나스닥 업종 목록·야후)에서 온 종목을 거를 때. 그쪽의 영문 이름은\n    회사 이름뿐이라(\'Comcast Holdings Corp.\') 한국어 이름까지 봐야 안다"""\n    return bool((영문 and _버릴이름인가(영문)) or (한글 and _버릴한글.search(한글)))\n\n\ndef 종류(이름: str, etf: bool) -> str | None:\n    """상장 목록의 한 줄이 무엇인가 — "ETF"·"US"(주식), 담지 않을 것(우선주·채권 …)은 None. ETF 는 이름으로 거르지 않는다 —\n    \'iShares Preferred and Income Securities ETF\'(PFF)·채권 ETF·ETN(\'Notes\')은 멀쩡한 펀드인데, 우선주·채권을 거르는 낱말에 걸려\n    검색·ETF 스크리닝에서 빠졌다"""\n    if etf or _펀드말.search(이름.lower()):\n        return "ETF"\n    return None if _버릴이름인가(이름) else "US"\n\n'
+          옛글 = '_버릴말 = re.compile(\n    r"preferred|\\bpfd\\b|warrant|\\bunits?\\b|\\brights\\b|when issued|\\bnotes\\b|subordinated|debenture|\\bbonds\\b"\n    r"|perpetual|preference shares?")   # \'Tangible Equity Units\' 는 units 로 걸린다\n#: 지분 단위 — 이 말이 있으면 \'units\' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다)\n_지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit")\n\n\ndef _버릴이름인가(이름: str) -> bool:\n    낮춘것 = 이름.lower()\n    걸린것 = [m for m in _버릴말.finditer(낮춘것)\n             # 이름 맨 앞의 \'Unit\'(회사 이름 — Unit Corporation)은 주식 종류가 아니다\n             if not (m.group(0).startswith("unit") and m.start() == 0)]\n    if not 걸린것:\n        return False\n    if _지분말.search(낮춘것) and all(m.group(0).startswith("unit") for m in 걸린것):\n        return False\n    return True\n\n'
+          새것, 옛것 = {"re": re}, {"re": re}
+          exec(compile("from __future__ import annotations\n" + 새글, "새", "exec"), 새것); exec(compile("from __future__ import annotations\n" + 옛글, "옛", "exec"), 옛것)
+          수 = {}
+          for u in ("nasdaqlisted.txt", "otherlisted.txt"):
+              글 = urllib.request.urlopen(urllib.request.Request("https://www.nasdaqtrader.com/dynamic/SymDir/" + u, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read().decode("utf-8", "replace")
+              줄들 = [l.split("|") for l in 글.splitlines() if l.strip()]
+              머리 = [h.strip().lower() for h in 줄들[0]]; e = 머리.index("etf"); t = 머리.index("test issue")
+              for l in 줄들[1:]:
+                  if len(l) <= max(e, t) or l[t] == "Y" or "$" in l[0]: continue
+                  이름, etf = l[1].strip(), l[e] == "Y"
+                  전 = "ETF" if etf else None if 옛것["_버릴이름인가"](이름) else "US"
+                  후 = 새것["종류"](이름, etf)
+                  수[(전, 후)] = 수.get((전, 후), 0) + 1
+                  if 전 != 후: print("@@", 전, "→", 후, l[0], "|", 이름[:150], flush=True)
+          print("@@수", 수, flush=True)
+          PYEOF
