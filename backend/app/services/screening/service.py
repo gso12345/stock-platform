@@ -103,7 +103,7 @@ _남길수, _남길때 = 400, 3600
     "etf_fee": ("ETF_FEE", 0, 보수_간격, "ETF"),
 }
 #: 받는 법이 바뀌면 판을 올리는 원천 — 통째로 받는 것은 DB 에 남은 판, 돌아가며 받는 것은 줄마다의 판('v')을 본다
-_원천판들 = {"us_sec": sources.SEC_판, "us_ko": sources.네이버목록_판}
+_원천판들 = {"us_sec": sources.SEC_판, "us_ko": sources.네이버목록_판, "us_fx": sources.환율_판}
 _줄판들 = {"kr_naver": sources.네이버_판, "kr_px": sources.시세_판, "us_px": sources.시세_판, "etf_px": sources.시세_판,
         "us_fin": sources.야후재무_판, "kr_fin": sources.야후재무_판, "us_q": sources.호가_판, "us_fh": sources.예상PER_판,
         "etf_info": sources.ETF정보_판, "etf_fee": sources.ETF보수_판}

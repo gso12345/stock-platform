@@ -72,6 +72,9 @@ SEC_판 = 2
 #: — 옛 판 줄은 그 칸들이 비어 있다. 4(2026-12): 순이익이 지배주주의 몫(EPS·PER 와 같은 기준)
 네이버_판 = 4
 
+#: 환율의 판 — 2(2026-12): '1달러 = 그 돈 얼마' 로 묻는다(환율들)
+환율_판 = 2
+
 #: 미국에 상장한 해외 회사(ADR·20-F)가 장부를 쓰는 돈 — 그 재무를 달러로 바꾼다(TSMC 대만 달러, ASML 유로 …)
 장부돈들 = ("TWD", "EUR", "JPY", "CNY", "KRW", "GBP", "DKK", "CHF", "INR", "BRL", "CAD", "AUD", "HKD", "SEK",
          "NOK", "MXN", "ILS", "ZAR", "SGD", "IDR", "PHP", "THB", "CLP", "COP", "PEN", "ARS", "TRY", "PLN", "NZD")
@@ -452,10 +455,13 @@ def 미국_SEC() -> dict | None:
 
 
 def 환율들(돈들: tuple[str, ...] = 장부돈들) -> dict | None:
-    """돈 1 = 달러 얼마 → {"at", "rows": {돈: {"usd": 값}}}. 야후 환율 종목(TWDUSD=X …)의 5일 종가 중 마지막(spark —
-    운영에서 야후 상세가 막혀도 되는 길). 받은 것만 — 모르는 돈의 재무는 바꾸지 않는다(틀린 순서보다 '모름' 이 낫다)"""
+    """돈 1 = 달러 얼마 → {"at", "v", "rows": {돈: {"usd": 값}}}. 야후 환율 종목의 5일 종가 중 마지막(spark — 운영에서 야후
+    상세가 막혀도 되는 길). 받은 것만 — 모르는 돈의 재무는 바꾸지 않는다(틀린 순서보다 '모름' 이 낫다).
+
+    '1달러 = 그 돈 얼마'(USDKRW=X)로 묻고 뒤집는다. spark 는 소수 넷째 자리에서 반올림해 줘서 거꾸로 물으면 작은 돈이 뭉개진다 —
+    원화가 0.00075 대신 0.0007(6.6% 어긋남, 날에 따라 0.0008), 루피아가 0.0001(84%), 베트남 동은 0 이었다(운영)"""
     from app.services.market.price_fetcher import fetch_yf_closes
-    심볼 = {f"{d}USD=X": d for d in 돈들 if d != "USD"}
+    심볼 = {f"USD{d}=X": d for d in 돈들 if d != "USD"}
     if not 심볼:
         return None
     시작 = time.time()
@@ -464,13 +470,13 @@ def 환율들(돈들: tuple[str, ...] = 장부돈들) -> dict | None:
     except Exception as e:
         health.record_fail(이름_환율, f"{type(e).__name__}")
         return None
-    줄들 = {심볼[s]: {"usd": float(v[-1])} for s, v in 받음.items()
+    줄들 = {심볼[s]: {"usd": 1 / float(v[-1])} for s, v in 받음.items()
           if s in 심볼 and v and isinstance(v[-1], (int, float)) and v[-1] > 0}
     if not 줄들:
         health.record_fail(이름_환율, f"{len(심볼)}개 돈 중 하나도 못 받음(spark 가 막혔거나 쉬는 중)")
         return None
     health.record_ok(이름_환율, _재기(시작), f"{len(줄들)}/{len(심볼)}개 돈")
-    return {"at": time.time(), "rows": 줄들}
+    return {"at": time.time(), "v": 환율_판, "rows": 줄들}
 
 
 #: 네이버 해외 목록에서 읽는 것이 바뀌면 올린다 — 2: 한글 이름에 주식 수·배당을 더했다. 3: ETF 의 주식 수·분배금
