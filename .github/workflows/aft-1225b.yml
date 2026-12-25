@@ -1,0 +1,39 @@
+name: 배포 뒤 해외 상세와 스크리닝 견주기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/aft-1225b.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}
+          def 받기(u, 몸=None, 회=3):
+              for i in range(회):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H), timeout=90) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(8)
+              return 답
+          print("@@ 서버", json.dumps(받기("/health"), ensure_ascii=False)[:300], time.strftime("%H:%M:%S UTC", time.gmtime()), flush=True)
+          def 표(시장, 심볼들, 칸들):
+              d = 받기("/api/v1/screening/run", {"market": 시장, "q": ",".join(심볼들), "filters": {}, "limit": 100, "offset": 0, "sort_by": "market_cap", "sort_order": "desc"})
+              줄 = {x["symbol"]: x for x in d.get("results") or []}
+              때 = d.get("as_of"); print("@@", 시장, "총", d.get("total"), {k: d.get(k) for k in ("_", "building", "renewing")}, "표 나이(초)", round(time.time() - 때) if 때 else None, flush=True)
+              for s in 심볼들:
+                  if x := 줄.get(s): print("@@  ", s, x.get("name"), {k: x[k] if x.get(k) is not None else (x.get("why") or {}).get(k, "—") for k in 칸들}, flush=True)
+          표("ETF", ["SPY", "QQQ", "SCHD", "VOO", "JEPI", "TQQQ", "SOXL", "GLD", "ARKK", "IBIT", "069500"], ["market_cap", "expense_ratio"])
+          time.sleep(2)
+          칸 = ["price", "per", "eps", "forward_per", "forward_eps", "market_cap", "earnings", "pbr", "dividend_yield"]
+          볼 = ["SKHY", "INTC", "SNDK", "BP", "SHEL", "AAPL", "BAM"]
+          표("US", 볼, 칸)
+          for s in 볼:
+              d = 받기(f"/api/v1/stocks/US/{s}/detail"); d = d.get("data") or d
+              print("@@ 상세", s, {k: d.get(k) for k in ["_", *칸]}, flush=True); time.sleep(5)
+          PY
