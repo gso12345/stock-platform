@@ -1,0 +1,35 @@
+name: SK하이닉스 ADR 과 지수연동증권 값 보기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/skh-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}
+          def 받기(u, 몸=None):
+              for _ in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H), timeout=60) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}; time.sleep(8)
+                  except Exception as e: 답 = {"_": type(e).__name__}; time.sleep(5)
+              return 답
+          def 물음(M, q): return 받기("/api/v1/screening/run", {"market": M, "filters": {}, "limit": 100, "offset": 0, "sort_by": "market_cap", "sort_order": "desc", "q": q})
+          때 = lambda v=None: time.strftime("%H:%M:%S", time.gmtime((v or time.time()) + 9 * 3600))
+          for 회 in (1, 2):
+              d = 물음("US", "SKHY"); r = (d.get("results") or [{}])[0]
+              print("@@", 회, 때(), "지은 때", 때(d.get("as_of")), {k: r.get(k) for k in ("per", "pbr", "roe", "dividend_yield", "rev_cagr_3y", "revenue", "debt_ratio", "beta", "why")}, flush=True)
+              if 회 == 1: time.sleep(45)
+          a = 받기("/api/v1/stocks/US/SKHY/detail"); print("@@ 종목 화면", {k: a.get(k) for k in ("price", "per", "pbr", "beta", "dividend_yield", "_")}, flush=True)
+          for s in ("VXX", "GraniteShares Gold", "iPath", "MicroSectors FANG", "ETRACS"):
+              d = 물음("ETF", s)
+              for r in (d.get("results") or [])[:6]: print("@@ ETF", s, r["symbol"], r["name"][:40], {k: r.get(k) for k in ("price", "market_cap", "per", "expense_ratio", "beta", "why")}, flush=True)
+              time.sleep(1.6)
+          h = 받기("/health"); print("@@", 때(), h.get("jobs"), flush=True)
+          PY
