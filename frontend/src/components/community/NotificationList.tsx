@@ -4,11 +4,11 @@
  * 따로 만들면 한쪽 문구·동작만 고쳐져 두 화면이 갈라진다.
  */
 import { useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import Avatar from "@/components/community/Avatar";
-import { KIND_META, notificationHref, type NotificationKind } from "@/constants/notifications";
+import { KIND_META, notificationHref, 알림글, type NotificationKind } from "@/constants/notifications";
 import { timeAgo } from "@/utils/formatters";
 
 export interface NotificationItem {
@@ -19,6 +19,9 @@ export interface NotificationItem {
   preview: string | null;
   is_read: boolean;
   created_at: string;
+  /** 이 줄에 묶인 사람 수 — 같은 글의 좋아요는 한 줄로 온다. 나머지는 늘 1 */
+  count?: number;
+  /** 묶인 줄이면 가장 최근에 누른 사람 */
   actor_id: number | null;
   actor_name: string;
   actor_color: number;
@@ -98,6 +101,20 @@ export function 모두읽음<T>(prev: T): T {
   return prev;
 }
 
+/** 받아 둔 알림 목록을 모두 고친다 — 종(notiList)과 전체 화면의 쪽들(notiPage 1, 2 …). 되돌리는 함수를 돌려준다.
+ *  받은 때는 그대로 둔다: 고친 순간을 새로 받은 때로 치면, 오래된 목록이 새것 대접을 받아 새 알림이 안 보인다 */
+export function 알림모두고치기(qc: QueryClient, 고치기: <T>(목록: T) => T): () => void {
+  const 앞 = ["notiList", "notiPage"].flatMap((첫칸) => qc.getQueryCache().findAll({ queryKey: [첫칸] }))
+    .map((q) => ({ 열쇠: q.queryKey, 자료: q.state.data, 때: { updatedAt: q.state.dataUpdatedAt } }));
+  for (const { 열쇠, 자료, 때 } of 앞) qc.setQueryData(열쇠, 고치기(자료), 때);
+  return () => {
+    for (const { 열쇠, 자료, 때 } of 앞) {
+      qc.setQueryData(열쇠, 자료, 때);
+      qc.invalidateQueries({ queryKey: 열쇠, exact: true });      // 그사이 다른 줄을 지웠을 수 있다 — 서버의 것으로 맞춘다
+    }
+  };
+}
+
 export default function NotificationList({
   items,
   onNavigate,
@@ -111,83 +128,29 @@ export default function NotificationList({
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  /**
-   * 알림을 눌렀다 — 화면을 **먼저** 바꾸고 서버에는 뒤에 알린다.
-   *
-   * 예전에는 왕복을 둘이나 기다렸다.
-   *
-   *   눌림 → 서버에 '읽음' 알림(왕복 1) → 목록을 통째로 다시 받기(왕복 2)
-   *        → 그제서야 파란 배경이 사라지고 → 그제서야 화면이 넘어감
-   *
-   * 한 칸이 한국↔싱가포르 왕복이라, 누르고 나서 한참을 아무 일도 안
-   * 일어난 것처럼 보인다. 특히 가격 알림("8만원 됐어요")은 급해서 누르는
-   * 것이라 그 멈춤이 제일 크게 느껴진다.
-   *
-   * 커뮤니티 댓글이 이미 이렇게 한다 — 쓰면 목록에 곧바로 얹고, 서버는
-   * 뒤따라간다. 같은 방식으로 바꾼다.
-   *
-   *   1) 캐시를 지금 자리에서 고친다(읽음 표시 + 안 읽은 수 -1)
-   *   2) 곧바로 화면을 넘긴다
-   *   3) 서버에는 뒤에 알린다. 실패하면 되돌린다
-   */
-  const 읽음으로 = (id: number) => {
-    qc.setQueryData<{ items?: NotificationItem[] } | NotificationItem[]>(
-      ["notiList"], (prev) => 표시하기(prev, id, true));
-    qc.setQueryData<{ items?: NotificationItem[] } | NotificationItem[]>(
-      ["notiPage"], (prev) => 표시하기(prev, id, true));
-    qc.setQueryData<{ count: number; capped: boolean } | undefined>(
-      ["notiUnread"], (prev) =>
-        prev ? { ...prev, count: Math.max(0, (prev.count ?? 0) - 1) } : prev);
-  };
-
-  const 되돌리기 = (id: number) => {
-    qc.setQueryData<{ items?: NotificationItem[] } | NotificationItem[]>(
-      ["notiList"], (prev) => 표시하기(prev, id, false));
-    qc.setQueryData<{ items?: NotificationItem[] } | NotificationItem[]>(
-      ["notiPage"], (prev) => 표시하기(prev, id, false));
-    qc.invalidateQueries({ queryKey: ["notiUnread"] });
+  const 안읽은수줄이기 = () =>
+    qc.setQueryData<{ count: number; capped: boolean } | undefined>(["notiUnread"], (prev) =>
+      prev ? { ...prev, count: Math.max(0, (prev.count ?? 0) - 1) } : prev);
+  /** 읽음·지우기 — 화면에서 먼저 바꾸고 서버에는 뒤에 알린다. 실패하면 되돌린다. 서버를 기다렸다 바꾸면 누르고 나서
+   *  한참 그대로라 안 눌린 줄 알고 한 번 더 누른다 */
+  const 먼저바꾸기 = (n: NotificationItem, 고치기: <T>(목록: T) => T, 보내기: () => Promise<unknown>) => {
+    const 되돌리기 = 알림모두고치기(qc, 고치기);
+    if (!n.is_read) 안읽은수줄이기();
+    보내기().catch(() => {
+      되돌리기();
+      qc.invalidateQueries({ queryKey: ["notiUnread"] });
+    });
   };
 
   const open = (n: NotificationItem) => {
     onNavigate?.();
-    if (!n.is_read) {
-      읽음으로(n.id);
-      /* 기다리지 않는다. 이 요청의 결과로 화면이 달라질 것이 없다 —
-         이미 다 바꿔 놓았다. 실패했을 때만 되돌린다 */
-      communityApi.markNotificationRead(n.id).catch(() => 되돌리기(n.id));
-    }
+    if (!n.is_read) 먼저바꾸기(n, (목록) => 표시하기(목록, n.id, true), () => communityApi.markNotificationRead(n.id));
     const href = notificationHref(n);
     if (href) navigate(href);
   };
 
-  /**
-   * 지우기 — 읽음과 같은 방식이다. 화면에서 먼저 빼고 서버는 뒤따라간다.
-   *
-   * 실패하면 되살린다. 낙관적으로 빼 두고 실패를 안 되돌리면, 화면에는
-   * 없는데 서버에는 남아 있다 — 새로고침하면 지운 줄이 되살아난다.
-   */
-  const 지우기 = (n: NotificationItem) => {
-    /* 여기에 e.stopPropagation() 을 넣어 뒀었다. 뮤테이션으로 빼 보니
-       아무 검사도 안 깨졌다 — 지우기 단추가 줄 버튼의 **형제**라
-       애초에 위로 퍼질 데가 없다. 실행될 일 없는 방어라 지웠다.
-       (겹쳐 놓기만 하고 안 감싸는 이유는 아래 JSX 주석에 있다) */
-    const 이전목록 = qc.getQueryData(["notiList"]);
-    const 이전쪽 = qc.getQueryData(["notiPage"]);
-    qc.setQueryData(["notiList"], (prev: unknown) => 빼기(prev, n.id));
-    qc.setQueryData(["notiPage"], (prev: unknown) => 빼기(prev, n.id));
-    if (!n.is_read) {
-      /* 안 읽은 줄을 지우면 종의 숫자도 같이 줄어야 한다. 안 줄이면
-         '1' 이 떠 있는데 눌러 보면 아무것도 없는 상태가 된다 */
-      qc.setQueryData<{ count: number; capped: boolean } | undefined>(
-        ["notiUnread"], (prev) =>
-          prev ? { ...prev, count: Math.max(0, (prev.count ?? 0) - 1) } : prev);
-    }
-    communityApi.deleteNotification(n.id).catch(() => {
-      if (이전목록 !== undefined) qc.setQueryData(["notiList"], 이전목록);
-      if (이전쪽 !== undefined) qc.setQueryData(["notiPage"], 이전쪽);
-      qc.invalidateQueries({ queryKey: ["notiUnread"] });
-    });
-  };
+  const 지우기 = (n: NotificationItem) =>
+    먼저바꾸기(n, (목록) => 빼기(목록, n.id), () => communityApi.deleteNotification(n.id));
 
   return (
     <ul>
@@ -231,7 +194,7 @@ export default function NotificationList({
                   {사람이_한_일 ? (
                     <>
                       <span className="font-semibold text-text-primary">{n.actor_name}</span>
-                      {meta.text}
+                      {알림글(n.kind, n.count)}
                     </>
                   ) : (
                     <span className="font-semibold text-text-primary">{meta.label}</span>

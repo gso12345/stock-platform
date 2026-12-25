@@ -26,6 +26,18 @@ const AVATAR_COLORS = [
   "bg-orange-500/20 text-orange-400 border-orange-500/30",
 ];
 
+/** 프로필에서 고르는 색 — 차례가 곧 색 번호(avatar_color)다. 위의 색과 같은 색이라 고른 대로 피드에 나온다 */
+export const 고를색들 = [
+  { 이름: "파랑", 점: "bg-blue-500" },
+  { 이름: "보라", 점: "bg-purple-500" },
+  { 이름: "초록", 점: "bg-emerald-500" },
+  { 이름: "황금", 점: "bg-amber-500" },
+  { 이름: "빨강", 점: "bg-rose-500" },
+  { 이름: "하늘", 점: "bg-cyan-500" },
+  { 이름: "남색", 점: "bg-indigo-500" },
+  { 이름: "주황", 점: "bg-orange-500" },
+];
+
 interface AvatarProps {
   username: string;
   colorIndex: number;

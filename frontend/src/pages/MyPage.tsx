@@ -1,38 +1,38 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
 import { communityApi, portfolioApi, dashboardApi, watchlistApi } from "@/api/stocks";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePricesStream } from "@/hooks/useWebSocket";
 import { mergeEffectivePrices, indexPricesBySymbol, lookupPrice } from "@/utils/prices";
-import { Save, Palette, Globe, Lock, FileText, Camera, X, User } from "lucide-react";
+import { Bookmark, Camera, Globe, Heart, Lock, Palette, PenLine, Save, User, X } from "lucide-react";
 import 로그인필요 from "@/components/account/LoginRequired";
+import Avatar, { 고를색들 } from "@/components/community/Avatar";
+import 최근활동 from "@/components/community/RecentActivity";
+import { 글모두다시 } from "@/components/community/post/postCache";
 import PortfolioChart from "@/components/portfolio/PortfolioChart";
-import { timeAgo } from "@/utils/formatters";
 import { 못불러옴 } from "@/components/ui";
+import { 번호이름, type MyProfile } from "@/hooks/useMyProfile";
+import { 요청실패말 } from "@/utils/errors";
 import 계정보안 from "@/components/account/AccountSecurity";
 import 회원탈퇴 from "@/components/account/AccountWithdraw";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { 시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
 
-const AVATAR_COLORS_DISPLAY = [
-  { label: "파랑", dot: "bg-accent-blue",    ring: "bg-accent-blue/20 text-accent-blue border-accent-blue/30"    },
-  { label: "보라", dot: "bg-accent-purple",  ring: "bg-accent-purple/20 text-accent-purple border-accent-purple/30"  },
-  { label: "초록", dot: "bg-accent-green", ring: "bg-accent-green/20 text-accent-green border-accent-green/30" },
-  { label: "황금", dot: "bg-accent-yellow",   ring: "bg-accent-yellow/20 text-accent-yellow border-accent-yellow/30"   },
-  { label: "빨강", dot: "bg-accent-red",    ring: "bg-accent-red/20 text-accent-red border-accent-red/30"    },
-  { label: "하늘", dot: "bg-accent-cyan",    ring: "bg-accent-cyan/20 text-accent-cyan border-accent-cyan/30"    },
+/** 내 글 모아 보기(/feed/mine)로 가는 단추 셋 */
+const 내글들 = [
+  { 길: "/feed/mine", 이름: "내가 쓴 글", 그림: PenLine },
+  { 길: "/feed/mine?tab=likes", 이름: "좋아요한 글", 그림: Heart },
+  { 길: "/feed/mine?tab=saved", 이름: "저장한 글", 그림: Bookmark },
 ];
-
 
 export default function MyPage() {
   use문서제목("마이페이지");
   const { isLoggedIn, username, userId } = useAuthStore();
-  const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const { data: profile, isLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = useQuery({
+  const { data: profile, isLoading, isError: 못받음, error: 실패사유, refetch: 다시받기 } = useQuery<MyProfile>({
     queryKey: ["myProfile"],
     queryFn: communityApi.getMyProfile,
     enabled: isLoggedIn,
@@ -150,26 +150,6 @@ export default function MyPage() {
       }));
   }, [portfolios, allItems, priceMap, exchangeRate]);
 
-  /* 활동 글은 **누를 낌새가 보일 때만** 미리 받는다(마우스를 올리거나
-     손가락이 닿거나 초점이 오면).
-
-     예전에는 화면을 열자마자 활동 글을 전부(최대 15개) 미리 받았다. 글
-     하나를 받을 때마다 서버는 조회수를 1 올리고 DB 를 열 번 넘게 오가므로,
-     프로필을 한 번 열 때마다 0.15 CPU 서버에 무거운 요청이 열다섯 번
-     몰리고 — 열어 보지도 않은 글들의 조회수가 올라갔다. */
-  const 글미리받기 = (postId: number) => {
-    if (qc.getQueryData(["post", postId])) return;
-    qc.prefetchQuery({
-      queryKey: ["post", postId],
-      queryFn: () => communityApi.getPost(postId),
-      staleTime: 120_000,
-    });
-  };
-
-  const openActivityPost = (postId: number) => {
-    navigate(`/post/${postId}`);
-  };
-
   useEffect(() => {
     if (profile) {
       setNickname(profile.nickname ?? "");
@@ -218,14 +198,13 @@ export default function MyPage() {
       communityApi.updateMyProfile({ nickname: nickname.trim(), avatar_color: avatarColor, bio: bio.trim(), avatar_url: avatarUrl ?? "" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["myProfile"] });
+      qc.invalidateQueries({ queryKey: ["userPublicProfile", userId] });
+      글모두다시(qc);      // 내가 쓴 글·댓글에 붙은 이름과 사진도 바뀌었다
       setError(null);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     },
-    onError: (e: any) => {
-      const detail = e?.response?.data?.detail;
-      setError(typeof detail === "string" ? detail : "저장에 실패했습니다.");
-    },
+    onError: (e) => setError(요청실패말(e, "저장하지 못했어요")),
   });
 
   const visibilityMutation = useMutation({
@@ -240,8 +219,8 @@ export default function MyPage() {
   /* 로그인 전에도 '내 프로필' 메뉴가 보인다 — 예전처럼 곧바로 로그인 화면으로 튕기지 않고 여기서 말한다 */
   if (!isLoggedIn) return <로그인필요 icon={User} 글="내 프로필을 보려면 로그인이 필요합니다" />;
 
-  const displayName = nickname.trim() || username || "?";
-  const colorCls = AVATAR_COLORS_DISPLAY[avatarColor % AVATAR_COLORS_DISPLAY.length];
+  const 별명없는이름 = 번호이름(profile?.user_id ?? userId);
+  const displayName = nickname.trim() || 별명없는이름;
 
   return (
     <div className="max-w-2xl mx-auto py-6 flex flex-col gap-5">
@@ -263,14 +242,7 @@ export default function MyPage() {
         <div className="bg-bg-card border border-border rounded-2xl p-6 flex flex-col gap-4">
           <div className="flex gap-4 items-start">
             <div className="relative shrink-0">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt={displayName}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-border" />
-              ) : (
-                <div className={`w-20 h-20 rounded-full border-2 flex items-center justify-center font-bold text-3xl ${colorCls.ring}`}>
-                  {displayName[0]?.toUpperCase()}
-                </div>
-              )}
+              <Avatar username={displayName} colorIndex={avatarColor} avatarUrl={avatarUrl} size="xl" />
               {editMode && (
                 <button aria-label="사진 바꾸기" onClick={() => photoInputRef.current?.click()}
                   className="absolute bottom-0 right-0 w-7 h-7 bg-accent-blue rounded-full flex items-center justify-center border-2 border-bg-card hover:bg-accent-blue/90 transition-colors">
@@ -281,10 +253,7 @@ export default function MyPage() {
             <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoSelect} />
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2 flex-wrap">
-                <div>
-                  <h1 className="text-xl font-bold text-text-primary">{displayName}</h1>
-                  <p className="text-sm text-text-dim">@{username}</p>
-                </div>
+                <h1 className="min-w-0 text-xl font-bold text-text-primary break-words">{displayName}</h1>
                 <button
                   onClick={() => setEditMode(v => !v)}
                   className="px-4 py-1.5 text-sm font-semibold rounded-xl border border-border text-text-secondary hover:border-accent-blue/50 hover:text-accent-blue transition-all"
@@ -335,7 +304,7 @@ export default function MyPage() {
             <input
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
-              placeholder="닉네임을 입력하세요 (미설정 시 아이디로 표시)"
+              placeholder={`비워 두면 '${별명없는이름}' 으로 보여요`}
               maxLength={50}
               className="w-full px-3 py-2.5 bg-bg-elevated border border-border rounded-xl text-sm text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent-blue/50 transition-colors"
             />
@@ -374,12 +343,14 @@ export default function MyPage() {
               </span>
             </label>
             <div className={`flex gap-2 flex-wrap ${avatarUrl ? "opacity-40 pointer-events-none" : ""}`}>
-              {AVATAR_COLORS_DISPLAY.map((c, idx) => (
+              {고를색들.map((c, idx) => (
                 <button
-                  key={idx}
+                  key={c.이름}
+                  type="button"
                   onClick={() => setAvatarColor(idx)}
-                  title={c.label}
-                  className={`w-8 h-8 rounded-full ${c.dot} transition-all ${
+                  aria-label={c.이름}
+                  aria-pressed={avatarColor === idx}
+                  className={`w-8 h-8 rounded-full ${c.점} transition-all ${
                     avatarColor === idx
                       ? "ring-2 ring-offset-2 ring-offset-bg-card ring-white/60 scale-110"
                       : "opacity-50 hover:opacity-100 hover:scale-105"
@@ -416,6 +387,16 @@ export default function MyPage() {
         </div>
       )}
 
+      <nav aria-label="내 글 모아 보기" className="grid grid-cols-3 bg-bg-card border border-border rounded-2xl overflow-hidden divide-x divide-border-subtle">
+        {내글들.map(({ 길, 이름, 그림 }) => (
+          <Link key={길} to={길}
+            className="flex flex-col items-center gap-1.5 py-4 text-xs font-semibold text-text-secondary hover:text-accent-blue hover:bg-bg-elevated transition-colors">
+            <그림 size={17} />
+            {이름}
+          </Link>
+        ))}
+      </nav>
+
       {/* 내 포트폴리오 차트 */}
       {pfForChart.length > 0 && pfForChart.some((pf: any) => pf.items.length > 0) && (
         <PortfolioChart portfolios={pfForChart} exchangeRate={exchangeRate} title="내 포트폴리오" />
@@ -428,7 +409,7 @@ export default function MyPage() {
             <Globe size={14} className="text-accent-blue" />
             <h2 className="text-sm font-bold text-text-primary">포트폴리오 공개 설정</h2>
           </div>
-          <p className="text-xs text-text-dim">공개된 포트폴리오는 다른 사용자가 내 프로필에서 볼 수 있습니다</p>
+          <p className="text-xs text-text-dim break-keep">공개하면 다른 사람이 내 프로필에서 종목과 수량·금액을 볼 수 있어요</p>
           <div className="flex flex-col gap-2">
             {portfolios.map((pf: any) => {
               const isPublic = visibilityMap[pf.id] ?? false;
@@ -467,49 +448,7 @@ export default function MyPage() {
         </div>
       )}
 
-      {/* 최근 활동 */}
-      {activity && (
-        <div className="bg-bg-card border border-border rounded-2xl p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <FileText size={14} className="text-accent-blue" />
-            <h2 className="text-sm font-bold text-text-primary">최근 활동</h2>
-          </div>
-          {!activity.items || activity.items.length === 0 ? (
-            <p className="text-xs text-text-dim text-center py-4">활동 내역이 없습니다</p>
-          ) : (
-            <div className="flex flex-col divide-y divide-border/50">
-              {activity.items.map((item: any, idx: number) => {
-                const postId = item.type === "post" ? item.id : item.post_id;
-                return (
-                  <div key={idx} className="flex gap-3 py-2.5">
-                    <span
-                      className={`text-2xs font-bold px-1.5 py-0.5 rounded shrink-0 h-fit mt-0.5 ${
-                        item.type === "post"
-                          ? "bg-accent-blue/15 text-accent-blue"
-                          : "bg-accent-purple/15 text-accent-purple"
-                      }`}
-                    >
-                      {item.type === "post" ? "게시글" : "댓글"}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <button
-                        onClick={() => openActivityPost(postId)}
-                        onPointerEnter={() => 글미리받기(postId)}
-                        onPointerDown={() => 글미리받기(postId)}
-                        onFocus={() => 글미리받기(postId)}
-                        className="text-sm text-text-secondary hover:text-accent-blue transition-colors line-clamp-2 break-words text-left w-full"
-                      >
-                        {item.type === "post" ? (item.title || item.body) : item.content}
-                      </button>
-                      <p className="text-2xs text-text-dim mt-0.5">{timeAgo(item.created_at)}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      <최근활동 것들={activity?.items} />
 
       <계정보안 />
 

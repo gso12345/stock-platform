@@ -3,38 +3,31 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, MessageCircle, Ban, UserX } from "lucide-react";
 import { communityApi, portfolioApi, dashboardApi, watchlistApi } from "@/api/stocks";
-import { dmApi, dm열쇠 } from "@/api/dm";
+import { dmApi } from "@/api/dm";
 import { useAuthStore } from "@/store/authStore";
 import 글메뉴 from "@/components/community/PostMenu";
+import { use차단 } from "@/hooks/useBlock";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { usePricesStream } from "@/hooks/useWebSocket";
 import { mergeEffectivePrices, indexPricesBySymbol, lookupPrice } from "@/utils/prices";
 import PortfolioChart from "@/components/portfolio/PortfolioChart";
 import { Modal } from "@/components/ui";
-import { timeAgo } from "@/utils/formatters";
+import Avatar from "@/components/community/Avatar";
+import 최근활동 from "@/components/community/RecentActivity";
+import { 요청실패말 } from "@/utils/errors";
 import { 시세갱신주기 } from "@/hooks/useLivePrices";
 import { 공개시세열쇠, 시세대상 } from "@/constants/portfolioQuery";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
-
-const AVATAR_COLORS = [
-  "bg-accent-blue/20 text-accent-blue border-accent-blue/30",
-  "bg-accent-purple/20 text-accent-purple border-accent-purple/30",
-  "bg-accent-green/20 text-accent-green border-accent-green/30",
-  "bg-accent-yellow/20 text-accent-yellow border-accent-yellow/30",
-  "bg-accent-red/20 text-accent-red border-accent-red/30",
-  "bg-accent-cyan/20 text-accent-cyan border-accent-cyan/30",
-  "bg-accent-purple/20 text-accent-purple border-accent-purple/30",
-  "bg-accent-orange/20 text-accent-orange border-accent-orange/30",
-];
-
 
 type FollowModalType = "followers" | "following" | null;
 
 interface FollowUser {
   user_id: number;
+  /** 보이는 이름 — 별명, 없으면 '투자자 12' */
   username: string;
   nickname: string | null;
   avatar_color: number;
+  avatar_url: string | null;
 }
 
 export default function UserProfile() {
@@ -47,6 +40,7 @@ export default function UserProfile() {
   const [대화여는중, set대화여는중] = useState(false);
   const { 묻기: 확인묻기, 화면: 확인화면 } = use확인();
   const { 보이기, 화면: 알림화면 } = use알림();
+  const { 차단하기, 차단풀기 } = use차단(확인묻기, 보이기);
 
   const { data: profile, isLoading, isError, isFetching } = useQuery({
     queryKey: ["userPublicProfile", userId],
@@ -63,26 +57,6 @@ export default function UserProfile() {
     enabled: !!userId,
     staleTime: 120_000,
   });
-
-  /* 활동 글은 **누를 낌새가 보일 때만** 미리 받는다(마우스를 올리거나
-     손가락이 닿거나 초점이 오면).
-
-     예전에는 화면을 열자마자 활동 글을 전부(최대 15개) 미리 받았다. 글
-     하나를 받을 때마다 서버는 조회수를 1 올리고 DB 를 열 번 넘게 오가므로,
-     프로필을 한 번 열 때마다 0.15 CPU 서버에 무거운 요청이 열다섯 번
-     몰리고 — 열어 보지도 않은 글들의 조회수가 올라갔다. */
-  const 글미리받기 = (postId: number) => {
-    if (qc.getQueryData(["post", postId])) return;
-    qc.prefetchQuery({
-      queryKey: ["post", postId],
-      queryFn: () => communityApi.getPost(postId),
-      staleTime: 120_000,
-    });
-  };
-
-  const openActivityPost = (postId: number) => {
-    navigate(`/post/${postId}`);
-  };
 
   const { data: followersData } = useQuery({
     queryKey: ["userFollowers", userId],
@@ -195,11 +169,15 @@ export default function UserProfile() {
     }));
   }, [publicPortfolios, priceMap, exchangeRate]);
 
+  const isFollowing = !!profile?.is_following;
   const followMutation = useMutation({
     mutationFn: () => communityApi.toggleFollow(userId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["userPublicProfile", userId] });
+      // 팔로잉 피드가 달라졌다 — 다음에 열 때 새로 받는다
+      qc.invalidateQueries({ queryKey: ["feed"], predicate: (q) => q.queryKey[3] === "following", refetchType: "none" });
     },
+    onError: (e) => 보이기(요청실패말(e, isFollowing ? "팔로우를 풀지 못했어요" : "팔로우하지 못했어요"), "error"),
   });
 
   if (isLoading || (isFetching && !profile)) {
@@ -233,10 +211,8 @@ export default function UserProfile() {
     );
   }
 
-  const avatarCls = AVATAR_COLORS[(profile.avatar_color ?? 0) % AVATAR_COLORS.length];
-  const displayName = profile.nickname || profile.username;
+  const displayName: string = profile.nickname || profile.username;
   const isMe = profile.is_me;
-  const isFollowing = profile.is_following;
 
   const handleFollowClick = () => {
     if (!isLoggedIn) {
@@ -266,37 +242,6 @@ export default function UserProfile() {
     }
   };
 
-  /* 차단 — 서로 메시지를 못 보낸다. 상대에게는 알리지 않는다 */
-  const 차단바뀜 = () => {
-    qc.invalidateQueries({ queryKey: ["userPublicProfile", userId] });
-    qc.invalidateQueries({ queryKey: dm열쇠.차단 });
-    qc.invalidateQueries({ queryKey: ["dmThread"] });
-  };
-  const 차단하기 = () => 확인묻기({
-    title: `${displayName}님을 차단할까요?`,
-    message: "차단하면 서로 메시지를 보낼 수 없어요. 상대에게는 알리지 않아요. "
-      + "메시지 목록의 '차단한 사람' 에서 풀 수 있어요.",
-    확인글: "차단",
-    onConfirm: async () => {
-      try {
-        await dmApi.block(userId);
-        차단바뀜();
-        보이기("차단했어요", "success");
-      } catch {
-        보이기("차단하지 못했어요", "error");
-      }
-    },
-  });
-  const 차단풀기 = async () => {
-    try {
-      await dmApi.unblock(userId);
-      차단바뀜();
-      보이기("차단을 풀었어요", "success");
-    } catch {
-      보이기("차단을 풀지 못했어요", "error");
-    }
-  };
-
   const modalUsers: FollowUser[] =
     followModal === "followers" ? (followersData ?? []) : (followingData ?? []);
 
@@ -305,23 +250,12 @@ export default function UserProfile() {
       {/* 프로필 카드 */}
       <div className="bg-bg-card border border-border rounded-2xl p-6 flex flex-col gap-4">
         <div className="flex gap-4 items-start">
-          {/* 아바타 */}
-          {profile.avatar_url ? (
-            <img src={profile.avatar_url} alt={displayName}
-              className="w-20 h-20 rounded-full object-cover border-2 border-border shrink-0" />
-          ) : (
-            <div className={`w-20 h-20 rounded-full border-2 flex items-center justify-center font-bold text-3xl shrink-0 ${avatarCls}`}>
-              {displayName[0]?.toUpperCase()}
-            </div>
-          )}
+          <Avatar username={displayName} colorIndex={profile.avatar_color} avatarUrl={profile.avatar_url} size="xl" />
 
           {/* 정보 */}
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2 flex-wrap">
-              <div>
-                <h1 className="text-xl font-bold text-text-primary">{displayName}</h1>
-                <p className="text-sm text-text-dim">@{profile.username}</p>
-              </div>
+              <h1 className="min-w-0 text-xl font-bold text-text-primary break-words">{displayName}</h1>
               {isMe ? (
                 <Link
                   to="/mypage"
@@ -353,8 +287,8 @@ export default function UserProfile() {
                   {isLoggedIn && (
                     <글메뉴 이름="사용자 메뉴" 크기={20} className="ml-0.5"
                       항목들={[profile.i_blocked
-                        ? { 이름: "차단 풀기", 아이콘: UserX, 누르면: () => void 차단풀기() }
-                        : { 이름: "차단하기", 아이콘: Ban, 위험: true, 누르면: 차단하기 }]} />
+                        ? { 이름: "차단 풀기", 아이콘: UserX, 누르면: () => void 차단풀기(userId) }
+                        : { 이름: "차단하기", 아이콘: Ban, 위험: true, 누르면: () => 차단하기(userId, displayName) }]} />
                   )}
                 </div>
               )}
@@ -398,49 +332,7 @@ export default function UserProfile() {
         <PortfolioChart portfolios={enrichedPortfolios} exchangeRate={exchangeRate} title="공개 포트폴리오" />
       )}
 
-      {/* 최근 활동 */}
-      <div className="bg-bg-card border border-border rounded-2xl p-5 flex flex-col gap-3">
-        <h2 className="text-sm font-bold text-text-primary">최근 활동</h2>
-        {!activity?.items || activity.items.length === 0 ? (
-          <p className="text-xs text-text-dim text-center py-4">활동 내역이 없습니다</p>
-        ) : (
-          <div className="flex flex-col divide-y divide-border/50">
-            {activity.items.map((item: any, idx: number) => {
-              const postId = item.type === "post" ? item.id : item.post_id;
-              return (
-                <div key={idx} className="flex gap-3 py-2.5">
-                  <span
-                    className={`text-2xs font-bold px-1.5 py-0.5 rounded shrink-0 h-fit mt-0.5 ${
-                      item.type === "post"
-                        ? "bg-accent-blue/15 text-accent-blue"
-                        : "bg-accent-purple/15 text-accent-purple"
-                    }`}
-                  >
-                    {item.type === "post" ? "게시글" : "댓글"}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <button
-                      onClick={() => openActivityPost(postId)}
-                        onPointerEnter={() => 글미리받기(postId)}
-                        onPointerDown={() => 글미리받기(postId)}
-                        onFocus={() => 글미리받기(postId)}
-                      className="text-sm text-text-secondary hover:text-accent-blue transition-colors line-clamp-2 break-words text-left w-full"
-                    >
-                      {item.type === "post" ? (item.title || item.body) : item.content}
-                    </button>
-                    {item.market && item.symbol && (
-                      <span className="text-2xs text-text-dim">
-                        {item.market} · {item.symbol}
-                      </span>
-                    )}
-                    <p className="text-2xs text-text-dim mt-0.5">{timeAgo(item.created_at)}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <최근활동 것들={activity?.items} />
 
       {/* 팔로워/팔로잉 모달 */}
       {followModal && (
@@ -469,28 +361,17 @@ export default function UserProfile() {
                     : "팔로잉하는 유저가 없습니다"}
                 </p>
               ) : (
-                modalUsers.map((u) => {
-                  const cls = AVATAR_COLORS[(u.avatar_color ?? 0) % AVATAR_COLORS.length];
-                  const name = u.nickname || u.username;
-                  return (
-                    <Link
-                      key={u.user_id}
-                      to={`/profile/${u.user_id}`}
-                      onClick={() => setFollowModal(null)}
-                      className="flex items-center gap-3 py-2 hover:bg-bg-elevated rounded-xl px-2 transition-colors"
-                    >
-                      <div
-                        className={`w-9 h-9 rounded-full border flex items-center justify-center font-bold text-sm shrink-0 ${cls}`}
-                      >
-                        {name[0]?.toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-text-primary">{name}</p>
-                        <p className="text-xs text-text-dim">@{u.username}</p>
-                      </div>
-                    </Link>
-                  );
-                })
+                modalUsers.map((u) => (
+                  <Link
+                    key={u.user_id}
+                    to={`/profile/${u.user_id}`}
+                    onClick={() => setFollowModal(null)}
+                    className="flex items-center gap-3 py-2 hover:bg-bg-elevated rounded-xl px-2 transition-colors"
+                  >
+                    <Avatar username={u.nickname || u.username} colorIndex={u.avatar_color} avatarUrl={u.avatar_url} size="md" />
+                    <span className="min-w-0 truncate text-sm font-semibold text-text-primary">{u.nickname || u.username}</span>
+                  </Link>
+                ))
               )}
             </div>
         </Modal>

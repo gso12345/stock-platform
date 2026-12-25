@@ -12,14 +12,21 @@ import { useAuthStore } from "@/store/authStore";
 
 export interface MyProfile {
   user_id: number;
+  /** 로그인에 쓰는 아이디 — 본인만 받는다. 이름으로 보여 주지 않는다 */
   username: string;
+  /** 다른 사람에게 보이는 이름 — 별명, 없으면 '투자자 12' */
+  display_name: string;
   nickname: string | null;
   avatar_color: number;
+  bio: string | null;
   avatar_url: string | null;
 }
 
+/** 별명이 없을 때 서버가 붙이는 이름(backend/app/core/names.py) — 별명을 지우며 미리 볼 때 쓴다 */
+export const 번호이름 = (번호: number | null | undefined) => (번호 ? `투자자 ${번호}` : "나");
+
 export function useMyProfile() {
-  const { isLoggedIn, username } = useAuthStore();
+  const { isLoggedIn } = useAuthStore();
 
   const { data } = useQuery<MyProfile>({
     queryKey: ["myProfile"],
@@ -29,7 +36,8 @@ export function useMyProfile() {
   });
 
   return {
-    displayName: data?.nickname || data?.username || username || "?",
+    /** 글·댓글에 붙는 내 이름. 아직 못 받았으면 '나' */
+    displayName: data?.display_name || data?.nickname || 번호이름(null),
     avatarColor: data?.avatar_color ?? 0,
     avatarUrl: data?.avatar_url ?? null,
     userId: data?.user_id,
