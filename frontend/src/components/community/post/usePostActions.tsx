@@ -17,7 +17,7 @@ import 신고창, { 신고보내기 } from "@/components/community/ReportModal";
 import { 종목이름 } from "@/components/community/StockChips";
 import { use확인, use알림 } from "@/hooks/useDialogs";
 import { useAuthStore } from "@/store/authStore";
-import { 요청실패말 } from "@/utils/errors";
+import { 요청실패말, 응답코드 } from "@/utils/errors";
 import { 켜고끄기 } from "@/utils/lastPress";
 import { 글공유, 글주소, 링크복사, 공유알림 } from "@/utils/share";
 import type { 글자료 } from "../types";
@@ -147,7 +147,9 @@ export function use글일({ 지운뒤, 서버먼저 = false }: {
       message: "지운 글은 되돌릴 수 없습니다. 달린 댓글도 함께 사라집니다.",
       대상: `${종목이름(글.name, 글.symbol)} · ${글요약(글)}`,
       onConfirm: async () => {
-        const 보내기 = () => communityApi.deletePost(글.market, 글.symbol, 글.id);
+        /* 다른 기기에서 이미 지운 글(404)은 지워진 것이다 — '못 지웠어요' 라며 되살리지 않는다 */
+        const 보내기 = () => communityApi.deletePost(글.market, 글.symbol, 글.id)
+          .catch((e) => { if (응답코드(e) !== 404) throw e; });
         const 빼기 = () => {
           const 되돌리기 = 글모두고치기(qc, 글.id, () => null);
           qc.invalidateQueries({ queryKey: 글열쇠(글.id), refetchType: "none" });

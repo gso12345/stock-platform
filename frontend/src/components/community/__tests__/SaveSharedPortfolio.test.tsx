@@ -8,16 +8,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 vi.mock("@/api/stocks", () => ({
-  watchlistApi: { addItemsBulk: vi.fn() },
+  watchlistApi: { addItemsBulk: vi.fn(), getPrices: vi.fn() },
   watchlistFolderApi: { getFolders: vi.fn() },
   portfolioApi: { addItemsBulk: vi.fn(), getPortfolios: vi.fn() },
 }));
+vi.mock("@/hooks/useExchangeRate", () => ({ useExchangeRate: () => 1400 }));
 
 import 포트폴리오담기, { 관심담을수있나, 보유담을수있나, 새포트폴리오이름 } from "../SaveSharedPortfolio";
-import { watchlistApi, watchlistFolderApi, portfolioApi, type 글보유종목 } from "@/api/stocks";
+import { watchlistApi, watchlistFolderApi, portfolioApi } from "@/api/stocks";
+import type { 붙인종목 } from "../types";
 import { useAuthStore } from "@/store/authStore";
 
-const 공유: 글보유종목[] = [
+/** 글쓴이가 수량·평균단가까지 보이기로 한 글 */
+const 공유: 붙인종목[] = [
   { symbol: "005930", market: "KR", name: "삼성전자", shares: 10, avg_price: 70000, currency: "KRW" },
   { symbol: "AAPL", market: "US", name: "Apple", shares: 2.5, avg_price: 180.5, currency: "USD", input_exchange_rate: 1380 },
   { symbol: "NVDA", market: "US", name: "NVIDIA", shares: 3, avg_price: 120, currency: "USD" },
@@ -62,19 +65,22 @@ beforeEach(() => {
 
 describe("담을 수 있는 줄", () => {
   it("관심종목 — 서버가 받는 꼴(영문·숫자·점·빼기)과 시장만", () => {
-    expect(관심담을수있나({ symbol: "BRK.B", market: "US" })).toBe(true);
-    expect(관심담을수있나({ symbol: "005930", market: "KR" })).toBe(true);
-    expect(관심담을수있나({ symbol: "현금", market: "KR" })).toBe(false);
-    expect(관심담을수있나({ symbol: "7203", market: "JP" })).toBe(false);
-    expect(관심담을수있나({ symbol: "A".repeat(21), market: "US" })).toBe(false);
+    const 되나 = (symbol: string, market: string) => 관심담을수있나({ symbol, market, name: symbol });
+    expect(되나("BRK.B", "US")).toBe(true);
+    expect(되나("005930", "KR")).toBe(true);
+    expect(되나("현금", "KR")).toBe(false);
+    expect(되나("7203", "JP")).toBe(false);
+    expect(되나("A".repeat(21), "US")).toBe(false);
   });
 
   it("포트폴리오 — 수량이 0 보다 크고 평단이 0 이상", () => {
-    expect(보유담을수있나({ symbol: "AAPL", market: "US", shares: 0.5, avg_price: 0 })).toBe(true);
-    expect(보유담을수있나({ symbol: "AAPL", market: "US", shares: 0, avg_price: 1 })).toBe(false);
-    expect(보유담을수있나({ symbol: "AAPL", market: "US", avg_price: 1 })).toBe(false);
-    expect(보유담을수있나({ symbol: "AAPL", market: "US", shares: 1, avg_price: -1 })).toBe(false);
-    expect(보유담을수있나({ symbol: "AAPL", market: "US", shares: Number.NaN, avg_price: 1 })).toBe(false);
+    const 되나 = (shares: number | undefined, avg_price: number) =>
+      보유담을수있나({ symbol: "AAPL", market: "US", name: "Apple", shares, avg_price });
+    expect(되나(0.5, 0)).toBe(true);
+    expect(되나(0, 1)).toBe(false);
+    expect(되나(undefined, 1)).toBe(false);
+    expect(되나(1, -1)).toBe(false);
+    expect(되나(Number.NaN, 1)).toBe(false);
   });
 
   it("새 포트폴리오 이름 — 작성자 이름으로, 없으면 '공유받은 포트폴리오', 100자 안", () => {
@@ -197,5 +203,62 @@ describe("내 포트폴리오에 담기", () => {
   it("공유된 종목이 없으면 단추도 없다", () => {
     그리기([]);
     expect(screen.queryByRole("button", { name: /담기/ })).toBeNull();
+  });
+
+  it("수량까지 보이는 글은 시세를 묻지 않는다 — 넣을 돈 칸도 없다", async () => {
+    그리기();
+    await userEvent.click(screen.getByRole("button", { name: /내 포트폴리오에 담기/ }));
+    expect(within(창()).queryByRole("textbox", { name: /넣을 돈/ })).toBeNull();
+    expect(watchlistApi.getPrices).not.toHaveBeenCalled();
+  });
+});
+
+describe("비중만 공유한 글 — 넣을 돈을 비중대로 나눠 담는다", () => {
+  const 비중만: 붙인종목[] = [
+    { symbol: "005930", market: "KR", name: "삼성전자", weight: 0.5, shares: 0, avg_price: 0 },
+    { symbol: "AAPL", market: "US", name: "Apple", weight: 0.3, shares: 0, avg_price: 0 },
+    { symbol: "NVDA", market: "US", name: "NVIDIA", weight: 0.2, shares: 0, avg_price: 0 },
+    { symbol: "현금", market: "KR", name: "현금", weight: 0, shares: 0, avg_price: 0, asset_class: "현금" },
+  ];
+  beforeEach(() => {
+    vi.mocked(watchlistApi.getPrices).mockResolvedValue([
+      { symbol: "005930", price: 70_000 }, { symbol: "AAPL", price: 200 }, { symbol: "NVDA", price: null },
+    ] as any);
+  });
+  const 열기 = async () => {
+    그리기(비중만);
+    await userEvent.click(screen.getByRole("button", { name: /내 포트폴리오에 담기/ }));
+  };
+
+  it("종목마다 비중을 보이고, 국내·해외를 섞어 나눈다 — 시세를 못 받은 것은 빼고 알린다", async () => {
+    await 열기();
+    const 줄들 = within(창()).getAllByRole("listitem");
+    expect(줄들.map((li) => li.textContent?.match(/[\d.]+%$/)?.[0])).toEqual(["50.0%", "30.0%", "20.0%"]);
+    expect(창()).toHaveTextContent("담을 수 없는 1개(현금 따위)는 뺐어요");
+    const 돈 = within(창()).getByRole("textbox", { name: "넣을 돈(원)" });
+    await userEvent.clear(돈);
+    await userEvent.type(돈, "11200000");
+    // NVIDIA 는 시세가 없어 남은 둘이 5 : 3 — 삼성전자 700만 원(100주), Apple 420만 원 = $3,000(15주)
+    expect(await within(창()).findByText("005930 · 100주 · 7,000,000원")).toBeInTheDocument();
+    expect(within(창()).getByText("AAPL · 15주 · 4,200,000원")).toBeInTheDocument();
+    expect(within(창()).getByText("NVDA · 시세 없음")).toBeInTheDocument();
+    await userEvent.click(within(창()).getByRole("button", { name: "2개 담기" }));
+    expect(portfolioApi.addItemsBulk).toHaveBeenCalledWith({
+      new_portfolio_name: "홍길동님 포트폴리오",
+      items: [
+        { symbol: "005930", market: "KR", name: "삼성전자", shares: 100, avg_price: 70_000, currency: "KRW", input_exchange_rate: null },
+        { symbol: "AAPL", market: "US", name: "Apple", shares: 15, avg_price: 280_000, currency: "KRW", input_exchange_rate: null },
+      ],
+    });
+    expect(await within(창()).findByRole("status")).toHaveTextContent("1개는 시세를 못 받았거나 너무 적어 뺐어요");
+  });
+
+  it("관심종목에는 비중과 상관없이 고른 종목을", async () => {
+    그리기(비중만);
+    await userEvent.click(screen.getByRole("button", { name: /관심종목에 담기/ }));
+    expect(within(창()).queryByText("50.0%")).toBeNull();
+    await userEvent.click(within(창()).getByRole("button", { name: "3개 담기" }));
+    expect(vi.mocked(watchlistApi.addItemsBulk).mock.calls[0][0].items.map((x) => x.symbol)).toEqual(["005930", "AAPL", "NVDA"]);
+    expect(watchlistApi.getPrices).not.toHaveBeenCalled();
   });
 });

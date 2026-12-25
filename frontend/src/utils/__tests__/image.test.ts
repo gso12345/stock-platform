@@ -6,7 +6,8 @@
  * 않았다 — 버튼이 계속 '처리 중'인 채로 멈춘다. 조용히 멈추는 종류라 못 박아 둔다.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { compressImage, IMAGE_MAX_CHARS } from "@/utils/image";
+import { PHOTO_MAX } from "@/constants/community";
+import { compressImage, PHOTO_MAX_CHARS, PHOTOS_MAX_CHARS } from "@/utils/image";
 
 /** Image와 canvas를 갈아끼워 jsdom에서도 실제 흐름을 태운다 */
 function mockImage(behavior: "load" | "error", size = { width: 1600, height: 1200 }) {
@@ -22,14 +23,14 @@ function mockImage(behavior: "load" | "error", size = { width: 1600, height: 120
   vi.stubGlobal("Image", FakeImage);
 }
 
-function mockCanvas(dataUrl: string | null, ctx: unknown = {}) {
+function mockCanvas(dataUrl: string | ((품질: number) => string) | null, ctx: unknown = {}) {
   const drawn: { w: number; h: number }[] = [];
   vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
     if (tag !== "canvas") return document.createElementNS("http://www.w3.org/1999/xhtml", tag);
     return {
       width: 0, height: 0,
       getContext: () => (ctx ? { drawImage: (_i: unknown, _x: number, _y: number, w: number, h: number) => drawn.push({ w, h }) } : null),
-      toDataURL: () => dataUrl,
+      toDataURL: (_종류: string, 품질: number) => (typeof dataUrl === "function" ? dataUrl(품질) : dataUrl),
     };
   }) as typeof document.createElement);
   return drawn;
@@ -80,10 +81,24 @@ describe("compressImage", () => {
     await expect(compressImage(file())).rejects.toThrow(/처리할 수 없습니다/);
   });
 
-  it("서버 상한을 넘으면 보내기 전에 막는다", async () => {
-    // 넘겨봤자 422로 거절당하는데, 그때는 쓴 글까지 함께 실패한다
+  it("크면 품질부터, 그래도 크면 크기까지 낮춰 본다", async () => {
+    mockImage("load", { width: 1600, height: 1200 });
+    const 크게 = "A".repeat(PHOTO_MAX_CHARS + 1);
+    let 몇번 = 0;
+    const drawn = mockCanvas(() => (++몇번 < 4 ? 크게 : "data:image/jpeg;base64,AAA"));
+    await expect(compressImage(file())).resolves.toBe("data:image/jpeg;base64,AAA");
+    expect(drawn.map((d) => d.w)).toEqual([800, 800, 800, 640]);
+  });
+
+  it("다 낮춰도 크면 보내기 전에 막는다", async () => {
+    // 넘겨봤자 서버가 거절하는데, 그때는 쓴 글까지 함께 실패한다
     mockImage("load");
-    mockCanvas("data:image/jpeg;base64," + "A".repeat(IMAGE_MAX_CHARS));
+    mockCanvas("data:image/jpeg;base64," + "A".repeat(PHOTO_MAX_CHARS));
     await expect(compressImage(file())).rejects.toThrow(/너무 큽니다/);
+  });
+
+  it("여러 장을 다 붙여도 요청 하나의 상한(1MB)에 든다 — 글이 쓸 자리를 남기고", () => {
+    expect(PHOTO_MAX_CHARS * PHOTO_MAX).toBeLessThanOrEqual(PHOTOS_MAX_CHARS);
+    expect(PHOTOS_MAX_CHARS).toBeLessThanOrEqual(1_000_000 - 50_000);
   });
 });

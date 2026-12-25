@@ -8,6 +8,8 @@
 import { useState } from "react";
 import { Modal } from "@/components/ui";
 import ModalFooter from "@/components/ui/ModalFooter";
+import { use이스케이프 } from "@/hooks/useEscape";
+
 /** 신고하는 것 — 1:1 메시지도 같은 창을 쓴다(받은 메시지만 신고할 수 있다) */
 export type 신고대상 = "글" | "댓글" | "메시지";
 
@@ -28,6 +30,7 @@ export default function 신고창({ 무엇, 대상, 보내기, 닫기 }: {
   const [직접, set직접] = useState("");
   const [보내는중, set보내는중] = useState(false);
   const 사유 = 고른것 === "기타" ? 직접.trim() : 고른것;
+  use이스케이프(보내는중 ? undefined : 닫기);
 
   const 확인 = async () => {
     if (!사유 || 보내는중) return;

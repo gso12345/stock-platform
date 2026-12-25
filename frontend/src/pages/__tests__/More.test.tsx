@@ -18,7 +18,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import Layout원문 from "../../components/layout/Layout.tsx?raw";
-import { 더보기_메뉴, 더보기_경로, 내자산_경로 } from "@/constants/moreNav";
+import { 더보기_메뉴, 더보기_경로, 내자산_경로, 메뉴의형제인가 } from "@/constants/moreNav";
 
 const navigate = vi.fn();
 vi.mock("react-router-dom", async () => {
@@ -93,8 +93,18 @@ describe("하단 탭의 더보기", () => {
   it("하단 탭의 내 자산이 관심종목에서도 켜진다", () => {
     /* 더보기에서 뺐으니 어딘가는 켜져야 한다. 안 그러면 관심종목을
        보는 중에 다섯 탭 중 아무것도 안 켜진다 — 고치려던 것보다 나빠진다 */
-    expect(Layout원문).toMatch(/내자산_경로\.some/);
-    expect(Layout원문).toMatch(/to === "\/portfolio"/);
+    expect(Layout원문).toMatch(/isActive \|\| 메뉴의형제인가\(to, location\.pathname\)/);
+    expect(메뉴의형제인가("/portfolio", "/watchlist")).toBe(true);
+    expect(메뉴의형제인가("/portfolio", "/feed")).toBe(false);
+  });
+
+  it("글과 다른 사람의 프로필을 보는 동안에는 '피드' 가 켜진다", () => {
+    /* 피드에서 여는 화면인데 주소가 /feed 로 시작하지 않아, 글을 보는 중에 다섯 탭 중 아무것도 안 켜졌다 */
+    expect(메뉴의형제인가("/feed", "/post/12")).toBe(true);
+    expect(메뉴의형제인가("/feed", "/profile/3")).toBe(true);
+    expect(메뉴의형제인가("/feed", "/portfolio")).toBe(false);
+    expect(메뉴의형제인가("/feed", "/postal")).toBe(false);
+    expect(메뉴의형제인가("/", "/post/12")).toBe(false);
   });
 
   it("퀀트는 하단 탭이 아니라 더보기에 있다 — PC 옆 메뉴에는 그대로", () => {

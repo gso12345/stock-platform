@@ -28,7 +28,7 @@ export default function 새글단추({ 맨위글, 시장, 받은때, 보기, 받
     <div className="sticky top-2 z-20 h-0 -mb-3 flex justify-center" role="status">
       <button type="button" onClick={보기} disabled={받는중}
         className="h-9 px-4 rounded-full bg-accent-blue text-white text-sm font-semibold shadow-float flex items-center gap-1.5 fade-in active:scale-95 transition-transform">
-        {받는중 ? <Loader2 size={15} className="animate-spin" /> : <ArrowUp size={15} />}
+        {받는중 ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={16} />}
         새 글 {data.count}{data.capped ? "+" : ""}개
       </button>
     </div>

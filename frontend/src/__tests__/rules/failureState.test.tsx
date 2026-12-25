@@ -74,6 +74,7 @@ describe("화면마다 실패를 알린다", () => {
     "pages/Watchlist.tsx",
     "pages/MyPage.tsx",
     "pages/PostDetail.tsx",
+    "pages/MyPosts.tsx",
     "pages/Notifications.tsx",
     "pages/Strategies.tsx",
     "pages/IndexDetail.tsx",
@@ -143,7 +144,8 @@ describe("기다리는 자리를 미리 잡는다", () => {
     /* 백테스트는 뼈대 대신 진행 막대 — 서버가 적어 주는 실제 진행을 %로(사용자: "단일종목 유니버스도 %로
        진행률 확인할 수 있게 해줘"). 기다리는 자리를 잡는다는 뜻은 같다 */
     ["pages/Backtest.tsx", "진행막대", "components/backtest/ProgressBar.tsx"],
-    ["pages/PostDetail.tsx", "PostSkeleton"],
+    ["pages/PostDetail.tsx", "목록뼈대", "components/community/post/PostRow.tsx"],
+    ["pages/MyPosts.tsx", "목록뼈대", "components/community/post/PostRow.tsx"],
   ];
 
   it.each(스켈레톤들)("%s 에 %s 이 있다", (rel, 이름, 정의) => {

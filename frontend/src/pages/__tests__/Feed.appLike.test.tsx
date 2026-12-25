@@ -2,11 +2,11 @@
  * 피드를 앱처럼 — "피드탭 디자인, 사용자편의성 개선하고 싶어 앱느낌 나도록" (열세 가지 모두)
  *
  * 여기서 못 박는 것(번호는 사용자가 고른 번호) —
- *   1  위쪽은 '전체 | 팔로잉' 밑줄 탭과 시장·정렬 칩 두 줄. 검색칸은 돋보기를 누를 때만, 새로고침 아이콘 없음
+ *   1  위쪽은 '전체 | 오늘 인기 | 팔로잉' 밑줄 탭과 시장·정렬 칩 두 줄. 검색칸은 돋보기를 누를 때만, 새로고침 아이콘 없음
  *   2  글쓰기는 둥근 연필 단추 하나
  *   4  종목은 코드 대신 이름. '종목 보기 →' 없음. 포트폴리오 글은 '포트폴리오'
  *   5  아래 단추는 아이콘과 숫자만(이름은 '좋아요 3' 처럼 읽힌다), 조회수 0 은 숨김, 하트가 톡 튄다
- *   6  ⋯ 메뉴 — 내 글은 링크 복사·삭제, 남의 글은 링크 복사·신고
+ *   6  ⋯ 메뉴 — 내 글은 수정·링크 복사·삭제, 남의 글은 링크 복사·신고
  *   7  공유 — PC 는 링크 복사 + 알림
  *   8  포트폴리오 글은 원 그래프 대신 색 띠
  *   9  사진을 누르면 크게(글로 넘어가지 않는다)
@@ -35,6 +35,11 @@ vi.mock("@/store/authStore", () => ({
 
 const getFeed = vi.fn();
 const togglePostLike = vi.fn();
+const savePost = vi.fn();
+const updatePost = vi.fn();
+const deletePost = vi.fn();
+const votePoll = vi.fn();
+const getNewPostCount = vi.fn(() => Promise.resolve({ count: 0, capped: false }));
 const reportPost = vi.fn(() => Promise.resolve({}));
 const getComments = vi.fn(() => Promise.resolve([]));
 vi.mock("@/api/stocks", async (원본가져오기) => {
@@ -45,28 +50,34 @@ vi.mock("@/api/stocks", async (원본가져오기) => {
       ...(원본.communityApi ?? {}),
       getFeed: (...a: any[]) => getFeed(...a),
       togglePostLike: (...a: any[]) => togglePostLike(...a),
+      savePost: (...a: any[]) => savePost(...a),
+      updatePost: (...a: any[]) => updatePost(...a),
+      deletePost: (...a: any[]) => deletePost(...a),
+      votePoll: (...a: any[]) => votePoll(...a),
+      getNewPostCount: (...a: any[]) => (getNewPostCount as any)(...a),
       reportPost: (...a: any[]) => (reportPost as any)(...a),
       getComments: (...a: any[]) => (getComments as any)(...a),
       getMyProfile: vi.fn(() => Promise.resolve({ user_id: 1, username: "pcview", nickname: "피씨뷰", avatar_color: 1, avatar_url: null })),
     },
-    dashboardApi: { getExchangeRate: vi.fn(() => Promise.resolve({ value: 1000 })) },
-    portfolioApi: { getPortfolios: vi.fn(() => Promise.resolve([])), getItems: vi.fn(() => Promise.resolve([])) },
   };
 });
 
 import Feed from "../Feed";
-import { 다음쪽, 한줄로, 글고치기, 글빼기, PAGE_SIZE } from "@/components/community/feed/feedData";
+import { 다음쪽, PAGE_SIZE } from "@/components/community/feed/feedData";
 import type { 글자료 } from "@/components/community/types";
 import { API_BASE } from "@/api/client";
-import { 화면원문 } from "@/test/screenSource";
 
 const 글 = (o: Partial<글자료> & { id: number }): 글자료 => ({
   symbol: "005930", market: "KR", name: "삼성전자", user_id: 2, username: "주식고수", avatar_color: 0,
-  title: "삼성전자 3분기 실적 리뷰", body: "본문", image: "", has_image: false, poll: null, tags: [], portfolio: null,
+  title: "삼성전자 3분기 실적 리뷰", body: "본문", images: [], poll: null, tags: [], portfolio: null,
   like_count: 3, comment_count: 2, view_count: 0, liked: false, created_at: new Date().toISOString(),
   is_mine: false, ...o,
 });
 const 피드 = (items: 글자료[], total = items.length) => Promise.resolve({ items, total, page: 1 });
+/** 위쪽 밑줄 탭 — '전체' 는 시장 칩에도 있어 줄까지 짚는다 */
+const 피드탭 = (이름: string) => within(screen.getByRole("tablist", { name: "피드 종류" })).getByRole("tab", { name: 이름 });
+/** 서버가 답은 했는데 실패한 것 */
+const 서버실패 = (status = 500) => Object.assign(new Error("실패"), { response: { status } });
 const 마지막호출 = () => getFeed.mock.calls[getFeed.mock.calls.length - 1];
 
 function 그리기() {
@@ -81,7 +92,8 @@ function 그리기() {
 beforeEach(() => {
   navigate.mockReset();
   getFeed.mockReset();
-  togglePostLike.mockReset();
+  for (const f of [togglePostLike, savePost, updatePost, deletePost, votePoll]) f.mockReset();
+  getNewPostCount.mockClear();
   reportPost.mockClear();
   getComments.mockReset();
   getComments.mockImplementation(() => Promise.resolve([]));
@@ -90,11 +102,11 @@ beforeEach(() => {
 });
 
 describe("1 — 위쪽 두 줄", () => {
-  it("'전체 | 팔로잉' 밑줄 탭과 시장 칩 — 다른 메뉴처럼 '국내·해외'", async () => {
+  it("'전체 | 오늘 인기 | 팔로잉' 밑줄 탭과 시장 칩 — 다른 메뉴처럼 '국내·해외'", async () => {
     그리기();
     await screen.findByText("삼성전자 3분기 실적 리뷰");
     const 종류 = screen.getByRole("tablist", { name: "피드 종류" });
-    expect(within(종류).getAllByRole("tab").map((t) => t.textContent)).toEqual(["전체", "팔로잉"]);
+    expect(within(종류).getAllByRole("tab").map((t) => t.textContent)).toEqual(["전체", "오늘 인기", "팔로잉"]);
     const 시장 = screen.getByRole("tablist", { name: "시장" });
     expect(within(시장).getAllByRole("tab").map((t) => t.textContent)).toEqual(["전체", "국내", "해외", "ETF"]);
     expect(screen.queryByRole("tab", { name: "KR" })).toBeNull();
@@ -135,6 +147,85 @@ describe("1 — 위쪽 두 줄", () => {
     await waitFor(() => expect(getFeed.mock.calls.map((c) => c[2])).toContain("ETF"));
     fireEvent.mouseEnter(screen.getByRole("tab", { name: "팔로잉" }));
     await waitFor(() => expect(getFeed.mock.calls.map((c) => c[3])).toContain(true));
+  });
+
+  it("오늘 인기 — 서버가 줄 세운 대로 받고, 정렬 단추는 없다(그것이 곧 차례다)", async () => {
+    getFeed.mockImplementation((_page: number, 차례: string) => 피드(차례 === "hot" ? [글({ id: 5, title: "오늘의 글" })] : [글({ id: 1 })]));
+    const u = userEvent.setup();
+    그리기();
+    await screen.findByText("삼성전자 3분기 실적 리뷰");
+    await u.click(screen.getByRole("tab", { name: "오늘 인기" }));
+    expect(await screen.findByText("오늘의 글")).toBeInTheDocument();
+    expect(마지막호출()).toEqual([1, "hot", undefined, false, undefined]);
+    expect(screen.queryByRole("button", { name: /정렬 바꾸기/ })).toBeNull();
+    await u.click(피드탭("전체"));
+    expect(screen.getByRole("button", { name: /지금 최신순/ })).toBeInTheDocument();
+  });
+
+  it("오늘 인기가 비면 그렇다고 말하고 전체로 보낸다", async () => {
+    getFeed.mockImplementation((_page: number, 차례: string) => 피드(차례 === "hot" ? [] : [글({ id: 1 })]));
+    const u = userEvent.setup();
+    그리기();
+    await u.click(await screen.findByRole("tab", { name: "오늘 인기" }));
+    expect(await screen.findByText("오늘 인기 글이 아직 없어요")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "전체 피드 보기" }));
+    expect(await screen.findByText("삼성전자 3분기 실적 리뷰")).toBeInTheDocument();
+  });
+
+  it("책갈피 단추는 모아 보기로, 팔로잉과 함께 로그인 전이면 로그인으로", async () => {
+    const u = userEvent.setup();
+    const { unmount } = 그리기();
+    await u.click(await screen.findByRole("button", { name: "저장한 글과 내 글" }));
+    expect(navigate).toHaveBeenLastCalledWith("/feed/mine?tab=saved");
+    unmount();
+    로그인.됨 = false;
+    그리기();
+    await u.click(await screen.findByRole("button", { name: "저장한 글과 내 글" }));
+    expect(navigate).toHaveBeenLastCalledWith("/login");
+    navigate.mockReset();
+    await u.click(screen.getByRole("tab", { name: "팔로잉" }));
+    expect(navigate).toHaveBeenLastCalledWith("/login");
+    expect(피드탭("전체")).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("새 글 보기", () => {
+  it("보는 동안 새 글이 올라오면 위에 '새 글 N개' — 읽던 목록은 그대로 두고, 누르면 새로 받는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      getFeed.mockImplementation(() => 피드([글({ id: 7, title: "읽던 글" }), 글({ id: 3 })]));
+      그리기();
+      await screen.findByText("읽던 글");
+      expect(getNewPostCount).not.toHaveBeenCalled();                  // 방금 받았으니 아직 묻지 않는다
+      getNewPostCount.mockResolvedValue({ count: 2, capped: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_500); });
+      expect(getNewPostCount).toHaveBeenCalledWith(7, undefined);       // 지금 목록에서 가장 새 글 뒤로
+      const 단추 = await screen.findByRole("button", { name: "새 글 2개" });
+      expect(screen.getByText("읽던 글")).toBeInTheDocument();
+      expect(getFeed).toHaveBeenCalledTimes(1);
+
+      getNewPostCount.mockResolvedValue({ count: 0, capped: false });
+      getFeed.mockImplementation(() => 피드([글({ id: 9, title: "방금 올라온 글" }), 글({ id: 7, title: "읽던 글" })]));
+      fireEvent.click(단추);
+      expect(await screen.findByText("방금 올라온 글")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /새 글/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("좋아요순이나 검색 결과에서는 묻지 않는다 — 새 글이 맨 위에 오는 차례가 아니다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      그리기();
+      await screen.findByText("삼성전자 3분기 실적 리뷰");
+      fireEvent.click(screen.getByRole("button", { name: /정렬 바꾸기/ }));
+      await screen.findByRole("button", { name: /지금 좋아요순/ });
+      await act(async () => { await vi.advanceTimersByTimeAsync(130_000); });
+      expect(getNewPostCount).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -200,8 +291,8 @@ describe("4 — 종목 이름", () => {
     getFeed.mockImplementation(() => 피드([글({
       id: 3, symbol: "000660", name: "SK하이닉스",
       portfolio: [
-        { symbol: "000660", market: "KR", name: "SK하이닉스", shares: 10, avg_price: 180000, current_price: 200000 },
-        { symbol: "005930", market: "KR", name: "삼성전자", shares: 50, avg_price: 68000, current_price: 70000 },
+        { symbol: "000660", market: "KR", name: "SK하이닉스", weight: 0.3636 },
+        { symbol: "005930", market: "KR", name: "삼성전자", weight: 0.6364 },
       ],
     })]));
     그리기();
@@ -245,6 +336,61 @@ describe("5 — 아래 단추", () => {
     const 눌림 = await screen.findByRole("button", { name: "좋아요 4" });
     expect(눌림).toHaveAttribute("aria-pressed", "true");
     expect(눌림.querySelector("svg")!.getAttribute("class")).toContain("heart-pop");
+    expect(togglePostLike).toHaveBeenCalledWith(1, true);              // 바라는 상태를 보낸다
+  });
+
+  it("좋아요를 못 눌렀으면 되돌리고 알린다", async () => {
+    togglePostLike.mockRejectedValue(서버실패());
+    const u = userEvent.setup();
+    그리기();
+    await u.click(await screen.findByRole("button", { name: "좋아요 3" }));
+    expect(await screen.findByText("좋아요를 누르지 못했어요")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "좋아요 3" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("저장 — 누르면 바로 켜지고, 다시 누르면 꺼진다", async () => {
+    savePost.mockImplementation((_id: number, 켜기: boolean) => Promise.resolve({ saved: 켜기 }));
+    const u = userEvent.setup();
+    그리기();
+    const 저장 = await screen.findByRole("button", { name: "저장" });
+    expect(저장).toHaveAttribute("aria-pressed", "false");
+    await u.click(저장);
+    await waitFor(() => expect(screen.getByRole("button", { name: "저장" })).toHaveAttribute("aria-pressed", "true"));
+    await u.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "저장" })).toHaveAttribute("aria-pressed", "false"));
+    expect(savePost.mock.calls).toEqual([[1, true], [1, false]]);
+  });
+
+  it("로그인 전이면 좋아요·저장·투표는 로그인으로 — 서버에 보내지 않는다", async () => {
+    로그인.됨 = false;
+    getFeed.mockImplementation(() => 피드([글({
+      id: 1, poll: { question: "살까요?", options: ["산다", "만다"], counts: [1, 2], total: 3, my_vote: null },
+    })]));
+    const u = userEvent.setup();
+    그리기();
+    for (const 이름 of ["좋아요 3", "저장", "산다"]) {
+      navigate.mockReset();
+      await u.click(await screen.findByRole("button", { name: 이름 }));
+      expect(navigate).toHaveBeenCalledWith("/login");
+    }
+    expect(togglePostLike).not.toHaveBeenCalled();
+    expect(savePost).not.toHaveBeenCalled();
+    expect(votePoll).not.toHaveBeenCalled();
+  });
+
+  it("투표 — 고르면 바로 몫이 보이고 서버 값으로 맞춘다. 못 했으면 되돌린다", async () => {
+    const 투표글 = 글({ id: 1, poll: { question: "살까요?", options: ["산다", "만다"], counts: [1, 2], total: 3, my_vote: null } });
+    getFeed.mockImplementation(() => 피드([투표글]));
+    votePoll.mockRejectedValueOnce(서버실패()).mockResolvedValueOnce({ total: 5, counts: [2, 3], my_vote: 0 });
+    const u = userEvent.setup();
+    그리기();
+    await u.click(await screen.findByRole("button", { name: "산다" }));
+    expect(await screen.findByText("투표하지 못했어요")).toBeInTheDocument();
+    expect(screen.getByText("3명 투표")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "산다" }));
+    expect(await screen.findByText("5명 투표")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /산다\s*40%/ })).toBeDisabled();
+    expect(votePoll).toHaveBeenLastCalledWith(1, 0);
   });
 });
 
@@ -255,14 +401,60 @@ describe("6 — ⋯ 메뉴", () => {
     return { u, 항목: screen.getAllByRole("menuitem").map((m) => m.textContent) };
   };
 
-  it("내 글 — 링크 복사·삭제. 삭제는 무엇을 지우는지 보여 주고 묻는다", async () => {
+  it("내 글 — 수정·링크 복사·삭제. 삭제는 무엇을 지우는지 보여 주고 묻는다", async () => {
     getFeed.mockImplementation(() => 피드([글({ id: 1, is_mine: true })]));
     그리기();
     const { u, 항목 } = await 메뉴들();
-    expect(항목).toEqual(["링크 복사", "삭제"]);
+    expect(항목).toEqual(["수정", "링크 복사", "삭제"]);
     await u.click(screen.getByRole("menuitem", { name: "삭제" }));
     expect(screen.getByText("글을 삭제할까요?")).toBeInTheDocument();
     expect(screen.getByText("삼성전자 · 삼성전자 3분기 실적 리뷰")).toBeInTheDocument();
+  });
+
+  it("지우면 목록에서 바로 빠지고, 서버가 못 지웠으면 돌아온다", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 1, is_mine: true }), 글({ id: 2, title: "남의 글" })]));
+    let 깨기: (e: unknown) => void = () => {};
+    deletePost.mockImplementation(() => new Promise((_, rej) => { 깨기 = rej; }));
+    그리기();
+    const u = userEvent.setup();
+    await u.click((await screen.findAllByRole("button", { name: "글 메뉴" }))[0]);
+    await u.click(screen.getByRole("menuitem", { name: "삭제" }));
+    await u.click(screen.getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(screen.queryByText("삼성전자 3분기 실적 리뷰")).toBeNull());
+    expect(screen.getByText("남의 글")).toBeInTheDocument();
+    expect(deletePost).toHaveBeenCalledWith("KR", "005930", 1);
+    await act(async () => { 깨기(서버실패()); });
+    expect(await screen.findByText("글을 지우지 못했어요")).toBeInTheDocument();
+    expect(screen.getByText("삼성전자 3분기 실적 리뷰")).toBeInTheDocument();
+  });
+
+  it("다른 기기에서 이미 지운 글이면 그대로 뺀다 — 없는 글을 되살려 놓지 않는다", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 1, is_mine: true })]));
+    deletePost.mockRejectedValue(서버실패(404));
+    그리기();
+    const { u } = await 메뉴들();
+    await u.click(screen.getByRole("menuitem", { name: "삭제" }));
+    await u.click(screen.getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(screen.queryByText("삼성전자 3분기 실적 리뷰")).toBeNull());
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText("글을 지우지 못했어요")).toBeNull();
+    expect(screen.queryByText("삼성전자 3분기 실적 리뷰")).toBeNull();
+  });
+
+  it("수정 — 목록에서 바로 고친다(글 화면으로 넘어가지 않는다)", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 1, is_mine: true })]));
+    updatePost.mockImplementation((_m, _s, _id, title, body) => Promise.resolve(글({ id: 1, is_mine: true, title, body })));
+    그리기();
+    const { u } = await 메뉴들();
+    await u.click(screen.getByRole("menuitem", { name: "수정" }));
+    const 창 = await screen.findByRole("dialog", { name: "글 고치기" });
+    const 칸 = within(창).getByRole("textbox", { name: "내용 고치기" });
+    await u.clear(칸);
+    await u.type(칸, "고친 본문");
+    await u.click(within(창).getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("고친 본문")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "글 고치기" })).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("남의 글 — 링크 복사·신고. 신고는 사유를 골라 보낸다", async () => {
@@ -302,13 +494,32 @@ describe("7 — 공유(PC)", () => {
 
 describe("9 — 사진", () => {
   it("누르면 크게 보고, 글로 넘어가지 않는다", async () => {
-    getFeed.mockImplementation(() => 피드([글({ id: 4, has_image: true })]));
+    getFeed.mockImplementation(() => 피드([글({ id: 4, images: ["/community/posts/4/images/ab12"] })]));
     const u = userEvent.setup();
     그리기();
     await u.click(await screen.findByRole("button", { name: "사진 크게 보기" }));
     const 크게 = screen.getByRole("dialog", { name: "사진 크게 보기" });
-    expect(within(크게).getByRole("img")).toHaveAttribute("src", `${API_BASE}/community/posts/4/image`);
+    expect(within(크게).getByRole("img")).toHaveAttribute("src", `${API_BASE}/community/posts/4/images/ab12`);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("여러 장이면 모두 보이고, 누른 것부터 크게", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 4, images: ["a", "b", "c"].map((k) => `/community/posts/4/images/${k}`) })]));
+    const u = userEvent.setup();
+    그리기();
+    await screen.findByText("본문");
+    expect(screen.getAllByRole("img", { name: "첨부 사진" })).toHaveLength(3);
+    await u.click(screen.getByRole("button", { name: "사진 2 크게 보기" }));
+    const 크게 = screen.getByRole("dialog", { name: "사진 크게 보기" });
+    expect(within(크게).getByText("2 / 3")).toBeInTheDocument();
+    expect(within(크게).getByRole("img")).toHaveAttribute("src", `${API_BASE}/community/posts/4/images/b`);
+  });
+
+  it("못 받은 사진은 자리를 비운다 — 깨진 그림표를 남기지 않는다", async () => {
+    getFeed.mockImplementation(() => 피드([글({ id: 4, images: ["/community/posts/4/images/ab12"] })]));
+    그리기();
+    fireEvent.error(await screen.findByRole("img", { name: "첨부 사진" }));
+    expect(screen.queryByRole("button", { name: "사진 크게 보기" })).toBeNull();
   });
 });
 
@@ -372,13 +583,17 @@ describe("10 — 이어서 불러오기", () => {
     expect(다음쪽(쪽(0, 45), [쪽(20, 45), 쪽(0, 45)])).toBeUndefined();   // 지워진 글로 수가 어긋나도 끝없이 묻지 않는다
   });
 
-  it("받은 쪽들 안의 글 하나만 고치거나 뺀다", () => {
-    const 자료 = { pageParams: [1, 2], pages: [{ total: 3, page: 1, items: [글({ id: 1 }), 글({ id: 2 })] }, { total: 3, page: 2, items: [글({ id: 3 })] }] };
-    const 고친 = 글고치기(자료, 3, (p) => ({ ...p, like_count: 9 }))!;
-    expect(한줄로(고친).map((p) => [p.id, p.like_count])).toEqual([[1, 3], [2, 3], [3, 9]]);
-    expect(한줄로(글빼기(자료, 2)).map((p) => p.id)).toEqual([1, 3]);
-    expect(한줄로(자료).map((p) => p.id)).toEqual([1, 2, 3]);          // 원본은 그대로
-    expect(글고치기(undefined, 1, (p) => p)).toBeUndefined();
+  it("다음 쪽을 못 받으면 저절로는 더 묻지 않고, '다시 시도' 를 누르면 받는다", async () => {
+    getFeed.mockImplementation((page: number) =>
+      page === 1 ? Promise.resolve({ items: [글({ id: 1 })], total: 2, page: 1 }) : Promise.reject(new Error("끊김")));
+    const u = userEvent.setup();
+    그리기();
+    await u.click(await screen.findByRole("button", { name: "더 보기" }));
+    expect(await screen.findByText("더 불러오지 못했어요")).toBeInTheDocument();
+    expect(getFeed.mock.calls.map((c) => c[0])).toEqual([1, 2]);
+    getFeed.mockImplementation((page: number) => Promise.resolve({ items: [글({ id: page, title: `${page}쪽 글` })], total: 2, page }));
+    await u.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByText("2쪽 글")).toBeInTheDocument();
   });
 });
 
@@ -451,9 +666,24 @@ describe("속도 — 열자마자 보이고, 뒤에서 새로 받을 때는 흐�
     expect(판(await screen.findByText("해외 글").then((e) => e.textContent!)).className).toContain("opacity-100");
   });
 
-  it("줄에 넘기는 손잡이가 그릴 때마다 새로 생기지 않는다 — memo 가 헛돌면 글 수십 개가 다시 그려진다", async () => {
-    const 원문 = 화면원문("pages/Feed.tsx");
-    const 줄 = 원문.slice(원문.indexOf("<FeedRow"), 원문.indexOf("/>", 원문.indexOf("<FeedRow")));
-    expect(줄).not.toMatch(/=\{\s*\(/);      // onLike={(id) => …} 같은 그 자리 함수가 없다
+  it("글 하나에 좋아요를 눌러도 다른 글은 다시 그리지 않는다", async () => {
+    /* 줄에 넘기는 손잡이가 그릴 때마다 새로 생기면 memo 가 헛돌아, 한 번 누를 때마다 글 수십 개가 다시 그려진다 */
+    const 그린글: string[] = [];
+    const 시각 = await import("@/utils/formatters");
+    const 엿보기 = vi.spyOn(시각, "timeAgo").mockImplementation((iso) => { 그린글.push(String(iso)); return "방금 전"; });
+    try {
+      togglePostLike.mockResolvedValue({ liked: true, like_count: 4 });
+      getFeed.mockImplementation(() => 피드([글({ id: 1, created_at: "하나" }), 글({ id: 2, created_at: "둘", like_count: 0 })]));
+      const u = userEvent.setup();
+      그리기();
+      const 하트 = await screen.findByRole("button", { name: "좋아요 3" });
+      그린글.length = 0;
+      await u.click(하트);
+      await screen.findByRole("button", { name: "좋아요 4" });
+      expect(그린글).toContain("하나");
+      expect(그린글).not.toContain("둘");
+    } finally {
+      엿보기.mockRestore();
+    }
   });
 });

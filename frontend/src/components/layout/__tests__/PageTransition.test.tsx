@@ -95,9 +95,16 @@ describe("한가해지면", () => {
 });
 
 describe("대시보드 선제 요청", () => {
-  it("대시보드로 들어올 때만 곧바로, 아니면 한가할 때", async () => {
+  it("대시보드로 들어올 때만 곧바로, 아니면 첫 화면이 다 받은 뒤 한가할 때", async () => {
+    /* 브라우저는 서버의 답을 기다리는 동안도 '한가하다' 고 친다 — 한가할때 만 쓰면 공유받은 글이나 종목으로 들어온
+       사람의 첫 화면과 서버를 다툰다. 그래서 몇 초 뒤에야 한가한지 본다 */
     const 원문 = (await import("../../../main.tsx?raw")).default as string;
-    expect(원문).toMatch(/if \(window\.location\.pathname === "\/"\) 대시보드_선제요청\(\);\s*else 한가할때\(대시보드_선제요청/);
+    expect(원문).toMatch(/const 대시보드로왔나 = window\.location\.pathname === "\/";\s*if \(대시보드로왔나\) 대시보드_선제요청\(\);/);
+    expect(원문).toMatch(/window\.setTimeout\(\(\) => 한가할때\([\s\S]*?if \(!대시보드로왔나\) 대시보드_선제요청\(\);[\s\S]*?\), 첫화면뒤_ms\)/);
+  });
+  it("피드의 첫 쪽도 그때 받아 둔다 — 데이터를 아끼는 중이면 안 받는다", async () => {
+    const 원문 = (await import("../../../main.tsx?raw")).default as string;
+    expect(원문).toMatch(/if \(아껴쓰는중\(\)\) return;[\s\S]*?prefetchInfiniteQuery\(\{ \.\.\.피드받기\(첫피드\)/);
   });
   it("화면 코드는 미리받기와 같은 함수로 불러온다", async () => {
     const 원문 = (await import("../../../main.tsx?raw")).default as string;

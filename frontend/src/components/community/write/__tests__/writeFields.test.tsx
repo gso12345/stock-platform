@@ -67,7 +67,7 @@ describe("종목 태그", () => {
     expect(screen.getByText("#삼성전자")).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/종목명 또는 심볼/), "붙인 다음에는 찾던 말을 비운다").toHaveValue("");
     expect(screen.queryByRole("button", { name: /AAPL/ }), "찾은 목록도 닫힌다").toBeNull();
-    await u.click(screen.getByRole("button", { name: "005930 태그 빼기" }));
+    await u.click(screen.getByRole("button", { name: "삼성전자 태그 빼기" }));
     expect(screen.queryByText("#삼성전자")).toBeNull();
   });
 

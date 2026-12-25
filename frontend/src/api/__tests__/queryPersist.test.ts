@@ -422,14 +422,6 @@ describe("피드 첫 쪽 — 열자마자 글이 보이게(사용자: 피드 글
     expect(피드인가("feed")).toBe(false);
   });
 
-  it("첫쪽만 — 받아 둔 쪽이 여럿이어도 첫 쪽만", () => {
-    expect(첫쪽만(세쪽())).toEqual({ pages: [쪽(1)], pageParams: [1] });
-    const 한쪽 = { pages: [쪽(1)], pageParams: [1] };
-    expect(첫쪽만(한쪽)).toBe(한쪽);
-    expect(첫쪽만(null)).toBeNull();
-    expect(첫쪽만({ a: 1 })).toEqual({ a: 1 });
-  });
-
   it("로그인 안 했으면 공용 칸에 첫 쪽만 남기고, 다시 열면 곧바로 보인다", () => {
     로그인(null);
     const 앞 = new QueryClient();

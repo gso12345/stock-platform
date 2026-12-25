@@ -14,7 +14,7 @@ export function 붙인사진({ 사진 }: { 사진: 사진칸 }) {
           <img src={사진주소(주소) ?? ""} alt={`붙인 사진 ${i + 1}`} className="w-full h-full object-cover rounded-xl border border-border/60" />
           <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => 빼기(i)}
             className="absolute -top-1.5 -right-1.5 p-1 rounded-full bg-black/70 text-white hover:bg-black transition-colors">
-            <X size={12} />
+            <X size={11} />
           </button>
         </li>
       ))}

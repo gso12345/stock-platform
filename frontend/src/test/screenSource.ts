@@ -9,6 +9,15 @@ import path from "path";
 
 const 뿌리 = path.resolve(__dirname, "..");
 
+const 글부품 = (...이름들: string[]) => 이름들.map((f) => `components/community/post/${f}`);
+/** 글 하나의 모양과 하는 일, 그 댓글 — 글을 보여 주는 화면이 모두 쓴다 */
+const 글과댓글 = 글부품(
+  "PostRow.tsx", "PostPhotos.tsx", "PostPoll.tsx", "PostPortfolio.tsx", "PostEditor.tsx", "postCache.ts", "usePostActions.tsx",
+  "CommentInput.tsx", "CommentList.tsx", "useComments.tsx",
+);
+/** 글 목록 — 댓글은 그 자리에서 창으로 본다 */
+const 글들 = [...글과댓글, ...글부품("PostList.tsx", "CommentPopup.tsx")];
+
 /** 화면 → 나눠 둔 조각(파일이나 폴더). 화면을 더 나누면 여기에도 적는다. src/__tests__/rules/screenSource.test.ts 가
  *  조각이 정말 있는지, 화면이 정말 쓰는지 본다 */
 export const 조각들: Record<string, string[]> = {
@@ -19,11 +28,12 @@ export const 조각들: Record<string, string[]> = {
     "hooks/chat",
   ],
   "pages/Dashboard.tsx": ["components/dashboard"],
-  "pages/Feed.tsx": ["components/community/feed"],
+  "pages/Feed.tsx": ["components/community/feed", ...글들],
   "pages/FeedWrite.tsx": [
     "components/community/write/DraftNotice.tsx", "components/community/write/StockPicker.tsx",
     "components/community/write/PortfolioFields.tsx", "components/community/write/PollFields.tsx",
-    "components/community/write/TagFields.tsx", "components/community/write/WriteToolbar.tsx",
+    "components/community/write/TagFields.tsx", "components/community/write/PhotoFields.tsx",
+    "components/community/write/WriteToolbar.tsx",
     "hooks/community",
   ],
   "pages/Portfolio.tsx": [
@@ -33,7 +43,8 @@ export const 조각들: Record<string, string[]> = {
     "components/portfolio/previewHoldings.ts",
     "hooks/portfolio",
   ],
-  "pages/PostDetail.tsx": ["components/community/post"],
+  "pages/MyPosts.tsx": ["components/community/feed/feedData.ts", "components/community/feed/ListEnd.tsx", ...글들],
+  "pages/PostDetail.tsx": [...글과댓글, ...글부품("CommentBar.tsx")],
   "pages/StockDetail.tsx": [
     "components/stock/StockHeader.tsx", "components/stock/StockStats.tsx", "components/stock/CompanyInfo.tsx",
     "hooks/stock",
@@ -56,9 +67,10 @@ export const 조각들: Record<string, string[]> = {
   ],
   "components/chart/StockChart.tsx": ["components/chart/stock"],
   "components/community/CommunityTab.tsx": [
-    "components/community/PostCard.tsx",
+    ...글들,
     "components/community/write/StockPostForm.tsx", "components/community/write/wakeServer.ts",
     "components/community/write/PollFields.tsx", "components/community/write/TagFields.tsx",
+    "components/community/write/PhotoFields.tsx", "components/community/write/WriteToolbar.tsx",
   ],
   "components/portfolio/AssetHistory.tsx": ["components/portfolio/historySeries.ts"],
   "components/portfolio/DividendCalendar.tsx": ["components/portfolio/dividend"],
