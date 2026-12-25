@@ -22,7 +22,7 @@ User 쪽에 cascade 선언이 없고 외래키에도 ON DELETE 가 없다. 그�
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
-from app.core.cache import cache
+from app.core import community_cache
 from app.models.user import User
 
 #: 내가 남의 글·사람에게 한 것 — (표, 나를 가리키는 칸)
@@ -30,6 +30,7 @@ from app.models.user import User
     ("stock_post_likes", "user_id"),
     ("stock_comment_likes", "user_id"),
     ("stock_post_poll_votes", "user_id"),
+    ("stock_post_saves", "user_id"),
     ("user_follows", "follower_id"),
     ("user_follows", "following_id"),
     ("reports", "reporter_id"),
@@ -77,6 +78,13 @@ def _지우기(db: Session, sql: str, 지운수: dict, 이름: str, **값) -> No
         지운수[이름] = 지운수.get(이름, 0) + r.rowcount
 
 
+def _좋아요수_다시(db: Session, 표: str, 좋아요표: str, 칸: str, 번호들: list[int]) -> None:
+    """내 좋아요를 지운 글·댓글의 좋아요 수를 남은 수로 맞춘다."""
+    if 번호들:
+        db.execute(text(f"UPDATE {표} SET like_count = (SELECT COUNT(*) FROM {좋아요표} l WHERE l.{칸} = {표}.id) "
+                        "WHERE id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": 번호들})
+
+
 def 회원지우기(db: Session, user: User) -> dict:
     """지운 행 수를 {표: 개수} 로 돌려준다. commit 은 부르는 쪽이 한다."""
     uid = user.id
@@ -105,6 +113,8 @@ def 회원지우기(db: Session, user: User) -> dict:
     _지우기(db, "DELETE FROM reports WHERE comment_id IN :c", 지운수, "reports", c=댓글목록)
     _지우기(db, "DELETE FROM stock_post_likes WHERE post_id IN :p", 지운수, "stock_post_likes", p=내글)
     _지우기(db, "DELETE FROM stock_post_poll_votes WHERE post_id IN :p", 지운수, "stock_post_poll_votes", p=내글)
+    _지우기(db, "DELETE FROM stock_post_saves WHERE post_id IN :p", 지운수, "stock_post_saves", p=내글)
+    _지우기(db, "DELETE FROM stock_post_images WHERE post_id IN :p", 지운수, "stock_post_images", p=내글)
     _지우기(db, "DELETE FROM notifications WHERE post_id IN :p", 지운수, "notifications", p=내글)
     _지우기(db, "DELETE FROM reports WHERE post_id IN :p", 지운수, "reports", p=내글)
 
@@ -117,6 +127,8 @@ def 회원지우기(db: Session, user: User) -> dict:
     _지우기(db, "DELETE FROM dm_threads WHERE user_a_id = :uid OR user_b_id = :uid", 지운수, "dm_threads", uid=uid)
 
     # ── 3. 내가 남에게 한 것 ──
+    좋아한글 = _ids(db, "SELECT post_id FROM stock_post_likes WHERE user_id = :uid", uid=uid)
+    좋아한댓글 = _ids(db, "SELECT comment_id FROM stock_comment_likes WHERE user_id = :uid", uid=uid)
     for 표, 칸 in 내가한것:
         _지우기(db, f"DELETE FROM {표} WHERE {칸} = :uid", 지운수, 표, uid=uid)
 
@@ -125,6 +137,8 @@ def 회원지우기(db: Session, user: User) -> dict:
     #  끝날 때 본다(PostgreSQL·SQLite 둘 다).
     _지우기(db, "DELETE FROM stock_comments WHERE id IN :c", 지운수, "stock_comments", c=댓글목록)
     _지우기(db, "DELETE FROM stock_posts WHERE id IN :p", 지운수, "stock_posts", p=내글)
+    _좋아요수_다시(db, "stock_posts", "stock_post_likes", "post_id", 좋아한글)
+    _좋아요수_다시(db, "stock_comments", "stock_comment_likes", "comment_id", 좋아한댓글)
 
     # ── 5. 관심목록 종목 ──
     #: watchlist_items 에는 user_id 가 **없다.** 내 관심목록을 거쳐 찾는다
@@ -148,8 +162,7 @@ def 회원지우기(db: Session, user: User) -> dict:
 
 def 메모리에서_버리기(uid: int) -> None:
     """서버가 잠깐 들고 있는 목록과 프로필 사진 — 지운 사람의 것이 몇 분 더 보이지 않게. commit 한 **뒤에** 부른다."""
-    cache.delete(f"avatar:{uid}")
-    cache.delete_pattern("feed:")
+    community_cache.사람_비우기(uid)
 
 
 def 가린아이디(아이디: str) -> str:

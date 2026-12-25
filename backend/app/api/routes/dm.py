@@ -33,11 +33,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.routes.community._common import _사진주소, display_name, limiter
+from app.api.routes.community.blocks import 막혔나, 사이_정리
+from app.api.routes.community.reports import 신고_넣기
 from app.api.routes.community.schemas import ReportIn
 from app.core.deps import require_community_active, require_user
 from app.db.database import get_db
@@ -84,14 +86,6 @@ def _읽음적기(t: DmThread, uid: int, 번호: int) -> None:
         t.b_read_id = max(t.b_read_id or 0, 번호)
 
 
-def 막혔나(db: Session, 가: int, 나: int) -> bool:
-    """둘 사이에 차단이 있나 — 어느 쪽이 막았든"""
-    return db.query(UserBlock.id).filter(or_(
-        and_(UserBlock.blocker_id == 가, UserBlock.blocked_id == 나),
-        and_(UserBlock.blocker_id == 나, UserBlock.blocked_id == 가),
-    )).first() is not None
-
-
 def _내가막았나(db: Session, 나: int, 상대: int) -> bool:
     return db.query(UserBlock.id).filter(UserBlock.blocker_id == 나, UserBlock.blocked_id == 상대).first() is not None
 
@@ -116,7 +110,7 @@ def _사람(u: Optional[User], p: Optional[UserProfile]) -> dict:
     return {
         "id": u.id if u else None,
         "name": display_name(u, p),
-        "username": u.username if u else None,
+        "username": display_name(u, p),      # 예전 화면이 보는 칸 — 로그인에 쓰는 아이디는 보내지 않는다
         "avatar_url": _사진주소(p) if p else None,
         "avatar_color": (p.avatar_color if p else 0) or 0,
         "active": _살아있나(u),
@@ -424,15 +418,14 @@ def report_message(
     current: User = Depends(require_user),
 ):
     """받은 메시지 신고 — 신고하면 관리자가 그 메시지를 본다(대화의 다른 메시지는 안 본다)"""
-    m = db.query(DmMessage).filter(DmMessage.id == message_id).first()
+    m = db.query(DmMessage).filter(DmMessage.id == message_id).with_for_update(key_share=True).first()
     t = db.query(DmThread).filter(DmThread.id == m.thread_id).first() if m else None
     if not m or not t or current.id not in (t.user_a_id, t.user_b_id):
         raise HTTPException(404, "메시지를 찾을 수 없어요")
     if m.sender_id == current.id:
         raise HTTPException(400, "내 메시지는 신고할 수 없어요")
-    if db.query(Report.id).filter(Report.reporter_id == current.id, Report.message_id == m.id).first():
+    if not 신고_넣기(db, Report.message_id, m.id, current.id, body.reason):
         raise HTTPException(409, "이미 신고한 메시지예요")
-    db.add(Report(reporter_id=current.id, message_id=m.id, reason=body.reason))
     db.commit()
     return {"message": "신고가 접수되었어요"}
 
@@ -461,12 +454,15 @@ def block_user(
         raise HTTPException(400, "자기 자신은 차단할 수 없어요")
     if not db.query(User.id).filter(User.id == user_id).first():
         raise HTTPException(404, "사용자를 찾을 수 없어요")
-    if not _내가막았나(db, current.id, user_id):
-        db.add(UserBlock(blocker_id=current.id, blocked_id=user_id))
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()                 # 두 번 눌렀다 — 이미 막혀 있다
+    try:
+        # 두 번 눌러 이미 막혀 있으면 아무 일도 없다. 서로의 팔로우와 그 사람이 남긴 알림도 같이 치운다
+        db.execute(text("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (:me, :you) ON CONFLICT DO NOTHING"),
+                   {"me": current.id, "you": user_id})
+        사이_정리(db, current.id, user_id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()                     # 누르는 사이에 상대가 떠났다
+        raise HTTPException(404, "사용자를 찾을 수 없어요") from None
     return {"blocked": True}
 
 

@@ -90,6 +90,7 @@ SELF_PING_SEC=0
 |---|---|---|
 | `DB_POOL_SIZE` · `DB_MAX_OVERFLOW` | 5 · 5 | 연결 수 |
 | `DB_POOL_TIMEOUT` | 10초 | 연결을 기다리는 한도 |
+| `DB_IDLE_PING_SEC` | 30초 | 이만큼 넘게 논 연결은 쓰기 전에 살아 있나 확인합니다. 끊겼으면 새로 잇습니다 |
 
 ### 뒤에서 도는 일
 

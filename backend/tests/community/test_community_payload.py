@@ -16,11 +16,11 @@ from app.api.routes.community.schemas import PostCreate, PostUpdate, ProfileUpda
 
 C = 한몸("app.api.routes.community")
 
-작은사진 = "data:image/jpeg;base64," + "A" * 200_000     # 화면이 실제로 만드는 크기
+작은사진 = "data:image/jpeg;base64,/9j/" + "A" * 200_000     # 화면이 실제로 만드는 크기(앞 넉 자가 JPEG 표시다)
 # 상한이 터무니없이 커지면 아래에서 그 크기만큼 문자열을 만들다 테스트가 멈춘다.
 # 상한 자체가 의미 있는 범위인지 먼저 확인하고 그 안에서만 큰 값을 만든다
 _상한_최대 = 4_000_000
-큰사진 = "data:image/jpeg;base64," + "A" * (min(_IMAGE_MAX_CHARS, _상한_최대) + 1)
+큰사진 = "data:image/jpeg;base64,/9j/" + "A" * (min(_IMAGE_MAX_CHARS, _상한_최대) + 1)
 
 
 class Test첨부_이미지_크기:
@@ -46,13 +46,15 @@ class Test첨부_이미지_크기:
 
     @pytest.mark.parametrize("모델, 필드", [
         (PostCreate,    "image"),
+        (PostCreate,    "images"),
         (PostUpdate,    "image"),
+        (PostUpdate,    "images"),
         (ProfileUpdate, "avatar_url"),
     ])
     def test_스키마_단계에서도_걸린다(self, 모델, 필드):
         # 검증 함수까지 가기 전에 막아야 거대한 본문을 파싱하지 않는다
         with pytest.raises(ValidationError):
-            모델(**{"body": "x", 필드: 큰사진})
+            모델(**{"body": "x", 필드: [큰사진] if 필드 == "images" else 큰사진})
 
     def test_글과_프로필이_같은_상한을_쓴다(self):
         # 예전에는 프로필 사진에만 상한이 있었다
@@ -77,30 +79,12 @@ class Test좋아요_조회:
         assert "selectinload(StockPost.likes)" not in 전체
         assert "selectinload(StockComment.likes)" not in 전체
 
-    # 피드는 공통 부분을 캐시하면서 좋아요 조회가 _개인화 로 한 겹 내려갔다.
-    # 성질은 그대로 — 여전히 좁은 헬퍼로만 묻는다 — 이므로 위임을 따라간다.
-    # (_개인화 는 '내가 눌렀나' 에 숫자를 같이 실어 묻는다 — _숫자와_내좋아요)
-    @pytest.mark.parametrize("함수명, 헬퍼, 경유", [
-        ("get_feed",       "_숫자와_내좋아요",   "_개인화"),
-        ("list_posts",     "_liked_post_ids",    None),
-        ("get_post",       "_liked_post_ids",    None),
-        ("list_comments",  "_liked_comment_ids", None),
-    ])
-    def test_내가_누른_것만_조회한다(self, 함수명, 헬퍼, 경유):
-        본문 = inspect.getsource(getattr(C, 함수명))
-        if 헬퍼 in 본문:
-            return
-        assert 경유 and 경유 in 본문, f"{함수명} 이 좋아요를 좁은 헬퍼로 묻지 않는다"
-        assert 헬퍼 in inspect.getsource(getattr(C, 경유)), (
-            f"{함수명} → {경유} 로 넘겼는데 {경유} 도 {헬퍼} 를 쓰지 않는다")
-
-    def test_비로그인은_질의조차_하지_않는다(self):
+    def test_손님과_빈_목록은_질의조차_하지_않는다(self):
         class _NoQuery:
-            def query(self, *a, **k): raise AssertionError("비로그인인데 좋아요를 조회했다")
-        assert C._liked_post_ids(_NoQuery(), None, [1, 2, 3]) == set()
-        assert C._liked_comment_ids(_NoQuery(), None, [1, 2, 3]) == set()
-
-    def test_대상이_없으면_질의하지_않는다(self):
-        class _NoQuery:
-            def query(self, *a, **k): raise AssertionError("빈 목록인데 조회했다")
-        assert C._liked_post_ids(_NoQuery(), 1, []) == set()
+            def query(self, *a, **k): raise AssertionError("물을 것이 없는데 물었다")
+        공통 = {"items": [{"id": 1, "user_id": 2, "poll": None}]}
+        assert C._개인화(_NoQuery(), None, 공통) is 공통
+        assert C._개인화(_NoQuery(), 7, {"items": []}) == {"items": []}
+        assert C._숫자와_내것(_NoQuery(), 7, []) == {}
+        assert C._투표집계(_NoQuery(), 7, []) == ({}, {})
+        assert C._덧칠(_NoQuery(), None, 1, [{"id": 1}]) == [{"id": 1}] and C._덧칠(_NoQuery(), 7, 1, []) == []

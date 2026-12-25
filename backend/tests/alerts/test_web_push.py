@@ -298,11 +298,23 @@ class Test내용:
         assert c["title"] == "개미왕님이 회원님의 글에 댓글을 남겼습니다"
         assert (c["body"], c["url"]) == ("좋은 글이네요", "/post/7")
 
-    def test_팔로우는_그_사람_프로필로_별명이_없으면_아이디(self, 메모리DB):
+    def test_팔로우는_그_사람_프로필로_별명이_없으면_번호로(self, 메모리DB):
         받는이, 보낸이 = _사람(메모리DB, "받는이"), _사람(메모리DB, "ant99")
         n = self._알림(메모리DB, user_id=받는이, actor_id=보낸이, kind="follow")
         c = P.알림_내용(메모리DB(), n)
-        assert c["title"] == "ant99님이 회원님을 팔로우했습니다" and c["url"] == f"/profile/{보낸이}"
+        assert c["title"] == f"투자자 {보낸이}님이 회원님을 팔로우했습니다" and c["url"] == f"/profile/{보낸이}"
+
+    def test_좋아요는_같은_글끼리_한_줄로(self, 메모리DB):
+        """휴대폰은 꼬리표(tag)가 같으면 앞의 알림을 새것으로 바꾼다 — 좋아요 서른 개에 알림 서른 줄이 안 쌓인다."""
+        받는이 = _사람(메모리DB, "받는이")
+        누른이들 = [_사람(메모리DB, f"p{i}", 별명=f"사람{i}") for i in range(3)]
+        꼬리들 = []
+        for i, 누른이 in enumerate(누른이들):
+            n = self._알림(메모리DB, user_id=받는이, actor_id=누른이, kind="post_like", post_id=7)
+            c = P.알림_내용(메모리DB(), n)
+            꼬리들.append(c["tag"])
+            assert c["title"] == f"사람{i}님" + (f" 외 {i}명이" if i else "이") + " 회원님의 글을 좋아합니다"
+        assert set(꼬리들) == {"post_like-7"}
 
     def test_글이_없는_알림은_알림_목록으로(self, 메모리DB):
         받는이 = _사람(메모리DB, "받는이")
@@ -672,7 +684,7 @@ class Test메시지:
         }
         assert 받은[0].headers["TTL"] == str(24 * 3600) and 받은[0].headers["Urgency"] == "normal"
 
-    def test_별명이_없으면_아이디로_긴_글은_100자까지(self, 메모리DB, 푸시서버, 바로):
+    def test_별명이_없으면_번호로_긴_글은_100자까지(self, 메모리DB, 푸시서버, 바로):
         받은, _ = 푸시서버
         보낸이, 받는이 = _사람(메모리DB, "plainid"), _사람(메모리DB, "recv2")
         d = 기기()
@@ -680,7 +692,7 @@ class Test메시지:
         _, 번호 = self._방과_메시지(메모리DB, 보낸이, 받는이, 글="가" * 150)
         P.메시지_알리기(번호)
         내용 = json.loads(d.풀기(받은[0].content))
-        assert 내용["title"] == "plainid님의 메시지" and 내용["body"] == "가" * 100
+        assert 내용["title"] == f"투자자 {보낸이}님의 메시지" and 내용["body"] == "가" * 100
 
     def test_메시지_알림을_끈_사람에게는_안_보낸다(self, 메모리DB, 푸시서버, 바로):
         받은, _ = 푸시서버

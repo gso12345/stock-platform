@@ -20,6 +20,7 @@ import os
 os.environ["MEMORY_LIMIT_MB"] = "16384"
 
 import pytest
+from community_lab import _빈DB, 마당DB, 마당, 왕복  # noqa: F401 — 커뮤니티를 눌러 보는 시험들이 받아 쓰는 준비물
 from helpers import 한몸
 
 #: 아래 두 가지는 monkeypatch 를 빌리지 않고 직접 바꾸고 되돌린다. 모든
@@ -162,6 +163,24 @@ def _알림쉼_비우기() -> None:
     쉼 = getattr(S, "_알림시세_쉼", None) if S else None
     if 쉼 is not None:
         쉼.clear()
+
+
+@pytest.fixture(autouse=True)
+def _커뮤니티_비우기():
+    """커뮤니티가 서버에 들고 있는 것(피드·댓글·사진, 조회수, 로그인한 사람)을 검사마다 새로 시작한다. 검사마다 빈 DB 를
+    새로 만들어도 글 번호와 회원 번호는 1부터라, 앞 검사의 1번 글이 뒤 검사에 나온다. 뒤로 넘기는 일(알림 쌓기)도 끈다"""
+    _커뮤니티_치우기()
+    yield
+    _커뮤니티_치우기()
+
+
+def _커뮤니티_치우기() -> None:
+    import sys
+    for 이름, 일 in (("app.core.after_answer", "끄기"), ("app.core.community_cache", "비우기"),
+                    ("app.api.routes.community.views", "비우기"), ("app.core.user_memory", "잊기")):
+        모듈 = sys.modules.get(이름)
+        if 모듈 is not None:
+            getattr(모듈, 일)()
 
 
 @pytest.fixture(autouse=True)

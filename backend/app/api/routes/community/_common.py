@@ -1,12 +1,15 @@
 """커뮤니티의 여러 조각이 같이 쓰는 것 — 횟수 제한, 보이는 글의 조건, 프로필 이름·사진 주소, 사진 검사."""
+import base64
 import logging
 from typing import Optional
 
 from fastapi import HTTPException, Request
 from slowapi import Limiter
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.cache import cache
+from app.core import community_cache
+from app.core.names import 보이는이름
 from app.core.rate_limit_key import 제한열쇠
 from app.core.security import decode_token
 from app.models.community import StockComment, StockPost, UserProfile
@@ -20,10 +23,7 @@ def 피드캐시_비우기() -> None:
     페이지·정렬·시장·검색어마다 칸이 따로 있어서 한 글이 바뀌면 어느 칸에
     들어 있는지 알 수 없다. 전부 버리는 편이 맞다 — 다시 채우는 값이
     묵은 목록을 보여주는 것보다 싸다."""
-    try:
-        cache.delete_pattern("feed:")
-    except Exception:
-        log.exception("피드 캐시 비우기 실패")
+    community_cache.목록_비우기()
 
 
 def _account_key(request: Request) -> str:
@@ -100,28 +100,37 @@ def _validate_uploaded_image(value: str, field: str = "이미지") -> str:
     if not value.startswith("data:"):
         raise HTTPException(422, f"{field}는 파일 첨부만 가능합니다")
     mime = value[5:].split(";")[0]
-    if mime not in _SAFE_AVATAR_TYPES:
+    if mime not in _SAFE_AVATAR_TYPES or not _사진머리_맞나(mime, value):
         raise HTTPException(422, "지원하지 않는 이미지 형식입니다 (JPEG, PNG, GIF, WebP만 허용)")
     return value
 
 
-# ── 프로필 헬퍼 ───────────────────────────────────────────────
-def get_profile(db: Session, user_id: int) -> Optional[UserProfile]:
+#: 형식마다 파일 맨 앞에 적힌 표시
+_사진머리 = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",),
+             "image/gif": (b"GIF87a", b"GIF89a"), "image/webp": (b"RIFF",)}
+
+
+def _사진머리_맞나(mime: str, value: str) -> bool:
+    """적어 보낸 형식과 실제 내용이 맞나 — 맨 앞 몇 글자만 풀어 본다."""
     try:
-        p = db.query(UserProfile).filter(UserProfile.user_id == user_id).first()
-        if not p:
-            p = UserProfile(user_id=user_id)
-            db.add(p)
-            db.flush()
-        return p
+        앞 = base64.b64decode(value.partition(",")[2][:32], validate=True)
     except Exception:
-        try:
-            db.rollback()
-        except Exception:
-            pass
-        return None
+        return False
+    return 앞.startswith(_사진머리[mime]) and (mime != "image/webp" or 앞[8:12] == b"WEBP")
+
+
+# ── 프로필 헬퍼 ───────────────────────────────────────────────
+def get_profile(db: Session, user_id: int) -> UserProfile:
+    """프로필을 고치려고 꺼낸다 — 없으면 만든다. 읽기만 할 때는 쓰지 않는다(읽는 요청이 DB 에 쓰게 된다)."""
+    찾기 = db.query(UserProfile).filter(UserProfile.user_id == user_id)
+    p = 찾기.first()
+    if p is None:
+        # 처음 저장을 두 번 누르면 둘 다 '없다' 고 본다. 먼저 넣은 쪽의 줄을 같이 쓴다
+        db.execute(text("INSERT INTO user_profiles (user_id, avatar_color) VALUES (:u, 0) ON CONFLICT DO NOTHING"),
+                   {"u": user_id})
+        p = 찾기.first()
+    return p
 
 def display_name(user, profile: Optional[UserProfile]) -> str:
-    if profile and profile.nickname:
-        return profile.nickname
-    return user.username if user else "알 수 없음"
+    """다른 사람에게 보이는 이름 — 별명이 없으면 '투자자 12'(core/names)."""
+    return 보이는이름(user.id if user else None, profile.nickname if profile else None)

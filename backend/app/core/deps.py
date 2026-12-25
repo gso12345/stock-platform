@@ -1,10 +1,14 @@
 """라우트가 쓰는 '누구인가' — 로그인한 사람(없으면 None), 로그인 필수, 커뮤니티 이용 정지 확인."""
+import time
+
 from fastapi import Depends, HTTPException, status
+from fastapi.requests import HTTPConnection
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core import user_memory
 from app.core.security import decode_token
-from app.db.database import get_db
+from app.db.database import get_db, 읽기만하는길인가
 from app.models.user import User
 
 bearer = HTTPBearer(auto_error=False)
@@ -13,6 +17,7 @@ bearer = HTTPBearer(auto_error=False)
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
     db: Session = Depends(get_db),
+    conn: HTTPConnection = None,
 ) -> User | None:
     """토큰이 없으면 None(비로그인), 토큰이 있는데 못 쓰면 401.
 
@@ -28,7 +33,9 @@ def get_current_user(
     보낸다. 다시 로그인하면 데이터가 그대로 보인다.
 
     토큰이 아예 없는 경우는 401 이 아니다 — 비로그인 미리보기가 정상
-    동작이기 때문이다."""
+    동작이기 때문이다.
+
+    읽기만 하는 길에서는 잠깐 들고 있는 사람을 쓴다(core/user_memory). 아래 확인은 똑같이 한다."""
     if not credentials:
         return None
 
@@ -46,9 +53,17 @@ def get_current_user(
     if not user_id:
         raise _만료됨()
     try:
-        user = db.query(User).filter(User.id == int(user_id)).first()
+        번호 = int(user_id)
     except (ValueError, TypeError):
         raise _만료됨()
+    읽기만하나 = 읽기만하는길인가(conn)
+    user = user_memory.꺼내기(번호) if 읽기만하나 else None
+    if user is None:
+        읽기시작 = time.monotonic()
+        user = db.query(User).filter(User.id == 번호).first()
+        if 읽기만하나 and user is not None:
+            db.expunge(user)            # 이 요청의 세션이 닫힌 뒤에도 쓸 수 있게 떼어 둔다
+            user_memory.담기(user, 읽기시작)
     if not user:
         # 토큰은 멀쩡한데 그 사용자가 없다 — 지워졌거나 DB 가 바뀐 경우
         raise _만료됨()

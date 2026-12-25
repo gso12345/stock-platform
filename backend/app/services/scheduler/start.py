@@ -19,6 +19,11 @@ def start_background_tasks(app=None):
     그래서 지수·환율을 제외한 모든 주기 갱신(종목 시세 포함)이 한 번도
     돌지 않았고, 시세는 처음 조회된 값에 그대로 멈춰 있었다.
     오류 없이 조용히 죽는 종류라 겉보기에는 정상으로 보였다."""
+    # 답을 먼저 보내고 뒤에서 할 일(알림 쌓기 · 피드 첫 쪽 미리 만들기)의 일꾼
+    from app.api.routes.community.feed import 첫쪽_데우기
+    from app.core import after_answer, community_cache
+    after_answer.켜기()
+    community_cache.데우기_정하기(첫쪽_데우기)
     _spawn(run_startup_prefetch(), "startup-prefetch")
     _spawn(periodic_refresh(), "periodic-refresh")
     _spawn(refresh_watched_loop(), "watched-prices")

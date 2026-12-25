@@ -20,8 +20,9 @@ import inspect
 import pytest
 from helpers import 한몸
 
-C = 한몸("app.api.routes.community")
+from app.core.cache import cache
 
+C = 한몸("app.api.routes.community")
 
 
 class Test사본에_담기는_것:
@@ -90,41 +91,30 @@ class Test저장된_글에서_뽑기:
 
 
 class Test와일드카드가_새지_않는다:
-    """LIKE 는 % 와 _ 를 와일드카드로 읽는다. 검색어에 그대로 두면 '%' 한
-    글자로 전체가 걸리고, '_' 는 아무 한 글자와 맞는다."""
+    """LIKE 는 % 와 _ 를 와일드카드로 읽는다. 검색어에 그대로 두면 '%' 한 글자로 전체가 걸리고, '_' 는 아무 한 글자와
+    맞는다. 이스케이프 문자의 기본값은 DB 마다 달라서 질의에 적어 둔다."""
 
-    def test_이스케이프한다(self):
-        본문 = inspect.getsource(C.get_feed)
-        assert 'replace("%"' in 본문, "% 를 그대로 넘기고 있다"
-        assert 'replace("_"' in 본문, "_ 를 그대로 넘기고 있다"
-
-    def test_escape_문자를_명시한다(self):
-        """이스케이프 문자의 기본값은 DB 마다 다르다. 안 적으면 어떤 DB 에서는
-        역슬래시가 그냥 글자로 읽혀 이스케이프가 통째로 무의미해진다."""
-        assert 'escape=' in inspect.getsource(C.get_feed)
-
-    def test_역슬래시를_먼저_처리한다(self):
-        """% 를 \\% 로 바꾼 뒤 역슬래시를 이스케이프하면, 방금 넣은 역슬래시가
-        또 이스케이프돼 패턴이 깨진다. 순서가 있다."""
-        본문 = inspect.getsource(C.get_feed)
-        i역슬래시 = 본문.index('replace("\\\\"')
-        i퍼센트 = 본문.index('replace("%"')
-        assert i역슬래시 < i퍼센트, "역슬래시를 나중에 처리하고 있다"
+    @pytest.mark.parametrize("검색어, 나올것", [
+        ("%", ["수익률 100%"]), ("_", ["a_b"]), ("\\", ["역\\슬래시"]), ("a_b", ["a_b"]), ("100%", ["수익률 100%"]),
+        ("%%%", []), ("a_b%c", []), ("\\%", []),
+    ])
+    def test_친_글자_그대로만_찾는다(self, 마당, 검색어, 나올것):
+        가 = 마당.사람()
+        for 제목 in ("수익률 100%", "a_b", "axb", "역\\슬래시"):
+            가.글쓰기(title=제목)
+        assert [g["title"] for g in 마당.손님.피드(q=검색어)] == 나올것
 
 
 class Test쓸_때_채운다:
-    def test_새_글이_사본을_채운다(self):
-        """여기가 비면 방금 쓴 글만 검색에 안 걸린다 — 제일 알아채기
-        어려운 종류의 구멍이다."""
-        본문 = inspect.getsource(C.create_post)
-        assert "search_text" in 본문
-        assert "검색문장(" in 본문
-
-    def test_고친_글도_사본을_다시_쓴다(self):
-        """제목을 고쳐 놓고 옛 제목으로 검색되면 더 이상하다."""
-        본문 = inspect.getsource(C.update_post)
-        assert "search_text = :search_text" in 본문
-        assert "검색문장(" in 본문
+    def test_새_글과_고친_글(self, 마당):
+        """사본이 비면 방금 쓴 글만 검색에 안 걸린다 — 제일 알아채기 어려운 종류의 구멍이다. 고친 글이 옛 제목으로
+        검색되면 더 이상하다."""
+        가 = 마당.사람()
+        글 = 가.글쓰기(종목="AAPL", 시장="US", title="아이폰 이야기", tags=[{"symbol": "005930", "market": "KR", "name": "삼성전자"}])
+        for 검색어 in ("아이폰", "aapl", "AAPL", "삼성전자", "005930"):
+            assert 마당.손님.피드글들(q=검색어) == [글["id"]], 검색어
+        가.고치기({**글, "title": "맥북 이야기"}, tags=글["tags"])
+        assert 마당.손님.피드(q="아이폰") == [] and 마당.손님.피드글들(q="맥북") == [글["id"]] == 마당.손님.피드글들(q="삼성전자")
 
 
 class Test옛_글_채워넣기:
@@ -189,34 +179,25 @@ class Test옛_글_채워넣기:
 
 
 class Test질의:
-    def test_검색어를_받는다(self):
-        assert "q" in inspect.signature(C.get_feed).parameters
+    def test_공백만_친_것은_검색이_아니다(self, 마당):
+        """스페이스 하나로 전체 글이 '검색 결과'가 되면 빈 화면 안내도 엉뚱해진다."""
+        마당.사람().글쓰기()
+        assert len(마당.손님.피드(q="   ")) == 1
+        assert [k["key"] for k in cache.keys_with_ttl() if k["key"].startswith("feed:")] == ["feed:latest:ALL:1:20:"]
 
-    def test_검색어_길이를_막는다(self):
+    def test_검색한_것이_다른_화면에_안_섞인다(self, 마당):
+        가 = 마당.사람()
+        가.글쓰기(title="삼성"); 가.글쓰기(title="애플")
+        for _ in range(2):                                    # 두 번째는 서버가 들고 있던 것
+            assert [g["title"] for g in 마당.손님.피드(q="삼성")] == ["삼성"]
+            assert [g["title"] for g in 마당.손님.피드(q="애플")] == ["애플"]
+            assert len(마당.손님.피드()) == 2
+
+    def test_검색어_길이를_막는다(self, 마당):
         """길수록 캐시 칸만 늘고 LIKE 도 느려진다."""
-        본문 = inspect.getsource(C.get_feed)
-        assert "_SEARCH_Q_MAX" in 본문
         assert C._SEARCH_Q_MAX <= 100
-
-    def test_캐시가_검색어별로_갈린다(self):
-        """검색어를 캐시 키에 안 넣으면, 한 번 검색한 결과가 그 다음
-        검색·심지어 검색 안 한 피드에까지 그대로 나온다."""
-        본문 = inspect.getsource(C.get_feed)
-        i = 본문.index("캐시키 = ")
-        assert "검색어" in 본문[i:i + 300], "캐시 키에 검색어가 없다"
-
-    def test_공백만_친_것은_검색이_아니다(self):
-        """스페이스 하나로 전체 글이 '검색 결과'가 되면 빈 화면 안내도
-        엉뚱해진다."""
-        본문 = inspect.getsource(C.get_feed)
-        assert ".strip()" in 본문
-
-    def test_대소문자를_맞춘다(self):
-        """사본은 소문자로 저장된다. 검색어를 안 내리면 AAPL 로는
-        아무것도 안 나온다."""
-        본문 = inspect.getsource(C.get_feed)
-        i = 본문.index("검색어 = ")
-        assert ".lower()" in 본문[i:i + 120]
+        마당.손님.받기("/feed", q="가" * C._SEARCH_Q_MAX)
+        마당.손님.받기("/feed", 422, q="가" * (C._SEARCH_Q_MAX + 1))
 
 
 @pytest.fixture
@@ -257,28 +238,3 @@ def 임시DB(tmp_path):
         yield db, 만들기, 다시읽기
     finally:
         db.close()
-
-
-@pytest.fixture
-def 앱():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-    return TestClient(app)
-
-
-class Test실제로_불러본다:
-    def test_검색어를_붙여도_200_이다(self, 앱):
-        with 앱 as c:
-            assert c.get("/api/v1/community/feed", params={"q": "삼성"}).status_code == 200
-
-    def test_와일드카드를_넣어도_안_터진다(self, 앱):
-        with 앱 as c:
-            for 값 in ("%", "_", "\\", "%%%", "a_b%c"):
-                r = c.get("/api/v1/community/feed", params={"q": 값})
-                assert r.status_code == 200, (값, r.text[:200])
-
-    def test_너무_긴_검색어는_거절한다(self, 앱):
-        with 앱 as c:
-            r = c.get("/api/v1/community/feed", params={"q": "가" * 500})
-            assert r.status_code == 422

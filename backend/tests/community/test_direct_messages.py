@@ -183,7 +183,7 @@ def test_방에는_상대와_보낼_수_있는지가_실려_온다(client, 사�
     방 = _열기(client, 사람들["나"], 사람들["가"])
     d = _방(client, 사람들["나"], 방)
     assert d["other"]["id"] == 사람들["가"] and d["other"]["name"] == "개미왕"
-    assert d["other"]["username"] == "dm_ga_x" and d["other"]["active"] is True
+    assert d["other"]["username"] == "개미왕" and d["other"]["active"] is True, "아이디는 남에게 안 보인다"
     assert d["can_send"] is True and d["i_blocked"] is False
     assert d["my_read_id"] == 0 and d["other_read_id"] == 0
 
@@ -202,9 +202,9 @@ def test_팔로워_팔로잉_목록에_사진_주소가_실린다(client, 사람
         목록 = client.get(API + 주소).json()
         assert [p["user_id"] for p in 목록] == [가] and 목록[0]["nickname"] == "개미왕"
         assert 목록[0]["avatar_url"].startswith(f"/community/users/{가}/avatar?v="), 목록
-    # 프로필 줄이 없는 사람(나) — 사진도 이름도 비어 온다
+    # 프로필 줄이 없는 사람(나) — 사진도 별명도 비어 오고, 부르는 이름은 번호로
     assert client.get(API + f"/users/{가}/followers").json() == [
-        {"user_id": 나, "username": "dm_na_x", "nickname": None, "avatar_color": 0, "avatar_url": None}]
+        {"user_id": 나, "username": f"투자자 {나}", "nickname": None, "avatar_color": 0, "avatar_url": None}]
 
 
 # ── 메시지 ────────────────────────────────────────────────────
@@ -485,7 +485,7 @@ def test_차단하면_어느_쪽에서도_못_보낸다(client, 사람들):
 
     assert client.post(API + f"/users/{나}/block", headers=_토큰(가)).status_code == 200, "두 번 눌러도"
     막은 = client.get(API + "/blocks", headers=_토큰(가)).json()["items"]
-    assert [b["id"] for b in 막은] == [나] and 막은[0]["name"] == "dm_na_x" and 막은[0]["blocked_at"]
+    assert [b["id"] for b in 막은] == [나] and 막은[0]["name"] == f"투자자 {나}" and 막은[0]["blocked_at"]
     assert client.get(API + "/blocks", headers=_토큰(나)).json()["items"] == []
 
     assert client.delete(API + f"/users/{나}/block", headers=_토큰(가)).json() == {"blocked": False}

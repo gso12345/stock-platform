@@ -91,6 +91,7 @@ pandas·numpy·yfinance·feedparser 는 `from app.core.lazy_modules import np, p
 
 - 시험은 `backend/stockplatform.db` 를 씁니다. `.env` 에 운영 DB 주소를 적은 채로 돌리지 마세요.
 - `tests/conftest.py` 가 시험마다 캐시·요청 제한·쉬는 표시를 지웁니다.
+- 커뮤니티 시험은 `tests/community_lab.py` 의 `마당` 을 받아 씁니다. 시험마다 빈 DB를 따로 만들고, 여러 사람이 실제로 API를 눌러 봅니다. PostgreSQL에서 돌려 보려면 이름이 `lab` 으로 끝나는 DB를 만들어 `LAB_DATABASE_URL` 에 적습니다.
 - 폴더로 나눈 것을 시험할 때는 `tests/helpers.py` 의 `한몸("app.services.ipo_service")` 으로 바꿔 끼웁니다. 그 이름을 가진 조각 모두에 끼워 줍니다.
 - 소스 글을 직접 보는 시험이 있습니다(예: "라우터에서 스레드풀을 만들지 않는다"). 파일을 옮기면 같이 고칩니다.
 - 서버와 화면이 같은 값을 쓰는지 보는 서버 시험은 `tests/helpers.py` 의 `화면글("constants/community.ts")` 로 화면 파일을 읽습니다. 파일이 없으면 건너뛰지 않고 실패합니다.

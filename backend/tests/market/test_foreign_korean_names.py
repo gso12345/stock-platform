@@ -194,7 +194,7 @@ def test_담아_둔_영문_이름도_읽을_때_한글로(네이버):
            side="buy", shares=1.0, price=30.0, fx=None, fee=0, avg_cost=None, avg_fx=None, realized=None,
            trade_date=None, note=None)
     assert portfolio._매매줄(t)["name"] == "크래프트 하인즈"
-    assert community._enrich_tags([{"symbol": "KHC", "market": "US", "name": "Kraft Heinz"},
+    assert community._이름붙이기([{"symbol": "KHC", "market": "US", "name": "Kraft Heinz"},
                                    {"symbol": "ZZZQ", "market": "ETF", "name": "Zzq"}]) == [
         {"symbol": "KHC", "market": "US", "name": "크래프트 하인즈"}, {"symbol": "ZZZQ", "market": "ETF", "name": "Zzq"}]
     인기 = admin._인기종목_집계([("KHC", "US", "Kraft Heinz Co", 1), ("KHC", "US", "Kraft Heinz Co", 2)])

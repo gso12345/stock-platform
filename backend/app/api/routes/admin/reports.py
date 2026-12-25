@@ -4,6 +4,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, selectinload
 
+from app.core import community_cache
 from app.db.database import get_db
 from app.models.user import User
 
@@ -119,6 +120,8 @@ def list_reports(
             "status":             r.status,
             #: 처리할 때 무엇을 했나 — 화면이 '처리 취소' 확인 문구를 고른다
             "action":             _처리한것(db, r) if r.status != "pending" else None,
+            #: 신고가 모여 저절로 가려진 것의 신고 — '기각' 하면 다시 보인다
+            "auto_hidden":        r.status == "pending" and r.action == "auto",
             "created_at":         r.created_at.isoformat() if r.created_at else None,
         })
     return {"total": total, "items": result}
@@ -144,7 +147,9 @@ def blind_content(report_id: int, db: Session = Depends(get_db), current: User =
         msg.is_blinded = True
     report.status = "resolved"
     report.action = "blind"
+    저절로표시_떼기(db, report.post_id, report.comment_id)
     db.commit()
+    _대상_비우기(db, report)
     관리기록(db, current, "report.blind", "report", report_id, _대상글(report))
     return {"message": "블라인드 처리 완료", "report_id": report_id}
 
@@ -169,22 +174,32 @@ def unblind_content(report_id: int, db: Session = Depends(get_db), current: User
         msg.is_blinded = False
     report.status = "dismissed"
     report.action = "dismiss"
+    남은신고_닫기(db, report.post_id, report.comment_id)
     db.commit()
+    _대상_비우기(db, report)
     관리기록(db, current, "report.unblind", "report", report_id, _대상글(report))
     return {"message": "블라인드 복구 완료", "report_id": report_id}
 
 
 @router.patch("/reports/{report_id}/dismiss")
 def dismiss_report(report_id: int, db: Session = Depends(get_db), current: User = Depends(require_admin)):
-    """신고 기각"""
-    from app.models.community import Report
+    """신고 기각. 신고가 모여 저절로 가려진 것이면 다시 보이게 하고, 같은 대상에 남은 신고도 같이 닫는다."""
+    from app.models.community import Report, StockComment, StockPost
     report = db.query(Report).filter(Report.id == report_id).first()
     if not report:
         raise HTTPException(404, "신고를 찾을 수 없습니다")
+    저절로가려짐 = report.status == "pending" and report.action == "auto"
+    if 저절로가려짐:
+        for 모델, 번호 in ((StockPost, report.post_id), (StockComment, report.comment_id)):
+            if 번호:
+                db.query(모델).filter(모델.id == 번호).update({모델.is_blinded: False}, synchronize_session=False)
+        남은신고_닫기(db, report.post_id, report.comment_id)
     report.status = "dismissed"
     report.action = "dismiss"
     db.commit()
-    관리기록(db, current, "report.dismiss", "report", report_id)
+    if 저절로가려짐:
+        _대상_비우기(db, report)
+    관리기록(db, current, "report.dismiss", "report", report_id, "저절로 가려진 것을 다시 보이게" if 저절로가려짐 else "")
     return {"message": "신고 기각 완료", "report_id": report_id}
 
 
@@ -210,8 +225,39 @@ def delete_reported_content(report_id: int, db: Session = Depends(get_db), curre
             comment.is_deleted = True
     report.status = "resolved"
     report.action = "delete"
+    저절로표시_떼기(db, report.post_id, report.comment_id)
     db.commit()
+    _대상_비우기(db, report)
     관리기록(db, current, "report.delete_content", "report", report_id, _대상글(report))
+
+
+# ── 같은 대상에 들어온 다른 신고 ──────────────────────────────
+def 남은신고_닫기(db: Session, 글: int | None, 댓글: int | None) -> None:
+    """관리자가 다시 보이게 했다 — 아직 처리 안 한 신고를 기각으로 닫는다. 남겨 두면 신고 하나만 더 들어와도 또 가려진다."""
+    _남은신고(db, 글, 댓글, {"status": "dismissed", "action": "dismiss"})
+
+
+def 저절로표시_떼기(db: Session, 글: int | None, 댓글: int | None) -> None:
+    """관리자가 직접 가리거나 지웠다 — 남은 신고를 기각해도 다시 보이지 않게 '저절로 가려짐' 표시를 뗀다."""
+    _남은신고(db, 글, 댓글, {"action": None})
+
+
+def _남은신고(db: Session, 글: int | None, 댓글: int | None, 바꿀것: dict) -> None:
+    from app.models.community import Report
+    for 칸, 번호 in ((Report.post_id, 글), (Report.comment_id, 댓글)):
+        if 번호:
+            db.query(Report).filter(칸 == 번호, Report.status == "pending").update(바꿀것, synchronize_session=False)
+
+
+def _대상_비우기(db: Session, report) -> None:
+    """가리거나 다시 보이게 한 것이 피드와 댓글에 바로 나타나게. commit 한 뒤에 부른다."""
+    from app.models.community import StockComment
+    if report.post_id:
+        community_cache.글_비우기(report.post_id)
+    if report.comment_id:
+        글 = db.query(StockComment.post_id).filter(StockComment.id == report.comment_id).scalar()
+        if 글:
+            community_cache.댓글_비우기(글)
 
 
 def _신고메시지(db: Session, report):
@@ -324,6 +370,8 @@ def reopen_report(report_id: int, db: Session = Depends(get_db), current: User =
     report.status = "pending"
     report.action = None
     db.commit()
+    if 되돌린것:
+        _대상_비우기(db, report)
     관리기록(db, current, "report.reopen", "report", report_id,
              f"취소한 처리 {한것 or '모름'} · 되돌림 {되돌린것 or '없음'}"
              + (f" · 그대로 둠 {남긴것}" if 남긴것 else ""))
