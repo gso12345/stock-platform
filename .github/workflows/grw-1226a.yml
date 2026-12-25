@@ -1,0 +1,49 @@
+name: 성장률이 튄 회사와 채권 이름 보기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/grw-1226a.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com/api/v1/screening/run"
+          def 묻기(시장, 칸="market_cap", 차례="desc", 찾기="", 앞=0):
+              q = urllib.request.Request(B, data=json.dumps({"market": 시장, "q": 찾기, "filters": {}, "limit": 100, "offset": 앞, "sort_by": 칸, "sort_order": 차례}).encode(),
+                                         headers={"User-Agent": "deploy-check", "Content-Type": "application/json"})
+              for _ in range(3):
+                  t = time.time()
+                  try:
+                      with urllib.request.urlopen(q, timeout=60) as r: j = json.loads(r.read())
+                      time.sleep(max(0.1, 1.6 - (time.time() - t)))
+                      return j.get("results") or []
+                  except urllib.error.HTTPError as e: print("@@ 다시", 칸, e.code, flush=True); time.sleep(20)
+                  except Exception as e: print("@@ 다시", 칸, type(e).__name__, flush=True); time.sleep(8)
+              return []
+          억 = lambda v: None if v is None else round(v / 1e8, 2)
+          for 시장, 큰 in (("US", 3), ("KR", 500)):
+              for 칸 in ("rev_cagr_3y", "eps_cagr_3y"):
+                  for 차례 in ("desc", "asc"):
+                      for r in 묻기(시장, 칸, 차례):
+                          if (r.get("market_cap") or 0) / 1e8 < 큰: continue
+                          if 차례 == "asc" and (r.get(칸) or 0) > -60: continue
+                          if 차례 == "desc" and (r.get(칸) or 0) < 120: continue
+                          print("@@G", 시장, 칸, 차례, r["symbol"], r["name"][:16], r.get(칸), r.get("fin_years"), "매출억", [억(v) for v in r.get("rev_hist") or []], "EPS", r.get("eps_hist"),
+                                "최근", 억(r.get("revenue")), 억(r.get("earnings")), r.get("eps"), "시총억", 억(r.get("market_cap")), r.get("fin_currency"), r.get("fin_fx"), r.get("eps_basis"), flush=True)
+          본것 = set()
+          for 말 in ("tennessee valley", "zones", "strats", "corts", "tr ctf", "capital trust", "backed", "cap i", "trust i", "채권", "선순위", "후순위", "만기", "시큐리티-백드", "abs", "senior", "due 20", "% "):
+              for r in 묻기("US", 찾기=말):
+                  if r["symbol"] in 본것: continue
+                  본것.add(r["symbol"])
+                  print("@@D", 말, "|", r["symbol"], "|", r["name"], "|", r.get("name_en"), "|", r.get("price"), 억(r.get("market_cap")), "PER", r.get("per"), flush=True)
+          for 차례 in ("asc", "desc"):
+              for r in 묻기("ETF", "per", 차례):
+                  v = r.get("per")
+                  if v is not None and (v < 6 or v > 45): print("@@E", v, r["symbol"], "|", r.get("name_en") or r["name"], "|", 억(r.get("market_cap")), flush=True)
+          print("@@끝", flush=True)
+          PY
