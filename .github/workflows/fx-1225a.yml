@@ -1,0 +1,43 @@
+name: 환율이 몇 자리까지 오나(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/fx-1225a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error, urllib.parse
+          H = {"User-Agent": "Mozilla/5.0"}
+          def 받기(u):
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=40) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(4)
+              return 답
+          돈들 = ["TWD", "EUR", "JPY", "CNY", "KRW", "GBP", "DKK", "CHF", "INR", "BRL", "CAD", "AUD", "HKD", "SEK", "NOK", "MXN", "ILS", "ZAR", "SGD", "IDR", "COP", "CLP", "ARS", "PHP", "TRY", "PEN", "KZT", "VND", "MYR", "THB", "PLN", "HUF", "NZD", "AED", "SAR", "RUB", "UAH", "NGN", "KWD"]
+          def 스파크(목록):
+              나온 = {}
+              for i in range(0, len(목록), 20):
+                  d = 받기("https://query1.finance.yahoo.com/v8/finance/spark?symbols=" + urllib.parse.quote(",".join(목록[i:i + 20])) + "&range=5d&interval=1d")
+                  if "_" in d: print("@@ spark", d, flush=True)
+                  for s, v in d.items():
+                      if isinstance(v, dict): 나온[s] = [x for x in (v.get("close") or []) if x is not None]
+                  time.sleep(1)
+              return 나온
+          앞, 뒤 = 스파크([f"{d}USD=X" for d in 돈들]), 스파크([f"USD{d}=X" for d in 돈들])
+          for d in 돈들:
+              a, b = 앞.get(f"{d}USD=X") or [], 뒤.get(f"USD{d}=X") or []
+              어긋 = round((a[-1] * b[-1] - 1) * 100, 2) if a and b else None
+              print("@@", d, "→USD", a[-3:], "USD→", b[-3:], "어긋남 %", 어긋, flush=True)
+          for s in ("KRWUSD=X", "IDRUSD=X", "JPYUSD=X"):
+              d = 받기(f"https://query1.finance.yahoo.com/v8/finance/chart/{s}?range=6y&interval=1mo")
+              r = ((d.get("chart") or {}).get("result") or [{}])[0]
+              print("@@ 달마다", s, [x for x in (((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []) if x][-4:], d.get("_"), (r.get("meta") or {}).get("priceHint"), flush=True)
+          PY
