@@ -1,0 +1,54 @@
+name: 종목 화면과 스크리닝 칸마다 견주기
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/aft-1225j.yml"]
+permissions: { contents: read }
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix: { m: [KR, US] }
+    name: ${{ matrix.m }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env: { M: "${{ matrix.m }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check", "Content-Type": "application/json"}
+          M = os.environ["M"]
+          def 받기(u, 몸=None, 회=3):
+              for i in range(회):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(B + u, data=None if 몸 is None else json.dumps(몸).encode(), headers=H), timeout=90) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e: 답 = {"_": e.code}
+                  except Exception as e: 답 = {"_": type(e).__name__}
+                  time.sleep(8)
+              return 답
+          칸 = {"per": "per", "pbr": "pbr", "eps": "eps", "forward_per": "forward_per", "forward_eps": "forward_eps", "psr": "ps_ratio", "peg": "peg_ratio",
+               "ev_ebitda": "ev_ebitda", "roe": "roe", "roa": "roa", "op_margin": "operating_margin", "net_margin": "profit_margin", "debt_ratio": "debt_ratio",
+               "current_ratio": "current_ratio", "dividend_yield": "dividend_yield", "week52_high": "high_52w", "week52_low": "low_52w", "beta": "beta", "market_cap": "market_cap"}
+          종목 = {"KR": ["005930", "000660", "005380", "105560", "035420", "207940", "012750", "161390", "247540", "068270", "373220", "005935"],
+                "US": ["AAPL", "MSFT", "NVDA", "INTC", "JPM", "BRK-B", "XOM", "KO", "TSM", "SNDK", "UBER", "NVS", "SHEL", "SKHY", "BP"]}[M]
+          d = 받기("/api/v1/screening/run", {"market": M, "q": ",".join(종목), "filters": {}, "limit": 100, "offset": 0, "sort_by": "market_cap", "sort_order": "desc"})
+          표 = {x["symbol"]: x for x in d.get("results") or []}
+          셈 = {}
+          for s in 종목:
+              받기(f"/api/v1/stocks/{M}/{s}/fundamentals"); time.sleep(1)
+              a = 받기(f"/api/v1/stocks/{M}/{s}/detail"); f = 받기(f"/api/v1/stocks/{M}/{s}/fundamentals")
+              t = 표.get(s) or {}
+              다름 = {}
+              for k, c in 칸.items():
+                  v = a.get(k) if a.get(k) is not None else f.get(k)
+                  w = t.get(c)
+                  if v is None and w is None: continue
+                  if v is None or w is None: 다름[k] = (v, w if w is not None else (t.get("why") or {}).get(c, "—")); 셈.setdefault(k, []).append(s); continue
+                  if abs(v - w) > max(abs(w), abs(v)) * 0.04 + 0.02: 다름[k] = (v, w); 셈.setdefault(k, []).append(s)
+              print("@@", s, t.get("name"), "상세/표:", {k: tuple(round(x, 2) if isinstance(x, (int, float)) else x for x in v) for k, v in 다름.items()}, flush=True)
+              볼것 = {"KR": ("005930", "247540", "373220"), "US": ("SKHY", "INTC", "SNDK", "BP")}[M]
+              if s in 볼것: print("@@   ", s, "상세", {k: a.get(k) for k in ("price", "per", "forward_per", "pbr", "dividend_yield", "debt_ratio", "beta", "week52_high")}, "표", {c: t.get(c) for c in ("price", "per", "forward_per", "pbr", "dividend_yield", "debt_ratio", "beta", "high_52w")}, "까닭", t.get("why"), flush=True)
+              time.sleep(4 if M == "US" else 1)
+          print("@@ 칸마다 다른 종목 수", {k: len(v) for k, v in sorted(셈.items(), key=lambda kv: -len(kv[1]))}, "/", len(종목), flush=True)
+          PY
