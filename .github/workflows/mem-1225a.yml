@@ -1,0 +1,28 @@
+name: 메모리 문이 닫혀 있나(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/mem-1225a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(u):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + u, headers=H), timeout=60) as r: return json.loads(r.read()), round(time.time() - t, 1)
+              except urllib.error.HTTPError as e: return {"_": e.code}, round(time.time() - t, 1)
+              except Exception as e: return {"_": type(e).__name__}, round(time.time() - t, 1)
+          때 = lambda: time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          print("@@", 때(), "health", *받기("/health"), flush=True)
+          for i in range(5):
+              d, 초 = 받기("/api/v1/ipo")
+              print("@@", 때(), "공모주 받은 때", d.get("as_of"), "받는 중", d.get("refreshing"), d.get("_"), 초, flush=True)
+              if i < 4: time.sleep(25)
+          PY
