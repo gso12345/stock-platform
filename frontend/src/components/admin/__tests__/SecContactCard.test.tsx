@@ -26,7 +26,7 @@ import SecContactCard from "../SecContactCard";
 const 대가 = { loaded: 0, total: 21, refreshing: false, failed: true, needs_contact: true,
              reason: "HTTP 403 · 신고 안 된 자동화 도구라며 막음", at: null };
 const 없음: SEC연락처 = { source: "none", masked: null, gurus: 대가, frames_error: "" };
-const 넣음: SEC연락처 = { source: "admin", masked: "my••••@gmail.com",
+const 넣음: SEC연락처 = { source: "admin", masked: "te•••@gmail.com",
                          gurus: { ...대가, failed: false, needs_contact: false, reason: "", refreshing: true },
                          frames_error: "" };
 
@@ -50,11 +50,11 @@ describe("SEC 연락 이메일 카드", () => {
     expect(screen.getByText(/21명 중 0명 받음 · 마지막 실패: HTTP 403/)).toBeInTheDocument();
     const 저장 = screen.getByRole("button", { name: "저장" });
     expect(저장).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("SEC 연락 이메일 주소"), "  mytest@gmail.com ");
+    await userEvent.type(screen.getByLabelText("SEC 연락 이메일 주소"), "  tests@gmail.com ");
     await userEvent.click(저장);
-    expect(set).toHaveBeenCalledWith("mytest@gmail.com");
+    expect(set).toHaveBeenCalledWith("tests@gmail.com");
     expect(await screen.findByText(/SEC 가 받아 줬어요/)).toBeInTheDocument();
-    expect(screen.getByText("my••••@gmail.com")).toBeInTheDocument();
+    expect(screen.getByText("te•••@gmail.com")).toBeInTheDocument();
     expect(screen.getByText(/지금 받는 중/)).toBeInTheDocument();
     expect(screen.queryByLabelText("SEC 연락 이메일 주소")).toBeNull();      // 넣었으면 입력칸은 '바꾸기' 를 눌러야
   });
@@ -72,7 +72,7 @@ describe("SEC 연락 이메일 카드", () => {
     get.mockResolvedValue({ ...넣음, gurus: { ...넣음.gurus!, refreshing: false, loaded: 21 } });
     clear.mockResolvedValue(없음);
     그리기();
-    expect(await screen.findByText("my••••@gmail.com")).toBeInTheDocument();
+    expect(await screen.findByText("te•••@gmail.com")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "지우기" }));
     expect(screen.getByText("SEC 연락 이메일을 지울까요?")).toBeInTheDocument();
     expect(clear).not.toHaveBeenCalled();

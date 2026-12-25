@@ -81,7 +81,7 @@ describe("로그인 전 — 메뉴를 숨기지 않는다", () => {
   });
 
   it("로그인했으면 종은 펼치는 단추(목록) — 알림 화면으로 바로 가는 링크가 아니다", () => {
-    useAuthStore.setState({ token: "t", userId: 7, username: "gso", isLoggedIn: true, isAdmin: false });
+    useAuthStore.setState({ token: "t", userId: 7, username: "hong", isLoggedIn: true, isAdmin: false });
     그리기();
     expect(screen.queryByRole("link", { name: "알림" })).toBeNull();
     expect(screen.getByRole("button", { name: /^알림/ })).toHaveAttribute("aria-haspopup", "menu");

@@ -1,6 +1,7 @@
 """설정 — 환경변수(또는 backend/.env)를 읽는 곳. 무엇이 있는지는 docs/configuration.md."""
 import hashlib
 import logging
+import os
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -89,9 +90,9 @@ class Settings(BaseSettings):
     # ── OpenDART (국내 공시/재무제표) ───────────────────
     DART_API_KEY: str = ""
     # 국내 분기 순이익·자본(2016년~) — GitHub Actions 가 DART 재무정보 일괄다운로드로 주마다 만들어 올린 종목별 파일
-    # (.github/workflows/kr-quarterly.yml · services/fundamentals/dart_bulk·kr_quarterly). {code} 자리에 종목코드
-    KR_QUARTERLY_URL: str = ("https://raw.githubusercontent.com/gso12345/stock-platform/"
-                             "data-kr-quarterly/kr_quarterly/{code}.json")
+    # (.github/workflows/kr-quarterly.yml · services/fundamentals/dart_bulk·kr_quarterly). {code} 자리에 종목코드.
+    # 비우면 배포한 저장소의 data-kr-quarterly 가지에서 받는다(_국내분기_주소)
+    KR_QUARTERLY_URL: str = ""
 
     # ── KRX 정보데이터시스템 회원 (국내 전 종목 PER·PBR·배당·업종) ───
     # KRX 는 이제 로그인한 세션에만 자료를 준다(안 하면 'LOGOUT'). 넣으면 스크리닝이 로그인해서 받는다
@@ -99,7 +100,8 @@ class Settings(BaseSettings):
     KRX_PW: str = ""
 
     # ── SEC(미국 상장사 재무) — 자동 요청은 '회사·서비스 이름 + 연락받을 이메일' 을 User-Agent 에 적어야 받는다.
-    # 비우면 코드의 기본값(가짜 연락처)이라 SEC 가 '신고 안 된 자동화 도구' 로 막을 수 있다 — 예: "StockPlatform me@example.com"
+    # 비우면 관리자 화면 › 시스템에 넣은 이메일을 쓴다. 둘 다 없으면 SEC 가 '신고 안 된 자동화 도구' 라며 막는다 —
+    # 예: "StockPlatform me@example.com"
     SEC_USER_AGENT: str = ""
 
     # ── FMP - Financial Modeling Prep (해외 재무) ───────
@@ -126,6 +128,17 @@ class Settings(BaseSettings):
     def _환경_정하기(self):
         if not self.APP_ENV:
             self.APP_ENV = "development" if self.DATABASE_URL.startswith("sqlite") else "production"
+        return self
+
+    @model_validator(mode="after")
+    def _국내분기_주소(self):
+        """KR_QUARTERLY_URL 을 비워 두면 배포한 저장소에서 받는다 — 어느 저장소인지는 Render 가 RENDER_GIT_REPO_SLUG
+        ('주인/저장소')로 알려 준다. 저장소를 옮겨도 고칠 것이 없고, 코드에 누구의 저장소인지 적지 않아도 된다.
+        모르는 곳(내 컴퓨터·다른 배포처)에서는 빈 채로 둔다 — 국내 분기는 야후가 주는 최근 것만 나온다"""
+        저장소 = (os.getenv("RENDER_GIT_REPO_SLUG") or "").strip()
+        if not self.KR_QUARTERLY_URL and 저장소:
+            self.KR_QUARTERLY_URL = (f"https://raw.githubusercontent.com/{저장소}"
+                                     "/data-kr-quarterly/kr_quarterly/{code}.json")
         return self
 
     # .env 에 여기 없는 이름이 있어도 멈추지 않는다 — 코드 곳곳이 os.getenv 로 바로 읽는 조절값도 같은 파일에 적는다

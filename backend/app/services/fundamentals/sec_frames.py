@@ -32,8 +32,8 @@ log = logging.getLogger(__name__)
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FRAMES_URL = "https://data.sec.gov/api/xbrl/frames/us-gaap/{개념}/{단위}/{기간}.json"
-_HEADERS = {"User-Agent": "StockPlatform screener stock-platform@users.noreply.github.com",
-            "Accept": "application/json"}
+#: 연락처를 안 넣었을 때의 머리 — 남의 것일 수 있는 주소를 지어 적지 않는다(적어도 SEC 가 막는다). 넣은 것은 _머리()
+_HEADERS = {"User-Agent": "StockPlatform", "Accept": "application/json"}
 #: 마지막으로 못 받은 까닭 — 관리자 화면(바깥 원천)에 적는다(sources.미국_SEC). 받으면 비운다
 마지막_실패: list[str] = [""]
 
@@ -110,9 +110,9 @@ def 연락처_바꾸기(db, 이메일: str) -> None:
 
 def _머리() -> dict:
     """SEC 에 보낼 머리 — 환경변수(SEC_USER_AGENT)가 있으면 그것, 없으면 관리자 화면에서 넣은 이메일. SEC 는
-    회사·서비스 이름과 연락받을 이메일이 든 User-Agent 를 요구한다. 기본값의 연락처는 가짜라, 깃헙 서버에서 같은 머리로
-    물었더니 data.sec.gov 가 '신고 안 된 자동화 도구(Undeclared Automated Tool)' 라며 막았다 — 운영의 미국 표에
-    SEC 재무가, 투자 대가 메뉴에 13F 가 비어 있었다"""
+    회사·서비스 이름과 연락받을 이메일이 든 User-Agent 를 요구한다. 기본값에는 연락처가 없어, 둘 다 안 넣으면
+    data.sec.gov 가 '신고 안 된 자동화 도구(Undeclared Automated Tool)' 라며 막는다 — 운영의 미국 표에 SEC 재무가,
+    투자 대가 메뉴에 13F 가 비어 있었다"""
     from app.core.config import settings
     ua = (getattr(settings, "SEC_USER_AGENT", "") or "").strip()
     if not ua:

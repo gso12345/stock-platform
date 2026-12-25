@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routes.stocks import valuation as R
 from app.core.cache import cache
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.main import app
 from app.services.fundamentals import dart_bulk as B
 from app.services.fundamentals import kr_quarterly as K
@@ -478,8 +478,25 @@ class Test받기:
 
     def test_주소가_비면_안_묻는다(self, 손님, monkeypatch):
         monkeypatch.setattr(settings, "KR_QUARTERLY_URL", "")
+        K.못쓴까닭.clear()
         assert asyncio.run(K.받기("005930")) is None and 손님.물음 == []
+        assert K.출처("005930", None) == {"source": None, "why": "주소 없음"}
         assert asyncio.run(K.받기("")) is None
+
+    @pytest.mark.parametrize("저장소, 적은것, 나올것", [
+        ("owner/repo", None, "https://raw.githubusercontent.com/owner/repo/data-kr-quarterly/kr_quarterly/005930.json"),
+        ("owner/repo", "https://example.com/{code}.json", "https://example.com/005930.json"),     # 적은 것이 먼저
+        ("", None, ""),                                                                           # 모르면 묻지 않는다
+        (None, None, ""),
+    ])
+    def test_주소를_안_적으면_배포한_저장소에서_받는다(self, monkeypatch, 저장소, 적은것, 나올것):
+        """예전에는 저장소 주인의 아이디가 든 주소를 코드에 적어 두었다 — 저장소를 옮기면 옛 주인의 파일을 계속 받는다"""
+        for 이름, 값 in (("RENDER_GIT_REPO_SLUG", 저장소), ("KR_QUARTERLY_URL", 적은것)):
+            if 값 is None:
+                monkeypatch.delenv(이름, raising=False)
+            else:
+                monkeypatch.setenv(이름, 값)
+        assert Settings(_env_file=None).KR_QUARTERLY_URL.format(code="005930") == 나올것
 
 
 class Test합치기:

@@ -36,7 +36,7 @@ export function 보유담을수있나(x: 글보유종목): boolean {
     && typeof x.avg_price === "number" && Number.isFinite(x.avg_price) && x.avg_price >= 0;
 }
 
-/** 새 포트폴리오의 처음 이름 — "gso님 포트폴리오"(100자 안으로) */
+/** 새 포트폴리오의 처음 이름 — "홍길동님 포트폴리오"(100자 안으로) */
 export function 새포트폴리오이름(작성자: string): string {
   const 이름 = 작성자.trim();
   return (이름 ? `${이름}님 포트폴리오` : "공유받은 포트폴리오").slice(0, 100);

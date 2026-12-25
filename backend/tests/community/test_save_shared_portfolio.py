@@ -27,7 +27,7 @@ def _가입(client) -> dict:
     A.limiter._storage.reset()
     이름 = f"feedpf_{uuid.uuid4().hex[:10]}"
     client.post("/api/v1/auth/register",
-                json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@x.com", **가입동의})
+                json={"username": 이름, "password": "Passw0rd!23", "email": f"{이름}@example.com", **가입동의})
     r = client.post("/api/v1/auth/login", json={"username": 이름, "password": "Passw0rd!23"})
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -98,17 +98,17 @@ def _보유(symbol, shares, avg, **덧):
 class Test포트폴리오:
     def test_새_포트폴리오를_만들어_공유한_그대로_담는다(self, client, 나):
         r = client.post("/api/v1/portfolio/items/bulk", headers=나, json={
-            "new_portfolio_name": "gso님 포트폴리오",
+            "new_portfolio_name": "홍길동님 포트폴리오",
             "items": [_보유("005930", 10, 70000), _보유("AAPL", 2.5, 180.0, input_exchange_rate=1380.0)],
         })
         assert r.status_code == 201, r.text
         d = r.json()
-        assert d["portfolio"]["name"] == "gso님 포트폴리오" and d["portfolio"]["count"] == 2 and d["skipped"] == []
+        assert d["portfolio"]["name"] == "홍길동님 포트폴리오" and d["portfolio"]["count"] == 2 and d["skipped"] == []
         줄 = {x["symbol"]: x for x in d["added"]}
         assert 줄["005930"]["shares"] == 10 and 줄["005930"]["avgPrice"] == 70000 and 줄["005930"]["currency"] == "KRW"
         assert 줄["AAPL"]["currency"] == "USD" and 줄["AAPL"]["inputExchangeRate"] == 1380.0
         목록 = client.get("/api/v1/portfolio/portfolios", headers=나).json()
-        assert {p["name"]: p["count"] for p in 목록}["gso님 포트폴리오"] == 2
+        assert {p["name"]: p["count"] for p in 목록}["홍길동님 포트폴리오"] == 2
 
     def test_고른_포트폴리오에_담고_있는_종목은_건너뛴다(self, client, 나):
         pf = client.post("/api/v1/portfolio/portfolios", headers=나, json={"name": "내 것"}).json()

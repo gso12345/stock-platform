@@ -58,7 +58,7 @@ const 아래탭 = () => screen.queryByRole("link", { name: "더보기" });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAuthStore.setState({ token: "t", userId: 7, username: "gso", isLoggedIn: true, isAdmin: false });
+  useAuthStore.setState({ token: "t", userId: 7, username: "hong", isLoggedIn: true, isAdmin: false });
   api.unreadCount.mockResolvedValue({ count: 0, capped: false });
 });
 
@@ -170,12 +170,12 @@ describe("머리 정리 — 메시지·알림만(사용자: \"위에 메시지 �
   const 왼쪽메뉴 = () => screen.getByRole("complementary");
 
   it("로그인했으면 머리에는 메시지·알림 둘뿐 — 아이디·관리자·로그아웃·해와 달이 없다", async () => {
-    useAuthStore.setState({ token: "t", userId: 7, username: "gso", isLoggedIn: true, isAdmin: true });
+    useAuthStore.setState({ token: "t", userId: 7, username: "hong", isLoggedIn: true, isAdmin: true });
     틀그리기("/");
     await waitFor(() => expect(api.unreadCount).toHaveBeenCalled());
     expect(머리것들()).toEqual(["메시지", "알림"]);
     const 머리 = screen.getByRole("banner");
-    for (const 없을것 of [/로그아웃/, /관리자/, /다크 모드/, /라이트 모드/, /gso/]) {
+    for (const 없을것 of [/로그아웃/, /관리자/, /다크 모드/, /라이트 모드/, /hong/]) {
       expect(within(머리).queryByText(없을것)).toBeNull();
     }
   });
@@ -188,7 +188,7 @@ describe("머리 정리 — 메시지·알림만(사용자: \"위에 메시지 �
   });
 
   it("PC 왼쪽 메뉴 아래로 옮겼다 — 관리자(관리자만)·로그아웃. 다크 모드는 설정 창에만", async () => {
-    useAuthStore.setState({ token: "t", userId: 7, username: "gso", isLoggedIn: true, isAdmin: true });
+    useAuthStore.setState({ token: "t", userId: 7, username: "hong", isLoggedIn: true, isAdmin: true });
     useSettingsStore.getState().setTheme("dark");
     틀그리기("/");
     const 메뉴 = 왼쪽메뉴();
@@ -209,7 +209,7 @@ describe("머리 정리 — 메시지·알림만(사용자: \"위에 메시지 �
   });
 
   it("관리자가 아니면 왼쪽 메뉴에도 관리자가 없고, 로그인 전이면 로그아웃이 없다", () => {
-    useAuthStore.setState({ token: "t", userId: 7, username: "gso", isLoggedIn: true, isAdmin: false });
+    useAuthStore.setState({ token: "t", userId: 7, username: "hong", isLoggedIn: true, isAdmin: false });
     const { unmount } = 틀그리기("/");
     expect(within(왼쪽메뉴()).queryByRole("link", { name: /관리자/ })).toBeNull();
     expect(within(왼쪽메뉴()).getByRole("button", { name: /로그아웃/ })).toBeInTheDocument();
