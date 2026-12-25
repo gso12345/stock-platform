@@ -1,12 +1,10 @@
 /** 종목 태그 칸 — 상자로 여닫는 것(종목 게시판·글 고치기)과 늘 보이는 것(글쓰기). */
 import type { RefObject } from "react";
 import { X } from "lucide-react";
+import { 태그이름 } from "@/components/community/StockChips";
 import { cn } from "@/components/ui";
 import { 태그최대, type 종목태그, type 종목태그칸 } from "@/hooks/community/useStockTags";
 import { 상자모양, 입력모양, type 바탕종류 } from "./fieldStyle";
-
-/** 국내 종목은 코드 대신 이름으로 */
-const 태그글 = (t: 종목태그) => (t.market === "KR" && t.name ? t.name : t.symbol);
 
 /** 찾은 종목 — 입력칸 바로 아래에 뜬다. 누르면 붙는다 */
 function 찾은종목({ 찾은것, 붙이기 }: { 찾은것: 종목태그[]; 붙이기: (t: 종목태그) => void }) {
@@ -39,8 +37,8 @@ export function 태그상자({ 태그, 닫기, 바탕 = "흐린판" }: { 태그:
         <div className="flex flex-wrap gap-1">
           {태그들.map((t) => (
             <span key={`${t.market}:${t.symbol}`} className="flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue">
-              #{태그글(t)}
-              <button aria-label={`${t.symbol} 태그 빼기`} onClick={() => 떼기(t.symbol)}><X size={11} /></button>
+              #{태그이름(t)}
+              <button aria-label={`${태그이름(t)} 태그 빼기`} onClick={() => 떼기(t.symbol)}><X size={11} /></button>
             </span>
           ))}
         </div>
@@ -67,8 +65,8 @@ export function 태그줄({ 태그, 입력칸 }: { 태그: 종목태그칸; 입�
         <div className="flex flex-wrap gap-1">
           {태그들.map((t) => (
             <span key={`${t.market}:${t.symbol}`} className="flex items-center gap-1 text-xs pl-2 pr-1 py-0.5 rounded-full bg-accent-blue/15 text-accent-blue font-semibold">
-              #{태그글(t)}
-              <button onClick={() => 떼기(t.symbol)} aria-label={`${t.symbol} 태그 빼기`}
+              #{태그이름(t)}
+              <button onClick={() => 떼기(t.symbol)} aria-label={`${태그이름(t)} 태그 빼기`}
                 className="p-0.5 rounded-full hover:bg-accent-blue/20">
                 <X size={11} />
               </button>

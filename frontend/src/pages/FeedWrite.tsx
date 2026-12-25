@@ -16,10 +16,9 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Hash, BarChart2, X, Send, ArrowLeft, Loader2 } from "lucide-react";
+import { Hash, BarChart2, Send, ArrowLeft, Loader2 } from "lucide-react";
 import { communityApi } from "@/api/stocks";
 import { useAuthStore } from "@/store/authStore";
-import { compressImage } from "@/utils/image";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import Avatar from "@/components/community/Avatar";
 import { BODY_MAX, TITLE_MAX } from "@/constants/community";
@@ -28,12 +27,16 @@ import { 고른칩 } from "@/components/ui";
 import { use임시저장, use임시본알림, 임시저장지우기 } from "@/hooks/useDraft";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
 import { 쓰던글_열쇠 } from "@/utils/deviceTraces";
+import { 요청실패말 } from "@/utils/errors";
+import { use사진들 } from "@/hooks/community/usePhotos";
 import { use투표 } from "@/hooks/community/usePoll";
-import { use종목태그 } from "@/hooks/community/useStockTags";
+import { use종목태그, type 종목태그 } from "@/hooks/community/useStockTags";
 import { use공유포트폴리오 } from "@/hooks/community/useSharedPortfolio";
 import { 임시본알림 } from "@/components/community/write/DraftNotice";
 import { 종목고르기, type 고른종목 } from "@/components/community/write/StockPicker";
 import { 포트폴리오고르기, 포트폴리오미리보기 } from "@/components/community/write/PortfolioFields";
+import { 글목록다시 } from "@/components/community/post/postCache";
+import { 붙인사진 } from "@/components/community/write/PhotoFields";
 import { 투표칸 } from "@/components/community/write/PollFields";
 import { 태그줄 } from "@/components/community/write/TagFields";
 import { 글도구줄 } from "@/components/community/write/WriteToolbar";
@@ -56,13 +59,15 @@ export default function FeedWrite() {
   const [error, setError] = useState("");
 
   // 사진/투표/태그
-  const [image, setImage] = useState("");
+  const 사진 = use사진들();
   const 투표 = use투표();
   const 태그 = use종목태그();
 
   const 포트폴리오모드 = mode === "portfolio";
   const 공유 = use공유포트폴리오(포트폴리오모드);
   const { pfItems, selectedPfId, setSelectedPfId } = 공유;
+  /* 남에게 보이는 것은 비중까지 — 수량과 평균단가는 글쓴이가 켤 때만 */
+  const [수량까지, set수량까지] = useState(false);
 
   /* ── 쓰던 글 지키기 ──────────────────────────────────
      저장이 실패해도 내용은 남고(화면을 안 떠난다), 뒤로 갈 때도 한 번
@@ -110,26 +115,13 @@ export default function FeedWrite() {
     el.style.height = `${Math.min(el.scrollHeight, 480)}px`;
   };
 
-  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setImage(await compressImage(file));
-      setError("");
-    } catch (err) {
-      // 예전에는 조용히 무시해서, 잘못된 파일을 골라도 아무 반응이 없었다
-      setError(err instanceof Error ? err.message : "이미지를 첨부할 수 없습니다");
-    }
-    e.target.value = "";
-  };
-
   const { displayName: myName, avatarColor: myAvatarColor, avatarUrl: myAvatarUrl } = useMyProfile();
 
   const handleSubmit = async () => {
     if (submitting) return;
     setError("");
 
-    let market: string, symbol: string, allTags: { symbol: string; market: string }[], bodyToSubmit: string;
+    let market: string, symbol: string, allTags: 종목태그[], bodyToSubmit: string;
 
     if (mode === "stock") {
       if (!selectedStock) { setError("종목을 선택해주세요"); return; }
@@ -147,22 +139,23 @@ export default function FeedWrite() {
       if (!anchor) { setError("현금만 있는 포트폴리오는 공유할 수 없습니다"); return; }
       market = anchor.market;
       symbol = anchor.symbol;
+      const 담긴것 = 공유.사본(false).filter((i) => i.asset_class !== "현금");
       allTags = [
-        ...pfItems.map((i: any) => ({ symbol: i.symbol, market: i.market })),
-        ...태그.태그들.filter((ct) => !pfItems.find((i: any) => i.symbol === ct.symbol)),
+        ...담긴것.map(({ symbol: s, market: m, name }) => ({ symbol: s, market: m, name })),
+        ...태그.태그들.filter((ct) => !담긴것.some((i) => i.symbol === ct.symbol)),
       ];
       bodyToSubmit = body.trim() || "📊 포트폴리오 공유";
     }
 
     setSubmitting(true);
     try {
-      await communityApi.createPost(market, symbol, title.trim(), bodyToSubmit, image, 투표.보낼것, allTags,
-        포트폴리오모드 ? 공유.사본() : null);
-      qc.invalidateQueries({ queryKey: ["feed"] });
+      await communityApi.createPost(market, symbol, title.trim(), bodyToSubmit, 사진.사진들, 투표.보낼것, allTags,
+        포트폴리오모드 ? 공유.사본(수량까지) : null, 포트폴리오모드 && 수량까지);
+      글목록다시(qc);
       임시저장지우기(쓰던글_열쇠);           // 올렸으니 더 들고 있을 이유가 없다
       navigate("/feed", { replace: true });
-    } catch {
-      setError("게시글 작성에 실패했습니다. 다시 시도해주세요.");
+    } catch (e) {
+      setError(요청실패말(e, "글을 올리지 못했어요. 잠시 뒤 다시 해 주세요"));
       setSubmitting(false);
     }
   };
@@ -170,7 +163,7 @@ export default function FeedWrite() {
   /* 뒤로 갈 때 쓰던 글이 있으면 한 번 물어본다. 실수로 뒤로 눌러
      다 날리는 것이 글쓰기 화면에서 제일 아픈 실수다 */
   const 나가기 = () => {
-    const 쓴것 = title.trim() || body.trim() || image || 태그.태그들.length > 0;
+    const 쓴것 = title.trim() || body.trim() || 사진.사진들.length > 0 || 태그.태그들.length > 0;
     if (!쓴것) { navigate("/feed"); return; }
     묻기({
       title: "쓰던 글을 버릴까요?",
@@ -193,7 +186,7 @@ export default function FeedWrite() {
     textareaRef.current?.focus();
   };
 
-  const canSubmit = mode === "stock" ? !!(selectedStock && body.trim()) : pfItems.length > 0;
+  const canSubmit = !사진.줄이는중 && (mode === "stock" ? !!(selectedStock && body.trim()) : pfItems.length > 0);
 
   return (
     <>
@@ -268,17 +261,9 @@ export default function FeedWrite() {
             style={{ minHeight: "9rem" }}
           />
 
-          {포트폴리오모드 && <포트폴리오미리보기 공유={공유} />}
+          {포트폴리오모드 && <포트폴리오미리보기 공유={공유} 수량까지={수량까지} 수량바꾸기={set수량까지} />}
 
-          {/* 사진 미리보기 */}
-          {image && (
-            <div className="relative w-full">
-              <img src={image} alt="미리보기" className="w-full max-h-72 object-cover rounded-xl border border-border/60" />
-              <button onClick={() => setImage("")} aria-label="사진 빼기" className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors">
-                <X size={13} />
-              </button>
-            </div>
-          )}
+          <붙인사진 사진={사진} />
 
           {투표.열림 && <투표칸 투표={투표} />}
 
@@ -288,8 +273,9 @@ export default function FeedWrite() {
         </div>
       </div>
 
-      <글도구줄 사진있음={!!image} 투표열림={투표.열림} 태그있음={태그.태그들.length > 0} 글자수={body.length}
-        사진고름={handleImagePick} 투표누름={() => 투표.set열림((v) => !v)} 태그누름={() => tagInputRef.current?.focus()} />
+      <글도구줄 사진={사진} 사진결과={(까닭) => setError(까닭 ?? "")} 글자수={body.length}
+        투표={{ 켜짐: 투표.열림, 누르면: () => 투표.set열림((v) => !v) }}
+        태그={{ 켜짐: 태그.태그들.length > 0, 누르면: () => tagInputRef.current?.focus() }} />
     </div>
     {확인화면}
     </>

@@ -1,133 +1,81 @@
-/** 글 고치기 — 글쓰기와 같은 칸(제목·본문·사진·투표·종목 태그). 여는 때의 글로 채워 시작한다. */
-import { useEffect, useRef, useState } from "react";
-import { BarChart2, Hash, Image as ImageIcon, Send, X } from "lucide-react";
+/** 글 고치기 창 — 글쓰기와 같은 칸(제목·본문·사진·투표·종목 태그)을 지금 글로 채워 연다. 어느 화면에서든 그 자리에서 고친다. */
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { communityApi } from "@/api/stocks";
+import { Modal } from "@/components/ui";
+import ModalFooter from "@/components/ui/ModalFooter";
 import { BODY_MAX, TITLE_MAX } from "@/constants/community";
-import type { use알림 } from "@/hooks/useDialogs";
-import { compressImage } from "@/utils/image";
-import type { 글자료 } from "../types";
+import { use사진들 } from "@/hooks/community/usePhotos";
 import { use투표 } from "@/hooks/community/usePoll";
-import { use종목태그 } from "@/hooks/community/useStockTags";
+import { use종목태그, type 종목태그 } from "@/hooks/community/useStockTags";
+import { 요청실패말 } from "@/utils/errors";
+import type { 글자료 } from "../types";
+import { 붙인사진 } from "../write/PhotoFields";
 import { 투표칸 } from "../write/PollFields";
 import { 태그상자 } from "../write/TagFields";
+import { 글도구들 } from "../write/WriteToolbar";
 
-export type 고친글 = Pick<글자료, "title" | "body" | "image" | "tags" | "poll">;
-
-export function 글고치기({ 글, 닫기, 고쳤다, 보이기 }: {
+export default function 글고치기창({ 글, 닫기, 고쳤다 }: {
   글: 글자료;
   닫기: () => void;
-  고쳤다: (바뀐것: 고친글) => void;
-  보이기: ReturnType<typeof use알림>["보이기"];
+  /** 서버가 돌려준 고친 글 — 목록과 같은 모양이다 */
+  고쳤다: (새글: 글자료) => void;
 }) {
-  const [editTitle, setEditTitle] = useState(글.title ?? "");
-  const [editBody, setEditBody] = useState(글.body ?? "");
+  const 제목id = useId();
+  const [제목, set제목] = useState(글.title ?? "");
+  const [본문, set본문] = useState(글.body ?? "");
+  const 사진 = use사진들(글.images);
   const 투표 = use투표();
-  const 태그 = use종목태그(글.tags ?? []);
+  const 태그 = use종목태그((글.tags ?? []).map(({ symbol, market, name }): 종목태그 => ({ symbol, market, name: name ?? undefined })));
   const [태그열림, set태그열림] = useState(false);
-  const [editImage, setEditImage] = useState(글.image ?? "");
-  const [savingEdit, setSavingEdit] = useState(false);
-  const editBodyRef = useRef<HTMLTextAreaElement>(null);
-  const editFileInputRef = useRef<HTMLInputElement>(null);
+  const [저장중, set저장중] = useState(false);
+  const [못한까닭, set못한까닭] = useState("");
+  const 본문칸 = useRef<HTMLTextAreaElement>(null);
 
-  /* 열자마자 본문 칸을 글 길이만큼 */
-  useEffect(() => {
-    if (!editBodyRef.current) return;
-    editBodyRef.current.style.height = "auto";
-    editBodyRef.current.style.height = editBodyRef.current.scrollHeight + "px";
-  }, []);
+  /* 본문 칸은 글 길이만큼 */
+  useLayoutEffect(() => {
+    const el = 본문칸.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [본문]);
 
-  const saveEdit = async () => {
-    if (savingEdit) return;
-    setSavingEdit(true);
+  const 저장 = async () => {
+    set저장중(true);
+    set못한까닭("");
     try {
-      const newPoll = 글.poll ? undefined : 투표.보낼것 ?? undefined;
-      await communityApi.updatePost(글.market, 글.symbol, 글.id, editTitle, editBody, 태그.태그들, newPoll, editImage);
-      const updatedPoll = newPoll
-        ? { question: newPoll.question, options: newPoll.options, counts: newPoll.options.map(() => 0), total: 0, my_vote: null }
-        : 글.poll;
-      고쳤다({ title: editTitle, body: editBody, image: editImage, tags: 태그.태그들, poll: updatedPoll });
-    } catch {
-      보이기("고친 글을 저장하지 못했어요", "error");
-    } finally {
-      setSavingEdit(false);
+      고쳤다(await communityApi.updatePost(글.market, 글.symbol, 글.id, 제목.trim(), 본문.trim(), 태그.태그들,
+        글.poll ? undefined : 투표.보낼것 ?? undefined, 사진.사진들));
+    } catch (e) {
+      set못한까닭(요청실패말(e, "고친 글을 저장하지 못했어요. 잠시 뒤 다시 해 주세요"));
+      set저장중(false);
     }
   };
 
   return (
-    <div className="bg-bg-elevated border border-accent-blue/30 rounded-2xl p-4 flex flex-col gap-3">
-      <input ref={editFileInputRef} type="file" accept="image/*" className="hidden"
-        onChange={async e => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          try { setEditImage(await compressImage(file)); }
-          catch (err) { 보이기(err instanceof Error ? err.message : "사진을 붙이지 못했어요", "error"); }
-          e.target.value = "";
-        }} />
-      {/* 제목 + 본문 */}
-      <input value={editTitle} onChange={e => setEditTitle(e.target.value)} aria-label="제목 고치기"
-        placeholder="제목 (선택사항)" maxLength={TITLE_MAX}
-        className="w-full bg-transparent border-none text-sm font-semibold text-text-primary placeholder:text-text-dim focus:outline-none" />
-      <div className="h-px bg-border/50" />
-      <textarea ref={editBodyRef} value={editBody} aria-label="내용 고치기"
-        onChange={e => { setEditBody(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }}
-        placeholder="의견을 입력하세요..." maxLength={BODY_MAX}
-        className="w-full bg-transparent border-none text-sm text-text-primary placeholder:text-text-dim resize-none focus:outline-none leading-relaxed"
-        style={{ minHeight: "5rem" }} />
-
-      {/* 이미지 미리보기 */}
-      {editImage && (
-        <div className="relative w-full">
-          <img src={editImage} alt="미리보기" className="w-full max-h-48 object-cover rounded-xl" />
-          <button aria-label="첨부 이미지 지우기" onClick={() => setEditImage("")}
-            className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors">
-            <X size={13} />
-          </button>
+    /* 바깥을 눌러도 닫히지 않는다 — 고치던 글이 사라진다. 취소로만 닫는다 */
+    <Modal maxWidth="max-w-lg">
+      <div role="dialog" aria-modal="true" aria-labelledby={제목id} className="flex flex-col max-h-[85dvh]">
+        <h2 id={제목id} className="px-4 py-3.5 text-sm font-bold text-text-primary border-b border-border">글 고치기</h2>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 flex flex-col gap-3">
+          <input value={제목} onChange={(e) => set제목(e.target.value)} aria-label="제목 고치기" placeholder="제목 (선택)" maxLength={TITLE_MAX}
+            className="w-full bg-transparent text-base font-semibold text-text-primary placeholder:text-text-dim focus:outline-none" />
+          <textarea ref={본문칸} value={본문} onChange={(e) => set본문(e.target.value)} aria-label="내용 고치기" placeholder="내용" maxLength={BODY_MAX}
+            className="w-full shrink-0 bg-transparent text-sm text-text-primary placeholder:text-text-dim resize-none focus:outline-none leading-relaxed min-h-[6rem]" />
+          <붙인사진 사진={사진} />
+          {/* 투표 — 이미 붙어 있으면 못 바꾼다(고른 사람들이 있다) */}
+          {글.poll ? <p className="text-2xs text-text-dim">투표는 고칠 수 없어요 — {글.poll.question}</p>
+            : 투표.열림 && <투표칸 투표={투표} />}
+          {태그열림 && <태그상자 태그={태그} 닫기={() => set태그열림(false)} />}
+          {못한까닭 && <p role="alert" className="text-xs text-accent-red">{못한까닭}</p>}
         </div>
-      )}
-
-      {/* 투표 — 기존 있으면 읽기전용, 없으면 추가 가능 */}
-      {글.poll ? (
-        <div className="bg-bg-card rounded-xl p-3 border border-border/50">
-          <p className="text-xs text-text-dim mb-1.5">투표 (수정 불가)</p>
-          <p className="text-xs font-semibold text-text-primary mb-2">{글.poll.question}</p>
-          <div className="flex flex-col gap-1">
-            {글.poll.options.map((opt: string, i: number) => (
-              <div key={i} className="text-xs px-2.5 py-1.5 bg-bg-elevated rounded-lg text-text-secondary">{opt}</div>
-            ))}
-          </div>
+        <div className="px-3 py-1.5 border-t border-border flex">
+          <글도구들 작게 사진={사진} 사진결과={(까닭) => set못한까닭(까닭 ?? "")} 글자수={본문.length}
+            투표={글.poll ? undefined : { 켜짐: 투표.열림, 누르면: () => 투표.set열림((v) => !v) }}
+            태그={{ 켜짐: 태그열림 || 태그.태그들.length > 0, 누르면: () => set태그열림((v) => !v) }} />
         </div>
-      ) : 투표.열림 && <투표칸 투표={투표} 바탕="흰판" />}
-
-      {태그열림 && <태그상자 태그={태그} 닫기={() => set태그열림(false)} 바탕="흰판" />}
-
-      {/* 툴바 */}
-      <div className="flex items-center justify-between pt-1 border-t border-border/50">
-        <div className="flex items-center gap-1">
-          <button onClick={() => editFileInputRef.current?.click()} title="사진 첨부" aria-label="사진 첨부"
-            className={`p-1.5 rounded-lg transition-all ${editImage ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-            <ImageIcon size={14} />
-          </button>
-          {!글.poll && (
-            <button onClick={() => 투표.set열림(v => !v)} title="투표 만들기" aria-label="투표 만들기"
-              className={`p-1.5 rounded-lg transition-all ${투표.열림 ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-              <BarChart2 size={14} />
-            </button>
-          )}
-          <button onClick={() => set태그열림(v => !v)} title="종목 태그" aria-label="종목 태그"
-            className={`p-1.5 rounded-lg transition-all ${(태그열림 || 태그.태그들.length > 0) ? "text-accent-blue bg-accent-blue/10" : "text-text-dim hover:text-text-primary hover:bg-bg-elevated"}`}>
-            <Hash size={14} />
-          </button>
-          <span className="text-2xs text-text-dim ml-1">{editBody.length}/{BODY_MAX}</span>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={닫기}
-            className="px-3 py-1.5 rounded-xl text-xs text-text-dim hover:text-text-primary border border-border hover:bg-bg-elevated transition-colors">취소</button>
-          <button onClick={saveEdit} disabled={savingEdit}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-blue text-white text-xs font-semibold hover:bg-accent-blue/90 disabled:opacity-50 transition-all">
-            <Send size={13} />{savingEdit ? "저장 중..." : "저장"}
-          </button>
-        </div>
+        <ModalFooter onCancel={닫기} onConfirm={저장} 진행중={저장중} 확인가능={!!본문.trim() && !사진.줄이는중}
+          확인글={저장중 ? "저장 중..." : "저장"} />
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -7,7 +7,7 @@
  * 지금은 앱을 열 때마다 화면이 완전히 비어 있는 데서 시작한다. 받아 둔
  * 것이 메모리에만 있어서 탭을 닫으면 사라지기 때문이다. 그래서 어제도
  * 오늘도 본 화면인데, 열 때마다 서버가 답할 때까지 뼈대(스켈레톤)만
- * 보고 기다린다. 서버가 아무리 빨라도 한국에서 싱가포르까지 왕복은
+ * 보고 기다린다. 서버가 아무리 빨라도 한국에서 서버(미국)까지 왕복은
  * 남고, 그 왕복은 자바스크립트를 다 받아 실행한 **뒤에야** 시작된다.
  *
  * 마지막으로 본 값을 디스크에 남겨 두면 그 기다림이 사라진다 — 화면이
@@ -30,6 +30,7 @@
  * 온다 — 옛날 값이 화면에 눌러앉는다.
  */
 import type { QueryClient } from "@tanstack/react-query";
+import { 첫쪽만 } from "@/utils/firstPageOnly";
 
 const 열쇠 = "qcache_v1";
 
@@ -120,13 +121,6 @@ export function 사람칸에_담을만한가(key: unknown): boolean {
  */
 export function 피드인가(key: unknown): boolean {
   return Array.isArray(key) && key[0] === "feed" && !key[4];
-}
-
-/** 끝없이 붙는 목록(useInfiniteQuery)의 첫 쪽만 */
-export function 첫쪽만(data: unknown): unknown {
-  const d = data as { pages?: unknown[]; pageParams?: unknown[] } | null;
-  if (!d || typeof d !== "object" || !Array.isArray(d.pages) || d.pages.length <= 1) return data;
-  return { ...d, pages: d.pages.slice(0, 1), pageParams: (d.pageParams ?? []).slice(0, 1) };
 }
 
 /** 공용 칸에 담고 되살릴 것 — 로그인 안 했으면 피드도 */

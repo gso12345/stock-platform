@@ -11,7 +11,7 @@ import InstallAppButton from "@/components/layout/InstallAppButton";
 import LoadingProgressOverlay from "@/components/layout/LoadingProgressOverlay";
 import NotificationBell from "@/components/community/NotificationBell";
 import SettingsModal from "@/components/account/SettingsModal";
-import { 더보기_경로, 내자산_경로, 대화방인가 } from "@/constants/moreNav";
+import { 더보기_경로, 메뉴의형제인가, 대화방인가 } from "@/constants/moreNav";
 import { useState, useEffect, useRef, Suspense, lazy } from "react";
 import { 화면미리받기 } from "@/routes/pages";
 import { 앱준비됨 } from "@/components/layout/SplashScreen";
@@ -24,6 +24,7 @@ import { use당겨서새로고침 } from "@/hooks/usePullToRefresh";
 import { use화면넘김 } from "@/hooks/usePageTransition";
 import { use인터넷 } from "@/hooks/useOnline";
 import { 지금화면자료 } from "@/utils/currentScreenQueries";
+import { 첫쪽만남기기 } from "@/utils/firstPageOnly";
 import { 머리아이콘단추, 머리아이콘 } from "@/utils/designClasses";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
@@ -147,7 +148,8 @@ export default function Layout() {
   use증권사알림맞추기();
 
   /* 본문(스크롤하는 곳) — 당겨서 새로고침·탭 다시 누르기가 쓴다. 화면을 옮길 때 스크롤 자리는 건드리지 않는다
-     (맨 위에서 열고 뒤로 가면 보던 자리로 가게 해 봤다가, 사용자가 원래대로 돌려 달라고 했다) */
+     (맨 위에서 열고 뒤로 가면 보던 자리로 가게 해 봤다가, 사용자가 원래대로 돌려 달라고 했다). 글 목록만은 글을
+     열었다가 뒤로 오면 보던 글로 간다 — 그 화면이 스스로 한다(hooks/useKeptPosition) */
   const 본문 = useRef<HTMLElement>(null);
 
   /* 당겨서 새로고침 — 본문 맨 위에서 당기면 지금 화면이 쓰는 자료를 다시 받는다(hooks/usePullToRefresh).
@@ -155,7 +157,11 @@ export default function Layout() {
   const qc = useQueryClient();
   const 당김표시 = useRef<HTMLDivElement>(null);
   const 새로받는중 = use당겨서새로고침(본문, 당김표시,
-    () => qc.refetchQueries({ type: "active", predicate: 지금화면자료 }));
+    () => {
+      const 볼것 = { type: "active", predicate: 지금화면자료 } as const;
+      첫쪽만남기기(qc, 볼것);
+      return qc.refetchQueries(볼것);
+    });
 
   /* 화면 넘김 — 들어갈 땐 오른쪽에서, 뒤로는 왼쪽에서, 탭끼리는 살짝(hooks/usePageTransition) */
   const 화면틀 = useRef<HTMLDivElement>(null);
@@ -215,7 +221,7 @@ export default function Layout() {
         <nav className="flex-1 px-3 flex flex-col gap-0.5">
           {NAV.map(({ to, icon: Icon, label, end }) => (
             <NavLink key={to} to={to} end={end} {...미리받기(to)}
-              className={({ isActive }) => navItemCls(isActive)}
+              className={({ isActive }) => navItemCls(isActive || (to === "/feed" && 메뉴의형제인가(to, location.pathname)))}
             >
               <Icon size={16} className={메뉴아이콘} />{label}
             </NavLink>
@@ -359,9 +365,9 @@ export default function Layout() {
             {({ isActive }) => {
               /* 관심종목은 "내 자산" 화면의 형제 탭이라, 거기 있을 때도
                  "내 자산" 에 불이 켜져야 한다. 안 그러면 화면 위 탭은
-                 "관심종목" 이라고 하는데 아래는 아무 데도 안 켜진다. */
-              const 켜짐 = isActive ||
-                (to === "/portfolio" && 내자산_경로.some((p) => location.pathname === p));
+                 "관심종목" 이라고 하는데 아래는 아무 데도 안 켜진다.
+                 글을 연 화면의 "피드" 도 같다(constants/moreNav) */
+              const 켜짐 = isActive || 메뉴의형제인가(to, location.pathname);
               /* 새 디자인(A. 맑음) — 켜진 탭은 굵게(밝은 화면은 먹색, 다크는 파랑 — index.css --select-ink), 나머지는
                  회색. 파란 점·커지는 아이콘은 뺐다.
                  예전 디자인(classic:)은 파란 글자 + 위의 파란 점 + 조금 커지는 아이콘 */

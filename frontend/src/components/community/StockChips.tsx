@@ -19,6 +19,12 @@ export function 종목이름(name: string | null | undefined, symbol: string): s
   return name?.trim() || symbol;
 }
 
+/** 태그에 적을 글자 — 국내 종목과 한글 이름이 있는 해외 종목은 이름, 영문 이름만 아는 종목은 짧은 코드 */
+export function 태그이름(t: { symbol: string; market?: string; name?: string | null }): string {
+  const 이름 = t.name?.trim();
+  return 이름 && (t.market === "KR" || /^\d/.test(t.symbol) || /[가-힣]/.test(이름)) ? 이름 : t.symbol;
+}
+
 /** 글의 종목 태그 가운데 갈 수 있는 것만 — 주소(종목주소)를 붙여 돌려준다. 태그는 글쓴이가 적은 글자라, 손으로
  *  `/stocks/${market}/${symbol}` 을 이으면 '/'·'?' 가 섞인 태그가 엉뚱한 주소가 됐다. 종목 꼴이 아닌 것은 뺀다 */
 export function 갈수있는태그<T extends { market: string; symbol: string }>(

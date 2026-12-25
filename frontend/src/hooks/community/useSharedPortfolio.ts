@@ -1,13 +1,16 @@
 /** 글에 붙이는 내 포트폴리오 — 고르기, 그 안의 종목과 지금 시세, 미리보기 차트 자료, 서버에 보낼 사본. */
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { dashboardApi, portfolioApi, watchlistApi } from "@/api/stocks";
+import { dashboardApi, portfolioApi, watchlistApi, type 글보유종목 } from "@/api/stocks";
 import type { PfPortfolioForChart } from "@/components/portfolio/PortfolioChart";
 import { 시세대상, 시세열쇠 } from "@/constants/portfolioQuery";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { usePricesStream } from "@/hooks/useWebSocket";
 import { useAuthStore } from "@/store/authStore";
 import { indexPricesBySymbol, lookupPrice, mergeEffectivePrices } from "@/utils/prices";
+
+/** 글 하나에 붙일 수 있는 종목 수 — 서버와 같다. 넘으면 비중 큰 것부터 */
+const 공유최대 = 50;
 
 /** @param 켜짐 '포트폴리오 공유' 를 고른 동안만 받는다 */
 export function use공유포트폴리오(켜짐: boolean) {
@@ -109,21 +112,32 @@ export function use공유포트폴리오(켜짐: boolean) {
     }),
   }] : [];
 
-  /** 서버에 보낼 사본 — 글을 쓴 때의 종목·수량·값을 그대로 남긴다 */
-  const 사본 = () => pfItems.map((i: any) => {
-    const currentPrice = feedPriceMap[i.id];
-    return {
-      symbol: i.symbol,
-      market: i.market,
-      name: i.name || i.symbol,
-      shares: i.shares,
-      avg_price: i.avgPrice ?? i.avg_price ?? 0,
-      currency: i.currency ?? "KRW",
-      input_exchange_rate: i.inputExchangeRate ?? null,
-      current_price: currentPrice ?? null,
-      asset_class: i.assetClass ?? null,
-    };
-  });
+  /** 서버에 보낼 사본 — 글을 쓴 때의 종목과 비중. 수량·평균단가는 함께 보이기로 했을 때만 보낸다 */
+  const 사본 = (수량까지: boolean): 글보유종목[] => {
+    const 값들 = (pfForChart[0]?.items ?? []).map((x) => {
+      const fx = x.currency === "USD" ? x.inputExchangeRate ?? liveExchangeRate : 1;
+      return x.currentValueKRW ?? x.avgPrice * fx * x.shares;
+    });
+    const 합 = 값들.reduce((s, v) => s + v, 0);
+    return pfItems
+      .map((i: any, 몇째: number) => ({
+        symbol: i.symbol,
+        market: i.market,
+        name: i.name || i.symbol,
+        asset_class: i.assetClass ?? null,
+        weight: 합 > 0 ? 값들[몇째] / 합 : 0,
+        ...(수량까지 && {
+          shares: i.shares,
+          avg_price: i.avgPrice ?? 0,
+          currency: i.currency ?? "KRW",
+          input_exchange_rate: i.inputExchangeRate ?? null,
+          current_price: feedPriceMap[i.id] ?? null,
+        }),
+      }))
+      .filter((x) => x.weight > 0)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 공유최대);
+  };
 
   return { portfoliosData, loadingPf, selectedPfId, setSelectedPfId, pfItems, pfForChart, liveExchangeRate, 사본 };
 }

@@ -21,26 +21,21 @@ import { Star, Wallet, X, Check } from "lucide-react";
 import { watchlistApi, watchlistFolderApi, portfolioApi } from "@/api/stocks";
 import type { 대가종목 } from "@/api/gurus";
 import { useAuthStore } from "@/store/authStore";
-import { useExchangeRate } from "@/hooks/useExchangeRate";
+import { use비중나누기 } from "@/hooks/useSplitByWeight";
 import { Modal, MarketBadge } from "@/components/ui";
 import ModalFooter from "@/components/ui/ModalFooter";
 import { 단추모양, type 담을곳 } from "@/components/community/SaveSharedPortfolio";
+import { 넣을돈설명, 넣을돈칸 } from "@/components/portfolio/AmountToSplit";
 import { 읽을수있는오류 } from "@/utils/errors";
-import { fmtUSDFull } from "@/utils/formatters";
+import { 담을줄, 주식수글, type 비중종목 } from "@/utils/splitByWeight";
 import type { 관심폴더 } from "@/types";
 
 /** 서버가 한 번에 받는 수(관심종목·포트폴리오 모두 50) — 시세도 한 번에 50개 */
 export const 한번에최대 = 50;
 /** 처음에 골라 두는 수 — 상위 10종목 */
 export const 처음고름 = 10;
-/** 넣을 돈의 처음 값 — 원화 1,000만 원, 달러 1만 달러 */
-export const 처음금액 = 10_000_000;
-export const 처음달러 = 10_000;
-/** 담을 통화 — 내 자산 종목 추가 창의 '입력 통화'와 같다 */
-export type 담을통화 = "KRW" | "USD";
-const 금액최대: Record<담을통화, number> = { KRW: 100_000_000_000, USD: 100_000_000 };
-
-export interface 담을대가종목 { symbol: string; market: string; name: string; weight: number }
+/** weight — 퍼센트(0~100) */
+export type 담을대가종목 = 비중종목;
 
 /** 담을 수 있는 줄 — 티커가 있고 눌러서 갈 수 있는(미국·ETF) 것만, 겹치면 하나, 비중 큰 순으로 최대 50개 */
 export function 대가담을것(보유: 대가종목[], 최대 = 한번에최대): 담을대가종목[] {
@@ -64,37 +59,6 @@ export function 대가폴더이름(이름: string): string {
 /** 새 포트폴리오의 처음 이름 — '워런 버핏 따라하기' */
 export function 대가포트폴리오이름(이름: string): string {
   return `${이름.trim() || "투자 대가"} 따라하기`.slice(0, 100);
-}
-
-export interface 나눈줄 { symbol: string; market: string; name: string; shares: number; price: number; 달러: number }
-
-/** 서버에 보낼 한 줄 — 원화면 평단을 원(오늘 시세 × 오늘 환율, 원 단위 반올림)으로, 달러면 달러 평단에 오늘 환율을 매수
- *  환율로 붙인다. 내 자산이 원화로 담은 해외 종목은 평단을 원으로 읽고(매수 환율 없음), 달러로 담은 것은 매수 환율로
- *  원화 매입금액을 낸다 — 둘 다 담는 날의 원화 매입금액은 같다 */
-export function 담을줄(x: 나눈줄, 통화: 담을통화, 환율: number) {
-  const 기본 = { symbol: x.symbol, market: x.market, name: x.name, shares: x.shares };
-  return 통화 === "KRW"
-    ? { ...기본, avg_price: Math.round(x.price * 환율), currency: "KRW" as const, input_exchange_rate: null }
-    : { ...기본, avg_price: x.price, currency: "USD" as const, input_exchange_rate: 환율 > 0 ? 환율 : null };
-}
-
-/** 넣을 돈(달러)을 고른 종목의 비중대로 나눠 오늘 시세로 주식 수를 낸다(넷째 자리에서 버림 — 넣을 돈을 넘지 않게).
- *  시세를 못 받은 종목은 빼고 남은 종목끼리 비중을 다시 나눈다. 너무 적어 0주가 되는 것도 뺀다 */
-export function 금액나누기(고른것: 담을대가종목[], 시세: Map<string, number>, 달러: number): { 줄: 나눈줄[]; 뺀것: string[] } {
-  const 값있음 = 고른것.filter((x) => { const p = 시세.get(x.symbol); return !!p && Number.isFinite(p) && p > 0; });
-  const 합 = 값있음.reduce((s, x) => s + Math.max(0, x.weight), 0);
-  const 줄: 나눈줄[] = [];
-  const 뺀것 = 고른것.filter((x) => !값있음.includes(x)).map((x) => x.symbol);
-  if (!(달러 > 0)) return { 줄, 뺀것: 고른것.map((x) => x.symbol) };
-  for (const x of 값있음) {
-    const price = 시세.get(x.symbol)!;
-    /* 비중을 모르면(0) 고른 것끼리 똑같이. 곱하고 나서 나눈다 — 7000 × (10/70) 은 999.999… 라 25주가 24.9999주가 된다 */
-    const 몫돈 = 합 > 0 ? (달러 * Math.max(0, x.weight)) / 합 : 달러 / 값있음.length;
-    const shares = Math.floor((몫돈 / price) * 10_000 + 1e-6) / 10_000;
-    if (shares <= 0) { 뺀것.push(x.symbol); continue; }
-    줄.push({ symbol: x.symbol, market: x.market, name: x.name, shares, price, 달러: shares * price });
-  }
-  return { 줄, 뺀것 };
 }
 
 export default function 대가담기({ 이름, 보유 }: { 이름: string; 보유: 대가종목[] }) {
@@ -140,7 +104,7 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
     if (새.has(s)) 새.delete(s); else 새.add(s);
     return 새;
   });
-  const 고른것 = 후보.filter((x) => 고름.has(x.symbol));
+  const 고른것 = useMemo(() => 후보.filter((x) => 고름.has(x.symbol)), [후보, 고름]);
   const 고른비중 = 고른것.reduce((s, x) => s + x.weight, 0);
 
   /* 관심종목 — 폴더. 대가 이름의 폴더가 있으면 거기, 없으면 새로 만든다('new') */
@@ -156,30 +120,8 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
   const [폴더, set폴더] = useState<number | "new" | null>(null);    // null — 대가 이름의 폴더(있으면 그것, 없으면 새로)
   const 담을폴더: number | "new" = 폴더 ?? 같은이름폴더?.id ?? "new";
 
-  /* 내 포트폴리오 — 통화, 넣을 돈, 오늘 시세. 넣을 돈은 통화마다 따로 둔다 — 오갈 때 환율로 바꾸면 반올림이 쌓여
-     1,000만 원이 10,000,200원으로 돌아온다 */
-  const 환율 = useExchangeRate();
-  const [통화, set통화] = useState<담을통화>("KRW");
-  const [금액들, set금액들] = useState<Record<담을통화, number>>({ KRW: 처음금액, USD: 처음달러 });
-  const 금액 = 금액들[통화];
-  const set금액 = (v: number) => set금액들((앞) => ({ ...앞, [통화]: v }));
-  const 달러 = 통화 === "USD" ? 금액 : 환율 > 0 ? 금액 / 환율 : 0;
-  const 원화 = 통화 === "KRW";
-  /** 담을 통화로 적은 돈 */
-  const 돈글 = (달러값: number) => (원화 ? 원글(달러값 * 환율) : fmtUSDFull(달러값));
-  const 시세질의 = useQuery({
-    queryKey: ["guru-add-prices", 후보.map((x) => x.symbol).join(",")],
-    queryFn: ({ signal }) => watchlistApi.getPrices(후보.map((x) => x.symbol), 후보.map((x) => x.market), signal),
-    enabled: !관심,
-    staleTime: 60_000,
-  });
-  const 시세 = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of 시세질의.data ?? []) if (r?.symbol && typeof r.price === "number") m.set(r.symbol, r.price);
-    return m;
-  }, [시세질의.data]);
-  const 나눔 = useMemo(() => 금액나누기(고른것, 시세, 달러), [고른것, 시세, 달러]);
-  const 나눈것 = useMemo(() => new Map(나눔.줄.map((r) => [r.symbol, r])), [나눔]);
+  const 나누기 = use비중나누기(후보, 고른것, !관심);
+  const { 나눔, 나눈것, 돈글, 통화, 환율 } = 나누기;
 
   const pf질의 = useQuery({
     queryKey: ["portfolios"],
@@ -304,7 +246,7 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
                           {x.symbol}
                           {!관심 && 고름.has(x.symbol) && (나눈
                             ? ` · ${주식수글(나눈.shares)}주 · ${돈글(나눈.달러)}`
-                            : 시세질의.isLoading ? " · 시세 받는 중" : " · 시세 없음")}
+                            : 나누기.시세받는중 ? " · 시세 받는 중" : " · 시세 없음")}
                         </span>
                       </span>
                       <span className="text-xs font-mono text-text-secondary shrink-0">{x.weight.toFixed(1)}%</span>
@@ -333,30 +275,7 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
               ) : (
                 <fieldset className="flex flex-col gap-2">
                   <legend className="sr-only">담을 포트폴리오</legend>
-                  {/* 내 자산 종목 추가 창의 '입력 통화'와 같은 단추 */}
-                  <div className="flex items-center gap-2 text-xs text-text-secondary" role="group" aria-label="담을 통화">
-                    <span className="shrink-0">통화</span>
-                    {(["KRW", "USD"] as const).map((c) => (
-                      <button key={c} type="button" aria-pressed={통화 === c} onClick={() => set통화(c)}
-                        className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all ${
-                          통화 === c
-                            ? c === "USD"
-                              ? "bg-accent-green/15 border-accent-green/30 text-accent-green"
-                              : "bg-accent-blue/15 border-accent-blue/30 text-accent-blue"
-                            : "border-border text-text-muted hover:text-text-primary"
-                        }`}>
-                        {c === "USD" ? "달러 ($)" : "원화 (₩)"}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-text-secondary">
-                    <span className="shrink-0">넣을 돈</span>
-                    <input inputMode="numeric" value={금액 ? 금액.toLocaleString("ko-KR") : ""}
-                      aria-label={원화 ? "넣을 돈(원)" : "넣을 돈(달러)"}
-                      onChange={(e) => set금액(Math.min(금액최대[통화], Number(e.target.value.replace(/[^\d]/g, "")) || 0))}
-                      className="flex-1 min-w-0 bg-bg-primary border border-border rounded-lg px-2 py-1.5 text-sm text-text-primary text-right font-mono" />
-                    <span className="shrink-0">{원화 ? "원" : "달러"}</span>
-                  </label>
+                  <넣을돈칸 나누기={나누기} />
                   <label className="flex items-center gap-2 text-xs text-text-secondary">
                     <input type="radio" name="대가담을pf" checked={새로} onChange={() => set새로(true)} className="accent-accent-blue" />
                     <span className="shrink-0">새 포트폴리오</span>
@@ -374,16 +293,7 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
                       {포트폴리오들.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </label>
-                  <p className="text-2xs text-text-dim break-keep">
-                    넣을 돈{금액 > 0 && 환율 > 0 ? `(약 ${원화 ? fmtUSDFull(달러) : 원글(금액 * 환율)})` : ""}을 고른 종목의 비중대로 나눠 오늘 시세로 담아요(소수점 주식).
-                    {원화
-                      ? ` 평단은 원화로 적어요 — 오늘 환율 ${환율글(환율)}원으로 바꾼 값.`
-                      : ` 평단은 달러로, 매수 환율은 오늘 환율 ${환율글(환율)}원으로 적어요.`}
-                    {" "}이미 있는 종목은 건너뛰고, 담은 뒤 내 자산에서 고칠 수 있어요
-                  </p>
-                  {시세질의.isError && (
-                    <p className="text-2xs text-accent-red" role="alert">시세를 받지 못했어요. 잠시 뒤 다시 열어 주세요</p>
-                  )}
+                  <넣을돈설명 나누기={나누기} />
                 </fieldset>
               )}
               {담기.isError && (
@@ -399,19 +309,4 @@ function 담기창({ 곳, 후보, 이름, 전체수, 닫기 }: {
       </div>
     </Modal>
   );
-}
-
-/** 주식 수 — 소수는 넷째 자리까지 */
-function 주식수글(n: number): string {
-  return n.toLocaleString("ko-KR", { maximumFractionDigits: 4 });
-}
-
-/** 원 — 만 원 아래는 버리지 않고 그대로(천 단위 쉼표) */
-function 원글(v: number): string {
-  return `${Math.round(v).toLocaleString("ko-KR")}원`;
-}
-
-/** 환율 — 원 단위(소수는 버리지 않고 반올림) */
-function 환율글(v: number): string {
-  return Math.round(v).toLocaleString("ko-KR");
 }
