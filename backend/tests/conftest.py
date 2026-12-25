@@ -135,7 +135,7 @@ def _제한_비우기() -> None:
         from slowapi import Limiter
     except Exception:
         return
-    for 이름, 모듈 in list(sys.modules.items()):
+    for 이름, 모듈 in sys.modules.copy().items():     # 뒤 스레드가 모듈을 읽어 들이는 중일 수 있다 — copy 는 한 번에 베낀다
         if not (이름 == "app" or 이름.startswith("app.")):
             continue
         제한 = getattr(모듈, "limiter", None)

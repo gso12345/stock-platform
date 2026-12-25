@@ -1,7 +1,7 @@
 """스크리닝 — 빈 칸이 없게: 받은 것을 어느 칸에 어떻게 쓰나, 그래도 비는 칸에는 무슨 까닭을 적나.
 
 사용자: "스크리닝에 안나오는 지표 없도록 해줘". 받을 수 있는 값은 다 채우고, 값이 없는 칸(적자 회사의 PER, 은행의 유동비율, 상장한 지
-석 달 된 종목의 1년 수익률)에는 '—' 대신 까닭을 적는다. 까닭이 없는 '—' 는 서버가 아직 안 물어본 것뿐이다.
+석 달 된 종목의 1년 수익률)에는 '—' 대신 까닭을 적는다. 서버가 아직 안 물어본 칸은 '받는 중' 이다.
 """
 import re
 
@@ -82,11 +82,12 @@ class Test까닭:
         assert {글[k] for k in ("eps", "per", "roa", "revenue", "ps_ratio", "fcf", "rev_hist", "pbr")} == {"첫 공시 전"}
         assert _까닭(_종가수=250.0)["eps"] == "자료 없음", "상장한 지 1년이 넘었는데 없으면 안 내는 회사다"
 
-    def test_아직_안_물어본_칸에는_아무것도_안_적는다(self):
-        """까닭을 지어내지 않는다 — 화면은 '—' 로 두고, 서버가 받으면 값이나 까닭으로 바뀐다"""
-        assert 까닭들({}, {}) == {} == 까닭들({}, {}, ETF=True)
-        assert 까닭들({"_물음": 2.0}, {}) == {"forward_per": "추정 없음", "forward_eps_growth": "추정 없음"}
-        assert "expense_ratio" not in 까닭들({"_물음": 4.0}, {}, ETF=True), "배당·PER 은 물었는데 총보수는 아직이다"
+    def test_아직_안_물어본_칸은_받는_중(self):
+        """까닭을 지어내지 않는다 — 서버가 받으면 값이나 까닭으로 바뀐다. 예전엔 '—' 라 안 나오는 지표로 보였다"""
+        assert set(까닭들({}, {}).values()) == {"받는 중"} == set(까닭들({}, {}, ETF=True).values())
+        글 = 까닭들({"_물음": 2.0}, {})
+        assert {칸 for 칸, 낱말 in 글.items() if 낱말 != "받는 중"} == {"forward_per", "forward_eps_growth"} and 글["forward_per"] == "추정 없음"
+        assert 까닭들({"_물음": 4.0}, {}, ETF=True)["expense_ratio"] == "받는 중", "배당·PER 은 물었는데 총보수는 아직이다"
 
     def test_아는_값에서_나오는_까닭은_안_물어봤어도_적는다(self):
         글 = 까닭들({"eps": -1.0, "_자본": -5.0}, {"eps": -1.0})
@@ -98,13 +99,14 @@ class Test까닭:
 
     def test_ETF_에는_ETF_칸의_까닭만(self):
         글 = _까닭(ETF=True, _종가수=250.0, _달수=0.0)
-        assert 글 == {"per": "해당 없음", "beta": "자료 없음", "market_cap": "자료 없음", "dividend_yield": "자료 없음",
-                    "expense_ratio": "자료 없음"}, "매출·ROE 의 까닭을 적지 않는다"
+        assert 글.pop("per") == "해당 없음" and set(글.values()) == {"자료 없음"}
+        assert set(글) == {"beta", "market_cap", "dividend_yield", "expense_ratio", "rsi", "return_1m", "return_3m", "return_1y",
+                          "pct_from_52w_high", "pct_from_52w_low"}, "매출·ROE 의 까닭을 적지 않는다"
         assert _까닭(ETF=True, _종가수=40.0)["per"] == "자료 없음", "막 상장한 ETF 는 아직 안 나온 것이다"
         assert 까닭들({"_물음": 4.0}, {}, ETF=True)["per"] == "자료 없음", "물은 데서 모르는 ETF 라면 PER 이 없는 ETF 인지도 모른다"
 
     @pytest.mark.parametrize("달수, 종가수, 낱말", [(5.0, 100.0, "1년 미만"), (0.0, 40.0, "1년 미만"), (0.0, 250.0, "자료 없음"),
-                                            (60.0, 250.0, "자료 없음"), (None, 250.0, None)])
+                                            (60.0, 250.0, "자료 없음"), (None, 250.0, "받는 중")])
     def test_베타가_빈_까닭(self, 달수, 종가수, 낱말):
         """견줄 달이 넉넉한데 빈 것은 값이 틀려서 뺀 것이다 — '1년 미만' 이 아니다"""
         assert 까닭들({"_달수": 달수, "_종가수": 종가수}, {}).get("beta") == 낱말
@@ -322,7 +324,7 @@ class Test해외_표:
     def test_예상_PER_이_없다고_적는_것은_핀허브에까지_물어본_뒤(self):
         """야후 묶음 호가가 못 준 종목은 핀허브에 스무 곳씩 묻는다 — 차례가 안 온 종목 몇천 곳에 '추정 없음' 이라 적혀 있었다"""
         야후만 = {"us_q": {"QZQ": {"eps": 1.0}}}
-        assert "forward_per" not in self._표(**야후만).보일줄("QZQ").get("why", {}), "아직 안 물었다"
+        assert self._표(**야후만).보일줄("QZQ")["why"]["forward_per"] == "받는 중"
         assert self._표(**야후만, us_fh={"QZQ": {"at": 1.0}}).보일줄("QZQ")["why"]["forward_per"] == "추정 없음"
         원천 = {"us_q": 원천표("us_q", 야후만["us_q"])}
         기초 = [{"symbol": "QZQ", "price": 10.0, "market_cap": 1000.0, "name_en": "Qzq Corp"}]
@@ -344,7 +346,7 @@ class Test해외_표:
         줄 = {"revenue": 400.0, "earnings": 90.0}
         표 = 만들기("US", 기초, [], {"줄판": {"us_fin": 3}, "us_fin": 원천표("us_fin", {"OLD": {**줄, "v": 2}, "NEW": {**줄, "v": 3}})})
         assert 표.보일줄("NEW")["why"]["current_ratio"] == "자료 없음"
-        assert "current_ratio" not in 표.보일줄("OLD").get("why", {}) and 표.보일줄("OLD")["revenue"] == 400
+        assert 표.보일줄("OLD")["why"]["current_ratio"] == "받는 중" and 표.보일줄("OLD")["revenue"] == 400
 
     def test_현금이_시가총액보다_많으면_배수가_없다(self):
         줄 = self._표(us_fin={"QZQ": {"revenue": 500.0, "earnings": 100.0, "assets": 3000.0, "debt": 0.0, "cash": 1500.0,
@@ -363,9 +365,8 @@ class Test해외_표:
         줄 = self._표(us_fin={"QZQ": {"revenue": 5.0, "earnings": 1.0}}).보일줄("QZQ")
         assert "dividend_yield" not in 줄 and 줄["why"]["dividend_yield"] == "자료 없음"
 
-    def test_아직_안_물어본_종목의_칸은_까닭_없이_비워_둔다(self):
-        줄 = self._표().보일줄("QZQ")
-        assert "why" not in 줄
+    def test_아직_안_물어본_종목의_칸은_모두_받는_중(self):
+        assert set(self._표().보일줄("QZQ")["why"].values()) == {"받는 중"}
 
 
 class TestETF_표:
@@ -378,7 +379,18 @@ class TestETF_표:
         assert self._하나("BND", expense_ratio=0.03)["why"]["per"] == "해당 없음"
         assert self._하나("VGT")["why"]["per"] == "자료 없음", "물었는데 아무것도 안 온 종목"
         assert self._하나("069500", 시장="KR", expense_ratio=0.15)["why"]["per"] == "자료 없음", "국내 ETF 의 PER 은 주는 곳이 없다"
-        assert "per" not in 만들기("ETF", [{"symbol": "VGT", "price": 100.0, "market": "ETF"}], [], {}).보일줄("VGT").get("why", {})
+        assert 만들기("ETF", [{"symbol": "VGT", "price": 100.0, "market": "ETF"}], [], {}).보일줄("VGT")["why"]["per"] == "받는 중"
+
+    @pytest.mark.parametrize("이름, 까닭", [
+        ("JHancock Global Senior Loan ETF", "해당 없음"), ("Sprott Physical Copper Trust", "해당 없음"), ("Nomura Tax-Free USA ETF", "해당 없음"),
+        ("Direxion Daily Semiconductor Bear 3X Shares", "해당 없음"), ("ProShares UltraShort Anthropic", "해당 없음"),
+        ("Corgi TER 2x Daily ETF", "해당 없음"), ("Defiance 2X ANT Short Daily ETF", "해당 없음"),
+        ("Causeway International Equity ETF", "받는 중"), ("Nuveen Short-Term REIT ETF", "받는 중"),
+        ("First Trust Long/Short Equity ETF", "받는 중"), ("ProShares UltraPro QQQ", "받는 중")])
+    def test_이익이_없는_펀드는_야후에_묻기_전에도_안다(self, 이름, 까닭):
+        """야후가 열쇠를 안 주는 동안 분류별 목록에 없는 ETF 5백 곳이 까닭 없이 비어 있었다(운영)"""
+        줄 = 만들기("ETF", [{"symbol": "QZE", "price": 50.0, "market": "ETF", "name_en": 이름}], [], {}).보일줄("QZE")
+        assert (줄["why"]["per"], 줄["why"]["market_cap"]) == (까닭, "받는 중")
 
     def test_야후_호가가_답했으면_종목별_요약의_묵은_PER_을_안_쓴다(self):
         """채권 ETF 인 AGG 가 PER 121.66배로 나왔다(운영) — 요약에만 남은 값이다"""
@@ -393,8 +405,11 @@ class TestETF_표:
         ("iShares Preferred and Income Securities ETF", 3.43, "해당 없음"), ("Virtus InfraCap U.S. Preferred Stock ETF", 12.0, "해당 없음"),
         ("Invesco DB Commodity Index Tracking Fund", 6.84, "해당 없음"), ("United States Oil Fund, LP", 9.0, "해당 없음"),
         ("Tradr 2X Long TTMI Daily ETF", 414.84, "해당 없음"), ("Direxion Daily MSFT Bull 2X Shares", 21.51, "해당 없음"),
+        ("Direxion Daily Nvda Bull 2X Shares", 13.58, "해당 없음"), ("State Street SPDR S&P Leveraged Ln ETF", 19.0, "해당 없음"),
+        ("MicroSectors Gold Miners -3X Inverse Leveraged ETNs", 11.19, "해당 없음"),
         ("iShares MSCI Brazil ETF", 0.23, "자료 없음"), ("iShares MSCI Emerging Markets ETF", 4.19, "자료 없음"),
         ("Vanguard Total International Stock Index Fund ETF Shares", 9.12, "자료 없음"), ("Some Theme ETF", 260.0, "자료 없음"),
+        ("Sprott Copper Miners ETF", 3.15, "자료 없음"), ("Global X Copper Miners ETF", 10.83, None), ("VanEck Gold Miners ETF", 12.07, None),
         # 맞는 값 — 메모리 반도체와 한국은 정말 낮다(SK하이닉스 4.5배)
         ("Kurv Memory Select ETF", 4.9, None), ("iShares MSCI South Korea ETF", 5.9, None), ("iShares MSCI Emerging Markets Asia ETF", 10.37, None),
         ("iShares Core MSCI Total International Stock ETF", 13.92, None), ("Vanguard High Dividend Yield Index Fund ETF Shares", 18.77, None),
@@ -437,12 +452,12 @@ class TestETF_표:
                   "etf_fee": 원천표("etf_fee", {"SPY": {"expense_ratio": 0.09}, "BKLC": {"at": 1.0}})})
         assert 표.보일줄("SPY")["expense_ratio"] == 0.0945, "야후 것이 먼저다(실제로 내는 보수)"
         assert 표.보일줄("BKLC")["why"]["expense_ratio"] == "자료 없음"
-        assert "expense_ratio" not in 표.보일줄("NEWD").get("why", {}), "아직 안 물었다"
+        assert 표.보일줄("NEWD")["why"]["expense_ratio"] == "받는 중"
 
     def test_총보수가_없다고_적는_것은_해외는_네이버에까지_국내는_한_번_물어본_뒤(self):
         기초 = [{"symbol": "NEWD", "price": 50.0, "market": "ETF"}, {"symbol": "069500", "price": 4e4, "market": "KR"}]
         표 = 만들기("ETF", 기초, [], {"etf_info": 원천표("etf_info", {s: {"dividend_yield": 1.0} for s in ("NEWD", "069500")})})
-        assert "expense_ratio" not in 표.보일줄("NEWD").get("why", {}), "야후가 안 줬을 뿐이다 — 네이버 차례가 남았다"
+        assert 표.보일줄("NEWD")["why"]["expense_ratio"] == "받는 중", "야후가 안 줬을 뿐이다 — 네이버 차례가 남았다"
         assert 표.보일줄("069500")["why"]["expense_ratio"] == "자료 없음"
 
     def test_네이버의_분배금_0_은_아직_못_센_것이기도_하다(self):

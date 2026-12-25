@@ -316,10 +316,11 @@ const 까닭풀이: Record<string, string> = {
   "순현금": "현금이 시가총액과 빚을 더한 것보다 많아 셀 수 없어요",
   "해당 없음": "은행·보험·펀드처럼 이 값이 원래 없는 종목이에요",
   "자료 없음": "공시나 시세에 이 값이 없어요",
+  "받는 중": "큰 종목부터 차례로 받고 있어요",
 };
 
 /** 값이 없는 칸이면 대신 적을 말, 값이 있으면 null. 사용자: "스크리닝에 안나오는 지표 없도록 해줘" — 서버가 까닭을
- *  알면 그 말('적자'·'추정 없음'·'1년 미만' …), 아직 안 물어본 값이면 '—' 다 */
+ *  알면 그 말('적자'·'추정 없음'·'1년 미만' …), 아직 안 물어본 값이면 '받는 중' 이다. 까닭을 적지 않는 칸(시세 …)만 '—' */
 export function 빈칸글(key: string, 줄: Record<string, any> | undefined): string | null {
   const v = 줄?.[key];
   const 있나 = Array.isArray(v) ? v.some((x) => x != null) : typeof v === "number" ? Number.isFinite(v) : !!v;

@@ -515,8 +515,9 @@ def _돌아가며_받기(칸: str, 빈것만: bool = False) -> dict | None:
         return (c not in 있던 or (판 is not None and 판들.get(c) != 판)
                 or (not 빈것만 and 지금 - float(있던[c] or 0) > 수명))
     받을것 = [c for c in 표.df.index if 받을까(c)]
-    # 전 종목이 차기 전의 표(_목록전_표)로는 안 받는다 — 나중에 든 종목이 다음 목록(열아홉 시간 뒤)까지 빈다
-    if (칸 in _목록으로 and len(받을것) > 한번 and 시장 not in _목록전_표 and 지금 >= _목록때.get(칸, 0.0)
+    # 전 종목이 차기 전의 표(_목록전_표)로는 안 받는다 — 나중에 든 종목이 다음 목록(열아홉 시간 뒤)까지 빈다. 몇 곳 안 남았으면 묶음으로
+    # 묻는 것이 빠르지만, 야후가 열쇠를 안 주는 동안에는 목록(날마다 드는 종목이 다르다)으로만 찬다
+    if (칸 in _목록으로 and (len(받을것) > 한번 or (받을것 and yahoo_crumb.쉬는중인가())) and 시장 not in _목록전_표 and 지금 >= _목록때.get(칸, 0.0)
             and (목록것 := _목록_받기(칸, 표))):
         _쌓임.setdefault(칸, [0, 0.0])[0] += len(목록것)
         return {"at": 지금, "rows": {c: {**줄, **판칸} for c, 줄 in 목록것.items()}}
@@ -685,13 +686,19 @@ def _풍부(시장: str, 새로: bool = True) -> tuple[list, tuple]:
     return 풍부, (yf_service.스크리닝_찍은때(시장), len(풍부), _원천판[0])
 
 
-def _원주_줄들() -> dict:
+def _원주_줄들(기초: list[dict]) -> dict:
     """미국 표가 쓰는 국내 원주 줄 — SEC 연간 공시가 아직 없는 국내 회사 ADR(SK하이닉스 SKHY → 000660). 국내 표가
-    아직 없으면 빈 것 — 국내 종목을 누가 보면(스크리닝·관심종목·상세) 국내 표가 생기고, 다음 미국 표부터 채워진다
-    (미국 표를 지으려고 국내 표를 짓지는 않는다 — 0.15 CPU 서버에 일을 더 얹지 않게)"""
+    아직 없으면(서버가 막 떴다) 그 회사의 줄만 짓는다 — 0.15 CPU 서버라 전 종목을 짓지는 않는다. 예전엔 누가 국내 종목을
+    볼 때까지 비워 둬서, 배포한 뒤 한동안 SK하이닉스 ADR 의 성장률이 비고 배당이 야후의 0.02%(원화 배당 ÷ 달러 시세)였다"""
     국내 = _표.get("KR")
     if 국내 is None:
-        return {}
+        있는 = {r.get("symbol") for r in 기초}
+        if not (코드들 := {코드 for adr, (코드, _비율) in 국내_ADR.items() if adr in 있는}):
+            return {}
+
+        def 그회사만(줄들: list[dict]) -> list[dict]:
+            return [r for r in 줄들 if str(r.get("symbol") or "").split(".")[0] in 코드들]
+        국내 = 만들기("KR", 그회사만(기초줄("KR")), 그회사만(_풍부("KR", 새로=False)[0]), _원천_모음())
     return {adr: 줄 for adr, (코드, _비율) in 국내_ADR.items() if (줄 := 국내.한줄(코드))}
 
 
@@ -714,14 +721,15 @@ def _짓기(시장: str, 풍부: list, 판: tuple) -> 스크리닝표:
         해외_전종목_깔기()
     # 기초 줄을 읽기 **전에** 본다 — 짓는 사이에 목록이 오면 한 번 더 짓는다
     목록전 = 시장 in ("US", "ETF") and not _전종목_왔나()
+    기초 = 기초줄(시장)
     if 시장 == "US":
         from app.services.listings.ticker_service import get_us_db
         from app.services.market.ranking_service import 나스닥_주식수
-        원천["kr_adr"] = _원주_줄들()
+        원천["kr_adr"] = _원주_줄들(기초)
         원천["us_shares"] = 나스닥_주식수()          # 해외 회사 시가총액의 닻(table._시총_달러로)
         # 상장 명단 전체 — 기초 줄은 뜬 뒤 차례로 차므로 형제 주식(유홀 B)의 줄이 아직 없을 수 있다(table._주식수_맞추기)
         원천["us_names"] = {t["s"]: t.get("n") for t in get_us_db() if t.get("s")}
-    새것 = 만들기(시장, 기초줄(시장), 풍부, 원천)
+    새것 = 만들기(시장, 기초, 풍부, 원천)
     _표[시장], _표판[시장] = 새것, 판
     (_목록전_표.add if 목록전 else _목록전_표.discard)(시장)
     if 시장 == "US":

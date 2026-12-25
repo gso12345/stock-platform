@@ -729,10 +729,22 @@ class Test표_미국:
             "kr_krx": 원천표("kr_krx", {"000660": {"per": 9.0, "eps": 22222.0}})})
         가짜시장["기초"] = [{"symbol": "SKHY", "price": 15.0}]
         assert S.표("US").한줄("SKHY")["per"] == 9.0
-        S._표.pop("KR")
-        S._표.pop("US")
-        assert "per" not in S.표("US").한줄("SKHY"), "국내 표가 없으면 비운 채로 — 국내 표를 짓게 하지는 않는다"
-        assert "KR" not in S._표
+
+    def test_국내_표가_아직_없으면_그_회사_줄만_지어_쓴다(self, 가짜시장, monkeypatch):
+        """서버가 막 뜬 뒤 — 예전엔 누가 국내 종목을 볼 때까지 SK하이닉스 ADR 의 성장률이 비고 배당이 야후의 0.02% 였다"""
+        물은것 = []
+
+        def 기초(시장):
+            물은것.append(시장)
+            return {"US": [{"symbol": "SKHY", "price": 15.0}],
+                    "KR": [{"symbol": "000660", "price": 200000.0}, {"symbol": "005930", "price": 60000.0}]}[시장]
+        monkeypatch.setattr(S, "기초줄", 기초)
+        S._원천["kr_krx"] = 원천표("kr_krx", {"000660": {"per": 9.0, "eps": 22222.0, "dividend_yield": 1.2}})
+        s = S.표("US").한줄("SKHY")
+        assert (s["per"], s["dividend_yield"]) == (9.0, 1.2) and "KR" not in S._표, "전 종목 국내 표를 짓게 하지는 않는다"
+        # 그 ADR 이 없으면 국내 줄을 읽지도 않는다
+        물은것.clear()
+        assert S._원주_줄들([{"symbol": "AAPL"}]) == {} and 물은것 == []
 
     def test_SEC_에_없는_주식_종류는_같은_회사의_다른_종류_줄로(self):
         """사용자: "스크리닝에 지표가 안나오는 종목이 있어(알파벳C, … 버크셔해서웨이A …)" — 회사 값은 같고 주당 값은

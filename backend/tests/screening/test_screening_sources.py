@@ -515,6 +515,20 @@ class Test무엇을_물을까:
         S._목록때["us_q"] = 0.0
         assert set(S._돌아가며_받기("us_q")["rows"]) == {"S0"} and S._목록때["us_q"] - time.time() > S.목록_간격 - 60
 
+    def test_몇_곳_안_남아도_야후_열쇠가_쉬는_동안에는_목록으로(self, 큰표, monkeypatch):
+        """목록은 날마다 드는 종목이 달라 남은 곳도 며칠 안에 찬다 — 묶음으로만 기다리면 야후가 열쇠를 줄 때까지 빈다"""
+        def 받은(몇: int):
+            return 원천표("etf_info", {f"E{i}": {"at": time.time(), "v": S._줄판들["etf_info"]} for i in range(몇)})
+        monkeypatch.setattr(S.sources, "미국_ETF목록", lambda: 큰표.append("목록") or {"E399": {"per": 9.0, "at": 5.0}})
+        S._원천["etf_info"] = 받은(398)
+        S._돌아가며_받기("etf_info")
+        assert 큰표 == [("etf_info", ["E398", "E399"])], "열쇠가 있으면 묶음으로 묻는 것이 빠르다"
+        monkeypatch.setattr(S.yahoo_crumb, "쉬는중인가", lambda: True)
+        assert set(S._돌아가며_받기("etf_info")["rows"]) == {"E399"} and 큰표[1:] == ["목록"]
+        S._원천["etf_info"] = 받은(400)
+        S._목록때.clear()
+        assert S._돌아가며_받기("etf_info") is None and 큰표[1:] == ["목록"], "받을 것이 없으면 목록도 안 부른다"
+
     def test_전_종목이_차기_전의_표로는_목록을_안_받는다(self, 큰표, monkeypatch):
         """서버가 막 뜬 뒤의 몇백 줄짜리 표로 받으면 나중에 든 종목은 다음 날까지 빈다"""
         monkeypatch.setattr(S.sources, "미국_목록호가", lambda: 큰표.append("목록") or {})

@@ -577,7 +577,7 @@ describe("표의 칸", () => {
     run.mockResolvedValue(응답([
       줄({ symbol: "INTC", name: "Intel Corporation", forward_per: 25.1, rev_hist: [null, null], fin_years: [2024, 2025],
            why: { per: "적자", forward_eps_growth: "흑자 예상", rev_hist: "매출 없음", eps_hist: "첫 공시 전" } }),
-      줄({ symbol: "NONE", name: "No Numbers" }),
+      줄({ symbol: "NONE", name: "No Numbers", why: { per: "받는 중" } }),
     ]));
     그리기();
     await screen.findByText("Intel Corporation");
@@ -587,8 +587,9 @@ describe("표의 칸", () => {
     expect(표칸("Intel Corporation", "예상 EPS 성장률").textContent).toBe("흑자 예상");
     expect(표칸("Intel Corporation", "매출 흐름").textContent, "흐름 칸도 — 빈 해만 있는 것은 없는 것이다").toBe("매출 없음");
     expect(표칸("Intel Corporation", "EPS 흐름").textContent).toBe("첫 공시 전");
-    expect(표칸("Intel Corporation", "매출(1년)").textContent, "서버가 아직 안 물어본 칸은 까닭이 없다").toBe("—");
-    expect(표칸("No Numbers", "PER").textContent).toBe("—");
+    expect(표칸("Intel Corporation", "매출(1년)").textContent, "서버가 까닭을 안 적은 칸").toBe("—");
+    expect(표칸("No Numbers", "PER").textContent, "아직 안 물어본 칸").toBe("받는 중");
+    expect(표칸("No Numbers", "PER").querySelector("span")?.getAttribute("title")).toContain("받고 있어요");
   });
 
   it("원화로 바꿔 봐도 까닭은 그대로, CSV 에는 숫자 칸을 비워 둔다", async () => {
