@@ -1,0 +1,49 @@
+name: 배포 뒤 확인 5(투자 대가 서버)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227l.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          set +e
+          cat > /tmp/a.py <<'PY'
+          import gzip, json, time, urllib.request, urllib.error, urllib.parse
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(길, 초=60):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers={**H, "Accept-Encoding": "gzip"}), timeout=초) as a:
+                      b = a.read(); n = len(b); return a.status, (gzip.decompress(b) if a.headers.get("Content-Encoding") == "gzip" else b), time.time() - t, n
+              except urllib.error.HTTPError as e: return e.code, e.read(), time.time() - t, 0
+              except Exception as e: return 0, str(e)[:120].encode(), time.time() - t, 0
+          지금 = lambda: time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          c, b, s, n = 받기("/health"); print("@@ /health", 지금(), c, b[-90:].decode(), round(s, 2), flush=True)
+          ts = []
+          for _ in range(6): c, b, s, n = 받기("/api/v1/gurus"); ts.append(round(s, 2)); time.sleep(0.4)
+          print("@@ 목록 여섯 번", ts, flush=True)
+          합 = []; 모두 = {}
+          for g in json.loads(b)["gurus"]:
+              c, b, s, n = 받기("/api/v1/gurus/" + g["id"]); 합.append(round(s, 2)); 모두[g["id"]] = json.loads(b) if c == 200 else {}; time.sleep(0.4)
+          print("@@ 상세 27명 초", sorted(합), flush=True)
+          볼 = ("quantum", "퀀텀", "google", "alphabet", "구글", "kaspi", "카스피")
+          for gid in ("greenblatt", "cohen", "pabrai"):
+              d = 모두[gid]
+              for 칸 in ("holdings", "sold"):
+                  for x in d.get(칸, []):
+                      글 = (x.get("display", "") + " " + (x.get("en") or "") + " " + str(x.get("symbol"))).lower()
+                      if any(k in 글 for k in 볼): print("@@", gid, 칸, {k: x.get(k) for k in ("display", "en", "symbol", "market", "weight", "prev_weight", "change", "change_pct", "from_name", "gone") if x.get(k) is not None}, flush=True)
+          이은 = [(g, x["display"], x.get("symbol"), x["from_name"], x.get("change"), x.get("change_pct")) for g, d in 모두.items() for x in d.get("holdings", []) if x.get("from_name")]
+          print("@@ 이어진 것 모두", 이은, flush=True)
+          우선 = sorted({(x.get("symbol"), x["display"]) for d in 모두.values() for x in d.get("holdings", []) + d.get("sold", []) if "우선주" in x["display"]})
+          print("@@ 이름에 우선주가 든 것", len(우선), 우선[:40], flush=True)
+          for q in ("QUBT", "QMCO", "KSPI", "Quantum Computing"):
+              for 길 in ("/api/v1/stocks/search?q=",):
+                  c, b, s, n = 받기(길 + urllib.parse.quote(q)); print("@@ 검색", q, c, b[:420].decode("utf-8", "replace"), flush=True); time.sleep(2.2)
+          PY
+          python3 /tmp/a.py
