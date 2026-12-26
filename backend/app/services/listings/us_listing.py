@@ -61,7 +61,9 @@ _허용글자 = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
 #   · 채권이라는 말이 없는 채권: 컴캐스트의 'ZONES'(회사 전체의 2,237억 달러짜리로 섰다), 회사채를 담아 쪼갠 신탁(STRATS·CorTS ·
 #     '… Corp Backed Tr Certs'), 테네시밸리공사(주식이 없는 정부 회사 — 'Common Stock' 이라 적힌 것도 채권이다)
 _버릴말 = re.compile(
-    r"preferred|\bpfd\b|warrant|\bunits?\b|\brights\b|when issued|\bnotes\b|subordinated|debenture|\bbonds\b"
+    # 스팩의 권리는 'Acquisition Corp - Right' 처럼 단수로 온다(25곳이 주식으로 섞여 있었다). 이름 끝에서만 본다 — 예탁증서의
+    # 'each representing the right to receive …'(RLX·워터드롭)는 주식이다
+    r"preferred|\bpfd\b|warrant|\bunits?\b|\brights\b|\bright$|when issued|\bnotes\b|subordinated|debenture|\bbonds\b"
     r"|perpetual|preference shares?"    # 'Tangible Equity Units' 는 units 로 걸린다
     r"|\bzones\b|strats\b|\bcorts\b|\bparrs\b|synthetic fixed-income|backed tr(ust)?\b|(securities|asset)[- ](backed|bkd)"
     r"|capital trust [ivx]+\b|\btr ctfs?\b|tennessee valley authority")

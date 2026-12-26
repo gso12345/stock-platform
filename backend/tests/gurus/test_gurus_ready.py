@@ -225,6 +225,38 @@ class Test알림차례:
         g.주기_확인()
         assert len(알림) == 2
 
+    def test_못_알린_표시는_고친_공시로_새로_견줘도_이어_간다(self, monkeypatch):
+        d = {"buffett": {**_대(), "announce": 기준}}                 # 지난번에 알리지 못했다
+        self._받기(monkeypatch, d, {**_대(), "amended": True})        # 같은 분기를 고친 공시로 새로 견준 값 — 표시가 없다
+        monkeypatch.setattr(g, "분할맞추기", lambda d, *a: set())
+        알림: list = []
+        monkeypatch.setattr(g, "새공시_알리기", lambda 대가, v: 알림.append((v["period"], v["amended"])) or 1)
+        g.새로받기()
+        assert 알림 == [(기준, True)] and "announce" not in d["buffett"]
+        monkeypatch.setattr(g, "한사람받기", lambda 대가, 전값, 흐름=None: {**전값, "checked_at": "나중"})
+        g.새로받기()
+        assert len(알림) == 1
+
+    def test_못_받은_분기만_달라져도_적어_둔다(self, monkeypatch):
+        """안 적으면 보유 인원 추이가 그 분기를 적게 센다"""
+        v = _대()
+        쓴것 = self._받기(monkeypatch, {"buffett": v}, v)
+        monkeypatch.setattr(g, "분할맞추기", lambda d, *a: set())
+        monkeypatch.setattr(g, "_흐름", {"buffett": {"periods": {기준: {"w": {}}}}})
+
+        def 받기(대가, 전값, 흐름):
+            흐름["holes"] = ["2025-03-31"]
+            return {**전값, "checked_at": "나중"}
+        monkeypatch.setattr(g, "한사람받기", 받기)
+        g.새로받기()
+        assert g._흐름["buffett"]["holes"] == ["2025-03-31"]
+        assert [x["holes"] for k, x in 쓴것 if k == "flow:buffett"] == [["2025-03-31"]]
+        쓴것.clear()
+        g.새로받기()                                                  # 그대로면 다시 쓰지 않는다
+        monkeypatch.setattr(g, "한사람받기", lambda *a: 1 / 0)         # 공시 목록도 못 받은 때 — 적어 둔 것을 지우지 않는다
+        g.새로받기()
+        assert not [k for k, _ in 쓴것 if k.startswith("flow:")] and g._흐름["buffett"]["holes"] == ["2025-03-31"]
+
     def test_공시가_그대로면_지어_둔_화면도_그대로(self, monkeypatch):
         v = _대()
         self._받기(monkeypatch, {"buffett": v}, {**v, "checked_at": "나중"})

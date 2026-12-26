@@ -49,6 +49,7 @@ pandas·numpy·yfinance·feedparser 는 `from app.core.lazy_modules import np, p
 3. 받는 값에 한도를 둡니다 — 글자 수, 개수, 숫자 범위(`core/inputs.py`).
 4. 로그인이 필요하면 `Depends(require_user)`, 관리자만이면 `Depends(require_admin)` 를 씁니다.
 5. 무거운 일이면 `@limiter.limit("20/minute")` 를 답니다. 안 달아도 주소마다 분당 300번으로 막힙니다.
+6. 누구에게나 답이 같은 GET 이면 `frontend/src/api/client.ts` 의 `공개조회길` 에 더합니다. 토큰을 붙이지 않아 브라우저의 사전 확인(OPTIONS)이 줄어듭니다.
 
 ### DB에 칸을 더할 때
 
@@ -74,7 +75,7 @@ pandas·numpy·yfinance·feedparser 는 `from app.core.lazy_modules import np, p
 
 1. `src/pages/` 에 파일을 만들고 `src/routes/pages.ts` 와 `src/main.tsx` 에 한 줄씩 더합니다.
 2. 메뉴에 넣으려면 `src/components/layout/Layout.tsx` 와 `src/constants/moreNav.ts` 를 고칩니다.
-3. 화면 제목은 `useDocumentTitle` 로 정합니다.
+3. 화면 제목은 `useDocumentTitle` 로 정합니다. 고른 탭과 거르기를 남기려면 `useViewState` 를 씁니다.
 4. 색은 `src/index.css` 에 이름 붙인 것만 씁니다. 옅게 쓸 때는 클래스에서 `bg-accent-blue/10`, `style` 안에서는 `rgb(var(--accent-blue-rgb) / 10%)` 로 적습니다. `color-mix()` 는 2023년 전의 브라우저가 모르므로 `style` 에 쓰지 않습니다. 클래스에서 나오는 것은 `postcss.config.js` 가 빌드할 때 바꿉니다.
 
 ### 업데이트 내역

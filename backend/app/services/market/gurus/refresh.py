@@ -299,7 +299,8 @@ def 새로받기() -> dict:
         _시도한때[대가["id"]] = time.time()
         전값 = d.get(대가["id"])
         흐름전 = _흐름.get(대가["id"]) or {}
-        흐름 = {"periods": dict(흐름전.get("periods") or {})}     # 사본 — 한 분기 줄은 고치지 않고 통째로 바꾼다
+        # 사본 — 한 분기 줄은 고치지 않고 통째로 바꾼다
+        흐름 = {"periods": dict(흐름전.get("periods") or {}), "holes": list(흐름전.get("holes") or [])}
         try:
             새값 = 한사람받기(대가, 전값, 흐름)
         except Exception as e:
@@ -309,12 +310,14 @@ def 새로받기() -> dict:
             log.warning("13F 받기 실패 %s: %s", 대가["id"], 사유)
             continue
         finally:
-            if 흐름["periods"] != (흐름전.get("periods") or {}):
+            # 못 받은 분기(holes)만 달라져도 적는다 — 안 적으면 보유 인원 추이가 그 분기를 적게 센다
+            if 흐름["periods"] != (흐름전.get("periods") or {}) or 흐름["holes"] != (흐름전.get("holes") or []):
                 _흐름[대가["id"]] = 흐름
                 _db_쓰기("flow:" + 대가["id"], 흐름)
                 _판[0] += 1
-        if 전값 and 새값.get("period", "") > str(전값.get("period") or ""):
-            새값["announce"] = 새값["period"]       # 다 맞춘 뒤에 알린다(알릴것_보내기)
+        if 전값 and (새값.get("period", "") > str(전값.get("period") or "") or 전값.get("announce")):
+            # 다 맞춘 뒤에 알린다(알릴것_보내기). 지난번에 못 알린 표시는 고친 공시가 와서 새로 견줘도 이어 간다
+            새값["announce"] = 새값["period"]
         d[대가["id"]] = 새값
         _db_쓰기("guru:" + 대가["id"], 새값)
         if not 전값 or 새값.get("holdings") is not 전값.get("holdings"):

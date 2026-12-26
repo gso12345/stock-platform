@@ -74,7 +74,7 @@
 | `disclosures_cache` · `dart_corp_map_cache` | 국내 공시, DART 회사 번호 |
 | `quant_metrics_cache` · `quant_percentile_cache` | 퀀트 점수의 재료와 분포 |
 | `ipo_snapshots` | 공모주 기록 |
-| `guru_snapshots` | 투자 대가의 보유 종목 |
+| `guru_snapshots` | 투자 대가의 보유 종목(`guru:이름`), 분기별 흐름(`flow:이름`), 증권 번호와 티커(`tickers`), 분할(`splits`), 공시 뒤 수익률(`returns`) |
 
 ## 크기
 

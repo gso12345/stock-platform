@@ -63,6 +63,10 @@ class Test상장목록:
         "Flaherty & Crumrine Dynamic Preferred and Income Fund Inc. Common Stock",
         "Cohen & Steers Tax-Advantaged Preferred Securities and Income Fund Common Shares of Beneficial Interest",
         "John Hancock Pfd Income Fund II Pfd Income Fund II",
+        # '권리' 라는 말이 든 예탁증서 설명
+        "RLX Technology Inc. American Depositary Shares, each representing the right to receive one (1) ordinary share",
+        "Waterdrop Inc. American Depositary Shares (each representing the right to receive 10 Class A Ordinary Shares)",
+        "Some Bright Inc. - Class A Common Stock",
     ])
     def test_주식과_합자회사_지분은_남긴다(self, 이름):
         assert not ul._버릴이름인가(이름), 이름
@@ -77,6 +81,7 @@ class Test상장목록:
         "Liberty Latin America Ltd. - 9.0% Fixed Rate Cumulative Perpetual Redeemable Series A Preference Shares",
         "Brookfield Renewable Partners L.P. 5.25% Class A Preferred Limited Partnership Units, Series 17",
         "Some Acquisition Corp. Rights",
+        "Some Acquisition Corp - Right",
         "Some Acquisition Corp. - Warrant",
         "Federal Agricultural Mortgage Corp Pfd Series C",
         "American Financial Group, Inc. 5.875% Subordinated Debentures due 2059",

@@ -2,7 +2,8 @@
  * 두 대가 견주기 — 이 대가와 고른 대가가 함께 가진 종목, 두 포트폴리오가 얼마나 겹치는지.
  *
  * 겹치는 비중 = 종목마다 두 사람 비중 가운데 작은 쪽을 모두 더한 값 — 똑같이 담았으면 100%, 함께 가진 종목이 없으면 0%.
- * 종류가 여럿인 회사(구글 A·C)는 보이는 이름이 같다 — 합쳐 한 줄로 센다('많이 고른 종목' 과 같은 셈).
+ * 종류가 여럿인 회사(구글 A·C)는 보이는 이름이 같다 — 합쳐 한 줄로 센다('많이 고른 종목' 과 같은 셈). 보유 종목 표는 종류마다
+ * 따로라 숫자가 달라 보이므로, 합친 줄은 티커를 'GOOGL·GOOG' 처럼 모두 적는다.
  * 서버에 따로 묻지 않는다: 고른 대가의 상세(그 사람 화면이 쓰는 것과 같은 자료)를 받아 화면에서 견준다.
  */
 import { useMemo, useState } from "react";
@@ -18,16 +19,26 @@ const 처음줄수 = 10;
 /** 한쪽만 가진 종목은 큰 것 몇 개만 */
 const 한쪽수 = 5;
 
-interface 한회사 { 이름: string; symbol?: string | null; market?: string | null; 비중: number }
-export interface 견준줄 { 이름: string; symbol?: string | null; market?: string | null; 이쪽: number; 저쪽: number }
+interface 한회사 { 이름: string; symbol?: string | null; market?: string | null; 기호들: string[]; 비중: number }
+export interface 견준줄 {
+  이름: string; symbol?: string | null; market?: string | null; 기호들: string[]; 이쪽: number; 저쪽: number;
+}
+
+/** 겹치지 않게 이어 붙인다 — 앞의 것이 먼저 */
+const 이어 = (앞: string[], 뒤: string[]) => [...앞, ...뒤.filter((s) => !앞.includes(s))];
 
 /** 회사마다 하나로 — 비중은 더하고, 티커는 큰 쪽의 것(보유는 큰 것부터 온다) */
 function 회사로(보유: 대가종목[]): Map<string, 한회사> {
   const 표 = new Map<string, 한회사>();
   for (const h of 보유) {
     const 앞 = 표.get(h.display);
-    if (앞) 앞.비중 += h.weight ?? 0;
-    else 표.set(h.display, { 이름: h.display, symbol: h.symbol, market: h.market, 비중: h.weight ?? 0 });
+    const 기호 = h.symbol ? [h.symbol] : [];
+    if (앞) {
+      앞.비중 += h.weight ?? 0;
+      앞.기호들 = 이어(앞.기호들, 기호);
+    } else {
+      표.set(h.display, { 이름: h.display, symbol: h.symbol, market: h.market, 기호들: 기호, 비중: h.weight ?? 0 });
+    }
   }
   return 표;
 }
@@ -41,7 +52,12 @@ export function 견주기(이쪽: 대가종목[], 저쪽: 대가종목[]): {
   const 함께: 견준줄[] = [];
   for (const [이름, x] of 이) {
     const y = 저.get(이름);
-    if (y) 함께.push({ 이름, symbol: x.symbol ?? y.symbol, market: x.market ?? y.market, 이쪽: x.비중, 저쪽: y.비중 });
+    if (y) {
+      함께.push({
+        이름, symbol: x.symbol ?? y.symbol, market: x.market ?? y.market, 기호들: 이어(x.기호들, y.기호들),
+        이쪽: x.비중, 저쪽: y.비중,
+      });
+    }
   }
   const 작은쪽 = (r: 견준줄) => Math.min(r.이쪽, r.저쪽);
   함께.sort((a, b) => 작은쪽(b) - 작은쪽(a) || b.이쪽 + b.저쪽 - a.이쪽 - a.저쪽);
@@ -163,7 +179,7 @@ function 함께줄({ r, 최대 }: { r: 견준줄; 최대: number }) {
   return (
     <li className={cn("relative flex items-center gap-3 px-4 py-2.5", 주소 && "hover:bg-bg-elevated/60 transition-colors")}>
       <div className="min-w-0 flex-1 flex flex-col gap-1">
-        <줄이름 이름={r.이름} 기호={r.symbol} 주소={주소} />
+        <줄이름 이름={r.이름} 기호={r.기호들.join("·")} 주소={주소} />
         <div className="flex flex-col gap-0.5" aria-hidden="true">
           {두비중.map((w, i) => (
             <div key={i} className="h-1 rounded-full" style={{
@@ -193,7 +209,7 @@ function 한쪽만({ 이름, 종목들 }: { 이름: string; 종목들: 한회사
             const 주소 = 종목주소(x.market, x.symbol);
             return (
               <li key={x.이름} className="relative flex items-baseline gap-2 text-xs">
-                <줄이름 이름={x.이름} 기호={x.symbol} 주소={주소} />
+                <줄이름 이름={x.이름} 기호={x.기호들.join("·")} 주소={주소} />
                 <span className="ml-auto shrink-0 tabular-nums text-text-secondary">{비중글(x.비중)}</span>
               </li>
             );
