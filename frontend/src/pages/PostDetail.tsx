@@ -87,7 +87,7 @@ function 글과댓글({ 글, 뒤로 }: { 글: 글자료; 뒤로: () => void }) {
   return (
     <>
       <div className={cn(글판, "mb-3 lg:mb-6")}>
-        <글줄 post={글} 일={일} onComments={() => 칸.current?.focus()} 통째 />
+        <글줄 post={글} 일={일} onComments={() => 칸.current?.focus()} 통째 사진펼침 />
         <댓글목록 댓글={댓글} />
       </div>
       <div className="flex-1" />
