@@ -1,0 +1,65 @@
+name: 배포 뒤 확인 1(투자 대가 서버)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227h.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set +e
+          cat > /tmp/a.py <<'PY'
+          import gzip, json, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(길, 더=None, 본문=None, 초=50):
+              t = time.time(); 머리 = {**H, **(더 or {})}
+              if 본문 is not None: 머리["Content-Type"] = "application/json"
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers=머리, data=본문), timeout=초) as a: return a.status, a.read(), time.time() - t, a.headers
+              except urllib.error.HTTPError as e: return e.code, e.read(), time.time() - t, e.headers
+              except Exception as e: return 0, str(e)[:120].encode(), time.time() - t, {}
+          시작 = time.time(); j = None
+          while time.time() - 시작 < 480:
+              c, b, s, h = 받기("/api/v1/gurus")
+              if c == 200:
+                  j = json.loads(b)
+                  if j["consensus"].get("added") is not None: break
+              time.sleep(8)
+          print("@@ 새 서버", round(time.time() - 시작), "s 뒤", c, len(b), "글자", "받는 중", j.get("refreshing"), "실패", j.get("failed"), "기준", j.get("basis_period"), "다음", j.get("next"), flush=True)
+          while time.time() - 시작 < 720 and j.get("refreshing"):
+              time.sleep(10); c, b, s, h = 받기("/api/v1/gurus"); j = json.loads(b) if c == 200 else j
+          print("@@ 다시 받기 끝", round(time.time() - 시작), "s", "못 받은 사람", [g["id"] for g in j["gurus"] if not g["loaded"]], flush=True)
+          틀림 = []
+          for k, 줄들 in j["consensus"].items():
+              for x in 줄들:
+                  m = x["moves"]; 산, 판 = len(m["new"]) + len(m["add"]), len(m["reduce"]) + len(m["sold"])
+                  모두 = [i for v in m.values() for i in v]
+                  if 산 - 판 != x["net"] or len(모두) != len(set(모두)): 틀림.append((k, x["symbol"], "셈"))
+                  if {"added": 산, "bought": 산, "cut": 판, "sold": 판, "held": x["holders"]}.get(k, x["count"]) != x["count"]: 틀림.append((k, x["symbol"], x["count"], 산, 판))
+              print("@@", k, len(줄들), [(x["display"], x["count"], x["net"]) + ((x["weight"],) if "weight" in x else ()) for x in 줄들][:8], flush=True)
+          print("@@ 셈이 어긋난 줄", 틀림)
+          c, b, s, h = 받기("/api/v1/gurus", {"Accept-Encoding": "gzip"}); 표 = h.get("ETag")
+          c2, b2, s2, h2 = 받기("/api/v1/gurus", {"Accept-Encoding": "gzip", "If-None-Match": 표 or "x"})
+          print("@@ 눌러 보낸 목록", c, len(b), "바이트", h.get("Content-Encoding"), 표, h.get("Cache-Control"), "→ 다시 물으면", c2, len(b2), "바이트", round(s2, 2), "s", flush=True)
+          합 = []
+          for g in j["gurus"]:
+              c, b, s, h = 받기("/api/v1/gurus/" + g["id"], {"Accept-Encoding": "gzip"}); d = json.loads(gzip.decompress(b)) if c == 200 else {}
+              합.append((g["id"], c, len(b), round(s, 2)))
+              이은 = [(x["display"], x["from_name"], x.get("change")) for x in d.get("holdings", []) if x.get("from_name")]
+              없앤 = sum(1 for x in d.get("holdings", []) + d.get("sold", []) if x.get("gone"))
+              한글없음 = [x["display"] for x in d.get("holdings", [])[:60] if x.get("market") == "US" and not any("가" <= ch <= "힣" for ch in x["display"])][:4]
+              if 이은 or 없앤 or 한글없음: print("@@", g["id"], "이어진 것", 이은[:3], "상장 폐지", 없앤, "영문", 한글없음, flush=True)
+              if g["id"] == "ackman": print("@@ ackman 흐름", d["flow"]["periods"], d["flow"]["counts"])
+              if g["id"] == "cohen": print("@@ cohen TECH", [(x["display"], x.get("symbol"), x.get("change"), x.get("from_name")) for x in d["holdings"] if x.get("symbol") in ("TECH", "BTMD")])
+              time.sleep(1.1)
+          print("@@ 상세 27", "가장 큰 것", max(x[2] for x in 합), "바이트", "가장 느린 것", max(합, key=lambda x: x[3]), "200 아님", [x for x in 합 if x[1] != 200], flush=True)
+          c, b, s, h = 받기("/api/v1/gurus/stocks", 본문=json.dumps({"symbols": ["AAPL", "GOOGL", "BRK.B", "NVDA", "ZZZZ"]}).encode()); print("@@ 내 종목 묻기", c, [(x["symbol"], x["asked"], x["count"], x["net"]) for x in json.loads(b).get("rows", [])], round(s, 2), "s")
+          for x in ("NVDA", "GOOGL", "BRK-B"):
+              c, b, s, h = 받기("/api/v1/gurus/holders/" + x); d = json.loads(b); print("@@", x, c, "보유", len([y for y in d["holders"] if not y["stale"]]), "순", d.get("net"), "추이", (d.get("trend") or {}).get("counts"), round(s, 2), "s"); time.sleep(1)
+          c, b, s, h = 받기("/health"); print("@@ /health", c, b[:400].decode())
+          PY
+          python3 /tmp/a.py
