@@ -1,0 +1,91 @@
+name: 점검(임시) - 배포 뒤 피드(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/feed-1226c.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import gzip, http.client, json, re, statistics, time
+          HOST = "stock-platform-ksmu.onrender.com"; A = "/api/v1/community"
+          c = http.client.HTTPSConnection(HOST, timeout=70)
+          def 받기(길):
+              global c
+              for 번 in range(2):
+                  try:
+                      t = time.perf_counter(); c.request("GET", 길, headers={"User-Agent": "deploy-check", "Accept-Encoding": "gzip"})
+                      r = c.getresponse(); b = r.read(); 다 = time.perf_counter() - t
+                      return r.status, round(다 * 1000), gzip.decompress(b) if r.getheader("Content-Encoding") == "gzip" else b
+                  except Exception as e: c.close(); c = http.client.HTTPSConnection(HOST, timeout=70)
+              return 0, 0, b""
+          때 = lambda: time.strftime("%H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+          t0 = time.time(); 새 = False
+          while time.time() - t0 < 330:
+              s, ms, b = 받기(A + "/feed/latest?after=0")
+              if s == 200 and b'"capped"' in b: 새 = True; break
+              time.sleep(6)
+          print("@@", 때(), "새 버전", 새, "기다림", round(time.time() - t0), "초", flush=True)
+          for 길 in ("/health", "/health/db"): s, ms, b = 받기(길); print("@@", 길, s, ms, b.decode()[:420], flush=True)
+          time.sleep(20)
+          def 잰(이름, 길, 번=3, 쉼=0.8):
+              줄 = []; 본 = b""
+              for _ in range(번): s, ms, 본 = 받기(길); 줄.append((s, ms)); time.sleep(쉼)
+              print("@@", 때(), 이름, 줄, flush=True); return 본
+          본 = 잰("피드 기본", A + "/feed?page=1&sort=latest"); 글 = json.loads(본).get("items") or []
+          for n in (19, 18, 17): 잰(f"저장된 답 없는 피드 limit={n}", A + f"/feed?page=1&sort=latest&limit={n}", 2)
+          for q in ("sort=likes&page=1", "sort=hot&page=1", "sort=latest&page=1&market=KR", "sort=latest&page=2", "sort=latest&page=1&q=%EC%82%BC%EC%84%B1"): 잰("피드 " + q[:28], A + "/feed?" + q, 2)
+          print("@@ 글", len(글), "칸", sorted(글[0]) if 글 else None, flush=True)
+          담긴 = [i for g in 글 for i in (g.get("portfolio") or [])]
+          print("@@ 포트폴리오 글", sum(bool(g.get("portfolio")) for g in 글), "수량·단가가 0이 아닌 칸", sum(bool(i.get("shares") or i.get("avg_price")) for i in 담긴), "비중 합", [round(sum(i["weight"] for i in g["portfolio"]), 3) for g in 글 if g.get("portfolio")], flush=True)
+          print("@@ 이름이 번호로 나온 글", sum(bool(re.fullmatch(r"투자자 \d+", g["username"])) for g in 글), "태그 이름이 코드로 남은 것", sum(bool(re.fullmatch(r"\d{6}(\.K[SQ])?", t.get("name") or "")) for g in 글 for t in (g.get("tags") or [])), flush=True)
+          for 하나 in 글[:2]:
+              본2 = json.loads(잰("글 하나", A + f"/posts/{하나['id']}")); print("@@   조회수 그대로", 본2["view_count"] == 하나["view_count"], "댓글 수", 본2["comment_count"], flush=True)
+          for 하나 in [g for g in 글 if g.get("comment_count")][:3]:
+              d = json.loads(잰(f"댓글({하나['comment_count']}개)", A + f"/posts/{하나['id']}/comments")); print("@@   댓글 줄", len(d if isinstance(d, list) else d.get("items", [])), flush=True)
+          if 글:
+              잰("종목 토론", A + f"/{글[0]['market']}/{글[0]['symbol']}/posts?page=1&sort=latest")
+              p = json.loads(잰("프로필", A + f"/users/{글[0]['user_id']}/profile", 2)); print("@@   프로필 칸", sorted(p), flush=True)
+              잰("활동", A + f"/users/{글[0]['user_id']}/activity", 2); 잰("팔로워", A + f"/users/{글[0]['user_id']}/followers", 2)
+          for 길 in ("/me/posts", "/me/likes", "/me/saved"): s, ms, b = 받기(A + 길); print("@@ 로그인 안 하고", 길, s, flush=True)
+          s, ms, b = 받기(A + "/posts/1/image"); print("@@ 없는 사진", s, flush=True)
+          PY
+      - run: npm init -y >/dev/null && npm i --silent playwright@1.56.1
+      - run: |
+          cat > check.js <<'JS'
+          // 운영 화면을 열어 본다. 읽기만 한다(로그인하지 않고, 아무것도 만들지 않는다). 글 내용과 이름은 찍지 않는다
+          const { chromium } = require('playwright');
+          const W = 'https://stock-platform-one.vercel.app';
+          const 시 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 19);
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' }); const 판 = b.version();
+            const 새창 = async (폰 = true, colorScheme = 'light') => { const c = await b.newContext({ viewport: 폰 ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: 폰, hasTouch: 폰, colorScheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul',
+              userAgent: `Mozilla/5.0 (${폰 ? 'Linux; Android 14; SM-S921N' : 'Windows NT 10.0; Win64; x64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} ${폰 ? 'Mobile ' : ''}Safari/537.36 deploy-check` });
+              await c.addInitScript(() => { window.__첫 = {}; const 봄 = () => { if (!window.__첫.글 && document.querySelector('article')) window.__첫.글 = Math.round(performance.now()); }; new MutationObserver(봄).observe(document, { childList: true, subtree: true }); }); return c; };
+            const 느리게 = async (p) => { const s = await p.context().newCDPSession(p); await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 120, downloadThroughput: 12e6 / 8, uploadThroughput: 5e6 / 8 }); await s.send('Emulation.setCPUThrottlingRate', { rate: 4 }); };
+            const 듣기 = (p) => { const 탈 = []; p.on('pageerror', (e) => 탈.push('오류 ' + String(e).slice(0, 140))); p.on('console', (m) => { if (m.type() === 'error') 탈.push('콘솔 ' + m.text().slice(0, 140)); }); p.on('response', (r) => { if (r.status() >= 400) 탈.push(r.status() + ' ' + r.url().replace(/\d{2,}/g, 'N').slice(0, 110)); }); return 탈; };
+            for (const 느림 of [true, false]) {
+              const c = await 새창(); const p = await c.newPage(); if (느림) await 느리게(p); const 탈 = 듣기(p); const 이름 = 느림 ? '느린 4G' : '빠른 망';
+              await p.goto(W + '/feed', { waitUntil: 'commit' }); await p.locator('article').first().waitFor({ timeout: 40000 }); await p.waitForTimeout(3000);
+              const 탭 = await p.evaluate(() => [...document.querySelectorAll('main [role=tab]')].map((x) => x.textContent.trim())); console.log('@@', 시(), 이름, '첫 글', (await p.evaluate(() => window.__첫)).글, 'ms · 탭', JSON.stringify(탭), '글 수', await p.locator('main article').count(), '옆으로 넘침', await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+              // 글 열기 — 누른 때부터 글 화면의 글과 댓글 머리가 보일 때까지
+              const 잰 = await p.evaluate(async () => { const 글 = document.querySelector('main article'); const 제 = 글.querySelector('p').textContent; const t = performance.now(); 글.click(); const 결 = {}; while (performance.now() - t < 20000) { await new Promise((r) => requestAnimationFrame(r)); const 있 = location.pathname.startsWith('/post/') && document.querySelector('main article'); if (있 && !결.글 && 있.textContent.includes(제)) 결.글 = Math.round(performance.now() - t); if (있 && /댓글/.test(document.querySelector('main').innerText) && !document.querySelector('main .animate-pulse') && 결.글) { 결.댓글 = Math.round(performance.now() - t); break; } } return 결; });
+              const 켜 = await p.evaluate(() => [...document.querySelectorAll('nav a[href="/feed"]')].map((a) => a.getAttribute('aria-current') || a.className.includes('text-text-primary') || a.className.includes('accent')).slice(-1)); console.log('@@', 시(), 이름, '글 열기', JSON.stringify(잰), '피드 탭 켜짐', JSON.stringify(켜));
+              await p.goBack(); await p.locator('main article').first().waitFor(); await p.waitForTimeout(600);
+              const 단추 = p.locator('main article button[aria-label^="댓글"]').first(); await 단추.click(); await p.getByRole('dialog', { name: '댓글' }).waitFor({ timeout: 9000 }); await p.waitForTimeout(1800); console.log('@@', 시(), 이름, '댓글 창 열림, 안의 글', await p.getByRole('dialog', { name: '댓글' }).locator('article').count(), '탈', JSON.stringify([...new Set(탈)].slice(0, 6))); await c.close();
+            }
+            for (const [폰, 색] of [[false, 'light'], [true, 'dark']]) { const c = await 새창(폰, 색); const p = await c.newPage(); const 탈 = 듣기(p);
+              await p.goto(W + '/feed'); await p.locator('main article').first().waitFor({ timeout: 30000 }); const 피 = await p.locator('main article').first().evaluate((e) => Math.round(e.getBoundingClientRect().width)); const 길 = await p.evaluate(() => (document.querySelector('main article a[href^="/stocks/"]') || {}).getAttribute?.('href'));
+              await p.goto(W + (길 || '/stocks/KR/005930.KS')); const t = p.getByRole('tab', { name: /커뮤니티/ }).first(); await t.waitFor({ timeout: 30000 }); await t.click(); await p.getByText('종목 토론').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(2500); const 종 = await p.locator('main article').first().evaluate((e) => Math.round(e.getBoundingClientRect().width)).catch(() => null);
+              console.log('@@', 시(), 폰 ? '휴대폰 다크' : 'PC 라이트', '글 너비 — 피드', 피, '종목 토론', 종, '탈', JSON.stringify([...new Set(탈)].slice(0, 6))); await c.close(); }
+            const c = await 새창(); const p = await c.newPage(); const 탈 = 듣기(p); await p.goto(W + '/privacy'); await p.waitForTimeout(2500); const 말 = await p.locator('body').innerText();
+            console.log('@@', 시(), '처리방침 — 미국', /서버[^\n]*미국|미국[^\n]*서버/.test(말), '시행일', /2027년 1월 2일/.test(말), '싱가포르가 남은 줄', (말.match(/[^\n]*싱가포르[^\n]*/g) || []).map((x) => x.slice(0, 90)).join(' / '));
+            await p.goto(W + '/feed/mine?tab=saved'); await p.waitForTimeout(2500); console.log('@@', 시(), '로그인 안 하고 모아 보기 →', new URL(p.url()).pathname, '탈', JSON.stringify([...new Set(탈)].slice(0, 5)));
+            await b.close(); console.log('@@', 시(), '끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e).slice(0, 400)); process.exit(1); });
+          JS
+          node check.js
