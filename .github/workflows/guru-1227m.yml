@@ -1,0 +1,41 @@
+name: 배포 뒤 확인 6(투자 대가 화면)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227m.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          set +e
+          (mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm i playwright-core@1.56.1 > /dev/null 2>&1) &
+          (sudo apt-get install -y -qq fonts-noto-cjk > /dev/null 2>&1) & wait
+          cat > /tmp/a.js <<'JS'
+          const { chromium } = require("/tmp/n/node_modules/playwright-core"); const 집 = "https://stock-platform-one.vercel.app";
+          (async () => { const b = await chromium.launch({ channel: "chrome" }); const 판 = b.version();
+            const 새 = async (폰, 밝기, 옛) => { const c = await b.newContext({ viewport: 폰 ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: 폰, hasTouch: 폰, colorScheme: 밝기, locale: "ko-KR", timezoneId: "Asia/Seoul",
+                userAgent: 폰 ? `Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` : `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Safari/537.36 deploy-check` });
+              if (옛) await c.addInitScript(() => localStorage.setItem("portfolio_settings", JSON.stringify({ design: "classic" })));
+              const p = await c.newPage(); p.오류 = []; p.on("pageerror", (e) => p.오류.push(String(e).slice(0, 200))); p.on("response", (r) => { if (r.status() >= 400) p.오류.push(r.status() + " " + r.url().slice(0, 120)); }); return p; };
+            const 사진 = async (p, 이름) => console.log("@@IMG", 이름, (await p.screenshot({ type: "jpeg", quality: 55 })).toString("base64"));
+            const 넘침 = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+            const 하나 = async (이름, 일) => { try { await 일(); } catch (e) { console.log("@@ ★", 이름, String(e).slice(0, 300)); } };
+            await 하나("목록", async () => { const q = await 새(true, "light"); let t = Date.now(); await q.goto(집 + "/gurus", { waitUntil: "load" }); await q.locator('main a[href^="/gurus/"]').first().waitFor({ timeout: 40000 }); console.log("@@ 대가별 뜨기까지", Date.now() - t, "ms"); await q.waitForTimeout(600); await 사진(q, "ph_list");
+              await q.getByRole("combobox", { name: "대가 정렬" }).selectOption({ label: "공시 뒤 수익률 순" }); await q.waitForTimeout(400); console.log("@@ 수익률 순 앞 셋", JSON.stringify(await q.locator('main a[href^="/gurus/"]').evaluateAll((els) => els.slice(0, 3).map((e) => e.innerText.replace(/\n+/g, " / ").slice(0, 110)))), "주소", q.url().replace(집, ""));
+              t = Date.now(); await q.locator('main a[href^="/gurus/"]').first().click(); await q.locator("main ol > li").first().waitFor({ timeout: 40000 }); console.log("@@ 카드 눌러 상세 첫 줄까지", Date.now() - t, "ms", q.url().replace(집, "")); await q.goBack(); await q.locator('main a[href^="/gurus/"]').first().waitFor(); console.log("@@ 뒤로 와서", q.url().replace(집, ""), "오류", JSON.stringify(q.오류.slice(0, 4))); });
+            await 하나("비교", async () => { const q = await 새(true, "light"); const t = Date.now(); await q.goto(집 + "/gurus/druckenmiller?view=compare&with=tepper", { waitUntil: "load" }); await q.locator("main ol > li").first().waitFor({ timeout: 60000 }); console.log("@@ 비교 첫 줄까지", Date.now() - t, "ms"); await q.waitForTimeout(500); console.log("@@ 비교 첫 두 줄", (await q.locator("main ol > li").evaluateAll((els) => els.slice(0, 2).map((e) => e.innerText.replace(/\n+/g, " / ")))).join(" ‖ "), "넘침", await 넘침(q), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "ph_compare"); });
+            await 하나("상세 찾기", async () => { const q = await 새(true, "dark"); let t = Date.now(); await q.goto(집 + "/gurus/cohen", { waitUntil: "load" }); await q.locator("main ol > li").first().waitFor({ timeout: 60000 }); console.log("@@ 코헨(1,900종목) 첫 줄까지", Date.now() - t, "ms", "탭", (await q.getByRole("tablist").nth(1).innerText()).replace(/\n+/g, " "));
+              await q.getByRole("tab", { name: /^추가/ }).click(); await q.waitForTimeout(300); t = Date.now(); await q.getByRole("searchbox", { name: "보유 종목에서 찾기" }).fill("마이크로"); await q.waitForTimeout(700); console.log("@@ 찾기", decodeURIComponent(q.url().replace(집, "")), "줄", await q.locator("main ol > li").count(), (await q.locator("main ol > li").first().innerText()).replace(/\n+/g, " / ").slice(0, 120));
+              await q.locator("main ol > li").first().click({ position: { x: 330, y: 20 } }); await q.waitForURL(/\/stocks\//, { timeout: 15000 }).catch(() => {}); const 간곳 = q.url().replace(집, ""); await q.goBack(); await q.locator("main ol > li").first().waitFor({ timeout: 40000 }); await q.waitForTimeout(500);
+              console.log("@@ 갔다가", 간곳, "뒤로 와서", decodeURIComponent(q.url().replace(집, "")), "찾는 말", await q.getByRole("searchbox", { name: "보유 종목에서 찾기" }).inputValue(), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "ph_cohen_dark"); });
+            await 하나("흐름", async () => { const q = await 새(true, "light"); await q.goto(집 + "/gurus/ackman?view=flow", { waitUntil: "load" }); await q.locator("#대가-보기-panel").waitFor({ timeout: 40000 }); await q.waitForTimeout(1200); console.log("@@ 애크먼 흐름", (await q.locator("#대가-보기-panel").innerText()).replace(/\n+/g, " / ").slice(0, 300), "넘침", await 넘침(q), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "ph_flow"); });
+            await 하나("종목", async () => { const q = await 새(true, "light"); const t = Date.now(); await q.goto(집 + "/stocks/US/NVDA", { waitUntil: "load" }); await q.getByRole("tab", { name: /투자의견/ }).first().click({ timeout: 60000 }); const 칸 = q.locator('section[aria-labelledby="이종목-대가"]'); await 칸.waitFor({ timeout: 60000 }); console.log("@@ 종목 화면 대가 칸까지", Date.now() - t, "ms"); await q.waitForTimeout(800); await 칸.evaluate((el) => el.scrollIntoView({ block: "start" })); await q.waitForTimeout(400); console.log("@@ 종목 화면", (await 칸.innerText()).replace(/\n+/g, " / ").slice(0, 200), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "ph_nvda"); });
+            await 하나("옛 디자인", async () => { const q = await 새(true, "dark", true); await q.goto(집 + "/gurus?tab=picks&list=cut", { waitUntil: "load" }); await q.locator("main ol > li").first().waitFor({ timeout: 40000 }); await q.waitForTimeout(600); console.log("@@ 옛 디자인", "넘침", await 넘침(q), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "ph_cut_classic_dark"); });
+            await 하나("PC", async () => { const q = await 새(false, "dark"); await q.goto(집 + "/gurus?tab=picks", { waitUntil: "load" }); await q.locator("main ol > li").first().waitFor({ timeout: 40000 }); await q.waitForTimeout(600); console.log("@@ PC", await q.locator("main ol").count(), "목록", await q.locator("main ol > li").count(), "줄 넘침", await 넘침(q), "오류", JSON.stringify(q.오류.slice(0, 4))); await 사진(q, "pc_picks_dark"); });
+            await b.close(); })().catch((e) => { console.log("@@ ★★", String(e).slice(0, 400)); process.exit(0); });
+          JS
+          timeout 560 node /tmp/a.js
