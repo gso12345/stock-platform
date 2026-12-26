@@ -48,6 +48,16 @@ describe("종목 토론", () => {
     expect(screen.queryByRole("button", { name: "삼성전자" })).toBeNull();
   });
 
+  // PC 에서 종목 상세의 너비(1,200px)만큼 늘어나 피드(628px)와 딴 모양이었다
+  it("너비는 피드와 같다", async () => {
+    api.getPosts.mockResolvedValue({ items: [글(1)], total: 1, page: 1 });
+    const { container } = render(틀(새창고(), "005930"));
+    const 글자 = await screen.findByText("글 1");
+    const 판 = container.querySelector(".max-w-2xl.mx-auto");
+    expect(판).toContainElement(글자);
+    expect(판).toContainElement(screen.getByRole("button", { name: /의견 남기기/ }));
+  });
+
   it("차례와 쪽을 바꾸면 그것으로 다시 받는다 — 차례를 바꾸면 첫 쪽부터", async () => {
     render(틀(새창고(), "005930"));
     await screen.findByText("latest 1쪽");

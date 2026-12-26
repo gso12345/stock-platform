@@ -99,20 +99,17 @@ export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = fa
 
           {post.body && <본문 글={post.body} 통째={통째} />}
 
-          {/* 넓은 화면(PC 의 종목 토론)에서 옆으로 늘어나지 않게 피드의 폭까지만 */}
-          <div className="flex flex-col gap-1.5 max-w-2xl empty:hidden">
-            <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} 펼침={사진펼침} />
+          <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} 펼침={사진펼침} />
 
-            {post.poll && <글투표 poll={post.poll} 고르기={(i) => 일.투표(post, i)} />}
+          {post.poll && <글투표 poll={post.poll} 고르기={(i) => 일.투표(post, i)} />}
 
-            {포트폴리오글 && (통째
-              ? (
-                <Suspense fallback={<div className="h-[180px] rounded-xl bg-bg-elevated/40 animate-pulse" />}>
-                  <글포트폴리오 items={post.portfolio!} 작성자={post.username} 수량공개={!!post.portfolio_amounts} />
-                </Suspense>
-              )
-              : <포트폴리오띠 items={post.portfolio!} />)}
-          </div>
+          {포트폴리오글 && (통째
+            ? (
+              <Suspense fallback={<div className="h-[180px] rounded-xl bg-bg-elevated/40 animate-pulse" />}>
+                <글포트폴리오 items={post.portfolio!} 작성자={post.username} 수량공개={!!post.portfolio_amounts} />
+              </Suspense>
+            )
+            : <포트폴리오띠 items={post.portfolio!} />)}
 
           {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자라, 손으로 주소를 이으면 '/'·'?'
               가 섞인 태그가 엉뚱한 화면을 열었다 */}

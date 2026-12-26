@@ -48,7 +48,8 @@ export default function CommunityTab({ market, symbol }: { market: string; symbo
   const 다른차례: 차례 = sort === "latest" ? "likes" : "latest";
 
   return (
-    <div className="flex flex-col gap-3">
+    // 너비는 피드·글 화면과 같게 — PC 에서 옆으로 길게 늘어나면 읽기 어렵다
+    <div className="w-full max-w-2xl mx-auto flex flex-col gap-3">
       {/* 헤더 */}
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
