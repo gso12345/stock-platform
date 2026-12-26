@@ -18,6 +18,7 @@
  * 보고 정작 사용자는 회색 브라우저 창을 보고 있었다 — 글·댓글 삭제처럼
  * 되돌릴 수 없는 일이 사용자 쪽에 더 많은데도.
  */
+import { useId } from "react";
 import { Modal } from "./Modal";
 import { AlertTriangle } from "lucide-react";
 import { use이스케이프 } from "@/hooks/useEscape";
@@ -37,18 +38,19 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const id = useId();
   use이스케이프(진행중 ? undefined : onClose);
   return (
     <Modal maxWidth="max-w-sm" onClose={진행중 ? () => {} : onClose}>
-      <div className="p-5 flex flex-col gap-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby={`${id}제목`} aria-describedby={`${id}말`} className="p-5 flex flex-col gap-4">
         <div className="flex gap-3">
           <div className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
             위험 ? "bg-accent-red/15 text-accent-red" : "bg-accent-blue/15 text-accent-blue"}`}>
             <AlertTriangle size={17} />
           </div>
           <div className="flex flex-col gap-1 min-w-0">
-            <h3 className="text-sm font-bold text-text-primary">{title}</h3>
-            <p className="text-xs text-text-muted">{message}</p>
+            <h3 id={`${id}제목`} className="text-sm font-bold text-text-primary">{title}</h3>
+            <p id={`${id}말`} className="text-xs text-text-muted">{message}</p>
             {대상 && (
               /* 무엇에 대한 일인지 눈으로 확인하게 한다 — 목록에서 옆줄을
                  잘못 누르는 것이 가장 흔한 실수다 */

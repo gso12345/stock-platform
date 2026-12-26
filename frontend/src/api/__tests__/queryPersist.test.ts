@@ -465,6 +465,21 @@ describe("피드 첫 쪽 — 열자마자 글이 보이게(사용자: 피드 글
     expect(뒤.getQueryData(기본)).toBeUndefined();
   });
 
+  it("방금 받은 피드라도 되살리면 화면에 올리면서 새로 받는다 — 새로고침은 새 글을 보려는 것이다", () => {
+    로그인(null);
+    const 앞 = new QueryClient();
+    앞.setQueryData(기본, 세쪽(), { updatedAt: 지금 - 1000 });
+    앞.setQueryData(["news", "all"], { items: [1] }, { updatedAt: 지금 - 1000 });
+    저장하기(앞, 지금);
+    const 뒤 = new QueryClient();
+    되살리기(뒤, 지금);
+    expect(뒤.getQueryState(기본)!.isInvalidated).toBe(true);
+    expect(뒤.getQueryState(["news", "all"])!.isInvalidated).toBe(false);
+    /* 새로 받기 전에 또 닫아도(서버가 자고 있을 때) 남겨 둔 목록은 그대로다 */
+    저장하기(뒤, 지금);
+    expect(JSON.parse(localStorage.getItem("qcache_v1")!).map((x: { k: unknown[] }) => x.k[0]).sort()).toEqual(["feed", "news"]);
+  });
+
   it("여섯 시간이 지난 피드는 안 되살린다", () => {
     로그인(null);
     localStorage.setItem("qcache_v1", JSON.stringify([{ k: 기본, d: { pages: [쪽(1)], pageParams: [1] }, t: 지금 - 최대나이 - 1 }]));

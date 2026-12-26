@@ -49,6 +49,23 @@ export function 받아둔글(qc: QueryClient, id: number): 글자료 | undefined
   return qc.getQueryData<글자료>(글열쇠(id)) ?? 목록의글(qc, id);
 }
 
+/** 목록 자료의 글을 하나씩 고친 새 자료 — null 이면 뺀다. 뺀 만큼 쪽마다 적힌 전체 수도 줄인다(그대로 두면 끝까지
+ *  내려가도 '모두 봤어요' 가 안 뜨고 빈 쪽을 한 번 더 묻는다) */
+function 글마다고치기(자료: 담긴것, 고치기: (글: 글자료) => 글자료 | null): 담긴것 {
+  const 뺀것 = new Set<number>();
+  const 고친쪽들 = 쪽들(자료).map((한쪽) => ({
+    ...한쪽,
+    items: (한쪽?.items ?? []).flatMap((p) => {
+      const 새글 = 고치기(p);
+      if (!새글) 뺀것.add(p.id);
+      return 새글 ? [새글] : [];
+    }),
+  }));
+  const 수맞춘쪽들 = 고친쪽들.map((한쪽) =>
+    (typeof 한쪽.total === "number" ? { ...한쪽, total: Math.max(0, 한쪽.total - 뺀것.size) } : 한쪽));
+  return Array.isArray(자료.pages) ? { ...자료, pages: 수맞춘쪽들 } : 수맞춘쪽들[0];
+}
+
 /** 글 하나를 받아 둔 자리마다 고친다. 고치기가 null 을 주면 목록에서 뺀다. 되돌리는 함수를 돌려준다.
  *
  *  받은 때(updatedAt)는 그대로 둔다 — 고친 순간을 새로 받은 때로 치면, 오래된 목록이 하트 하나 때문에 새것 대접을 받아
@@ -64,17 +81,7 @@ export function 글모두고치기(qc: QueryClient, id: number, 고치기: (글:
     const 있던글 = 찾기(q.state.data, id)!;
     const 새글 = 고치기(있던글);
     if (새글 === 있던글) continue;
-    const 쪽고치기 = (한쪽: 쪽): 쪽 => {
-      if (새글) return { ...한쪽, items: (한쪽.items ?? []).map((p) => (p.id === id ? 새글 : p)) };
-      return {
-        ...한쪽,
-        items: (한쪽.items ?? []).filter((p) => p.id !== id),
-        // 전체 수도 하나 준다 — 그대로 두면 끝까지 내려가도 '모두 봤어요' 가 안 뜨고 빈 쪽을 한 번 더 묻는다
-        total: typeof 한쪽.total === "number" ? Math.max(0, 한쪽.total - 1) : 한쪽.total,
-      };
-    };
-    const 자료 = q.state.data as 담긴것;
-    바꾸기(q, Array.isArray(자료.pages) ? { ...자료, pages: 자료.pages.map(쪽고치기) } : 쪽고치기(자료));
+    바꾸기(q, 글마다고치기(q.state.data as 담긴것, (p) => (p.id === id ? 새글 : p)));
   }
 
   const 하나 = qc.getQueryCache().find({ queryKey: 글열쇠(id), exact: true });
@@ -110,6 +117,17 @@ export function 글미리받기(qc: QueryClient, id: number): void {
 /** 새 글을 올린 뒤 — 글 목록들을 다시 받게 한다 */
 export function 글목록다시(qc: QueryClient): void {
   for (const 첫칸 of 글목록들) qc.invalidateQueries({ queryKey: [첫칸] });
+}
+
+/** 차단한 사람의 글을 받아 둔 목록에서 곧바로 뺀다 — 새로 받는 동안 한 번 더 비치지 않게. 댓글은 비워 두고 글을 열 때 새로 받는다 */
+export function 그사람글빼기(qc: QueryClient, 사람번호: number): void {
+  const 그사람 = (p: 글자료) => p.user_id === 사람번호;
+  qc.getQueryCache()
+    .findAll({ predicate: (q) => 글목록들.includes(String(q.queryKey[0])) })
+    .filter((q) => 쪽들(q.state.data).some((한쪽) => 한쪽?.items?.some?.(그사람)))
+    .forEach((q) => qc.setQueryData(
+      q.queryKey, 글마다고치기(q.state.data as 담긴것, (p) => (그사람(p) ? null : p)), { updatedAt: q.state.dataUpdatedAt }));
+  qc.removeQueries({ queryKey: ["post-comments"], type: "inactive" });
 }
 
 /** 보이는 글이 통째로 달라지는 일(차단·차단 풀기) 뒤 — 받아 둔 목록과 글·댓글을 다시 받게 한다 */

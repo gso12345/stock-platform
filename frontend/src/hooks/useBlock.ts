@@ -1,7 +1,7 @@
 /** 차단 · 차단 풀기 — 프로필과 대화방의 ⋯ , '차단한 사람' 창이 같은 일을 한다(서버 community/blocks.py · dm.py). */
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { dmApi, dm열쇠 } from "@/api/dm";
-import { 글모두다시 } from "@/components/community/post/postCache";
+import { 그사람글빼기, 글모두다시 } from "@/components/community/post/postCache";
 import type { use확인, use알림 } from "@/hooks/useDialogs";
 import { 요청실패말 } from "@/utils/errors";
 
@@ -26,6 +26,7 @@ export function use차단(
       onConfirm: async () => {
         try {
           await dmApi.block(번호);
+          그사람글빼기(qc, 번호);
           차단뒤에(qc);
           보이기("차단했어요", "success");
         } catch (e) {
