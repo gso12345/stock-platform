@@ -12,7 +12,9 @@ SEC 에 낸다(13F-HR). 버핏(버크셔)·애크먼(퍼싱 스퀘어)·국민�
   tickers         CUSIP → 티커, 보일 회사 이름
   refresh         새로 받기, 새 공시 알리기
   returns         공시 뒤 수익률
-  views           화면에 보낼 값(목록·상세·이 종목을 가진 대가)
+  rows            저장한 보유 줄 → 화면 줄
+  consensus       회사마다 누가 사고팔았나 — 많이 담은·순매수·순매도 종목, 이 종목을 가진 대가
+  views           화면에 보낼 값(목록·상세)
 
 받는 곳
   · data.sec.gov/submissions/CIK{번호}.json    — 그 회사가 낸 공시 목록(최근 1년쯤)
@@ -33,9 +35,10 @@ CUSIP 와 티커를 함께 적는다. 열두 달 치를 뒤지면 13F 종목 1,6
 있던 대가의 주식 수가 모두 딱 N배가 된다. 앞 분기 주식 수를 그 비율로 맞춰 견준다(분할 표시).
 옵션(풋·콜)과 전환사채(PRN)는 비중에서 뺀다 — 옵션의 '평가액' 은 기초 주식의 값이라 비중을 부풀린다.
 """
+from .consensus import 가진대가
 from .people import _대가
 from .refresh import 다시_받게, 받기상태, 주기_확인
 from .returns import 수익률_확인
-from .views import 가진대가, 목록, 상세
+from .views import 목록, 상세
 
 __all__ = ["_대가", "주기_확인", "다시_받게", "받기상태", "수익률_확인", "목록", "상세", "가진대가"]

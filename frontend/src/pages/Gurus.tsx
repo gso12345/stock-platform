@@ -1,38 +1,35 @@
 /**
  * 투자 대가 — 버핏·애크먼·국민연금 … 이 미국 SEC 에 분기마다 낸 미국 주식 보유(13F).
  *
- * 위: 대가마다 카드 하나 — 평가액·종목 수·상위 다섯 종목·이번 분기에 사고판 수. 카드를 누르면 그 사람의
- * 보유 전부(/gurus/:id). 아래: 여럿이 함께 고른 종목(많이 담은 · 신규·추가 · 축소·매도) — 다섯 줄부터.
+ * 탭 둘: '대가별' 은 대가마다 카드 하나(평가액·종목 수·상위 다섯 종목·이번 분기에 사고판 수 — 누르면 그 사람의 보유
+ * 전부 /gurus/:id), '많이 고른 종목' 은 여럿이 함께 담거나 사고판 종목(GuruPicks). 예전엔 카드 27장 아래에 목록이
+ * 이어져 휴대폰에서 여덟 화면을 내려야 보였다(사용자: "많이 고른 종목을 볼려면 계속 내려야해서 불편해").
+ * 고른 탭은 주소에 남는다(?tab=picks) — 종목을 보고 뒤로 와도 그 탭이다.
  * 사고판 말은 어디서나 신규·추가·축소·매도 — 예전엔 카드는 '신규·추가', 탭은 '새로 산·늘린', 줄은 '다 팜' 이었다.
  *
  * 서버가 뒤에서(스케줄러) SEC 공시를 받는다(스무 명 남짓, 30초쯤). 받는 동안은 받은 사람부터 보여 주고
  * 몇 초마다 다시 묻는다.
  */
-import { useState } from "react";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
 import { fmtUSD } from "@/utils/formatters";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { gurusApi, type 대가목록, type 대가요약, type 모두의종목 } from "@/api/gurus";
-import { Badge, Card, ChipTabs, RowSkeleton, 못불러옴 } from "@/components/ui";
+import { gurusApi, type 대가요약 } from "@/api/gurus";
+import { Badge, RowSkeleton, UnderlineTabs, 못불러옴 } from "@/components/ui";
 import { 화면들 } from "@/routes/pages";
-import { 종목주소 } from "@/utils/stockPath";
-import { 공시안내, 분기이름, 비중글, 날짜글, use사고판색, 받지못함 } from "@/components/gurus/GuruCommon";
+import { 공시안내, 분기이름, 비중글, 날짜글, 사고판수, use사고판색, 받지못함 } from "@/components/gurus/GuruCommon";
 import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/GuruExtras";
+import 많이고른종목 from "@/components/gurus/GuruPicks";
 import { useExchangeRate } from "@/hooks/useExchangeRate";
 import { BellRing } from "lucide-react";
 import { 비중접기, 작은비중 } from "@/components/chart/WeightDonut";
 
-/** 여럿이 고른 종목은 처음에 이만큼만 — 대가 카드가 이 메뉴의 주인공이다 */
-const 처음줄수 = 5;
 /** 뒤에서 받는 동안 이만큼마다 다시 묻는다 */
 const 받는중_간격 = 5_000;
 
-type 모두탭 = "held" | "bought" | "sold";
-const 모두탭들: { id: 모두탭; label: string; 설명: string }[] = [
-  { id: "held", label: "많이 담은", 설명: "여러 대가가 함께 들고 있는 종목" },
-  { id: "bought", label: "신규·추가", 설명: "이번 분기에 새로 사거나(신규) 주식 수를 늘린(추가) 대가가 많은 종목" },
-  { id: "sold", label: "축소·매도", 설명: "이번 분기에 주식 수를 줄이거나(축소) 다 판(매도) 대가가 많은 종목" },
+const 탭들 = [
+  { id: "people", label: "대가별" },
+  { id: "picks", label: "많이 고른 종목" },
 ];
 
 export default function Gurus() {
@@ -42,6 +39,8 @@ export default function Gurus() {
     staleTime: 10 * 60_000,
     refetchInterval: (q) => (q.state.data?.refreshing ? 받는중_간격 : false),
   });
+  const [주소값, set주소값] = useSearchParams();
+  const 탭 = 주소값.get("tab") === "picks" ? "picks" : "people";
   use문서제목("투자 대가");
 
   return (
@@ -61,97 +60,18 @@ export default function Gurus() {
         <받지못함 needsContact={data.needs_contact} 다시={() => refetch()} />
       ) : (
         <>
-          <section className="flex flex-col gap-3" aria-labelledby="대가-목록">
-            <div className="flex items-baseline justify-between gap-2 flex-wrap">
-              <h2 id="대가-목록" className="text-sm font-bold text-text-primary">대가별 포트폴리오</h2>
-              {data.refreshing && (
-                <span className="text-2xs text-text-dim" role="status">SEC 에서 새 공시를 받는 중이에요</span>
-              )}
-            </div>
-            <대가카드들 gurus={data.gurus} />
-          </section>
-          <모두의선택 data={data} />
+          <UnderlineTabs tabs={탭들} active={탭} idPrefix="대가" ariaLabel="투자 대가 보기"
+            onChange={(t) => set주소값(t === "picks" ? { tab: "picks" } : {}, { replace: true })} />
+          {data.refreshing && (
+            <p className="text-2xs text-text-dim" role="status">SEC 에서 새 공시를 받는 중이에요</p>
+          )}
+          <div role="tabpanel" id="대가-panel" aria-labelledby={`대가-tab-${탭}`}>
+            {탭 === "picks" ? <많이고른종목 data={data} /> : <대가카드들 gurus={data.gurus} />}
+          </div>
           <공시안내 />
         </>
       )}
     </div>
-  );
-}
-
-function 모두의선택({ data }: { data: 대가목록 }) {
-  const [탭, set탭] = useState<모두탭>("held");
-  const [다봄, set다봄] = useState(false);
-  const 이름 = new Map(data.gurus.map((g) => [g.id, g.name]));
-  const 센사람 = data.gurus.filter((g) => g.loaded && !g.stale).length;
-  const 줄들 = data.consensus[탭];
-  const 지금탭 = 모두탭들.find((t) => t.id === 탭)!;
-  const { 산색, 판색 } = use사고판색();
-  if (!센사람) return null;
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="대가-모두">
-      <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <h2 id="대가-모두" className="text-sm font-bold text-text-primary">여럿이 고른 종목</h2>
-        <span className="text-2xs text-text-dim">
-          {분기이름(data.basis_period)} 공시를 낸 {센사람}명 기준
-        </span>
-      </div>
-      <ChipTabs tabs={모두탭들} active={탭} onChange={(t) => { set탭(t as 모두탭); set다봄(false); }}
-                ariaLabel="여럿이 고른 종목 보기" idPrefix="대가-모두" />
-      <div role="tabpanel" id="대가-모두-panel" aria-labelledby={`대가-모두-tab-${탭}`}>
-        <Card className="p-0">
-          <p className="px-4 pt-3 pb-1 text-2xs text-text-muted break-keep">{지금탭.설명}</p>
-          {줄들.length === 0 ? (
-            <p className="px-4 pb-3 text-xs text-text-dim">두 명 넘게 겹친 종목이 아직 없어요</p>
-          ) : (
-            <ol className="divide-y divide-border">
-              {줄들.slice(0, 다봄 ? 줄들.length : 처음줄수).map((x, i) => (
-                <모두줄 key={(x.symbol ?? x.display) + i} x={x} 순위={i + 1} 이름={이름}
-                        색={탭 === "bought" ? 산색 : 탭 === "sold" ? 판색 : "text-text-primary"} />
-              ))}
-            </ol>
-          )}
-          {!다봄 && 줄들.length > 처음줄수 && (
-            <button type="button" onClick={() => set다봄(true)}
-                    className="w-full border-t border-border py-3 text-xs font-semibold text-accent-blue hover:bg-bg-elevated rounded-b-xl">
-              {줄들.length - 처음줄수}개 더 보기
-            </button>
-          )}
-        </Card>
-      </div>
-    </section>
-  );
-}
-
-function 모두줄({ x, 순위, 이름, 색 }: { x: 모두의종목; 순위: number; 이름: Map<string, string>; 색: string }) {
-  const 주소 = 종목주소(x.market, x.symbol);
-  const 누구 = x.who.map((id) => 이름.get(id) ?? id);
-  /* 세 사람 넘게 골랐으면 '외 N명' — 눌러서 다 본다. 예전엔 마우스를 올려야만(title) 보여서 폰에서는 볼 길이 없었다 */
-  const [펼침, set펼침] = useState(false);
-  const 남은수 = 누구.length - 3;
-  return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <span className="w-5 text-2xs text-text-dim tabular-nums shrink-0">{순위}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-1.5 min-w-0">
-          {주소 ? (
-            <Link to={주소} className="text-sm font-semibold text-text-primary truncate hover:underline">{x.display}</Link>
-          ) : (
-            <span className="text-sm font-semibold text-text-primary truncate">{x.display}</span>
-          )}
-          {x.symbol && <span className="text-2xs text-text-dim shrink-0">{x.symbol}</span>}
-        </div>
-        <p className="text-2xs text-text-muted break-keep">
-          {(펼침 || 남은수 <= 0 ? 누구 : 누구.slice(0, 3)).join(" · ")}
-          {남은수 > 0 && (
-            <button type="button" onClick={() => set펼침((v) => !v)} aria-expanded={펼침}
-                    className="ml-1 font-semibold text-accent-blue hover:underline">
-              {펼침 ? "접기" : `외 ${남은수}명`}
-            </button>
-          )}
-        </p>
-      </div>
-      <span className={`text-sm font-bold tabular-nums shrink-0 ${색}`}>{x.count}명</span>
-    </li>
   );
 }
 
@@ -184,7 +104,7 @@ function 상위비중({ g, 산색 }: { g: 대가요약; 산색: string }) {
 
 function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean; 환율: number }) {
   const qc = useQueryClient();
-  const { 산색, 판색 } = use사고판색();
+  const { 산색 } = use사고판색();
   const 미리 = () => {
     화면들.GuruDetail().catch(() => {});
     qc.prefetchQuery({ queryKey: ["guru", g.id], queryFn: () => gurusApi.detail(g.id), staleTime: 10 * 60_000 });
@@ -225,13 +145,7 @@ function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean;
               {분기이름(g.period)} 뒤로 공시가 없어요 · {날짜글(g.filed)} 공시
             </p>
           ) : (
-            <p className="text-2xs text-text-muted flex flex-wrap gap-x-2">
-              <span>이번 분기</span>
-              <span className={g.new ? 산색 : undefined}>신규 {g.new ?? 0}</span>
-              <span className={g.add ? 산색 : undefined}>추가 {g.add ?? 0}</span>
-              <span className={g.reduce ? 판색 : undefined}>축소 {g.reduce ?? 0}</span>
-              <span className={g.sold ? 판색 : undefined}>매도 {g.sold ?? 0}</span>
-            </p>
+            <사고판수 앞말="이번 분기" 신규={g.new} 추가={g.add} 축소={g.reduce} 매도={g.sold} />
           )}
           {g.returns && <수익률한줄 r={g.returns} />}
         </>
