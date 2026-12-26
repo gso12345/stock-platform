@@ -238,6 +238,9 @@ export function 되살리기(qc: QueryClient, 지금 = Date.now()): number {
   if (내칸) 쓸것.push(...되살릴것(읽기(내칸), 지금, 사람칸에_담을만한가));
   for (const x of 쓸것) {
     qc.setQueryData(x.k, x.d, { updatedAt: x.t });
+    /* 피드는 방금 받은 것이어도 화면에 올리면서 새로 받는다 — 새로고침은 새 글을 보려는 것이고, 그 사이 지운 글이나
+       차단한 사람의 글이 남아 있을 수도 있다 */
+    if (피드인가(x.k)) qc.invalidateQueries({ queryKey: x.k, exact: true, refetchType: "none" });
   }
   return 쓸것.length;
 }

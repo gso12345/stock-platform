@@ -9,7 +9,7 @@ const getPost = vi.fn();
 vi.mock("@/api/stocks", () => ({ communityApi: { getPost: (...a: unknown[]) => getPost(...a) } }));
 
 import {
-  글목록다시, 글모두고치기, 글모두다시, 글미리받기, 글열쇠, 내글열쇠, 목록의글, 받던것멈추기, 받아둔글, 종목글열쇠,
+  그사람글빼기, 글목록다시, 글모두고치기, 글모두다시, 글미리받기, 글열쇠, 내글열쇠, 목록의글, 받던것멈추기, 받아둔글, 종목글열쇠,
 } from "../postCache";
 import type { 글자료 } from "../../types";
 
@@ -129,5 +129,27 @@ describe("다시 받게 하기", () => {
     expect([글열쇠(2), ["post-comments", 2]].map(낡음)).toEqual([false, false]);
     글모두다시(qc);
     expect([글열쇠(2), ["post-comments", 2]].map(낡음)).toEqual([true, true]);
+  });
+});
+
+describe("차단한 사람의 글", () => {
+  const 번호들 = (열쇠: unknown[]) => (qc.getQueryData(열쇠) as ReturnType<typeof 이어진>).pages.map((p) => p.items.map((x) => x.id));
+
+  it("새로 받을 때까지 기다리지 않고 모든 목록에서 곧바로 빠진다 — 전체 수도 빠진 만큼", () => {
+    qc.setQueryData(피드, 이어진([글(1, { user_id: 7 }), 글(2)], [글(3, { user_id: 7 }), 글(4)]), { updatedAt: 1000 });
+    qc.setQueryData(종목, { items: [글(1, { user_id: 7 })], total: 1, page: 1 }, { updatedAt: 2000 });
+    그사람글빼기(qc, 7);
+    expect(번호들(피드)).toEqual([[2], [4]]);
+    expect((qc.getQueryData(피드) as ReturnType<typeof 이어진>).pages.map((p) => p.total)).toEqual([2, 2]);
+    expect(qc.getQueryData(종목)).toMatchObject({ items: [], total: 0 });
+    expect([피드, 종목].map((k) => qc.getQueryState(k)?.dataUpdatedAt)).toEqual([1000, 2000]);
+  });
+
+  it("그 사람 글이 없는 목록은 건드리지 않고, 댓글은 비워 글을 열 때 새로 받는다", () => {
+    const 앞 = qc.getQueryData(저장);
+    qc.setQueryData(["post-comments", 2], { items: [] });
+    그사람글빼기(qc, 7);
+    expect(qc.getQueryData(저장)).toBe(앞);
+    expect(qc.getQueryData(["post-comments", 2])).toBeUndefined();
   });
 });

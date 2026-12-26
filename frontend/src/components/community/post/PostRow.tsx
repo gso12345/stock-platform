@@ -22,9 +22,10 @@ import 글투표 from "./PostPoll";
 /* 원 그래프와 담기 창은 포트폴리오 글을 열 때만 받는다 — 피드가 처음 받는 양에 넣지 않는다 */
 const 글포트폴리오 = lazy(() => import("./PostPortfolio"));
 
-/** 글들을 올리는 판 — 휴대폰은 화면 끝까지(바깥 여백만큼 당긴다), 넓은 화면은 테두리 두른 판 */
+/** 글들을 올리는 판 — 휴대폰은 화면 끝까지(바깥 여백만큼 당긴다), 넓은 화면은 테두리 두른 판.
+ *  둥근 모서리 밖은 clip 으로 자른다 — hidden 이면 판 안에서 아래에 붙어 따라오는 댓글 칸(sticky)이 안 붙는다 */
 export const 글판 =
-  "-mx-4 classic:-mx-3 md:mx-0 classic:md:mx-0 bg-bg-card border-y md:border border-border md:rounded-2xl divide-y divide-border";
+  "-mx-4 classic:-mx-3 md:mx-0 classic:md:mx-0 bg-bg-card border-y md:border border-border md:rounded-2xl md:overflow-clip divide-y divide-border";
 
 const 단추 = "flex items-center gap-1.5 min-h-[40px] min-w-[40px] px-2 rounded-full text-sm transition-colors";
 
@@ -96,17 +97,20 @@ export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = fa
 
           {post.body && <본문 글={post.body} 통째={통째} />}
 
-          <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} />
+          {/* 넓은 화면(PC 의 종목 토론)에서 옆으로 늘어나지 않게 피드의 폭까지만 */}
+          <div className="flex flex-col gap-1.5 max-w-2xl empty:hidden">
+            <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} />
 
-          {post.poll && <글투표 poll={post.poll} 고르기={(i) => 일.투표(post, i)} />}
+            {post.poll && <글투표 poll={post.poll} 고르기={(i) => 일.투표(post, i)} />}
 
-          {포트폴리오글 && (통째
-            ? (
-              <Suspense fallback={<div className="h-[180px] rounded-xl bg-bg-elevated/40 animate-pulse" />}>
-                <글포트폴리오 items={post.portfolio!} 작성자={post.username} 수량공개={!!post.portfolio_amounts} />
-              </Suspense>
-            )
-            : <포트폴리오띠 items={post.portfolio!} />)}
+            {포트폴리오글 && (통째
+              ? (
+                <Suspense fallback={<div className="h-[180px] rounded-xl bg-bg-elevated/40 animate-pulse" />}>
+                  <글포트폴리오 items={post.portfolio!} 작성자={post.username} 수량공개={!!post.portfolio_amounts} />
+                </Suspense>
+              )
+              : <포트폴리오띠 items={post.portfolio!} />)}
+          </div>
 
           {/* 종목 태그 — 갈 수 있는 것만 링크로(종목주소). 태그는 글쓴이가 적은 글자라, 손으로 주소를 이으면 '/'·'?'
               가 섞인 태그가 엉뚱한 화면을 열었다 */}
