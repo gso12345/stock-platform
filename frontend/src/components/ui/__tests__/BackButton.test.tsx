@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Routes, Route, useLocation, useSearchParams } from "react-router-dom";
 import { BackButton } from "../BackButton";
 
 vi.mock("@/store/authStore", () => ({
@@ -52,6 +52,23 @@ describe("공용 뒤로 단추", () => {
     그리기(["/terms"]);
     fireEvent.click(단추());
     expect(screen.getByTestId("지금").textContent).toBe("/");
+  });
+
+  it("주소로 바로 연 화면에서 거르기를 골라 주소가 바뀌었어도 앱 밖으로 나가지 않는다", () => {
+    /* 고른 탭·거르기를 주소에 적으면(replace) 처음 연 화면에도 새 key 가 붙는다 — 그것만 보면 '앱 안에서 들어왔다' 로
+       읽혀, 뒤로 단추가 앱을 벗어나거나 아무 일도 하지 않는다. 휴대폰 알림을 눌러 대가 화면을 바로 열었을 때가 그렇다 */
+    window.history.replaceState(null, "", "/gurus/buffett");
+    function 화면() {
+      const [, 고치기] = useSearchParams();
+      return <><BackButton 갈곳="/gurus" /><button type="button" onClick={() => 고치기({ show: "new" }, { replace: true })}>신규만</button></>;
+    }
+    render(<BrowserRouter><지금 /><화면 /></BrowserRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "신규만" }));
+    expect(window.location.search).toBe("?show=new");
+    fireEvent.click(단추());
+    expect(screen.getByTestId("지금").textContent).toBe("/gurus");
+    expect(window.location.pathname).toBe("/gurus");
+    window.history.replaceState(null, "", "/");
   });
 
   it("자리 잡는 클래스·style 을 덧붙일 수 있다(겹치는 여백은 덧붙인 쪽이 이긴다)", () => {

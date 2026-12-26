@@ -37,17 +37,23 @@ const 보통상한 = 30_000;
 export const 무거운상한 = 180_000;
 
 /**
- * 로그인 토큰 없이도 같은 답이 오는 공개 조회 — 종목 상세의 시세·차트·재무·뉴스와 대시보드.
+ * 로그인 토큰 없이도 같은 답이 오는 공개 조회 — 종목 상세의 시세·차트·재무·뉴스와 대시보드, 투자 대가의 공시.
  *
  * 화면(vercel.app)과 서버(onrender.com)는 주소가 달라, Authorization 머리를 붙이면 브라우저가 요청마다 사전 확인
  * (OPTIONS)을 먼저 보낸다 — 종목 하나를 열면 10건 남짓이 20건이 됐다(점검). 이 길들은 토큰을 보지 않으므로 안
- * 붙인다. 퀀트 점수(내 가중치)·커뮤니티(내 좋아요)·내 자산처럼 사람마다 답이 다른 길은 여기 넣지 않는다.
+ * 붙인다. 퀀트 점수(내 가중치)·커뮤니티(내 좋아요)·내 자산처럼 사람마다 답이 다른 길은 여기 넣지 않는다 — 대가 쪽에서는
+ * 내가 알림을 켠 대가(/gurus/follows)가 그렇다.
  */
-export const 공개조회길 = /^\/(stocks\/(KR|US|ETF)\/[^/?#]+\/(detail|ohlcv|price|nxt|fundamentals|financials|metrics-history|forecasts|analyst|earnings|news|holdings|supply-demand|disclosures|valuation-position|dividends)(\?|$)|dashboard\/)/;
+export const 공개조회길 = /^\/(stocks\/(KR|US|ETF)\/[^/?#]+\/(detail|ohlcv|price|nxt|fundamentals|financials|metrics-history|forecasts|analyst|earnings|news|holdings|supply-demand|disclosures|valuation-position|dividends)(\?|$)|dashboard\/|gurus(\/holders\/[^/?#]+|\/(?!follows(\?|$))[^/?#]+)?(\?|$))/;
+
+/** 내 종목을 가진 대가 묻기 — 종목 기호 목록을 몸에 실어 POST 지만 읽기만 한다. 서버는 누구인지 알 까닭이 없어 토큰을
+ *  붙이지 않는다 */
+const 이름없이묻는길 = "/gurus/stocks";
 
 /** 이 요청에 토큰을 붙일까 — GET 이고 공개 조회 길이면 안 붙인다 */
 export function 토큰붙일까(method: string | undefined, url: string | undefined): boolean {
   const 방식 = (method ?? "get").toLowerCase();
+  if (방식 === "post") return url !== 이름없이묻는길;
   return !(방식 === "get" && 공개조회길.test(url ?? ""));
 }
 

@@ -1,19 +1,19 @@
 /** 투자 대가 화면에 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 비중 원그래프(종목별·업종별) ·
  *  분기별 흐름 · 내 자산과 겹치는 종목. 목록(Gurus)과 한 사람(GuruDetail)이 함께 쓴다 */
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellRing } from "lucide-react";
 import {
   gurusApi, type 공시뒤수익률, type 대가종목, type 분기흐름, type 업종비중,
 } from "@/api/gurus";
-import { Card, cn } from "@/components/ui";
+import { Card, cn, 용어힌트 } from "@/components/ui";
 import 비중원그래프, { type 비중보기 } from "@/components/chart/WeightDonut";
 import { useAuthStore } from "@/store/authStore";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { fmtUSD } from "@/utils/formatters";
-import { 종목주소 } from "@/utils/stockPath";
-import { 분기이름, 비중글, 날짜글, use사고판색 } from "./GuruCommon";
+import { 기호꼴, 종목주소 } from "@/utils/stockPath";
+import { 분기막대, 분기짧게, 비중글, 날짜글, use사고판색 } from "./GuruCommon";
 
 /** 내가 팔로우한 대가 id 들의 이름표 — 목록 카드의 종 표시와 한 사람 화면의 단추가 함께 쓴다 */
 export const 팔로우열쇠 = ["guru-follows"] as const;
@@ -82,13 +82,14 @@ function 수익률글(p: number): string {
   return `${p >= 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`;
 }
 
-/** 목록 카드에 한 줄 — '공시 뒤 +3.3% · S&P 500 +5.0%' */
-export function 수익률한줄({ r }: { r: 공시뒤수익률 }) {
+/** 한 줄로 — '공시 뒤 +3.3% · S&P 500 +5.0%'. 목록 카드와 휴대폰의 한 사람 화면에. 풀이를 켜면 무엇인지 누르는 물음표가
+ *  붙는다(목록 카드는 카드 전체가 링크라 그 안에 단추를 넣지 않는다) */
+export function 수익률한줄({ r, 풀이 = false }: { r: 공시뒤수익률; 풀이?: boolean }) {
   const { 산색, 판색 } = use사고판색();
   return (
-    <p className="text-2xs text-text-muted flex flex-wrap gap-x-1.5"
+    <p className="text-2xs text-text-muted flex flex-wrap items-center gap-x-1.5"
        title={`${날짜글(r.since)} 공시 때 그 비중대로 샀다면 ${날짜글(r.asof)} 종가까지(비중 큰 종목 ${r.cover.toFixed(0)}% 기준, 배당 빼고)`}>
-      <span>공시 뒤</span>
+      <span className="inline-flex items-center gap-1">공시 뒤{풀이 && <용어힌트 이름="공시 뒤 수익률" 글자숨김 />}</span>
       <span className={cn("font-semibold tabular-nums", r.ret >= 0 ? 산색 : 판색)}>{수익률글(r.ret)}</span>
       {r.spy != null && (
         <span className="text-text-dim">· S&amp;P 500 <span className="tabular-nums">{수익률글(r.spy)}</span></span>
@@ -157,8 +158,8 @@ export function 대가비중칸({ 보유, 나머지, sectors, total }: {
       label: "종목별",
       단위: "종목",
       값글: 목록달러,
-      조각들: 보유.map((h) => ({
-        id: h.cusip, name: h.display, value: h.value, 덧: h.symbol, 주소: 종목주소(h.market, h.symbol),
+      조각들: 보유.map((h, i) => ({
+        id: `${i}`, name: h.display, value: h.value, 덧: h.symbol, 주소: 종목주소(h.market, h.symbol),
       })),
       남은것: 나머지 && 나머지.value > 0 ? { value: 나머지.value, 개수: 나머지.count } : null,
     },
@@ -179,12 +180,6 @@ export function 대가비중칸({ 보유, 나머지, sectors, total }: {
     });
   }
   return <비중원그래프 보기들={보기들} />;
-}
-
-/** '2026-09-30' → '26.3Q' — 좁은 칸의 분기 이름 */
-export function 분기짧게(기간: string): string {
-  const m = /^(\d{2})(\d{2})-(\d{2})-\d{2}$/.exec(기간);
-  return m ? `${m[2]}.${Math.ceil(Number(m[3]) / 3)}Q` : 기간;
 }
 
 /** 막대 위에 얹는 짧은 달러 — '$304B' · '$1.2T' · '$850M' */
@@ -209,9 +204,14 @@ const 붙는칸 = "sticky left-0 z-10 bg-bg-card shadow-[-1rem_0_0_var(--bg-card
 
 /** 분기별 흐름 — 위: 분기마다 주식 평가액(막대) · 종목 수. 아래: 지금 상위 10종목의 분기별 비중(진할수록 큼) */
 export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
-  const 최대합 = Math.max(0, ...flow.totals.map((t) => t ?? 0));
   const 최대비중 = Math.max(0, ...flow.rows.flatMap((r) => r.weights.map((w) => w ?? 0)));
-  const 막대높이 = 72;
+  /* 휴대폰은 표가 화면보다 넓다 — 가장 새 분기(오른쪽 끝)부터 보이게 연다. 예전엔 2년 전부터 보여, 지금 비중을 보려면
+     늘 옆으로 밀어야 했다 */
+  const 표자리 = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = 표자리.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [flow]);
   // 같은 회사의 다른 종류(구글 GOOGL·GOOG)는 이름이 같아 — 그때만 티커를 곁들인다
   const 이름수 = new Map<string, number>();
   for (const r of flow.rows) 이름수.set(r.display, (이름수.get(r.display) ?? 0) + 1);
@@ -219,31 +219,12 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
     <div className="flex flex-col gap-4">
       <div>
         <h3 className="text-xs font-semibold text-text-secondary mb-2">분기별 주식 평가액</h3>
-        <ol className="flex items-end gap-1.5" aria-label="분기별 주식 평가액">
-          {flow.periods.map((p, i) => {
-            const t = flow.totals[i];
-            const 높이 = 최대합 > 0 && t ? Math.max(2, Math.round((t / 최대합) * 막대높이)) : 0;
-            const 마지막 = i === flow.periods.length - 1;
-            return (
-              <li key={p} className="flex-1 min-w-0 flex flex-col items-center gap-1"
-                  title={`${분기이름(p)} · ${fmtUSD(t)} · ${flow.counts[i] ?? 0}종목`}>
-                <span className={cn("text-2xs tabular-nums whitespace-nowrap", 마지막 ? "text-text-primary font-semibold" : "text-text-muted")}>
-                  {짧은달러(t)}
-                </span>
-                <div className="w-full flex items-end justify-center" style={{ height: 막대높이 }}>
-                  <div className={cn("w-full max-w-[2.75rem] rounded-t", 마지막 ? "bg-accent-blue" : "bg-accent-blue/45")}
-                       style={{ height: 높이 }} />
-                </div>
-                <span className="text-2xs text-text-dim whitespace-nowrap">{분기짧게(p)}</span>
-                <span className="sr-only">{`${분기이름(p)} ${fmtUSD(t)} ${flow.counts[i] ?? 0}종목`}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <분기막대 이름="분기별 주식 평가액" periods={flow.periods} 값들={flow.totals} 글={짧은달러}
+                풀이={(t, i) => `${fmtUSD(t)} · ${flow.counts[i] ?? 0}종목`} />
       </div>
       <div>
         <h3 className="text-xs font-semibold text-text-secondary mb-2">지금 상위 종목의 분기별 비중</h3>
-        <div className="overflow-x-auto -mx-4 px-4">
+        <div ref={표자리} className="overflow-x-auto -mx-4 px-4">
           <table className="w-full min-w-[36rem] text-xs border-separate border-spacing-y-0.5">
             <thead>
               <tr className="text-2xs text-text-dim">
@@ -254,7 +235,7 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
               </tr>
             </thead>
             <tbody>
-              {flow.rows.map((r) => {
+              {flow.rows.map((r, 줄번) => {
                 const 주소 = 종목주소(r.market, r.symbol);
                 const 이름 = (
                   <>
@@ -265,7 +246,7 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
                   </>
                 );
                 return (
-                  <tr key={r.cusip}>
+                  <tr key={줄번}>
                     <th scope="row" className={cn(붙는칸, "font-semibold max-w-[9rem]")}>
                       {주소 ? (
                         <Link to={주소} className="block truncate text-text-primary hover:underline">{이름}</Link>
@@ -294,11 +275,6 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
   );
 }
 
-/** 종목 기호를 견줄 꼴로 — 'BRK.B' · 'brk/b' → 'BRK-B' */
-export function 기호꼴(s: string | null | undefined): string {
-  return String(s ?? "").trim().toUpperCase().replace(/[./]/g, "-");
-}
-
 /** 내 자산에 든 해외 종목 기호(견줄 꼴) — 로그인 안 했거나 아직 못 받았으면 null */
 export function use내해외보유(): Set<string> | null {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
@@ -322,7 +298,7 @@ export function 겹치는종목칸({ 보유, 내것 }: { 보유: 대가종목[];
         <p className="text-xs text-text-dim break-keep">내 자산의 해외 종목 중 이 대가도 가진 종목이 없어요.</p>
       ) : (
         <ul className="flex flex-wrap gap-1.5">
-          {겹침.slice(0, 12).map((h) => {
+          {겹침.slice(0, 12).map((h, i) => {
             const 주소 = 종목주소(h.market, h.symbol);
             const 안 = (
               <>
@@ -331,7 +307,7 @@ export function 겹치는종목칸({ 보유, 내것 }: { 보유: 대가종목[];
               </>
             );
             return (
-              <li key={h.cusip}>
+              <li key={i}>
                 {주소 ? (
                   <Link to={주소} className="flex items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs text-text-primary hover:border-accent-blue/50">
                     {안}

@@ -21,13 +21,15 @@ export function BackButton({ className, style, 갈곳 = "/" }: {
 }) {
   const navigate = useNavigate();
   const { key } = useLocation();
+  /* 앱에서 처음 연 화면인가 — 그 앞은 이 앱이 아니다. 처음 연 화면의 key 는 "default" 지만(react-router), 그 화면에서
+     탭·거르기를 골라 주소를 고치면(replace) 새 key 가 붙는다. 몇 번째 기록인지(idx)는 그때도 0 그대로다 */
+  const 처음연화면 = () => key === "default" || window.history.state?.idx === 0;
   return (
     <button
       type="button"
       aria-label="뒤로 가기"
       title="뒤로 가기"
-      // 처음 연 화면의 key 는 "default" 다(react-router) — 그 앞은 이 앱이 아니다
-      onClick={() => (key === "default" ? navigate(갈곳, { replace: true }) : navigate(-1))}
+      onClick={() => (처음연화면() ? navigate(갈곳, { replace: true }) : navigate(-1))}
       className={cn(
         "w-11 h-11 -ml-2 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors",
         className,

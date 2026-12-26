@@ -17,6 +17,11 @@ export function 올바른종목인가(symbol: string | null | undefined): boolea
   return 종목꼴.test(String(symbol ?? "").trim().toUpperCase());
 }
 
+/** 종목 기호를 견줄 꼴로 — 'BRK.B' · 'brk/b' → 'BRK-B' */
+export function 기호꼴(s: string | null | undefined): string {
+  return String(s ?? "").trim().toUpperCase().replace(/[./]/g, "-");
+}
+
 /** 종목 상세 주소 — 시장·기호가 올바르지 않으면 null(링크를 만들지 않는다) */
 export function 종목주소(market: string | null | undefined, symbol: string | null | undefined): string | null {
   const 시장 = String(market ?? "").trim().toUpperCase();

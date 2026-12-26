@@ -5,11 +5,9 @@ import api from "./client";
 export type 보유변화 = "new" | "add" | "reduce" | "same" | null;
 
 /** 보유 종목 한 줄(다 판 종목도 같은 꼴 — 그때는 prev_weight 가 앞 분기 비중).
- *  서버는 화면이 쓰는 칸만 보낸다(주식 수·13F 종류는 안 보낸다 — 천 종목 가까운 곳도 다 보내니까) */
+ *  서버는 화면이 쓰는 칸만, 값이 있을 때만 보낸다(모르는 티커·앞 분기를 모르는 변화는 칸이 없다 — 천 종목 가까운 곳도
+ *  다 보내니까) */
 export interface 대가종목 {
-  cusip: string;
-  /** 13F 에 적힌 이름(대문자 약어 — 'APPLE INC') */
-  issuer: string;
   /** 분기 말 평가액(달러) */
   value: number;
   /** 주식 평가액 합에서 차지하는 몫(%) */
@@ -20,13 +18,17 @@ export interface 대가종목 {
   change_pct?: number | null;
   /** 액면분할 비율 — 2 면 2:1 분할, 0.1 이면 1:10 병합. 앞 분기 주식 수를 이만큼 곱해 견줬다 */
   split?: number | null;
-  /** 티커 — 우리 종목 DB 에 없으면 결제 불이행 자료의 티커(누를 수 없다). 모르면 null */
-  symbol: string | null;
+  /** 티커 — 우리 종목 DB 에 없으면 결제 불이행 자료의 티커(누를 수 없다). 모르면 없다 */
+  symbol?: string | null;
   /** 눌러서 종목 화면으로 갈 수 있으면 'US'·'ETF' */
-  market: string | null;
+  market?: string | null;
   /** 보일 이름(한글 이름 → 종목 DB 이름 → 펀드는 결제 불이행 자료의 이름 → 13F 이름을 다듬은 것) */
   display: string;
-  /** 증권 번호가 바뀐 종목(본사 이전·회사를 다시 세움) — 앞 분기에 적혀 있던 이름. 그 주식 수와 견줬다 */
+  /** 한글로 보이는 종목의 영문 이름(소문자) — 영어로 찾을 때 */
+  en?: string;
+  /** 이제 거래되지 않는 종목(인수되거나 상장 폐지됐다) */
+  gone?: boolean;
+  /** 증권 번호가 바뀐 종목(본사 이전·회사를 다시 세움)이 앞 분기에 적혀 있던 이름. 그 주식 수와 견줬다 */
   from_name?: string;
 }
 
@@ -49,7 +51,7 @@ export interface 분기흐름 {
   periods: string[];
   totals: (number | null)[];
   counts: (number | null)[];
-  rows: { cusip: string; symbol: string | null; market: string | null; display: string; weights: (number | null)[] }[];
+  rows: { symbol?: string | null; market?: string | null; display: string; weights: (number | null)[] }[];
 }
 
 /** 업종별 비중(%) — ETF 는 'ETF', 모르는 것은 '기타'(맨 뒤) */
@@ -108,7 +110,7 @@ export interface 사고판사람 {
   sold: string[];
 }
 
-/** 여럿이 함께 고른 종목 — who(대가 id)와 count 는 그 목록의 사람(담은 · 신규·추가한 · 축소·매도한).
+/** 여럿이 함께 고른 종목 — who(대가 id)와 count 는 그 목록의 사람(담은 · 신규·추가한 · 축소·매도한 · 새로 크게 산).
  *  종류가 여럿인 회사(구글 GOOGL·GOOG)는 합쳐 한 줄이다. ? 는 예전 서버가 보내지 않는 칸(배포가 엇갈린 몇 분) */
 export interface 모두의종목 {
   symbol: string | null;
@@ -122,14 +124,39 @@ export interface 모두의종목 {
   moves?: 사고판사람;
   /** 지금 들고 있는 사람 수 */
   holders?: number;
+  /** '새로 크게 산' 목록에서 — 가장 크게 실은 사람의 비중(%). who 도 비중 큰 순이다 */
+  weight?: number;
+  /** 이제 거래되지 않는 종목 */
+  gone?: boolean;
+}
+
+/** 여럿이 고른 종목의 목록들 — 스무 개까지. 많이 담은 · 순매수 · 순매도 · 신규·추가 · 축소·매도 · 새로 크게 산.
+ *  뒤의 셋은 예전 서버가 보내지 않는다 */
+export interface 고른목록들 {
+  held: 모두의종목[];
+  bought: 모두의종목[];
+  sold: 모두의종목[];
+  added?: 모두의종목[];
+  cut?: 모두의종목[];
+  fresh?: 모두의종목[];
+}
+
+/** 다음 분기 공시 */
+export interface 다음공시 {
+  /** 다음 분기 말('2026-12-31') */
+  period: string;
+  /** 내야 하는 마지막 날('2027-02-16') */
+  due: string;
+  /** 벌써 낸 사람 수 */
+  filed: number;
 }
 
 export interface 대가목록 {
   gurus: 대가요약[];
-  /** 많이 담은 · 순매수(순매수 인원이 많은 것부터) · 순매도 종목 — 스무 개까지 */
-  consensus: { held: 모두의종목[]; bought: 모두의종목[]; sold: 모두의종목[] };
+  consensus: 고른목록들;
   /** 지금 다 나왔어야 할 가장 최근 분기 말('2026-09-30') */
   basis_period: string;
+  next?: 다음공시;
   /** 서버가 뒤에서 SEC 공시를 받는 중 */
   refreshing: boolean;
   /** 받은 것이 하나도 없는데 받기도 실패했다 */
@@ -218,16 +245,30 @@ export interface 이종목대가 {
   moves?: Record<keyof 사고판사람, number>;
   /** 합친 종류들(['GOOGL', 'GOOG']) — 하나뿐이면 없다 */
   symbols?: string[];
+  /** 분기마다 이 종목을 가졌던 대가 수(오래된 분기부터, 많아야 여덟) */
+  trend?: { periods: string[]; counts: number[] };
   basis_period: string;
   /** 서버가 받은 공시가 하나라도 있나 — 없으면(SEC 연락 이메일을 아직 안 넣었다) 아무도 없는 것과 같다 */
   loaded: boolean;
 }
+
+/** 내 종목 가운데 대가가 가졌거나 이번 분기에 판 것 — '많이 담은' 과 같은 줄에 물은 기호(asked)가 달렸다 */
+export interface 내종목대가 {
+  rows: (모두의종목 & { asked: string[] })[];
+  basis_period: string;
+  loaded: boolean;
+}
+
+/** 한 번에 물을 수 있는 종목 수(backend consensus 의 종목최대) */
+export const 물을종목최대 = 200;
 
 export const gurusApi = {
   list: () => api.get<대가목록>("/gurus").then((r) => r.data),
   detail: (id: string) => api.get<대가상세>(`/gurus/${encodeURIComponent(id)}`).then((r) => r.data),
   holders: (symbol: string) =>
     api.get<이종목대가>(`/gurus/holders/${encodeURIComponent(symbol)}`).then((r) => r.data),
+  /** 이 종목들을 가진 대가 — 종목 기호만 보낸다(누구의 종목인지는 보내지 않는다 — client 의 토큰붙일까) */
+  stocks: (symbols: string[]) => api.post<내종목대가>("/gurus/stocks", { symbols }).then((r) => r.data),
   /** 내가 팔로우한 대가 id — 새 13F 공시가 나오면 알림을 받는다(로그인해야) */
   follows: () => api.get<{ follows: string[] }>("/gurus/follows").then((r) => r.data.follows),
   follow: (id: string) =>
