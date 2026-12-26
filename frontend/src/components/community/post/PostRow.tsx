@@ -29,7 +29,7 @@ export const 글판 =
 
 const 단추 = "flex items-center gap-1.5 min-h-[40px] min-w-[40px] px-2 rounded-full text-sm transition-colors";
 
-export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = false, 종목숨김 = false }: {
+export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = false, 사진펼침 = false, 종목숨김 = false }: {
   post: 글자료;
   일: 글일;
   /** 글을 연다 — 이미 연 화면(통째)에서는 안 준다 */
@@ -37,6 +37,8 @@ export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = fa
   /** 댓글 단추 — 목록에서는 댓글 창, 글을 연 화면에서는 입력칸으로 */
   onComments: (글: 글자료) => void;
   통째?: boolean;
+  /** 여러 장인 사진을 자르지 않고 차례로 — 글 화면만. 댓글 창에서는 댓글이 멀리 밀린다 */
+  사진펼침?: boolean;
   /** 그 종목의 화면에서는 종목 이름을 되풀이하지 않는다 */
   종목숨김?: boolean;
 }) {
@@ -99,7 +101,7 @@ export default memo(function 글줄({ post, 일, onOpen, onComments, 통째 = fa
 
           {/* 넓은 화면(PC 의 종목 토론)에서 옆으로 늘어나지 않게 피드의 폭까지만 */}
           <div className="flex flex-col gap-1.5 max-w-2xl empty:hidden">
-            <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} />
+            <글사진들 주소들={post.images} 크게={일.사진} 통째={통째} 펼침={사진펼침} />
 
             {post.poll && <글투표 poll={post.poll} 고르기={(i) => 일.투표(post, i)} />}
 

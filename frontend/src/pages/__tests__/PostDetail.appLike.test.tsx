@@ -426,6 +426,21 @@ describe("글 화면 — 사진", () => {
     expect(within(screen.getByRole("dialog", { name: "사진 크게 보기" })).getByRole("img"))
       .toHaveAttribute("src", "data:image/png;base64,AAAA");
   });
+
+  // 바둑판으로 자르면 표·그래프의 양옆이 잘린다 — 글을 연 화면에서는 다 보여 준다
+  it("여러 장이면 자르지 않고 차례로 모두 보여 준다", async () => {
+    가짜.getPost.mockResolvedValue(기본글({ images: ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"] }));
+    const u = userEvent.setup();
+    상세그리기();
+    const 둘째 = await screen.findByRole("button", { name: "사진 2 크게 보기" });
+    for (const 그림 of screen.getAllByRole("img", { name: "첨부 사진" })) {
+      expect(그림).toHaveClass("object-contain");
+      expect(그림).not.toHaveClass("object-cover");
+    }
+    await u.click(둘째);
+    expect(within(screen.getByRole("dialog", { name: "사진 크게 보기" })).getByRole("img"))
+      .toHaveAttribute("src", "data:image/png;base64,BBBB");
+  });
 });
 
 describe("댓글 창", () => {
@@ -452,6 +467,13 @@ describe("댓글 창", () => {
     expect(within(창).getByRole("heading", { level: 2, name: "삼성전자 3분기 실적 리뷰" })).toBeInTheDocument();
     expect(within(창).getByRole("button", { name: "글 메뉴" })).toBeInTheDocument();
     expect(await within(창).findByText("HBM 비중이 크네요")).toBeInTheDocument();
+  });
+
+  it("사진이 여러 장이면 창에서는 바둑판으로 — 댓글이 멀리 밀리지 않게", async () => {
+    const { 창 } = await 창열기(기본글({ images: ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"] }));
+    const 그림들 = within(창).getAllByRole("img", { name: "첨부 사진" });
+    expect(그림들).toHaveLength(2);
+    for (const 그림 of 그림들) expect(그림).toHaveClass("object-cover");
   });
 
   it("댓글 입력칸 옆에 내 아바타", async () => {
