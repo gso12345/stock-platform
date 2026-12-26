@@ -1,0 +1,40 @@
+name: 점검(임시) - 피드 여는 시간 나눠 재기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/feed-1226d.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import http.client, time, urllib.request
+          try:
+              r = urllib.request.Request("http://169.254.169.254/metadata/instance/compute/location?api-version=2021-02-01&format=text", headers={"Metadata": "true"})
+              print("@@ 점검 컴퓨터가 있는 곳(Azure)", urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=5).read().decode(), flush=True)
+          except Exception as e: print("@@ 위치 모름", type(e).__name__, flush=True)
+          c = http.client.HTTPSConnection("stock-platform-ksmu.onrender.com", timeout=60); v = []
+          for _ in range(8):
+              t = time.perf_counter(); c.request("GET", "/health", headers={"User-Agent": "deploy-check"}); c.getresponse().read(); v.append(round((time.perf_counter() - t) * 1000)); time.sleep(0.3)
+          print("@@ 서버까지 한 번 오가는 시간", sorted(v[1:]), flush=True)
+          PY
+      - run: npm init -y >/dev/null && npm i --silent playwright@1.56.1
+      - run: |
+          cat > check.js <<'JS'
+          const { chromium } = require('playwright'); const W = 'https://stock-platform-one.vercel.app';
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' }); const 판 = b.version();
+            const 새창 = async () => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul', userAgent: `Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` });
+              await c.addInitScript(() => { window.__첫 = {}; new MutationObserver(() => { const n = performance.now(); if (!window.__첫.글 && document.querySelector('article')) window.__첫.글 = Math.round(n); if (!window.__첫.뼈대 && document.querySelector('.animate-pulse')) window.__첫.뼈대 = Math.round(n); }).observe(document, { childList: true, subtree: true }); }); return c; };
+            for (let i = 0; i < 5; i++) { const c = await 새창(); const p = await c.newPage(); const 느림 = i === 4; if (느림) { const s = await c.newCDPSession(p); await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 120, downloadThroughput: 12e6 / 8, uploadThroughput: 5e6 / 8 }); await s.send('Emulation.setCPUThrottlingRate', { rate: 4 }); }
+              await p.goto(W + '/feed', { waitUntil: 'commit' }); await p.locator('article').first().waitFor({ timeout: 40000 }); await p.waitForTimeout(1500);
+              const x = await p.evaluate(() => { const r = performance.getEntriesByType('resource'); const js = r.filter((e) => /\/assets\/.*\.js/.test(e.name)); const f = r.find((e) => /community\/feed\?/.test(e.name)); const n = performance.getEntriesByType('navigation')[0]; return { 문서: Math.round(n.responseEnd), 마지막js: Math.round(Math.max(...js.map((e) => e.responseEnd))), js개: js.length, 피드시작: Math.round(f.startTime), 연결: Math.round(f.connectEnd - f.connectStart), 피드끝: Math.round(f.responseEnd), ...window.__첫 }; }); console.log('@@', 느림 ? '느린 4G' : '빠른 망', '처음', JSON.stringify(x));
+              if (i === 0) { await p.evaluate(() => document.querySelector('main article').click()); await p.waitForURL(/\/post\//); await p.waitForTimeout(900); console.log('@@ 글을 연 동안 아래 탭', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('nav')].pop().querySelectorAll('a').length && [...[...document.querySelectorAll('nav')].pop().querySelectorAll('a')].map((a) => [a.textContent.trim(), !!a.querySelector('.font-bold')])))); }
+              await p.goto(W + '/feed', { waitUntil: 'commit' }); await p.locator('article').first().waitFor({ timeout: 40000 }); console.log('@@   다시 열면 첫 글', (await p.evaluate(() => window.__첫)).글); await c.close(); }
+            await b.close(); console.log('@@ 끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e).slice(0, 400)); process.exit(1); });
+          JS
+          node check.js
