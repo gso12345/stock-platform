@@ -33,6 +33,7 @@ async def run_startup_prefetch():
     from app.api.routes.community.feed import 첫쪽_데우기
     from app.core import after_answer, community_cache
     from app.services.listings.ticker_service import init_ticker_db
+    from app.services.market import gurus as 투자대가
     from app.services.market.market_extras.kr_rates import get_kr_rates
     from app.services.market.ranking_service import refresh_kr_rankings_from_naver
     from app.services.news_service import get_kr_news, get_us_news
@@ -72,6 +73,8 @@ async def run_startup_prefetch():
     )
     # 이제 종목 이름을 다 안다 — 그 전에 만든 목록에는 이름 자리에 코드가 있을 수 있어 버리고 다시 만든다
     community_cache.목록_비우기()
+    # 투자 대가 목록과 상세 — 처음 여는 사람이 스물일곱 명의 자료 읽기와 화면 짓기를 기다리지 않게(DB 를 읽으니 스레드에서)
+    after_answer.뒤에서(투자대가.데우기_시작)
 
     # 여기까지 오면 큰 라이브러리도 다 읽었다(core/lazy_modules) — 이제부터 쓰레기 청소가 그것들을 다시 훑지 않게 얼린다
     얼린수 = await loop.run_in_executor(None, memory.얼리기)

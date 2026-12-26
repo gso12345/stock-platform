@@ -686,13 +686,32 @@ def test_받기는_받으면서_크기를_재고_막힌_까닭을_읽는다(monk
     monkeypatch.setattr(H, "공용_동기", lambda 이름, **설정: httpx.Client(transport=httpx.MockTransport(처리), **설정))
     monkeypatch.setattr(g, "_최대크기", 1000)
     monkeypatch.setattr(g, "_간격", 0.0)
-    assert g._받기("https://sec.test/ok", json으로=True) == {"ok": True}
-    for 주소 in ("https://sec.test/big", "https://sec.test/stream"):
+    assert g._받기("https://www.sec.gov/ok", json으로=True) == {"ok": True}
+    for 주소 in ("https://www.sec.gov/big", "https://data.sec.gov/stream"):
         with pytest.raises(ValueError):
             g._받기(주소)
     with pytest.raises(httpx.HTTPStatusError) as e:
-        g._받기("https://sec.test/blocked")
+        g._받기("https://www.sec.gov/blocked")
     assert 연락처로_막힘(e.value)
+
+
+def test_SEC_주소로만_묻고_다른_곳으로_옮겨_가라는_답은_따라가지_않는다(monkeypatch):
+    from app.core import http as H
+    간곳: list[str] = []
+
+    def 처리(req):
+        간곳.append(req.url.host)
+        옮김 = {"/moved": "https://data.sec.gov/ok", "/away": "https://example.com/ok", "/plain": "http://www.sec.gov/ok"}
+        if req.url.path in 옮김:
+            return httpx.Response(302, headers={"Location": 옮김[req.url.path]})
+        return httpx.Response(200, json={"ok": True})
+    monkeypatch.setattr(H, "공용_동기", lambda 이름, **설정: httpx.Client(transport=httpx.MockTransport(처리), **설정))
+    monkeypatch.setattr(g, "_간격", 0.0)
+    assert g._받기("https://www.sec.gov/moved", json으로=True) == {"ok": True}      # SEC 안에서 옮겨 가는 것은 따라간다
+    for 주소 in ("https://www.sec.gov/away", "https://www.sec.gov/plain", "https://www.sec.gov.example.com/ok"):
+        with pytest.raises(httpx.RequestError):
+            g._받기(주소)
+    assert set(간곳) == {"www.sec.gov", "data.sec.gov"}
 
 
 def test_결제불이행_자료가_너무_크게_풀리면_읽지_않는다(monkeypatch):

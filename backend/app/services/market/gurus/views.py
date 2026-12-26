@@ -1,17 +1,28 @@
-"""화면에 보낼 값 — 대가 목록, 한 사람 상세. (여럿이 고른 종목·이 종목을 가진 대가는 consensus)"""
+"""화면에 보낼 값 — 대가 목록, 한 사람 상세. (여럿이 고른 종목·이 종목을 가진 대가는 consensus)
+
+지은 값은 눌러 둔 글(core/ready_json)로만 담아 둔다 — 요청은 그 바이트를 그대로 내보낸다. 자료·종목 DB·한글 이름이 바뀌면
+다시 짓는데, 사람이 기다리지 않게 뒤에서 미리 지어 둔다(화면_데우기)."""
 from __future__ import annotations
 
+import logging
 import re
+import threading
+import time
+from typing import Callable
+
+from app.core.ready_json import 누르기, 눌린글
 
 from . import store
 from .consensus import _고르기, _멈춘, _색인
 from .people import _대가, 대가들
-from .refresh import _받는중, 자료, 흐름분기수
+from .refresh import _받는중, 읽었나, 자료, 흐름분기수
 from .returns import _수익률보기
-from .rows import _메타, _붙이기, _화면판, 기준분기
+from .rows import _메타, _보낼줄, _붙이기, _화면판, 기준분기, 다음마감
 from .sec import ARCHIVE_URL
 from .store import _상태, _화면캐시, _흐름
 from .tickers import _미국표, 이름열쇠, 티커풀기
+
+log = logging.getLogger(__name__)
 
 #: 화면에 보내는 종목 수의 상한 — 브리지워터(974)·국민연금(553)도 다 보낸다. 예전엔 위 300개만 보내, 카드(전체로
 #  센 신규·추가·축소)와 상세 탭의 숫자가 달랐다(국민연금 카드 '추가 282' · 상세 탭 '늘린 148')
@@ -23,19 +34,25 @@ from .tickers import _미국표, 이름열쇠, 티커풀기
 
 def _흐름보기(gid: str, 보유: list[dict], 보낼: list[dict]) -> "dict | None":
     """분기별 흐름 — 오래된 분기부터 평가액·종목 수, 지금 비중 큰 흐름줄수 종목의 분기마다 비중(%).
-    그 분기 상위 흐름종목수 안에 없었으면 None(안 가졌거나 아주 작았다). 두 분기가 안 되면 None"""
+    그 분기 상위 흐름종목수 안에 없었으면 None(안 가졌거나 아주 작았다). 두 분기가 안 되면 None.
+    번호가 바뀐 종목(본사를 옮겼다 따위)은 옛 번호로도 찾는다(적어 둔 alias — 몇 번 바뀌었어도 따라간다)"""
     분기들 = (_흐름.get(gid) or {}).get("periods") or {}
     ps = sorted(분기들)[-흐름분기수:]
     if len(ps) < 2:
         return None
+    별명 = store._티커표.get("alias") or {}
     줄들 = []
     for h, 화면 in zip(보유[:흐름줄수], 보낼[:흐름줄수]):
-        옛 = h.get("from_cusip")      # 번호가 바뀐 종목(본사를 옮겼다 따위)은 옛 번호로도 찾는다
+        번호들 = [h["cusip"]]
+        옛 = h.get("from_cusip") or 별명.get(h["cusip"])
+        while 옛 and 옛 not in 번호들:
+            번호들.append(옛)
+            옛 = 별명.get(옛)
         비중들 = []
         for p in ps:
             w = 분기들[p].get("w") or {}
-            비중들.append(w.get(h["cusip"], w.get(옛) if 옛 else None))
-        줄들.append({"cusip": h["cusip"], "symbol": 화면.get("symbol"), "market": 화면.get("market"),
+            비중들.append(next((w[c] for c in 번호들 if c in w), None))
+        줄들.append({"symbol": 화면.get("symbol"), "market": 화면.get("market"),
                     "display": 화면.get("display"), "weights": 비중들})
     return {"periods": ps, "totals": [분기들[p].get("total") for p in ps],
             "counts": [분기들[p].get("count") for p in ps], "rows": 줄들}
@@ -92,17 +109,26 @@ def _섹터비중(보유: list[dict], 미국: dict, 분류: dict) -> list[dict]:
     return [{"name": k, "weight": round(w, 2)} for k, w in 줄 if w > 0]
 
 
-_빈분류: dict = {}
-
-
 def _나스닥분류() -> dict:
-    """{심볼: (업종, 산업, 국가)}. 상세의 캐시 열쇠가 이것의 id 를 쓰므로, 비었을 때도 늘 같은 빈 dict 를
-    돌려준다(부를 때마다 새 {} 면 열쇠가 매번 달라 지어 둔 상세를 못 쓴다)"""
+    """{심볼: (업종, 산업, 국가)}"""
     try:
         from app.services.market.ranking_service import 나스닥_분류
-        return 나스닥_분류() or _빈분류
+        return 나스닥_분류() or {}
     except Exception:
-        return _빈분류
+        return {}
+
+
+_본분류: dict = {"판": 0, "값": {}}
+
+
+def _분류판(분류: dict) -> int:
+    """업종 분류의 판 — 나스닥 목록은 자주 새로 받지만 업종은 거의 그대로다. 새 dict 라도 내용이 같으면 판을 올리지
+    않는다(판이 오르면 스물일곱 명의 상세를 다 다시 짓는다)"""
+    if 분류 is not _본분류["값"]:
+        if 분류 != _본분류["값"]:
+            _본분류["판"] += 1
+        _본분류["값"] = 분류
+    return _본분류["판"]
 
 
 def _요약(대가: dict, v: "dict | None", 기준: str, 미국: dict) -> dict:
@@ -125,64 +151,138 @@ def _짧게(h: dict) -> dict:
     return {k: h.get(k) for k in ("symbol", "market", "display", "weight", "change")}
 
 
-def 목록() -> dict:
-    """대가 목록(요약) + 모두의 선택. 읽기만 한다 — 받기는 스케줄러가 맡긴다(주기_확인)"""
-    갱신 = _받는중()
-    d = 자료()
-    미국 = _미국표()
-    기준 = 기준분기()
-    열쇠 = _화면판(미국, 기준)
-    if _화면캐시.get("list", (None,))[0] != 열쇠:
-        값 = {"gurus": [_요약(x, d.get(x["id"]), 기준, 미국) for x in 대가들],
-             "consensus": _고르기(_색인()[0], _멈춘(d, 기준), 미국), "basis_period": 기준}
-        _화면캐시["list"] = (열쇠, 값)
-    값 = _화면캐시["list"][1]
-    return {**값, "refreshing": 갱신, "failed": bool(_상태["failed"]) and not d,
-            "needs_contact": bool(_상태.get("needs_contact")) and not d}
+#: 한 번에 하나만 짓는다 — 자료가 바뀐 순간 여럿이 함께 열어도 같은 것을 저마다 짓지 않고, 먼저 지은 것을 쓴다
+_짓는자물쇠 = threading.Lock()
 
 
-def 상세(대가id: str) -> "dict | None":
-    """대가 한 명의 보유 종목 전부(평가액 큰 것부터) · 다 판 종목 · 거르기 탭의 수(counts — 전부로 센다).
-    모르는 id 면 None. 같은 판(자료·종목 DB·한글 이름)이면 지어 둔 것을 쓴다"""
+def _지어두기(이름: str, 열쇠: tuple, 짓기: "Callable[[], dict]") -> 눌린글:
+    캐시 = _화면캐시.get(이름)
+    if not 캐시 or 캐시[0] != 열쇠:
+        with _짓는자물쇠:
+            캐시 = _화면캐시.get(이름)
+            if not 캐시 or 캐시[0] != 열쇠:
+                캐시 = _화면캐시[이름] = (열쇠, 누르기(짓기()))
+    return 캐시[1]
+
+
+def 보낼목록() -> 눌린글:
+    """대가 목록(요약) + 여럿이 고른 종목 + 다음 공시 마감일. 읽기만 한다 — 받기는 스케줄러가 맡긴다(주기_확인)"""
+    d = 자료()                  # 열쇠를 보기 전에 — 처음 읽으면 판이 오른다
+    미국, 기준 = _미국표(), 기준분기()
+    # 받는 중·실패는 아직 못 받은 사람이 있을 때만 알린다. 다 있으면 뒤에서 새 공시를 확인하는 동안에도 보일 것은 그대로다
+    # (예전엔 여섯 시간마다 받는 몇 분 동안, 열어 둔 화면이 몇 초마다 목록을 다시 받았다)
+    if any(not d.get(x["id"]) for x in 대가들):
+        형편 = (_받는중(), bool(_상태["failed"]) and not d, bool(_상태.get("needs_contact")) and not d)
+    else:
+        형편 = (False, False, False)
+
+    def 짓기() -> dict:
+        다음 = 다음마감(기준)
+        return {"gurus": [_요약(x, d.get(x["id"]), 기준, 미국) for x in 대가들],
+                "consensus": _고르기(_색인()[0], _멈춘(d, 기준), 미국), "basis_period": 기준,
+                # 다음 분기 공시 마감일과, 벌써 낸 사람 수
+                "next": {**다음, "filed": sum(1 for v in d.values() if v and v["period"] >= 다음["period"])},
+                "refreshing": 형편[0], "failed": 형편[1], "needs_contact": 형편[2]}
+    return _지어두기("list", (*_화면판(미국, 기준), 형편), 짓기)
+
+
+def 보낼상세(대가id: str) -> "눌린글 | None":
+    """대가 한 명의 보유 종목 전부(평가액 큰 것부터) · 다 판 종목 · 거르기 탭의 수(counts — 전부로 센다). 모르는 id 면 None"""
     대가 = _대가.get(대가id)
     if not 대가:
         return None
-    갱신 = _받는중()
     v = 자료().get(대가id)
     if not v:
-        return {**_메타(대가), "loaded": False, "refreshing": 갱신,
-                "failed": bool(_상태["failed"]) and not 갱신,
-                "needs_contact": bool(_상태.get("needs_contact")) and not 갱신}
-    미국 = _미국표()
-    기준 = 기준분기()
+        갱신 = _받는중()
+        return 누르기({**_메타(대가), "loaded": False, "refreshing": 갱신,
+                     "failed": bool(_상태["failed"]) and not 갱신,
+                     "needs_contact": bool(_상태.get("needs_contact")) and not 갱신})
+    미국, 기준 = _미국표(), 기준분기()
     분류 = _나스닥분류()
-    열쇠 = (*_화면판(미국, 기준), id(분류), len(분류))
-    캐시 = _화면캐시.get("detail:" + 대가id)
-    if not 캐시 or 캐시[0] != 열쇠:
-        보유 = v.get("holdings") or []
-        판것 = v.get("sold") or []
-        보낼 = [_붙이기(h, 미국) for h in 보유[:보낼종목수]]
-        나머지 = 보유[보낼종목수:]
-        세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce", "same")}
-        값 = {
-            **_메타(대가), "loaded": True,
-            "filer": v.get("filer"), "cik": v.get("cik"),
-            "period": v["period"], "filed": v["filed"], "amended": v.get("amended", False),
-            "prev_period": v.get("prev_period"), "prev_total": v.get("prev_total"),
-            "total": v["total"], "count": v["count"], "stale": v["period"] < 기준, "basis_period": 기준,
-            "holdings": 보낼,
-            # 예전 화면(배포가 엇갈린 몇 분)이 읽는 칸 — 이제 다 보내 늘 0 이다
-            "rest": {"count": len(나머지), "value": sum(h["value"] for h in 나머지),
-                     "weight": round(sum(h.get("weight") or 0 for h in 나머지), 4)},
-            "sold": [_붙이기(h, 미국) for h in 판것[:보낼매도수]],
-            "sold_count": len(판것),
-            "counts": {"all": len(보유), **세기, "sold": len(판것)},
-            "options": v.get("options") or {"count": 0, "value": 0},
-            "bonds": v.get("bonds") or {"count": 0, "value": 0},
-            "source_url": ARCHIVE_URL.format(cik=v.get("cik"), acc=str(v.get("accession") or "").replace("-", "")),
-            "flow": _흐름보기(대가id, 보유, 보낼),
-            "sectors": _섹터비중(보유, 미국, 분류),
-            "returns": _수익률보기(대가id, v),
-        }
-        캐시 = _화면캐시["detail:" + 대가id] = (열쇠, 값)
-    return {**캐시[1], "refreshing": 갱신}
+    return _지어두기("detail:" + 대가id, (*_화면판(미국, 기준), _분류판(분류)),
+                 lambda: _상세값(대가, v, 미국, 기준, 분류))
+
+
+def _상세값(대가: dict, v: dict, 미국: dict, 기준: str, 분류: dict) -> dict:
+    보유, 판것 = v.get("holdings") or [], v.get("sold") or []
+    보낼 = [_붙이기(h, 미국) for h in 보유[:보낼종목수]]
+    나머지 = 보유[보낼종목수:]
+    세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce", "same")}
+    return {
+        **_메타(대가), "loaded": True, "refreshing": False,
+        "filer": v.get("filer"), "cik": v.get("cik"),
+        "period": v["period"], "filed": v["filed"], "amended": v.get("amended", False),
+        "prev_period": v.get("prev_period"), "prev_total": v.get("prev_total"),
+        "total": v["total"], "count": v["count"], "stale": v["period"] < 기준, "basis_period": 기준,
+        "holdings": [_보낼줄(x) for x in 보낼],
+        # 예전 화면(배포가 엇갈린 몇 분)이 읽는 칸 — 이제 다 보내 늘 0 이다
+        "rest": {"count": len(나머지), "value": sum(h["value"] for h in 나머지),
+                 "weight": round(sum(h.get("weight") or 0 for h in 나머지), 4)},
+        "sold": [_보낼줄(_붙이기(h, 미국)) for h in 판것[:보낼매도수]],
+        "sold_count": len(판것),
+        "counts": {"all": len(보유), **세기, "sold": len(판것)},
+        "options": v.get("options") or {"count": 0, "value": 0},
+        "bonds": v.get("bonds") or {"count": 0, "value": 0},
+        "source_url": ARCHIVE_URL.format(cik=v.get("cik"), acc=str(v.get("accession") or "").replace("-", "")),
+        "flow": _흐름보기(대가["id"], 보유, 보낼),
+        "sectors": _섹터비중(보유, 미국, 분류),
+        "returns": _수익률보기(대가["id"], v),
+    }
+
+
+def 목록() -> dict:
+    """보낼목록 을 풀어 읽은 것"""
+    return 보낼목록().값()
+
+
+def 상세(대가id: str) -> "dict | None":
+    """보낼상세 를 풀어 읽은 것"""
+    글 = 보낼상세(대가id)
+    return 글.값() if 글 else None
+
+
+# ── 미리 지어 두기 ─────────────────────────────────────────
+#: 한 화면을 짓고 이만큼 쉰다(초) — 0.15 CPU 를 나눠 쓰는 화면 요청이 끼어들 틈
+데우기쉼 = 0.2
+_데우는중 = [False]
+
+
+def _지은판() -> "tuple | None":
+    """목록을 지은 때의 (자료·종목 DB·기준 분기·한글 이름) 판"""
+    캐시 = _화면캐시.get("list")
+    return 캐시[0][:4] if 캐시 else None
+
+
+def 화면_데우기() -> int:
+    """목록과 대가 모두의 상세를 미리 지어 눌러 둔다 → 본 화면 수. 다 지어져 있으면 금방이다. 우리 종목 DB 를 다 못 읽었으면
+    (서버가 막 떴다) 짓지 않는다 — 티커를 못 이은 화면을 담아 두게 된다"""
+    if not 읽었나() or not _미국표()["full"]:
+        return 0
+    보낼목록()
+    n = 1
+    for x in 대가들:
+        if 자료().get(x["id"]):
+            보낼상세(x["id"])
+            n += 1
+            time.sleep(데우기쉼)
+    return n
+
+
+def 데우기_시작() -> bool:
+    """지어 둔 화면이 없거나 옛것이면 뒤에서(낮은 우선순위로) 새로 짓기 시작한다. 시작했으면 True.
+    서버가 뜬 뒤 한 번, 그 뒤로는 스케줄러가 5분마다 부른다 — 한글 이름이나 종목 DB 가 바뀌면 여기서 다시 지어진다"""
+    if _데우는중[0] or not 읽었나() or not _미국표()["full"] or _지은판() == _화면판(_미국표(), 기준분기()):
+        return False
+    _데우는중[0] = True
+
+    def 일():
+        from app.core.cpu import 낮은_우선순위
+        낮은_우선순위()
+        try:
+            화면_데우기()
+        except Exception as e:
+            log.warning("투자 대가 화면 데우기 실패: %s", type(e).__name__)
+        finally:
+            _데우는중[0] = False
+    threading.Thread(target=일, daemon=True, name="guru-warm").start()
+    return True

@@ -217,6 +217,8 @@ async def periodic_refresh():
                 await asyncio.get_running_loop().run_in_executor(None, 대가.주기_확인)
                 # 공시 뒤 수익률(야후 일별 종가) — 12시간에 한 번, 새 분기가 들어오면 바로. 뒤에서 잰다
                 await asyncio.get_running_loop().run_in_executor(None, 대가.수익률_확인)
+                # 한글 이름이나 종목 DB 가 바뀌어 지어 둔 화면이 옛것이 됐으면 사람이 열기 전에 다시 짓는다(뒤에서)
+                await asyncio.get_running_loop().run_in_executor(None, 대가.데우기_시작)
             except Exception as e:
                 log.debug("투자 대가 받기 맡기기 건너뜀: %s", type(e).__name__)
 

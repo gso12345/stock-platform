@@ -9,12 +9,12 @@ from datetime import datetime, timezone
 import httpx
 
 from . import store
-from .filings import _공시들_받기, 분기자료, 최근기간
-from .people import 대가들
+from .filings import 대가의_공시들, 분기자료, 최근기간
+from .people import _대가, 대가들
 from .split_evidence import _분할증거_새로
-from .splits import 견주기, 분할맞추기
+from .splits import 견주기, 번호_다시잇기, 분할맞추기
 from .store import _db_쓰기, _db_읽기, _상태, _자물쇠, _판, _흐름
-from .tickers import 티커채우기
+from .tickers import _미국표, 티커_다시보기, 티커채우기
 
 log = logging.getLogger(__name__)
 
@@ -26,19 +26,22 @@ log = logging.getLogger(__name__)
 #: 한 대가를 못 받았으면 그 사람은 이만큼 지나 다시 — 공시를 멈춘 곳 하나 때문에 15분마다 모두를 다시 묻지 않게
 실패다시 = 3600
 #: 저장하는 꼴의 판 — 바뀌면 공시가 그대로여도 다시 받아 새로 견준다(분할을 대가들끼리 맞춰 보려면 줄마다 앞 분기
-#  평가액이 있어야 한다 — 3 · 증권 번호가 바뀐 종목을 잇는다(_번호바뀜_잇기) — 4)
-자료판 = 4
+#  평가액이 있어야 한다 — 3 · 증권 번호가 바뀐 종목을 잇는다(_번호바뀜_잇기) — 4 · 이름을 낱말로 견준다 — 5)
+자료판 = 5
 #: 분기별 흐름 — 대가마다 남기는 분기 수(두 해). 지금·앞 분기는 받는 김에, 그 앞은 한 번만 받아 둔다(흐름:{id})
 흐름분기수 = 8
-#: 한 분기에 남기는 종목 수(비중 큰 것부터) — 흐름은 지금 위쪽 종목만 그리니 다 남길 까닭이 없다(DB 를 아낀다)
+#: 한 분기에 비중까지 남기는 종목 수(큰 것부터) — 흐름은 지금 위쪽 종목만 그리니 다 남길 까닭이 없다(DB 를 아낀다).
+#  나머지는 번호만 한 줄 글로 남긴다("more") — 종목 화면의 '보유 인원 추이' 가 그 분기에 가졌는지 본다
 흐름종목수 = 200
+#: DB 를 못 읽었으면 이만큼 쉬고 다시 읽는다(초). 그동안은 '받는 중' 으로 보인다
+읽기쉼 = 30.0
 
 
 def 한사람받기(대가: dict, 전값: "dict | None" = None, 흐름: "dict | None" = None) -> dict:
     """대가 한 명의 최근 두 분기를 받아 견준다. 공시가 그대로면 전값을 그대로(확인한 때만 고쳐) 돌려준다.
     흐름(분기별 비중 기록 {"periods": {분기: …}})을 주면 최근 흐름분기수 만큼 채운다 — 없는 분기만 받는다"""
     cik = 대가["cik"]
-    회사, 공시들 = _공시들_받기(cik)
+    회사, 공시들 = 대가의_공시들(대가)
     기간들 = 최근기간(공시들)
     if not 기간들:
         raise ValueError("13F 공시 없음")
@@ -70,25 +73,37 @@ def 한사람받기(대가: dict, 전값: "dict | None" = None, 흐름: "dict | 
 
 
 def _흐름줄(x: dict, 출처: list[str]) -> dict:
-    """분기자료 → 분기별 흐름에 남길 한 분기 — 평가액 합·종목 수·비중 큰 흐름종목수 개의 비중(%)"""
+    """분기자료 → 분기별 흐름에 남길 한 분기 — 평가액 합·종목 수·비중 큰 흐름종목수 개의 비중(%)·나머지 종목의 번호"""
     줄들 = sorted(x["holdings"].values(), key=lambda h: -h["value"])
     합 = sum(h["value"] for h in 줄들) or 0.0
-    return {"filed": x["filed"], "total": round(합), "count": len(줄들), "src": 출처,
-            "w": {h["cusip"]: round(h["value"] / 합 * 100, 3) for h in 줄들[:흐름종목수]} if 합 > 0 else {}}
+    out = {"filed": x["filed"], "total": round(합), "count": len(줄들), "src": 출처,
+           "w": {h["cusip"]: round(h["value"] / 합 * 100, 3) for h in 줄들[:흐름종목수]} if 합 > 0 else {}}
+    if len(줄들) > 흐름종목수:
+        out["more"] = " ".join(h["cusip"] for h in 줄들[흐름종목수:])
+    return out
+
+
+def 흐름_다있나(한분기: dict) -> bool:
+    """그 분기에 가진 종목의 번호가 다 있나 — 예전에는 비중 큰 것만 남겨 나머지는 가졌는지 모른다"""
+    return "more" in 한분기 or (한분기.get("count") or 0) <= 흐름종목수
 
 
 def _흐름채우기(cik: int, 공시들: list[dict], 흐름: dict, 받은: dict) -> None:
-    """최근 흐름분기수 분기 중 흐름에 없는(또는 고친 공시가 붙어 출처가 바뀐) 분기를 채운다 — 받은({분기: 분기자료})은
-    다시 받지 않고 쓴다. 한 분기를 못 받아도 나머지는 채운다(다음에 다시)"""
+    """최근 흐름분기수 분기 중 흐름에 없는(또는 고친 공시가 붙어 출처가 바뀌었거나, 나머지 종목의 번호가 없는) 분기를
+    채운다 — 받은({분기: 분기자료})은 다시 받지 않고 쓴다. 한 분기를 못 받아도 나머지는 채운다(다음에 다시 — 못 받은 분기는
+    "holes" 에 적어, 보유 인원 추이가 적게 센 수를 보이지 않게 한다)"""
     분기들 = 흐름.setdefault("periods", {})
+    흐름["holes"] = []
     for p in 최근기간(공시들, 흐름분기수):
         출처 = sorted(f["acc"] for f in 공시들 if f["period"] == p)
-        if (분기들.get(p) or {}).get("src") == 출처:
+        있던 = 분기들.get(p) or {}
+        if 있던.get("src") == 출처 and 흐름_다있나(있던):
             continue
         try:
             x = 받은.get(p) or 분기자료(cik, p, 공시들)
         except Exception as e:
             log.info("분기별 흐름 %s %s 받기 실패: %s", cik, p, type(e).__name__)
+            흐름["holes"].append(p)
             continue
         if x:
             분기들[p] = _흐름줄(x, 출처)
@@ -113,27 +128,48 @@ def _줄이기(h: dict) -> dict:
     if h.get("from_cusip"):
         out["from_cusip"], out["from_name"] = h["from_cusip"], h.get("from_name")
     return out
+
+
 _갱신중 = False
 _시도때 = 0.0
 _시도한때: dict[str, float] = {}     # 대가 id → 마지막으로 받으러 간 때(성공·실패 모두)
+_못읽은때 = [float("-inf")]          # DB 를 마지막으로 못 읽은 때(monotonic)
 
 
 def 자료() -> dict[str, dict]:
+    """받아 둔 대가들 — 처음 부를 때 DB 에서 한 번 읽는다. DB 에 못 닿았으면 빈 것을 주되 담아 두지 않고(읽었나 가 거짓),
+    읽기쉼 뒤에 다시 읽는다. 예전엔 빈 것을 담아 두어, 서버가 뜨는 순간 DB 가 한 번 비틀하면 스물일곱 명을 SEC 에서
+    처음부터 다시 받아 덮어썼다"""
     if store._자료 is None:
         with _자물쇠:
             if store._자료 is None:
-                읽은, store._티커표 = _db_읽기()
+                if time.monotonic() - _못읽은때[0] < 읽기쉼:
+                    return {}
+                읽은것 = _db_읽기()
+                if 읽은것 is None:
+                    _못읽은때[0] = time.monotonic()
+                    return {}
+                읽은, store._티커표 = 읽은것
                 try:
                     분할맞추기(읽은)     # 받다가 멈춰 맞춰 보지 못한 채 남은 것까지 — 몇 천 줄이라 금방이다
                 except Exception as e:
                     log.warning("분할 맞춰 보기 실패: %s", type(e).__name__)
                 store._자료 = 읽은
+                _판[0] += 1                # 못 읽은 동안 지어 둔 빈 화면을 버린다
     return store._자료
+
+
+def 읽었나() -> bool:
+    """받아 둔 자료를 DB 에서 읽었나 — 아니면 받지도(다 다시 받게 된다) 알리지도 않는다"""
+    자료()
+    return store._자료 is not None
 
 
 def _오래된가(지금: float) -> bool:
     """다시 받을 대가가 있나 — 확인한 지 갱신간격이 지났거나 아직 없거나 저장 꼴(자료판)이 옛것인데, 최근(실패다시)에
-    받으러 가지 않은 사람"""
+    받으러 가지 않은 사람. 받아 둔 것을 아직 못 읽었으면 모른다 — 받지 않는다"""
+    if not 읽었나():
+        return False
     d = 자료()
     for x in 대가들:
         v = d.get(x["id"])
@@ -155,17 +191,24 @@ def 분기이름(기간: str) -> str:
 
 
 def 새공시_알리기(대가: dict, v: dict) -> int:
-    """새 분기 13F 가 나왔다 — 이 대가를 팔로우한 사람들에게 알림(알림 화면 + 휴대폰 푸시). 보낸 수"""
+    """새 분기 13F 가 나왔다 — 이 대가를 팔로우한 사람들에게 알림(알림 화면 + 휴대폰 푸시). 보낸 수.
+    같은 분기를 이미 알린 사람은 건너뛴다(보내다 서버가 꺼져 다시 부를 때)"""
     from app.db.database import SessionLocal
     from app.models.community import Notification
     from app.models.stock import GuruFollow
     보유 = v.get("holdings") or []
     세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce")}
-    글 = (f"{대가['name']} · {분기이름(v['period'])} 13F — 신규 {세기['new']} · 추가 {세기['add']} · "
+    머리 = f"{대가['name']} · {분기이름(v['period'])} 13F"
+    글 = (f"{머리} — 신규 {세기['new']} · 추가 {세기['add']} · "
           f"축소 {세기['reduce']} · 매도 {len(v.get('sold') or [])}")[:100]
     db = SessionLocal()
     try:
         받는이 = [u for (u,) in db.query(GuruFollow.user_id).filter(GuruFollow.guru_id == 대가["id"]).all()]
+        if 받는이:
+            알린 = {u for (u,) in db.query(Notification.user_id).filter(
+                Notification.user_id.in_(받는이), Notification.kind == "guru_filing",
+                Notification.symbol == 대가["id"], Notification.preview.startswith(머리, autoescape=True)).all()}
+            받는이 = [u for u in 받는이 if u not in 알린]
         if not 받는이:
             return 0
         새것 = [Notification(user_id=u, actor_id=None, kind="guru_filing", symbol=대가["id"], market="GURU",
@@ -184,9 +227,65 @@ def 새공시_알리기(대가: dict, v: dict) -> int:
     return len(ids)
 
 
+def 알릴것_보내기(d: dict[str, dict]) -> int:
+    """새 분기가 들어온 대가("announce")를 팔로우한 사람들에게 알리고 표시를 지운다 → 알린 대가 수. 표시는 자료와 함께 DB 에
+    있어, 보내기 전에 서버가 꺼져도 다음에 보낸다. 예전엔 받는 도중에 알려서 분할을 맞추기 전의 수가 갔고(화면과 달랐다),
+    그때 못 보내면 다시는 안 갔다"""
+    n = 0
+    for gid, v in list(d.items()):
+        if not v or not v.get("announce"):
+            continue
+        try:
+            if gid in _대가:
+                새공시_알리기(_대가[gid], v)
+        except Exception as e:      # 못 알려도 자료는 그대로 남기고 다음에 다시 보낸다
+            log.warning("새 공시 알림 실패 %s: %s", gid, type(e).__name__)
+            continue
+        d[gid] = {k: x for k, x in v.items() if k != "announce"}
+        _db_쓰기("guru:" + gid, d[gid])
+        n += 1
+    return n
+
+
+def _번호_적어두기(d: dict[str, dict], 표: dict) -> bool:
+    """번호가 바뀐 종목의 {새 번호: 옛 번호} 를 표["alias"] 에 남긴다 — 다음 분기에는 앞 분기도 새 번호라 줄에 옛 번호가 없다.
+    분기별 흐름과 보유 인원 추이가 옛 분기를 찾을 때 쓴다. 바뀌었으면 True"""
+    옛 = 표.get("alias") or {}
+    새 = {h["cusip"]: h["from_cusip"] for v in d.values() for h in v.get("holdings") or () if h.get("from_cusip")}
+    if all(옛.get(k) == x for k, x in 새.items()):
+        return False
+    표["alias"] = {**옛, **새}
+    return True
+
+
+def _티커들_맞추기(d: dict[str, dict]) -> set[str]:
+    """CUSIP→티커를 채우고, 상장 목록에 없는 것을 다시 보고, 번호가 바뀐 종목을 잇는다 → 줄이 바뀐 대가 id 들"""
+    표 = store._티커표
+    cusip들 = {h["cusip"] for v in d.values() for h in (v.get("holdings") or []) + (v.get("sold") or [])}
+    바뀜 = False
+    for 이름, 일 in (("받기", lambda: 티커채우기(cusip들, 표)), ("다시 보기", lambda: 티커_다시보기(cusip들, 표, _미국표()))):
+        try:
+            바뀜 = 일() or 바뀜
+        except Exception as e:
+            log.warning("CUSIP→티커 %s 실패: %s", 이름, type(e).__name__)
+    고친대가: set[str] = set()
+    try:
+        고친대가, 표고침 = 번호_다시잇기(d, 표, _미국표())
+        바뀜 = _번호_적어두기(d, 표) or 표고침 or 바뀜
+    except Exception as e:
+        log.warning("번호가 바뀐 종목 잇기 실패: %s", type(e).__name__)
+    if 바뀜:
+        _db_쓰기("tickers", 표)
+        _판[0] += 1
+    return 고친대가
+
+
 def 새로받기() -> dict:
-    """대가들의 13F 를 새로 받는다(공시가 그대로인 사람은 목록만 보고 넘어간다). 끝나면 CUSIP→티커를 채운다."""
+    """대가들의 13F 를 새로 받는다(공시가 그대로인 사람은 목록만 보고 넘어간다). 끝나면 CUSIP→티커를 채우고, 번호가 바뀐
+    종목과 분할을 맞춘 뒤, 새 분기를 알린다"""
     from app.services.fundamentals.sec_frames import 실패_까닭, 연락처로_막힘
+    if not 읽었나():
+        return dict(_상태)
     d = 자료()
     실패: list[str] = []
     사유 = ""
@@ -215,30 +314,22 @@ def 새로받기() -> dict:
                 _db_쓰기("flow:" + 대가["id"], 흐름)
                 _판[0] += 1
         if 전값 and 새값.get("period", "") > str(전값.get("period") or ""):
-            try:
-                새공시_알리기(대가, 새값)
-            except Exception as e:      # 알림을 못 보내도 자료는 그대로 남긴다
-                log.warning("새 공시 알림 실패 %s: %s", 대가["id"], type(e).__name__)
+            새값["announce"] = 새값["period"]       # 다 맞춘 뒤에 알린다(알릴것_보내기)
         d[대가["id"]] = 새값
         _db_쓰기("guru:" + 대가["id"], 새값)
-        _판[0] += 1
-    cusip들 = {h["cusip"] for v in d.values() for h in (v.get("holdings") or []) + (v.get("sold") or [])}
-    try:
-        if 티커채우기(cusip들, store._티커표):
-            _db_쓰기("tickers", store._티커표)
-            _판[0] += 1
-    except Exception as e:
-        log.warning("CUSIP→티커 받기 실패: %s", type(e).__name__)
+        if not 전값 or 새값.get("holdings") is not 전값.get("holdings"):
+            _판[0] += 1                 # 공시가 그대로면(확인한 때만 고쳤다) 지어 둔 화면을 그대로 쓴다
+    고친대가 = _티커들_맞추기(d)
     _분할증거_새로(d)
     try:
-        고친대가 = 분할맞추기(d)
+        고친대가 |= 분할맞추기(d)
     except Exception as e:      # 맞춰 보지 못해도 한 사람씩 본 것은 그대로 보인다
         log.warning("분할 맞춰 보기 실패: %s", type(e).__name__)
-        고친대가 = set()
     for gid in 고친대가:
         _db_쓰기("guru:" + gid, d[gid])
     if 고친대가:
         _판[0] += 1
+    알릴것_보내기(d)
     _상태.update(reason=사유 if 실패 else "", failed=실패, needs_contact=bool(실패) and 막힘,
                  at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return dict(_상태)
@@ -287,20 +378,25 @@ def _뒤에서_받기() -> bool:
             log.warning("투자 대가 자료 받기 실패: %s", type(e).__name__)
         finally:
             _갱신중 = False
+        from .views import 데우기_시작
+        데우기_시작()               # 바뀐 화면을 사람이 열기 전에 지어 둔다
     threading.Thread(target=일, daemon=True, name="guru-refresh").start()
     return True
 
 
 def 주기_확인() -> bool:
-    """스케줄러가 5분마다 — 받을 사람이 있으면 뒤에서 받기 시작한다. 예전엔 목록·상세를 여는 요청이 받기를 깨워,
-    로그인 안 한 요청도 SEC 받기를 시작하게 했다(쉼 간격이 막아 주긴 했다). 이제 요청은 읽기만 한다"""
-    return _뒤에서_받기()
+    """스케줄러가 5분마다 — 받을 사람이 있으면 뒤에서 받기 시작한다. 없으면, 지난번에 못 보낸 새 공시 알림을 마저 보낸다.
+    예전엔 목록·상세를 여는 요청이 받기를 깨워, 로그인 안 한 요청도 SEC 받기를 시작하게 했다. 이제 요청은 읽기만 한다"""
+    시작 = _뒤에서_받기()
+    if not 시작 and not _갱신중 and 읽었나():
+        알릴것_보내기(자료())
+    return 시작
 
 
 def _받는중() -> bool:
     """화면에 '받는 중' 으로 알릴지 — 뒤에서 받고 있거나, 아직 없는 사람이 있어 스케줄러가 곧(5분 안에) 받으러 갈 때.
     화면이 이걸 보고 몇 초마다 다시 물어, 받기 시작하면 이어서 채워진다. 실패해 쉬는 중이면 아니다"""
-    if _갱신중:
+    if _갱신중 or not 읽었나():
         return True
     d = 자료()
     return (any(not d.get(x["id"]) for x in 대가들) and not _상태["failed"]

@@ -73,6 +73,35 @@ KO_NAME_MAP: dict[str, list[str]] = {
     "VOO":   ["뱅가드 S&P500 ETF"],               "VTI":   ["미국 전체시장 ETF"],
     "SLV":   ["은 ETF"],                          "DIA":   ["다우 ETF"],
     "TLT":   ["미국 장기국채 ETF"],
+    # 네이버 해외주식에 한글 이름이 없는 종목 — 합자회사(MLP) 지분과 갓 상장한 회사가 많다. 투자 대가들이 담고 있어 영문으로
+    # 보이던 것들이다(2026-12)
+    "ET":    ["에너지 트랜스퍼"],                "EPD":   ["엔터프라이즈 프로덕츠 파트너스"],
+    "PAGP":  ["플레인스 GP 홀딩스"],             "IEP":   ["아이칸 엔터프라이즈"],
+    "SUN":   ["수노코"],                         "SUNC":  ["수노코코프"],
+    "ARLP":  ["얼라이언스 리소스 파트너스"],     "UAN":   ["CVR 파트너스"],
+    "NMM":   ["나비오스 마리타임 파트너스"],     "KRP":   ["킴벨 로열티 파트너스"],
+    "SOLS":  ["솔스티스 어드밴스드 머티리얼즈"], "ETSY":  ["엣시"],
+    "SLM":   ["샐리메이"],                       "ESAB":  ["에사브"],
+    "DXYZ":  ["데스티니 테크100"],               "SGHC":  ["슈퍼 그룹(SGHC)"],
+    "PBR-A": ["페트로브라스 우선주 ADR"],        "BF-B":  ["브라운포맨"],
+    "GEF":   ["그라이프"],                       "MOG-A": ["무그"],
+}
+
+#: 우리말로도 영문 약자로 부르는 회사의 짧은 이름 — 'HP Inc.' → 'HP'. 네이버에 한글 이름이 없어 법인 꼬리까지 영문으로
+#: 보이던 것들이다. 한글 이름이 아니라서 KO_NAME_MAP 에 넣지 않는다 — 그 표의 이름은 뉴스 검색어로도 쓰는데, 두세 글자
+#: 약자는 엉뚱한 기사에 걸린다
+SHORT_NAME_MAP: dict[str, str] = {
+    "ACNB": "ACNB", "ADT": "ADT", "AGBK": "AGI", "AGNT": "AGNT", "AI": "C3.ai", "AIR": "AAR", "APA": "APA",
+    "ARXS": "Arxis", "ATI": "ATI", "ATS": "ATS", "AVEX": "AEVEX", "AXTI": "AXT", "AZZ": "AZZ", "BCE": "BCE",
+    "BP": "BP", "BRCC": "BRC", "BWLP": "BW LPG", "BXP": "BXP", "CAE": "CAE", "CDW": "CDW", "CRH": "CRH",
+    "CSPI": "CSP", "CSX": "CSX", "CTS": "CTS", "CVRX": "CVRx", "DOO": "BRP", "EGHT": "8x8", "EQT": "EQT",
+    "FFIV": "F5", "FMC": "FMC", "FNB": "FNB", "GATX": "GATX", "GIB": "CGI", "GPGI": "GPGI", "GSK": "GSK",
+    "HPQ": "HP", "IDT": "IDT", "ITT": "ITT", "JBS": "JBS", "KBR": "KBR", "KKR": "KKR", "KT": "KT", "LKQ": "LKQ",
+    "MKSI": "MKS", "MNTN": "MNTN", "MPLX": "MPLX", "MSCI": "MSCI", "NNBR": "NN", "NOV": "NOV", "NVEC": "NVE",
+    "NVR": "NVR", "PHI": "PLDT", "PPL": "PPL", "PTC": "PTC", "QXO": "QXO", "RES": "RPC", "RH": "RH", "SAP": "SAP",
+    "SLB": "SLB", "SNDL": "SNDL", "TGS": "TGS", "TPG": "TPG", "TSSI": "TSS", "TWFG": "TWFG", "UDR": "UDR",
+    "UGI": "UGI", "VFC": "VF", "VSEC": "VSE", "WAFD": "WaFd", "WDFC": "WD-40", "WPP": "WPP", "XPO": "XPO",
+    "YPF": "YPF",
 }
 
 

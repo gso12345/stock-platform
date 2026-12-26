@@ -2,9 +2,10 @@
 
 _ko_names·_ko_검색 은 통째로 바뀐다 — 들여오지 말고 korean_names._ko_검색 처럼 거쳐 읽는다."""
 import logging
+import re
 import threading
 
-from .builtin import KO_NAME_MAP
+from .builtin import KO_NAME_MAP, SHORT_NAME_MAP
 
 log = logging.getLogger(__name__)
 
@@ -14,6 +15,7 @@ log = logging.getLogger(__name__)
 # us_ko — 이레마다 받아 DB 에 남긴다)을 스크리닝·대시보드만 쓰고, 관심종목·내 자산·종목 상세·검색·투자 대가는 위의
 # 주요 159곳(KO_NAME_MAP)만 써서 나머지가 영어로 나왔다. 한글 이름을 정하는 곳을 여기 하나로 모은다.
 #   · 순서: 위에 적어 둔 별칭(사람들이 부르는 이름 — '구글') → 네이버 이름('크래프트 하인즈') → 없음
+#   · 둘 다 없으면 영문 약자로 부르는 이름(SHORT_NAME_MAP — 'HP'), 그것도 없으면 같은 회사의 다른 종류 이름(레나 B주)
 #   · 네이버 이름은 스크리닝 표를 짓지 않아도(메모리가 빠듯하면 안 짓는다) 쓸 수 있게, 처음 물을 때 DB 에서 한 번 읽는다
 _ko_names: dict[str, str] = {}
 _ko_판 = [0]
@@ -75,8 +77,8 @@ def _기호꼴들(symbol: str) -> tuple[str, ...]:
 
 
 def ko_name(symbol: str) -> str | None:
-    """미국·ETF 종목의 한글 이름 — 별칭(KO_NAME_MAP) → 네이버 해외주식 이름. 모르면 None.
-    'BRK.B' · 'BRK/B' 도 'BRK-B' 와 같게 본다(_기호꼴들)"""
+    """미국·ETF 종목의 한글 이름 — 별칭(KO_NAME_MAP) → 네이버 해외주식 이름 → 영문 약자(SHORT_NAME_MAP) → 같은 회사의 다른
+    종류. 모르면 None. 'BRK.B' · 'BRK/B' 도 'BRK-B' 와 같게 본다(_기호꼴들)"""
     꼴들 = _기호꼴들(symbol)
     for s in 꼴들:
         별칭 = KO_NAME_MAP.get(s)
@@ -88,6 +90,22 @@ def ko_name(symbol: str) -> str | None:
     for s in 꼴들:
         if _ko_names.get(s):
             return _ko_names[s]
+    return SHORT_NAME_MAP.get(꼴들[0]) or _다른종류의_이름(꼴들)
+
+
+_종류꼴 = re.compile(r"^([A-Z]+)-([AB])$")
+
+
+def _다른종류의_이름(꼴들: tuple[str, ...]) -> str | None:
+    """A·B 주로 나뉜 회사인데 이쪽 이름이 없으면 다른 쪽 이름에서 — '레나 Class A'(LEN) → '레나 Class B'(LEN-B).
+    네이버가 종류를 적는 꼴('폭스 Class B')과 같게"""
+    for s in 꼴들:
+        if not (m := _종류꼴.match(s)):
+            continue
+        for 형제 in (m[1], f"{m[1]}-A", f"{m[1]}-B"):
+            이름 = (KO_NAME_MAP.get(형제) or [""])[0] or _ko_names.get(형제)
+            if 형제 != s and 이름:
+                return f"{re.sub(r' Class [A-Z]$', '', 이름)} Class {m[2]}"
     return None
 
 

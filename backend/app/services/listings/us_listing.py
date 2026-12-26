@@ -70,18 +70,30 @@ _버릴말 = re.compile(
 _버릴한글 = re.compile(r"채권|만기 ?20\d\d|우선주.*(%|시리즈)|%.*우선주")
 #: 목록이 ETF 라고 표시하지 않은 상장지수증권(VXX·FNGO …)과 금 신탁(BAR) — 회사가 아니라 펀드다
 _펀드말 = re.compile(r"\betns?\b|exchange[- ]traded|\bgraniteshares\b")
-#: 지분 단위 — 이 말이 있으면 'units' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다)
-_지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit")
+#: 지분 단위 — 이 말이 있으면 'units' 는 버릴 까닭이 아니다(우선·채권 말이 같이 있으면 그것으로 버린다). 합자회사·신탁·
+#: 유한회사의 주식은 이름이 'Units' 로 끝난다(얼라이언스번스틴 'L.P. Units' · 로열티 신탁 'Units of Beneficial Interest')
+_지분말 = re.compile(r"common units|partnership units|depositary units|limited partner(ship)? interests|beneficial unit"
+                  r"|units of (beneficial interest|limited partnership)"
+                  r"|(\bl\.?p\.?|(investment|royalty|energy) trust|\bllc class [a-z])\s+units?$")
+#: 주식 종류가 아닌 자리에 든 말 — 이 토막을 뺀 나머지만 본다
+#:   · 우선주를 담는 폐쇄형 펀드의 이름('Nuveen Preferred & Income Opportunities Fund'). 그 펀드가 낸 우선주는 토막 밖에
+#:     'Preferred Shares' 가 또 있어 그것으로 걸린다
+#:   · 예탁증서가 담은 것('each representing 10 Units (each Unit consists of 3 Series B Shares …)' — 코카콜라 펨사)
+#:   · 이름 맨 앞의 회사 이름('Unit Corporation' · 'Preferred Bank' · 'Perpetuals.com')
+_이름토막 = re.compile(r"\b(preferred|pfd)\b((?!\b(stock|shares?|series)\b|%).)*?\bfund\b"
+                   r"|\brepresenting\b[^()%]{0,30}?\bunits?\b(\s*\(each unit consists[^)]*\)?)?"
+                   r"|^(units?|preferred|perpetuals?)\b")
 
 
 def _버릴이름인가(이름: str) -> bool:
-    낮춘것 = 이름.lower()
-    걸린것 = [m for m in _버릴말.finditer(낮춘것)
-             # 이름 맨 앞의 'Unit'(회사 이름 — Unit Corporation)은 주식 종류가 아니다
-             if not (m.group(0).startswith("unit") and m.start() == 0)]
-    if "american depositary" in 낮춘것 and "%" not in 낮춘것:
+    낮춘것 = _이름토막.sub(" ", 이름.lower().strip())
+    걸린것 = list(_버릴말.finditer(낮춘것))
+    if re.search(r"american depositary|\badrs?\b", 낮춘것) and "%" not in 낮춘것:
         # 브라질 회사의 우선주를 담은 예탁증서(이타우·페트로브라스) — 그 회사의 대표 종목이다. 이자율이 적힌 것만 우선주다
         걸린것 = [m for m in 걸린것 if m.group(0) != "preferred"]
+    if 낮춘것.endswith("ordinary shares") and "%" not in 낮춘것:
+        # 보통주라고 적힌 줄의 'Pfd' 는 군말이다 — 노바스코샤은행이 'Bank Nova Scotia Halifax Pfd 3 Ordinary Shares' 로 온다
+        걸린것 = [m for m in 걸린것 if m.group(0) != "pfd"]
     if not 걸린것:
         return False
     if _지분말.search(낮춘것) and all(m.group(0).startswith("unit") for m in 걸린것):

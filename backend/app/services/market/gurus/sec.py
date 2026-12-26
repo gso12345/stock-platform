@@ -28,7 +28,7 @@ def _받기(url: str, json으로: bool = False):
     크기는 받으면서 잰다 — 예전엔 끝까지 다 받은 뒤에 재서, 엄청 큰 응답이면 메모리에 다 올린 뒤에야 버렸다.
     iter_bytes 는 압축을 푼 바이트라, 작게 와서 크게 풀리는 응답(압축 폭탄)도 여기서 걸린다."""
     from app.core.http import 공용_동기
-    from app.services.fundamentals.sec_frames import _머리
+    from app.services.fundamentals.sec_frames import SEC로만, _머리
     with _요청자물쇠:
         쉼 = _간격 - (time.monotonic() - _마지막요청[0])
         if 쉼 > 0:
@@ -37,7 +37,8 @@ def _받기(url: str, json으로: bool = False):
     머리 = _머리()
     if not json으로:
         머리 = {"User-Agent": 머리["User-Agent"]}
-    with 공용_동기("sec13f", timeout=30.0, follow_redirects=True).stream("GET", url, headers=머리) as r:
+    길 = 공용_동기("sec13f", timeout=30.0, follow_redirects=True, event_hooks={"request": [SEC로만]})
+    with 길.stream("GET", url, headers=머리) as r:
         if r.status_code >= 400:
             r.read()        # 까닭(SEC 의 '신고 안 된 자동화 도구')을 읽을 수 있게 — 오류 본문은 작다
             r.raise_for_status()
