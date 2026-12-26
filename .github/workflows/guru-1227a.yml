@@ -1,0 +1,67 @@
+name: 점검(임시) - 투자 대가 화면 재기(읽기만)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227a.yml"]
+permissions: { contents: read }
+jobs:
+  see:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import base64, gzip, http.client, json, time, zlib
+          c = http.client.HTTPSConnection("stock-platform-ksmu.onrender.com", timeout=60)
+          def g(p, 압축=True):
+              t = time.perf_counter()
+              c.request("GET", p, headers={"User-Agent": "deploy-check", **({"Accept-Encoding": "gzip"} if 압축 else {})})
+              r = c.getresponse(); b = r.read(); 걸림 = round((time.perf_counter() - t) * 1000)
+              h = {k.lower(): v for k, v in r.getheaders()}
+              원 = gzip.decompress(b) if h.get("content-encoding") == "gzip" else b
+              return r.status, 걸림, len(b), 원, h
+          v = [g("/health")[1] for _ in range(6)]; print("@@ 한 번 오가는 시간", sorted(v[1:]), flush=True)
+          out = {}
+          for i in range(4):
+              s, ms, n, 원, h = g("/api/v1/gurus")
+              print("@@ 목록", s, ms, "ms", "압축", n, "원래", len(원), h.get("cache-control"), h.get("content-encoding"), h.get("etag"), h.get("vary"), flush=True)
+          out["list"] = json.loads(원)
+          j = out["list"]
+          print("@@ 대가", len(j["gurus"]), "받음", sum(x["loaded"] for x in j["gurus"]), "멈춤", [x["id"] for x in j["gurus"] if x.get("stale")], "기준", j["basis_period"], "받는중", j["refreshing"], "실패", j["failed"], flush=True)
+          for k in ("held", "bought", "sold"):
+              print("@@", k, [(x["display"], x["count"]) for x in j["consensus"][k]], flush=True)
+          out["detail"] = {}
+          for x in j["gurus"]:
+              s, ms, n, 원, h = g("/api/v1/gurus/" + x["id"])
+              s2, ms2, *_ = g("/api/v1/gurus/" + x["id"])
+              d = json.loads(원); out["detail"][x["id"]] = d
+              print("@@ 상세", x["id"], s, ms, ms2, "압축", n, "원래", len(원), "종목", len(d.get("holdings") or []), "매도", len(d.get("sold") or []), d.get("period"), d.get("filed"), "흐름", len((d.get("flow") or {}).get("periods") or []), "업종", len(d.get("sectors") or []), "수익률", (d.get("returns") or {}).get("ret"), flush=True)
+              time.sleep(1.1)
+          out["holders"] = {}
+          for sym in ("AAPL", "NVDA", "GOOGL", "GOOG", "BRK-B", "SPY", "MSFT", "AMZN"):
+              s, ms, n, 원, h = g("/api/v1/gurus/holders/" + sym)
+              d = json.loads(원); out["holders"][sym] = d
+              print("@@ 가진대가", sym, s, ms, "ms", len(원), "명", len(d.get("holders") or []), "판", len(d.get("sold") or []), flush=True)
+          글 = base64.b64encode(zlib.compress(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode(), 9)).decode()
+          조각 = [글[i:i+3000] for i in range(0, len(글), 3000)]
+          for i, x in enumerate(조각): print("@@DAT guru", f"{i}/{len(조각)}", x, flush=True)
+          PY
+      - run: npm init -y >/dev/null && npm i --silent playwright@1.56.1
+      - run: |
+          cat > check.js <<'JS'
+          const { chromium } = require('playwright'); const W = 'https://stock-platform-one.vercel.app';
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' }); const 판 = b.version();
+            const 새창 = async (w = 390, h = 844, 폰 = true) => { const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: 폰, hasTouch: 폰, locale: 'ko-KR', timezoneId: 'Asia/Seoul', userAgent: `Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` });
+              await c.addInitScript(() => { window.__첫 = {}; new MutationObserver(() => { const n = performance.now(); if (!window.__첫.카드 && document.querySelector('a[href^="/gurus/"]')) window.__첫.카드 = Math.round(n); }).observe(document, { childList: true, subtree: true }); }); return c; };
+            for (let i = 0; i < 4; i++) { const c = await 새창(); const p = await c.newPage(); const 느림 = i === 3;
+              if (느림) { const s = await c.newCDPSession(p); await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 }); }
+              const 오류 = []; p.on('pageerror', (e) => 오류.push(String(e).slice(0, 120))); p.on('console', (m) => m.type() === 'error' && 오류.push(m.text().slice(0, 120)));
+              await p.goto(W + '/gurus', { waitUntil: 'commit' }); await p.locator('a[href^="/gurus/"]').first().waitFor({ timeout: 40000 }); await p.waitForTimeout(1500);
+              const x = await p.evaluate(() => { const r = performance.getEntriesByType('resource'); const f = r.find((e) => /\/gurus(\?|$)/.test(e.name)); const m = document.querySelector('main') || document.scrollingElement; const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)) || document.scrollingElement; const h = document.getElementById('대가-모두'); return { 카드: window.__첫.카드, 받기: f && [Math.round(f.startTime), Math.round(f.responseEnd)], 화면키: innerHeight, 전체키: s.scrollHeight, 여럿이: h && Math.round(h.getBoundingClientRect().top + s.scrollTop), 요청수: r.length, 받은양: Math.round(r.reduce((a, e) => a + (e.transferSize || 0), 0) / 1024) }; });
+              console.log('@@ 휴대폰', 느림 ? '느린4G' : '빠름', JSON.stringify(x), 오류.length ? JSON.stringify(오류) : '오류 없음');
+              await c.close(); }
+            await b.close(); console.log('@@ 끝');
+          })().catch((e) => { console.log('@@ 죽음', String(e).slice(0, 400)); process.exit(1); });
+          JS
+          node check.js
