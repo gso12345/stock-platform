@@ -109,7 +109,7 @@ export function 공시뒤수익률칸({ r }: { r: 공시뒤수익률 }) {
         <h2 className="text-sm font-bold text-text-primary">공시 뒤 수익률</h2>
         <span className="text-2xs text-text-dim whitespace-nowrap">{짧은날(r.since)} → {짧은날(r.asof)}</span>
       </div>
-      <div className="flex items-end gap-5">
+      <div className="flex flex-wrap items-end gap-x-5 gap-y-1 whitespace-nowrap">
         <div>
           <p className="text-2xs text-text-muted">이 포트폴리오</p>
           <p className={cn("text-xl font-bold tabular-nums", r.ret >= 0 ? 산색 : 판색)}>{수익률글(r.ret)}</p>

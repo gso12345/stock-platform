@@ -5,7 +5,8 @@
  * 고른 탭과 견줄 대가는 주소에 남는다(?view= · ?with=).
  *
  * 휴대폰은 요약을 세 줄로 줄여 보유 종목이 첫 화면에 보이게 한다 — 예전엔 네 칸 요약·담기 단추·수익률·겹치는 종목 카드를
- * 지나 두 화면을 내려야 첫 종목이 나왔다. 넓은 화면은 왼쪽에 요약과 목록, 오른쪽에 나머지를 나란히 놓는다.
+ * 지나 두 화면을 내려야 첫 종목이 나왔다. 폭 1280px 부터는 왼쪽에 요약과 목록, 오른쪽에 나머지를 나란히 놓는다 — 그보다
+ * 좁으면(태블릿 가로) 오른쪽 칸이 250px 이라 수익률 글이 갈라진다.
  */
 import { Suspense, lazy, useMemo } from "react";
 import { useParams } from "react-router-dom";
@@ -53,7 +54,7 @@ function 대가한사람({ id }: { id: string }) {
   use문서제목(data?.name ? `${data.name} 포트폴리오` : "투자 대가");
 
   return (
-    <div className="flex flex-col gap-4 max-w-4xl lg:max-w-6xl mx-auto pb-20">
+    <div className="flex flex-col gap-4 max-w-4xl xl:max-w-6xl mx-auto pb-20">
       <div className="flex items-start gap-3 min-w-0">
         {/* 종목 상세와 같은 뒤로 단추 — 주소로 바로 열었으면 대가 목록으로 */}
         <BackButton className="mt-0.5" 갈곳="/gurus" />
@@ -88,7 +89,7 @@ function 대가한사람({ id }: { id: string }) {
 }
 
 function 공시내용({ data }: { data: 대가상세 }) {
-  const 넓음 = use넓은화면();
+  const 넓음 = use넓은화면(1280);
   const 환율 = useExchangeRate();
   const 내것 = use내해외보유();
   const { 값, 고치기 } = use보던것();
@@ -133,7 +134,8 @@ function 공시내용({ data }: { data: 대가상세 }) {
           </section>
         </div>
         {넓음 && (
-          <aside className="flex flex-col gap-4 min-w-0 sticky top-0">
+          /* 목록을 내려도 따라온다. 안내를 펼쳐 화면보다 길어지면 이 칸만 따로 굴린다 — 그냥 붙여 두면 아래쪽을 볼 길이 없다 */
+          <aside className="flex flex-col gap-4 min-w-0 sticky top-0 max-h-[calc(100vh-4rem)] overflow-y-auto p-1 -m-1">
             {담기}
             {data.returns && <공시뒤수익률칸 r={data.returns} />}
             {내것 && 내것.size > 0 && <겹치는종목칸 보유={보유} 내것={내것} />}
@@ -156,7 +158,7 @@ function 증감글(data: 대가상세): string {
 /** '11월 14일' — 해는 분기 이름이 이미 말한다 */
 const 짧은날 = (d: string | undefined) => 날짜글(d).replace(/^\d{4}년 /, "");
 
-/** 휴대폰 — 세 줄로 */
+/** 휴대폰·태블릿 — 세 줄로 */
 function 좁은요약({ data, 원화 }: { data: 대가상세; 원화: string }) {
   return (
     <Card className="flex flex-col gap-1">

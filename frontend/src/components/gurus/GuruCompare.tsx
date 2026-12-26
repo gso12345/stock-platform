@@ -102,7 +102,7 @@ export default function 대가견주기({ data, 상대, 고르기 }: {
           <div className="flex items-end gap-6">
             <div>
               <p className="text-2xs text-text-muted"><용어힌트 이름="겹치는 비중" /></p>
-              <p className="text-xl font-bold tabular-nums text-text-primary">{비중글(답.겹침)}</p>
+              <p className="text-xl font-bold tabular-nums text-text-primary">{답.함께.length ? 비중글(답.겹침) : "0%"}</p>
             </div>
             <div>
               <p className="text-2xs text-text-muted">함께 가진 종목</p>

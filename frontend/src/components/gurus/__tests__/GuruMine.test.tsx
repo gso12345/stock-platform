@@ -4,7 +4,7 @@
  *   2) 해외(미국 상장) 종목의 기호만, 겹치면 하나로 묻는다 — 국내 종목·국내 ETF·달러 현금은 빼고
  *   3) 가진 대가가 없는 종목은 한 줄로 · 이번 분기에 다 판 종목은 판 사람을
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,7 +26,9 @@ import 내종목, { 해외종목들 } from "../GuruMine";
 
 const 목록 = {
   basis_period: "2026-09-30", refreshing: false, failed: false,
-  gurus: [{ id: "buffett", name: "워런 버핏" }, { id: "ackman", name: "빌 애크먼" }],
+  gurus: [{ id: "buffett", name: "워런 버핏", loaded: true, period: "2026-09-30", stale: false },
+          { id: "ackman", name: "빌 애크먼", loaded: true, period: "2026-12-31", stale: false },
+          { id: "burry", name: "마이클 버리", loaded: true, period: "2025-09-30", stale: true }],
   consensus: { held: [], bought: [], sold: [] },
 } as unknown as 대가목록;
 
@@ -81,6 +83,19 @@ describe("물을 종목 고르기", () => {
 });
 
 describe("내 종목 탭", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("PC 는 내 자산과 관심종목을 나란히 — 한쪽만 비어 있어도", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    가짜.보유.data = [{ symbol: "AAPL", market: "US", name: "애플" }];
+    가짜.stocks.mockResolvedValue({ basis_period: "2026-09-30", loaded: true, rows: [줄("AAPL", "애플")] });
+    그리기();
+    expect(await within(screen.getByRole("region", { name: "내 자산" })).findByRole("link", { name: "애플" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "관심종목" })).getByText("관심종목에 해외 종목이 없어요")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(가짜.stocks).toHaveBeenCalledTimes(1);
+  });
+
   it("로그인하지 않으면 까닭과 로그인 단추 — 서버에 묻지 않는다", () => {
     useAuthStore.setState({ isLoggedIn: false });
     그리기();
@@ -111,6 +126,7 @@ describe("내 종목 탭", () => {
     expect(가짜.stocks).toHaveBeenCalledWith(["AAPL", "KVUE", "MSFT", "PLTR"]);
     expect(within(애플).getByText("2명")).toBeInTheDocument();
     expect(within(애플).getByText("순매도 1명")).toBeInTheDocument();
+    expect(screen.getByText("2026년 3분기 공시를 낸 2명 기준(그중 1명은 2026년 4분기 공시) · 순매수 = 신규·추가 − 축소·매도")).toBeInTheDocument();
     // 다 판 종목 — 가진 사람이 없으니 판 사람을
     const 켄뷰 = screen.getByText("켄뷰").closest("li")!;
     expect(within(켄뷰).getByText("0명")).toBeInTheDocument();

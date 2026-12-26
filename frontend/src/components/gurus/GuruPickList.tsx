@@ -66,10 +66,10 @@ function 종목줄({ x, 순위, 볼것, 이름 }: { x: 모두의종목; 순위: 
           <사고판수 신규={x.moves.new.length} 추가={x.moves.add.length} 축소={x.moves.reduce.length} 매도={x.moves.sold.length} />
         )}
         {펼침 && x.moves && <누가했나 x={x} moves={x.moves} 이름={이름} />}
-        {/* 이름 줄은 폭 전체가 단추 — '외 12명' 네 글자만 누르게 하면 휴대폰에서 자꾸 빗나가 종목 화면으로 간다. 늘 한 줄로 —
-            좁으면 이름만 줄이고 '외 N명' 은 남긴다(PC 세 칸에서 '외 8명' 만 다음 줄로 떨어졌다) */}
+        {/* 이름 줄은 폭 전체가 단추이고, 줄의 아래 여백까지 눌린다 — '외 12명' 네 글자만 누르게 하면 휴대폰에서 자꾸 빗나가 종목
+            화면으로 간다. 늘 한 줄로 — 좁으면 이름만 줄이고 '외 N명' 은 남긴다(PC 세 칸에서 '외 8명' 만 다음 줄로 떨어졌다) */}
         <button type="button" onClick={() => set펼침((v) => !v)} aria-expanded={펼침}
-                className="relative z-10 flex items-baseline gap-1 w-full -my-1 py-1 text-left text-2xs text-text-muted break-keep hover:text-text-secondary">
+                className="relative z-10 flex items-baseline gap-1 w-full -mt-1 pt-1 -mb-2.5 pb-2.5 text-left text-2xs text-text-muted break-keep hover:text-text-secondary">
           {펼침 && x.moves ? <span className="font-semibold text-accent-blue">접기</span> : (
             <>
               <span className={cn("min-w-0", !펼침 && "truncate")}>
