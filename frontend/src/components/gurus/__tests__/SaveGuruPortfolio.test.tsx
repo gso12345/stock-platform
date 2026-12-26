@@ -23,7 +23,7 @@ import type { 대가종목 } from "@/api/gurus";
 import { useAuthStore } from "@/store/authStore";
 
 const 줄 = (symbol: string | null, weight: number, market: string | null = "US", display = symbol ?? "?"): 대가종목 =>
-  ({ cusip: `C${symbol}${weight}`, issuer: display, value: weight * 1e9, weight, symbol, market, display });
+  ({ value: weight * 1e9, weight, symbol, market, display });
 
 const 버핏: 대가종목[] = [
   줄("AAPL", 40, "US", "애플"),

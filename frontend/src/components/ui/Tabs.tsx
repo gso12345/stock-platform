@@ -189,7 +189,7 @@ export function 칩자리표시({ 개수 = 3 }: { 개수?: number }) {
 export const 칩줄모양 = "flex items-center gap-1.5 overflow-x-auto scrollbar-hide";
 
 /** 칩 모양 탭 — 같은 목록을 나눠 볼 때(관심종목 폴더·퀀트 목록). 위의 밑줄 탭(화면 나누기)보다 한 단계 아래 */
-export function ChipTabs({ tabs, active, onChange, className, ariaLabel, onHover, idPrefix }: {
+export function ChipTabs({ tabs, active, onChange, className, ariaLabel, onHover, idPrefix, 칸수 }: {
   tabs: TabItem[];
   active: string;
   onChange: (id: string) => void;
@@ -199,10 +199,13 @@ export function ChipTabs({ tabs, active, onChange, className, ariaLabel, onHover
   onHover?: (id: string) => void;
   /** 탭과 내용(role="tabpanel")을 잇는 이름표의 앞머리 — Tabs 와 같다. 주는 곳만 켠다 */
   idPrefix?: string;
+  /** 휴대폰에서 세 칸씩 여러 줄로 — 칩이 여섯이면 한 줄에 다 안 들어가 옆으로 밀어야 보인다(투자 대가의 여섯 목록).
+   *  넓은 화면은 한 줄 */
+  칸수?: 3;
 }) {
   const [줄, 흐림] = use끝흐림<HTMLDivElement>();
   return (
-    <div ref={줄} role="tablist" aria-label={ariaLabel} className={cn(칩줄모양, 흐림, className)}>
+    <div ref={줄} role="tablist" aria-label={ariaLabel} className={cn(칩줄모양, 칸수 && "grid grid-cols-3 sm:flex", 흐림, className)}>
       {tabs.map((t) => {
         const on = active === t.id;
         const Icon = t.icon;
@@ -211,7 +214,7 @@ export function ChipTabs({ tabs, active, onChange, className, ariaLabel, onHover
             id={idPrefix ? `${idPrefix}-tab-${t.id}` : undefined}
             aria-controls={idPrefix ? `${idPrefix}-panel` : undefined}
             onMouseEnter={onHover ? () => onHover(t.id) : undefined}
-            className={칩탭모양(on)}>
+            className={cn(칩탭모양(on), 칸수 && "justify-center")}>
             {Icon && <Icon size={13} className="flex-shrink-0" />}
             {t.label}
             {t.count != null && <span className="num text-2xs opacity-70">{t.count}</span>}

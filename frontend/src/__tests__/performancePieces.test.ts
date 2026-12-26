@@ -11,6 +11,7 @@ describe("토큰붙일까 — 공개 조회엔 Authorization 을 안 붙인다(�
   it.each([
     "/stocks/KR/005930/detail", "/stocks/US/AAPL/ohlcv?period=1y&interval=1d", "/stocks/US/AAPL/analyst",
     "/stocks/KR/005930/financials", "/stocks/ETF/SPY/holdings", "/dashboard/indices",
+    "/gurus", "/gurus/buffett", "/gurus/holders/BRK-B",
   ])("GET %s — 안 붙인다", (길) => {
     expect(토큰붙일까("get", 길)).toBe(false);
     expect(토큰붙일까(undefined, 길)).toBe(false);
@@ -19,11 +20,15 @@ describe("토큰붙일까 — 공개 조회엔 Authorization 을 안 붙인다(�
     "/stocks/KR/005930/quant-score",   // 내 가중치를 본다
     "/community/KR/005930/posts",      // 내 좋아요
     "/portfolio/items", "/auth/me", "/watchlist/items",
+    "/gurus/follows",                  // 내가 알림을 켠 대가
   ])("GET %s — 붙인다", (길) => {
     expect(토큰붙일까("get", 길)).toBe(true);
   });
-  it("GET 이 아니면 늘 붙인다", () => {
+  it("GET 이 아니면 붙인다 — 내 종목을 가진 대가를 묻는 것만 빼고(누구의 종목인지 서버가 알 까닭이 없다)", () => {
     expect(토큰붙일까("post", "/stocks/KR/005930/detail")).toBe(true);
+    expect(토큰붙일까("put", "/gurus/buffett/follow")).toBe(true);
+    expect(토큰붙일까("delete", "/gurus/buffett/follow")).toBe(true);
+    expect(토큰붙일까("post", "/gurus/stocks")).toBe(false);
   });
   it("방식 글자의 크기는 안 가린다 — 'GET' 으로 적혀 와도 같다", () => {
     expect(토큰붙일까("GET", "/stocks/KR/005930/detail")).toBe(false);
@@ -33,6 +38,8 @@ describe("토큰붙일까 — 공개 조회엔 Authorization 을 안 붙인다(�
   it("비슷한 이름에 속지 않는다", () => {
     expect(공개조회길.test("/stocks/KR/005930/details")).toBe(false);
     expect(공개조회길.test("/stocks/KR/005930/detail/x")).toBe(false);
+    expect(공개조회길.test("/gurus/buffett/follow")).toBe(false);
+    expect(공개조회길.test("/gurusx")).toBe(false);
   });
 });
 
