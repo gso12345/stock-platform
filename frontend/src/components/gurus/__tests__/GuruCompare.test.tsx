@@ -28,6 +28,8 @@ describe("견주기", () => {
     const 답 = 견주기(버핏, 애크먼);
     expect(답.함께.map((r) => [r.이름, r.이쪽, r.저쪽])).toEqual([["구글", 10, 15], ["애플", 40, 5], ["이름만", 1, 2]]);
     expect(답.함께[0].symbol).toBe("GOOGL");                  // 이쪽에서 큰 종류로 잇는다
+    // 합친 줄은 티커를 모두 적는다 — 보유 종목 표의 GOOGL 한 줄과 숫자가 다른 까닭이 보인다. 하나뿐이면 하나만
+    expect(답.함께.map((r) => r.기호들)).toEqual([["GOOGL", "GOOG"], ["AAPL"], []]);
     expect(답.겹침).toBe(16);                                  // 10 + 5 + 1
     expect(답.이쪽만.map((x) => x.이름)).toEqual(["코카콜라"]);
     expect(답.저쪽만.map((x) => x.이름)).toEqual(["우버"]);
@@ -72,6 +74,7 @@ describe("비교 탭", () => {
     expect(await screen.findByText("16.0%")).toBeInTheDocument();
     expect(screen.getByText("3개")).toBeInTheDocument();
     const 구글 = screen.getByRole("link", { name: "구글" }).closest("li")!;
+    expect(구글).toHaveTextContent("GOOGL·GOOG");
     expect(구글).toHaveTextContent("10.0%");
     expect(구글).toHaveTextContent("15.0%");
     expect(screen.queryByRole("link", { name: "이름만" })).toBeNull();                 // 갈 종목 화면이 없다
