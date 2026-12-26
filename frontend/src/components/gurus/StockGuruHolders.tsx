@@ -4,13 +4,15 @@
  *
  * 아무도 없거나 서버가 공시를 아직 못 받았으면(SEC 연락 이메일 전) 그리지 않는다 — 빈 카드로 자리만 차지하지 않게.
  * 공시를 멈춘 사람(마이클 버리)은 그 사람의 마지막 분기를 적고 사고판 표시는 하지 않는다 — '이번 분기' 가 아니다.
+ *
+ * 순매수 인원과 보유 인원은 '많이 고른 종목'(GuruPicks)과 같은 셈이다 — 구글처럼 종류가 여럿인 회사는 합쳐서 센다.
  */
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Crown } from "lucide-react";
 import { gurusApi } from "@/api/gurus";
-import { 분기이름, 비중글, 변화표시, 분할표시 } from "@/components/gurus/GuruCommon";
+import { 분기이름, 비중글, 변화표시, 분할표시, 사고판수, 순매수글 } from "@/components/gurus/GuruCommon";
 
 const 처음수 = 5;
 
@@ -26,6 +28,9 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
   const 판 = (data?.sold ?? []).filter((g) => !g.stale);
   if (!가진.length && !판.length) return null;
   const 보일 = 다봄 ? 가진 : 가진.slice(0, 처음수);
+  const 보유인원 = 가진.filter((g) => !g.stale).length;
+  /* 앞 분기와 견줄 수 있는 사람이 하나도 없으면(증권 번호가 바뀌었다) '순매수 0명' 은 뜻이 없다 */
+  const 셈 = data?.moves && Object.values(data.moves).some((n) => n > 0) ? data.moves : undefined;
 
   return (
     <section aria-labelledby="이종목-대가" className="rounded-xl border border-border bg-bg-card">
@@ -35,11 +40,18 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
         </h2>
         <span className="text-2xs text-text-dim whitespace-nowrap">{분기이름(data?.basis_period)} 13F</span>
       </div>
+      {(보유인원 > 0 || 셈) && (
+        <div className="px-4 pb-2 flex flex-col gap-0.5">
+          <p className="text-xs font-semibold text-text-primary tabular-nums">
+            {보유인원}명 보유{셈 && data?.net !== undefined && <> · <순매수글 net={data.net} 이름붙여 /></>}
+            {data?.symbols && <span className="font-normal text-text-dim"> · {data.symbols.join("·")} 합산</span>}
+          </p>
+          {셈 && <사고판수 신규={셈.new} 추가={셈.add} 축소={셈.reduce} 매도={셈.sold} />}
+        </div>
+      )}
       {가진.length > 0 ? (
         <>
-          <p className="px-4 pb-1 text-2xs text-text-dim break-keep">
-            {가진.length}명이 들고 있어요 · 비중은 그 사람 포트폴리오에서 이 종목의 몫
-          </p>
+          <p className="px-4 pb-1 text-2xs text-text-dim break-keep">비중은 그 사람 포트폴리오에서 이 종목의 몫이에요</p>
           <ol className="divide-y divide-border">
             {보일.map((g) => (
               <li key={g.id} className="flex items-center gap-3 px-4 py-2.5">
@@ -65,10 +77,10 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
               </li>
             ))}
           </ol>
-          {!다봄 && 가진.length > 처음수 && (
-            <button type="button" onClick={() => set다봄(true)}
+          {가진.length > 처음수 && (
+            <button type="button" onClick={() => set다봄((v) => !v)} aria-expanded={다봄}
                     className="w-full border-t border-border py-3 text-xs font-semibold text-accent-blue hover:bg-bg-elevated">
-              {가진.length - 처음수}명 더 보기
+              {다봄 ? "접기" : `${가진.length - 처음수}명 더 보기`}
             </button>
           )}
         </>

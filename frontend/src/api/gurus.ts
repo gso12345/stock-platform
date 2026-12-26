@@ -99,7 +99,17 @@ export interface 대가요약 {
   returns?: 공시뒤수익률 | null;
 }
 
-/** 여럿이 함께 고른 종목 — who 는 대가 id */
+/** 이번 분기에 한 회사를 신규·추가·유지·축소·매도한 대가 id — 한 사람은 한 곳에만 든다 */
+export interface 사고판사람 {
+  new: string[];
+  add: string[];
+  same: string[];
+  reduce: string[];
+  sold: string[];
+}
+
+/** 여럿이 함께 고른 종목 — who(대가 id)와 count 는 그 목록의 사람(담은 · 신규·추가한 · 축소·매도한).
+ *  종류가 여럿인 회사(구글 GOOGL·GOOG)는 합쳐 한 줄이다. ? 는 예전 서버가 보내지 않는 칸(배포가 엇갈린 몇 분) */
 export interface 모두의종목 {
   symbol: string | null;
   market: string | null;
@@ -107,10 +117,16 @@ export interface 모두의종목 {
   count: number;
   weight_sum: number;
   who: string[];
+  /** 순매수 인원 — 신규·추가한 사람 − 축소·매도한 사람 */
+  net?: number;
+  moves?: 사고판사람;
+  /** 지금 들고 있는 사람 수 */
+  holders?: number;
 }
 
 export interface 대가목록 {
   gurus: 대가요약[];
+  /** 많이 담은 · 순매수(순매수 인원이 많은 것부터) · 순매도 종목 — 스무 개까지 */
   consensus: { held: 모두의종목[]; bought: 모두의종목[]; sold: 모두의종목[] };
   /** 지금 다 나왔어야 할 가장 최근 분기 말('2026-09-30') */
   basis_period: string;
@@ -191,12 +207,17 @@ export interface 판대가 {
   value?: number | null;
 }
 
-/** 종목 상세의 '이 종목을 가진 투자 대가' */
+/** 종목 상세의 '이 종목을 가진 투자 대가' — 종류가 여럿인 회사(구글)는 합친 값이다 */
 export interface 이종목대가 {
   symbol: string;
   /** 비중 큰 순 — 공시를 멈춘 사람은 뒤로 */
   holders: 가진대가[];
   sold: 판대가[];
+  /** 순매수 인원과 신규·추가·유지·축소·매도한 사람 수(공시를 멈춘 사람은 뺀다) — 목록의 '많이 고른 종목' 과 같은 셈 */
+  net?: number;
+  moves?: Record<keyof 사고판사람, number>;
+  /** 합친 종류들(['GOOGL', 'GOOG']) — 하나뿐이면 없다 */
+  symbols?: string[];
   basis_period: string;
   /** 서버가 받은 공시가 하나라도 있나 — 없으면(SEC 연락 이메일을 아직 안 넣었다) 아무도 없는 것과 같다 */
   loaded: boolean;

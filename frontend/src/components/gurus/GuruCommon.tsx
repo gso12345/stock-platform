@@ -61,6 +61,30 @@ export function use사고판색() {
   return { 산색: gain, 판색: loss };
 }
 
+/** 이번 분기에 신규·추가·축소·매도한 수 — 대가 카드(종목 수)와 많이 고른 종목(사람 수)이 같은 모양으로 쓴다 */
+export function 사고판수({ 신규 = 0, 추가 = 0, 축소 = 0, 매도 = 0, 앞말 }: {
+  신규?: number; 추가?: number; 축소?: number; 매도?: number; 앞말?: string;
+}) {
+  const { 산색, 판색 } = use사고판색();
+  return (
+    <p className="text-2xs text-text-muted flex flex-wrap gap-x-2 tabular-nums">
+      {앞말 && <span>{앞말}</span>}
+      <span className={신규 ? 산색 : undefined}>신규 {신규}</span>
+      <span className={추가 ? 산색 : undefined}>추가 {추가}</span>
+      <span className={축소 ? 판색 : undefined}>축소 {축소}</span>
+      <span className={매도 ? 판색 : undefined}>매도 {매도}</span>
+    </p>
+  );
+}
+
+/** 순매수 인원(신규·추가한 사람 − 축소·매도한 사람) — '+5명' · '−8명'. 이름을 붙이면 '순매수 5명' · '순매도 8명'.
+ *  많이 고른 종목과 종목 화면이 같은 꼴로 쓴다 */
+export function 순매수글({ net, 이름붙여 = false }: { net: number; 이름붙여?: boolean }) {
+  const { 산색, 판색 } = use사고판색();
+  const 앞 = 이름붙여 ? (net < 0 ? "순매도 " : "순매수 ") : net > 0 ? "+" : net < 0 ? "−" : "";
+  return <span className={net > 0 ? 산색 : net < 0 ? 판색 : "text-text-muted"}>{앞}{Math.abs(net)}명</span>;
+}
+
 /** 액면분할 비율 → '2:1 분할' · '1:10 병합'. 비율이 없거나 1 이면 빈 글 */
 export function 분할글(split: number | null | undefined): string {
   if (split == null || !Number.isFinite(split) || split <= 0 || Math.abs(split - 1) < 1e-6) return "";

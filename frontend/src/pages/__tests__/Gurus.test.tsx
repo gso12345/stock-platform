@@ -4,7 +4,8 @@
  * 여기서 못 박는 것 —
  *   1) 대가마다 평가액(앱의 달러 꼴 $304.20B)·종목 수·상위 종목·이번 분기에 사고판 수가 보이고, 누르면 그 사람 화면으로 간다
  *   2) 공시를 멈춘 곳은 '공시 멈춤' 으로 가린다 · 아직 못 받은 사람은 자리만 잡는다 · 다 못 받으면 까닭을 말한다
- *   3) 여럿이 고른 종목을 탭으로 바꿔 보고, 누가 골랐는지 보인다(세 사람 넘으면 '외 N명' 을 눌러 다)
+ *   3) 많이 고른 종목은 카드 아래가 아니라 탭에 — 많이 담은 · 순매수 · 순매도, 열 개부터 스무 개까지, 순매수 인원과
+ *      누가 사고팔았는지. 종목을 보고 뒤로 와도 보던 목록 그대로
  *   4) 한 사람 화면 — 앞 분기보다 바뀐 것(신규·추가·축소·유지·매도)과 걸러 보기(탭 수는 서버가 센 것), 찾기·정렬,
  *      액면분할 표시, 많은 종목은 나눠 그리기
  *   5) 메뉴(PC·더보기)와 주소에 있다 · 브라우저 탭 제목
@@ -12,17 +13,17 @@
  *   7) 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 분기별 흐름 · 업종 비중 · 내 자산과 겹치는 종목 ·
  *      증권 번호가 바뀐 종목
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
 import Layout원문 from "../../components/layout/Layout.tsx?raw";
 import main원문 from "../../main.tsx?raw";
 import { 더보기_메뉴, 더보기_경로 } from "@/constants/moreNav";
 import { useSettingsStore } from "@/store/settingsStore";
-import type { 대가목록, 대가상세, 대가종목 } from "@/api/gurus";
+import type { 대가목록, 대가상세, 대가종목, 모두의종목 } from "@/api/gurus";
 
 const list = vi.fn();
 const detail = vi.fn();
@@ -66,12 +67,20 @@ const 목록: 대가목록 = {
       loaded: false },
   ],
   consensus: {
-    held: [{ symbol: "AMZN", market: "US", display: "아마존", count: 10, weight_sum: 71.9,
-             who: ["buffett", "nps", "wood", "dalio"] }],
-    bought: [{ symbol: "NFLX", market: "US", display: "넷플릭스", count: 5, weight_sum: 9, who: ["buffett", "burry"] }],
+    held: [{ symbol: "AMZN", market: "US", display: "아마존", count: 4, weight_sum: 71.9, holders: 4, net: -2,
+             who: ["buffett", "nps", "wood", "dalio"],
+             moves: { new: [], add: ["buffett"], same: ["nps"], reduce: ["wood", "dalio"], sold: ["soros"] } }],
+    bought: [{ symbol: "NFLX", market: "US", display: "넷플릭스", count: 2, weight_sum: 9, holders: 5, net: 2,
+               who: ["buffett", "nps"],
+               moves: { new: ["buffett"], add: ["nps"], same: ["wood", "dalio", "soros"], reduce: [], sold: [] } }],
     sold: [],
   },
 };
+
+/** 많이 담은 종목 n 개 — '더 보기' 시험용 */
+function 여러종목(n: number): 모두의종목[] {
+  return Array.from({ length: n }, (_, i) => ({ ...목록.consensus.held[0], symbol: `S${i}`, display: `많은${i}` }));
+}
 
 function 종목(n: number, 덧: Partial<대가종목> = {}): 대가종목 {
   return { cusip: `C${n}`, issuer: `CO ${n} INC`, value: 1e9 - n, weight: 50 - n * 0.1,
@@ -103,6 +112,17 @@ function 목록판(): HTMLElement {
   return 판;
 }
 
+/** 종목 화면 자리 — 뒤로 가기가 있다 */
+function 종목자리() {
+  const 가기 = useNavigate();
+  return <button type="button" onClick={() => 가기(-1)}>종목에서 뒤로</button>;
+}
+
+function 지금주소() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="주소">{pathname + search}</p>;
+}
+
 function 관리자자리() {
   return <p>관리자 화면{useLocation().search}</p>;
 }
@@ -115,10 +135,11 @@ function 그리기(주소: string) {
         <Routes>
           <Route path="/gurus" element={<Gurus />} />
           <Route path="/gurus/:id" element={<GuruDetail />} />
-          <Route path="/stocks/:market/:symbol" element={<p>종목 화면</p>} />
+          <Route path="/stocks/:market/:symbol" element={<종목자리 />} />
           <Route path="/admin" element={<관리자자리 />} />
           <Route path="/login" element={<p>로그인 화면</p>} />
         </Routes>
+        <지금주소 />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -219,26 +240,6 @@ describe("투자 대가 목록", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "워런 버핏" })).toBeInTheDocument();
   });
 
-  it("여럿이 고른 종목 — 탭으로 바꾸고 누가 골랐는지, 겹친 게 없으면 그렇게 말한다", async () => {
-    list.mockResolvedValue(목록);
-    그리기("/gurus");
-    expect(await screen.findByText(/2026년 3분기 공시를 낸 1명 기준/)).toBeInTheDocument();
-    const 판 = screen.getByRole("tabpanel");
-    expect(within(판).getByRole("link", { name: "아마존" })).toHaveAttribute("href", "/stocks/US/AMZN");
-    expect(within(판).getByText("10명")).toBeInTheDocument();
-    expect(within(판).getByText(/워런 버핏 · 국민연금 · wood/)).toBeInTheDocument();
-    expect(within(판).queryByText(/dalio/)).toBeNull();
-    // 세 사람 넘게 골랐으면 '외 N명' 을 눌러 다 본다 — 예전엔 마우스를 올려야만 보여 폰에서는 볼 길이 없었다
-    await userEvent.click(within(판).getByRole("button", { name: "외 1명" }));
-    expect(within(판).getByText(/워런 버핏 · 국민연금 · wood · dalio/)).toBeInTheDocument();
-    expect(within(판).getByRole("button", { name: "접기" })).toHaveAttribute("aria-expanded", "true");
-    // 사고판 말은 어디서나 신규·추가·축소·매도
-    await userEvent.click(screen.getByRole("tab", { name: /신규·추가/ }));
-    expect(within(screen.getByRole("tabpanel")).getByText("넷플릭스")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /축소·매도/ }));
-    expect(within(screen.getByRole("tabpanel")).getByText("두 명 넘게 겹친 종목이 아직 없어요")).toBeInTheDocument();
-  });
-
   it("받는 중이면 그렇게 말하고, 하나도 못 받았으면 까닭과 다시 단추", async () => {
     list.mockResolvedValueOnce({ ...목록, refreshing: true });
     const { unmount } = 그리기("/gurus");
@@ -248,6 +249,112 @@ describe("투자 대가 목록", () => {
     그리기("/gurus");
     expect(await screen.findByText("SEC 공시를 받지 못했어요")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "다시 불러오기" })).toBeInTheDocument();
+  });
+});
+
+describe("많이 고른 종목", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("대가 카드 아래가 아니라 탭에 — 누르면 내리지 않고 바로 보이고, 주소로도 열린다", async () => {
+    // 사용자: "모바일기준 많이 고른 종목을 볼려면 계속 내려야해서 불편해" — 카드 27장 아래라 여덟 화면을 내려야 했다
+    list.mockResolvedValue(목록);
+    const { unmount } = 그리기("/gurus");
+    await screen.findByText("워런 버핏");
+    expect(screen.getByRole("tab", { name: "대가별" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("아마존")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "많이 고른 종목" }));
+    expect(screen.getByRole("link", { name: "아마존" })).toHaveAttribute("href", "/stocks/US/AMZN");
+    expect(screen.queryByText("$304.20B")).toBeNull();                               // 카드는 다른 탭에
+    expect(screen.getByTestId("주소")).toHaveTextContent("/gurus?tab=picks");
+    unmount();
+    그리기("/gurus?tab=picks&list=bought");
+    expect(await screen.findByRole("link", { name: "넷플릭스" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "순매수" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("순매수 인원 — 신규·추가한 사람에서 축소·매도한 사람을 뺀 수, 목록마다 그 수가 크게", async () => {
+    // 사용자: "순매수기준으로 몇명샀는지 궁금해 / 그종목에서 신규추가-축소매도해서 몇명인지"
+    list.mockResolvedValue(목록);
+    그리기("/gurus?tab=picks");
+    const 아마존 = (await screen.findByRole("link", { name: "아마존" })).closest("li")!;
+    expect(screen.getByText(/2026년 3분기 공시를 낸 1명 기준 · 순매수 = 신규·추가 − 축소·매도/)).toBeInTheDocument();
+    expect(within(아마존).getByText("4명")).toBeInTheDocument();
+    expect(within(아마존).getByText("순매도 2명")).toHaveClass("text-accent-blue");   // 하나 − 셋
+    expect(within(아마존).getByText("추가 1")).toHaveClass("text-accent-red");
+    expect(within(아마존).getByText("축소 2")).toHaveClass("text-accent-blue");
+    expect(within(아마존).getByText("신규 0")).not.toHaveClass("text-accent-red");
+    await userEvent.click(screen.getByRole("tab", { name: "순매수" }));
+    const 넷플 = screen.getByRole("link", { name: "넷플릭스" }).closest("li")!;
+    expect(within(넷플).getByText("+2명")).toHaveClass("text-accent-red");
+    expect(within(넷플).getByText("보유 5명")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "순매도" }));
+    expect(screen.getByText("두 명 이상 겹친 종목이 아직 없어요")).toBeInTheDocument();
+    expect(screen.getByTestId("주소")).toHaveTextContent("/gurus?tab=picks&list=sold");
+  });
+
+  it("이름 줄을 누르면 누가 신규·추가·축소·매도·유지인지 — 그 사람 화면으로 잇는다", async () => {
+    // 예전엔 마우스를 올려야만 보여 휴대폰에서는 볼 길이 없었다
+    list.mockResolvedValue(목록);
+    그리기("/gurus?tab=picks");
+    const 아마존 = (await screen.findByRole("link", { name: "아마존" })).closest("li")!;
+    await userEvent.click(within(아마존).getByRole("button", { name: "워런 버핏 · 국민연금 · wood 외 1명" }));
+    const 표 = 아마존.querySelector("dl")!;
+    expect([...표.children].map((x) => x.textContent)).toEqual(["추가워런 버핏", "축소wood · dalio", "매도soros", "유지국민연금"]);
+    expect(within(표).getByRole("link", { name: "워런 버핏" })).toHaveAttribute("href", "/gurus/buffett");
+    const 접기 = within(아마존).getByRole("button", { name: "접기" });
+    expect(접기).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(접기);
+    expect(아마존.querySelector("dl")).toBeNull();
+  });
+
+  it("열 개를 먼저, 더 보기로 스무 개까지 — 종목을 보고 뒤로 와도 펼친 그대로", async () => {
+    // 사용자: "더보기하면 20위까지 나오도록 해줘"
+    list.mockResolvedValue({ ...목록, consensus: { ...목록.consensus, bought: 여러종목(20), held: 여러종목(8) } });
+    그리기("/gurus?tab=picks");
+    await screen.findByText("많은7");
+    expect(screen.queryByRole("button", { name: /더 보기/ })).toBeNull();               // 열 개가 안 되면 단추가 없다
+    await userEvent.click(screen.getByRole("tab", { name: "순매수" }));
+    expect(screen.getByText("많은9")).toBeInTheDocument();
+    expect(screen.queryByText("많은10")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "10개 더 보기" }));
+    expect(document.querySelectorAll("ol > li")).toHaveLength(20);
+    expect(screen.getByText("20")).toBeInTheDocument();                              // 20위
+    await userEvent.click(screen.getByRole("link", { name: "많은19" }));
+    await userEvent.click(screen.getByRole("button", { name: "종목에서 뒤로" }));
+    expect(screen.getByRole("tab", { name: "순매수" })).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelectorAll("ol > li")).toHaveLength(20);
+    await userEvent.click(screen.getByRole("button", { name: "접기" }));
+    expect(document.querySelectorAll("ol > li")).toHaveLength(10);
+  });
+
+  it("PC 는 세 목록을 나란히 — 칩으로 바꾸지 않는다", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    list.mockResolvedValue(목록);
+    그리기("/gurus?tab=picks");
+    const 담은 = await screen.findByRole("region", { name: "많이 담은" });
+    expect(within(담은).getByText("아마존")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "순매수" })).getByText("넷플릭스")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "순매도" })).getByText("두 명 이상 겹친 종목이 아직 없어요")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "순매수" })).toBeNull();
+  });
+
+  it("서버가 아직 순매수 인원을 안 보내도(배포가 엇갈린 몇 분) 예전처럼 인원과 이름은 보인다", async () => {
+    const { net: _n, moves: _m, holders: _h, ...옛 } = 목록.consensus.held[0];
+    list.mockResolvedValue({ ...목록, consensus: { held: [옛], bought: [옛], sold: [] } });
+    그리기("/gurus?tab=picks&list=bought");
+    const 줄 = (await screen.findByRole("link", { name: "아마존" })).closest("li")!;
+    expect(within(줄).getByText("4명")).toBeInTheDocument();
+    expect(within(줄).queryByText(/순매/)).toBeNull();
+    await userEvent.click(within(줄).getByRole("button", { name: /외 1명/ }));
+    expect(within(줄).getByRole("button", { name: "워런 버핏 · 국민연금 · wood · dalio 접기" })).toBeInTheDocument();
+  });
+
+  it("아직 아무 공시도 못 받았으면 빈 목록 대신 그렇게 말한다", async () => {
+    list.mockResolvedValue({ ...목록, refreshing: true, gurus: 목록.gurus.map((g) => ({ ...g, loaded: false })),
+                             consensus: { held: [], bought: [], sold: [] } });
+    그리기("/gurus?tab=picks");
+    expect(await screen.findByText("아직 받은 공시가 없어요")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("SEC 에서 새 공시를 받는 중이에요");
   });
 });
 
@@ -394,7 +501,8 @@ describe("종목 상세의 '투자 대가 보유'", () => {
 
   it("비중 큰 순으로 그 사람 화면에 이어 주고, 이번 분기에 다 판 사람도", async () => {
     holders.mockResolvedValue({
-      symbol: "AAPL", basis_period: "2026-09-30", loaded: true,
+      symbol: "AAPL", basis_period: "2026-09-30", loaded: true, net: -1,
+      moves: { new: 1, add: 0, same: 0, reduce: 1, sold: 1 },
       holders: [사람("buffett", "워런 버핏", { weight: 24.95, change: "reduce", change_pct: -14.9 }),
                 사람("ackman", "빌 애크먼", { weight: 3.1, change: "new" }),
                 사람("burry", "마이클 버리", { weight: 1.2, change: "add", change_pct: 50, stale: true, period: "2025-09-30" })],
@@ -403,7 +511,11 @@ describe("종목 상세의 '투자 대가 보유'", () => {
     카드();
     expect(await screen.findByRole("heading", { name: "투자 대가 보유" })).toBeInTheDocument();
     expect(holders).toHaveBeenCalledWith("AAPL");
-    expect(screen.getByText("3명이 들고 있어요 · 비중은 그 사람 포트폴리오에서 이 종목의 몫")).toBeInTheDocument();
+    // 공시를 멈춘 사람은 빼고 센다 — 많이 고른 종목의 인원·순매수와 같은 수
+    expect(screen.getByText(/^2명 보유/)).toHaveTextContent("2명 보유 · 순매도 1명");
+    expect(screen.getByText("신규 1")).toHaveClass("text-accent-red");
+    expect(screen.getByText("매도 1")).toHaveClass("text-accent-blue");
+    expect(screen.queryByText(/합산/)).toBeNull();
     expect(screen.getByRole("link", { name: "워런 버핏" })).toHaveAttribute("href", "/gurus/buffett");
     expect(within(screen.getByText("워런 버핏").closest("li")!).getByText("−14.9%")).toHaveClass("text-accent-blue");
     expect(within(screen.getByText("빌 애크먼").closest("li")!).getByText("신규")).toHaveClass("text-accent-red");
@@ -425,12 +537,43 @@ describe("종목 상세의 '투자 대가 보유'", () => {
     expect(screen.queryByText("대가5")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "2명 더 보기" }));
     expect(screen.getByText("대가6")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "접기" }));
+    expect(screen.queryByText("대가6")).toBeNull();
     a.unmount();
     holders.mockResolvedValue({ symbol: "ZZZZ", basis_period: "2026-09-30", loaded: false, holders: [], sold: [] });
     const { container } = 카드("ZZZZ");
     await new Promise((r) => setTimeout(r, 20));
     expect(holders).toHaveBeenLastCalledWith("ZZZZ");
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("종목 상세의 순매수 인원", () => {
+  function 카드(답: object) {
+    holders.mockResolvedValue({ symbol: "GOOG", basis_period: "2026-09-30", loaded: true, holders: [], sold: [], ...답 });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<QueryClientProvider client={qc}><MemoryRouter><이종목대가 symbol="GOOG" /></MemoryRouter></QueryClientProvider>);
+  }
+  const 버핏 = { id: "buffett", name: "워런 버핏", en: "b", firm: "버크셔", style: "", period: "2026-09-30", stale: false, weight: 9, change: "add", change_pct: 5 };
+
+  it("종류가 여럿인 회사는 합쳐 센 것을 밝힌다", async () => {
+    카드({ holders: [버핏], net: 1, moves: { new: 0, add: 1, same: 0, reduce: 0, sold: 0 }, symbols: ["GOOGL", "GOOG"] });
+    expect(await screen.findByText(/^1명 보유/)).toHaveTextContent("1명 보유 · 순매수 1명 · GOOGL·GOOG 합산");
+  });
+
+  it("앞 분기와 견줄 수 없거나 예전 서버면 순매수를 적지 않는다", async () => {
+    const { unmount } = 카드({ holders: [{ ...버핏, change: null }], net: 0, moves: { new: 0, add: 0, same: 0, reduce: 0, sold: 0 } });
+    expect(await screen.findByText(/^1명 보유/)).toHaveTextContent(/^1명 보유$/);
+    expect(screen.queryByText("신규 0")).toBeNull();
+    unmount();
+    카드({ holders: [버핏] });
+    expect(await screen.findByText(/^1명 보유/)).toHaveTextContent(/^1명 보유$/);
+  });
+
+  it("가진 사람이 공시를 멈춘 사람뿐이면 '0명 보유' 라고 하지 않는다", async () => {
+    카드({ holders: [{ ...버핏, stale: true, period: "2025-09-30" }], net: 0, moves: { new: 0, add: 0, same: 0, reduce: 0, sold: 0 } });
+    expect(await screen.findByText("2025년 3분기 공시")).toBeInTheDocument();
+    expect(screen.queryByText(/명 보유/)).toBeNull();
   });
 });
 
