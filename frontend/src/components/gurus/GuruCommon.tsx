@@ -13,6 +13,9 @@ import type { 보유변화 } from "@/api/gurus";
 export const 줄전체누르기 = "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none "
   + "focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent-blue/60";
 
+/** 증감(변화표시)이 서는 칸 — '−34.5%' 가 두 줄로 갈리지 않는 너비. 목록의 머리와 줄, 종목 화면의 카드가 함께 쓴다 */
+export const 변화칸 = "w-12 sm:w-16 shrink-0";
+
 /** 줄의 이름 자리 — 이름 · 티커 · 꼬리표(분할·상장 폐지·내 보유). 자리가 모자라면 꼬리표만 다음 줄로 내려간다(휴대폰에서
  *  꼬리표가 이름을 밀어내 '일…' 만 남지 않게). 갈 곳이 있으면 줄 전체가 눌린다 — 줄에 relative 를 붙인다 */
 export function 줄이름({ 이름, 기호, 주소, 풍선말, children }: {
@@ -86,9 +89,20 @@ export function 섞인분기글(사람들: { period?: string; stale?: boolean }[
   return 새.length ? `${새.length}명은 ${분기이름(새[0].period)} 공시` : "";
 }
 
-/** 비중(%) — 작은 것은 소수 둘째 자리까지 */
+/** 사람 수가 누구를 센 것인가 → '2026년 3분기 공시를 낸 26명 기준'. 아직 아무도 없으면 빈 글 */
+export function 센기준글(사람들: { period?: string; stale?: boolean; loaded: boolean }[], 기준: string | undefined): string {
+  const 센사람 = 사람들.filter((g) => g.loaded && !g.stale);
+  if (!센사람.length) return "";
+  const 섞임 = 섞인분기글(센사람, 기준);
+  return `${분기이름(기준)} 공시를 낸 ${센사람.length}명 기준${섞임 ? `(그중 ${섞임})` : ""}`;
+}
+export const 순매수풀이 = "순매수 = 신규·추가 − 축소·매도";
+
+/** 비중(%) — 작은 것은 소수 둘째 자리까지. 그보다 작아도 가진 것은 가진 것이라 '0.00%' 로 적지 않는다(브리지워터는 한 종목이
+ *  수천분의 일 % 인 것이 많다) */
 export function 비중글(w: number | null | undefined): string {
   if (w == null || !Number.isFinite(w)) return "—";
+  if (w < 0.005) return "<0.01%";
   return `${w >= 10 ? w.toFixed(1) : w.toFixed(2)}%`;
 }
 

@@ -15,7 +15,7 @@ import { use보던것 } from "@/hooks/useViewState";
 import { fmtUSD } from "@/utils/formatters";
 import { 기호꼴, 종목주소 } from "@/utils/stockPath";
 import { safeExternalUrl } from "@/utils/url";
-import { 변화표시, 분할표시, 비중글, 비중막대, 상장폐지표시, 정확한율, 줄이름 } from "./GuruCommon";
+import { 변화칸, 변화표시, 분할표시, 비중글, 비중막대, 상장폐지표시, 정확한율, 줄이름 } from "./GuruCommon";
 
 const 한번에 = 50;
 const 더수 = 한번에 * 4;
@@ -189,9 +189,8 @@ export default function 보유종목({ data, 내것 }: { data: 대가상세; 내
   );
 }
 
-/** 줄과 머리가 같은 너비를 쓴다 */
+/** 줄과 머리가 같은 너비를 쓴다(증감은 변화칸) */
 const 비중칸 = "w-[5.25rem] sm:w-28 shrink-0";
-const 변화칸 = "w-12 sm:w-16 shrink-0";
 const 끝단추 = "flex-1 py-3 text-xs font-semibold text-accent-blue hover:bg-bg-elevated";
 
 function 보유줄({ h, 순위, 최대, 다팜, 내것 }: { h: 대가종목; 순위: number; 최대: number; 다팜: boolean; 내것: boolean }) {

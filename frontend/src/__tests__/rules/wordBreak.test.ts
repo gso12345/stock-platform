@@ -66,10 +66,11 @@ describe("한글 낱말을 중간에서 끊지 않는다", () => {
     const 글칸 = [...증감.matchAll(/<span className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map((m) => m[1] ?? m[2]);
     expect(글칸.length).toBeGreaterThanOrEqual(5);
     for (const c of 글칸.filter((c) => c !== "text-xs text-text-dim")) expect(c).toMatch(/\bwhitespace-nowrap\b/);   // '—' 한 글자는 꺾일 것이 없다
-    for (const 파일 of ["src/pages/GuruDetail.tsx", "src/components/gurus/StockGuruHolders.tsx"]) {
+    expect(대가).toContain('export const 변화칸 = "w-12 sm:w-16 shrink-0";');
+    for (const 파일 of ["src/components/gurus/GuruHoldings.tsx", "src/components/gurus/StockGuruHolders.tsx"]) {
       const s = fs.readFileSync(path.join(뿌리, 파일), "utf-8");
       const 앞 = s.slice(0, s.indexOf("<변화표시"));
-      expect(앞.slice(앞.lastIndexOf("<div className=")), 파일).toMatch(/^<div className="w-12 sm:w-16 flex justify-end shrink-0">/);
+      expect(앞.slice(앞.lastIndexOf("<div className=")), 파일).toMatch(/^<div className=\{cn\(변화칸, "flex justify-end"\)\}>/);
     }
   });
 

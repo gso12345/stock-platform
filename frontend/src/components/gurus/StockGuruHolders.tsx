@@ -12,9 +12,9 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { gurusApi } from "@/api/gurus";
-import { Card } from "@/components/ui";
+import { Card, cn } from "@/components/ui";
 import {
-  분기막대, 분기이름, 비중글, 변화표시, 분할표시, 사고판수, 순매수글, 정확한율, 줄이름,
+  분기막대, 분기이름, 비중글, 변화칸, 변화표시, 분할표시, 사고판수, 순매수글, 정확한율, 줄이름,
 } from "@/components/gurus/GuruCommon";
 
 const 처음수 = 5;
@@ -87,7 +87,7 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
                     <p className="text-2xs text-text-muted truncate">{g.firm}</p>
                   </div>
                   <p className="text-sm font-semibold tabular-nums text-text-primary shrink-0">{비중글(g.weight)}</p>
-                  <div className="w-12 sm:w-16 flex justify-end shrink-0">
+                  <div className={cn(변화칸, "flex justify-end")}>
                     {g.stale ? <span className="text-xs text-text-dim">—</span>
                              : <변화표시 change={g.change} pct={g.change_pct} />}
                   </div>

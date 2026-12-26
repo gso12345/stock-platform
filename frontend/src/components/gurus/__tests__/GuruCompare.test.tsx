@@ -90,7 +90,7 @@ describe("비교 탭", () => {
     그리기("burry");
     expect(await screen.findByText("공시 분기가 달라요 — 워런 버핏 2026년 3분기 · 마이클 버리 2025년 3분기")).toBeInTheDocument();
     expect(screen.getByText("함께 가진 종목이 없어요")).toBeInTheDocument();
-    expect(screen.getByText("0.00%")).toBeInTheDocument();
+    expect(screen.getByText("0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "보러 가기" })).toHaveAttribute("href", "/gurus/burry");
   });
 

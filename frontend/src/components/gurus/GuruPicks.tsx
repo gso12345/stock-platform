@@ -16,7 +16,7 @@ import type { 고른목록들, 대가목록 } from "@/api/gurus";
 import { ChipTabs } from "@/components/ui";
 import { use보던것 } from "@/hooks/useViewState";
 import { use넓은화면 } from "@/hooks/useWideScreen";
-import { 분기이름, 섞인분기글 } from "./GuruCommon";
+import { 센기준글, 순매수풀이 } from "./GuruCommon";
 import 종목목록 from "./GuruPickList";
 
 type 목록id = keyof 고른목록들;
@@ -38,13 +38,11 @@ export default function 많이고른종목({ data }: { data: 대가목록 }) {
   const 펼친 = 상태.펼친목록 ?? [];
 
   const 이름 = new Map(data.gurus.map((g) => [g.id, g.name]));
-  const 센사람 = data.gurus.filter((g) => g.loaded && !g.stale);
-  if (!센사람.length) return <p className="text-xs text-text-dim">아직 받은 공시가 없어요</p>;
+  const 기준 = 센기준글(data.gurus, data.basis_period);
+  if (!기준) return <p className="text-xs text-text-dim">아직 받은 공시가 없어요</p>;
 
-  const 섞임 = 섞인분기글(센사람, data.basis_period);
-  const 기준 = `${분기이름(data.basis_period)} 공시를 낸 ${센사람.length}명 기준${섞임 ? `(그중 ${섞임})` : ""}`;
   const 풀이 = [
-    (넓음 || 고른것 !== "fresh") && "순매수 = 신규·추가 − 축소·매도",
+    (넓음 || 고른것 !== "fresh") && 순매수풀이,
     (넓음 ? !!data.consensus.fresh : 고른것 === "fresh") && "새로 크게 산 = 비중 1% 넘게 새로 담은 것",
   ].filter(Boolean);
   const 목록칸 = (id: 목록id) => (

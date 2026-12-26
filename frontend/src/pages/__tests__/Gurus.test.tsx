@@ -50,7 +50,7 @@ vi.mock("@/hooks/usePortfolioItems", () => ({
 import Gurus from "../Gurus";
 import GuruDetail from "../GuruDetail";
 import 이종목대가 from "@/components/gurus/StockGuruHolders";
-import { 분기이름, 분할글 } from "@/components/gurus/GuruCommon";
+import { 분기이름, 분할글, 비중글 } from "@/components/gurus/GuruCommon";
 
 const 목록: 대가목록 = {
   basis_period: "2026-09-30",
@@ -203,6 +203,12 @@ describe("SEC 연락 이메일이 없어 막혔을 때", () => {
 });
 
 describe("글 꼴", () => {
+  it("비중 — 큰 것은 한 자리, 작은 것은 두 자리, 아주 작아도 가진 것은 0 으로 적지 않는다", () => {
+    expect([24.95, 10, 9.994, 0.5, 0.005, 0.0049, 0].map(비중글))
+      .toEqual(["24.9%", "10.0%", "9.99%", "0.50%", "0.01%", "<0.01%", "<0.01%"]);
+    expect(비중글(null)).toBe("—");
+  });
+
   it("분기 이름 · 액면분할 비율", () => {
     expect(분기이름("2026-09-30")).toBe("2026년 3분기");
     expect(분기이름("2027-03-31")).toBe("2027년 1분기");
