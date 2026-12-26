@@ -1,6 +1,7 @@
 """투자 대가 — 미리 지어 눌러 둔 화면(지문·304) · 데우기 · DB 를 못 읽은 때 · 새 공시 알림 차례 · 다음 마감일."""
 import gzip
 import json
+import time
 from datetime import datetime
 
 import pytest
@@ -102,6 +103,21 @@ def test_데우면_목록과_모두의_상세를_지어_두고_그_뒤로는_할
     반쪽 = {**g._미국표(), "full": False}
     monkeypatch.setattr(g, "_미국표", lambda: 반쪽)
     assert g.화면_데우기() == 0 and g.데우기_시작() is False and not g._화면캐시
+
+
+def test_누가_목록만_먼저_새로_열었어도_상세를_마저_데운다(다있음, monkeypatch):
+    시작: list = []
+    monkeypatch.setattr(g, "화면_데우기", lambda: 시작.append(1))
+    g.보낼목록()                                                    # 방문자가 목록을 먼저 열었다
+    assert g.데우기_시작() is True
+    for _ in range(100):
+        if not g._데우는중[0]:
+            break
+        time.sleep(0.02)
+    assert 시작 == [1]
+    for x in g.대가들:
+        g.보낼상세(x["id"])
+    assert g.데우기_시작() is False and 시작 == [1]
 
 
 def test_종목_DB_나_한글_이름이_바뀌면_뒤에서_다시_짓는다(다있음, monkeypatch):
