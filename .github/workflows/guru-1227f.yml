@@ -1,0 +1,47 @@
+name: 상장 목록 거르기 확인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227f.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          set +e
+          mkdir -p /tmp/l && cd /tmp/l
+          R=https://raw.githubusercontent.com/${{ github.repository }}
+          curl -sSf -o new.py.txt $R/${{ github.sha }}/backend/app/services/listings/us_listing.py
+          curl -sSf -o old.py.txt $R/main/backend/app/services/listings/us_listing.py
+          for f in nasdaqlisted otherlisted; do curl -sSf -A "Mozilla/5.0" -o $f.txt https://www.nasdaqtrader.com/dynamic/SymDir/$f.txt; sleep 1; done
+          wc -c *.txt | sed 's/^/@@ /'
+          cat > /tmp/a.py <<'PY'
+          import ast, logging, re, types
+          def 싣기(길):
+              나무 = ast.parse(open(길, encoding="utf-8").read())
+              나무.body = [n for n in 나무.body if isinstance(n, (ast.Assign, ast.AnnAssign, ast.FunctionDef))]
+              방 = {"re": re, "logging": logging, "httpx": types.SimpleNamespace(Client=object), "SSL": None}
+              exec(compile(나무, 길, "exec"), 방)
+              return 방
+          새, 옛 = 싣기("/tmp/l/new.py.txt"), 싣기("/tmp/l/old.py.txt")
+          def 표(방):
+              out = {}
+              for f, x in (("nasdaqlisted", "NASDAQ"), ("otherlisted", "NYSE")):
+                  for r in 방["_파싱"](open(f"/tmp/l/{f}.txt", encoding="utf-8").read(), x): out.setdefault(r["s"], r)
+              return out
+          a, b = 표(옛), 표(새)
+          셈 = lambda t: {m: sum(1 for r in t.values() if r["m"] == m) for m in ("US", "ETF")}
+          print("@@ 옛", 셈(a), "새", 셈(b))
+          def 찍기(이름, 줄들):
+              print("@@", 이름, len(줄들))
+              for i in range(0, len(줄들), 6): print("@@  ", " | ".join(f'{r["s"]}: {r["n"][:70]}' for r in 줄들[i:i + 6]))
+          찍기("되찾은 것", [b[s] for s in b if s not in a])
+          찍기("새로 빠진 것", [a[s] for s in a if s not in b])
+          찍기("갈래가 바뀐 것", [b[s] for s in b if s in a and a[s]["m"] != b[s]["m"]])
+          의심 = re.compile(r"preferred|\bpfd\b|warrant|\bunits?\b|\brights?\b|\bnotes?\b|debenture|\bbonds?\b|perpetual|preference|\d%|due 20\d\d", re.I)
+          찍기("남긴 주식 가운데 그런 말이 든 것", [r for r in b.values() if r["m"] == "US" and 의심.search(r["n"])])
+          PY
+          python3 -I /tmp/a.py
