@@ -1,0 +1,63 @@
+name: 배포 뒤 확인(투자 대가)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227d.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          set +e
+          (mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm i playwright-core@1.56.1 > /dev/null 2>&1) &
+          (sudo apt-get install -y -qq fonts-noto-cjk > /dev/null 2>&1) &
+          cat > /tmp/a.py <<'PY'
+          import json, time, urllib.request, urllib.error
+          B, W = "https://stock-platform-ksmu.onrender.com", "https://stock-platform-one.vercel.app"; H = {"User-Agent": "deploy-check"}
+          def 받기(u, 초=40):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=초) as a: return a.status, a.read(), time.time() - t
+              except urllib.error.HTTPError as e: return e.code, e.read(), time.time() - t
+              except Exception as e: return 0, str(e)[:120].encode(), time.time() - t
+          시작 = time.time(); j = None
+          while time.time() - 시작 < 420:
+              c, b, s = 받기(B + "/api/v1/gurus")
+              if c == 200:
+                  j = json.loads(b)
+                  if (j["consensus"]["held"] or [{}])[0].get("moves"): break
+              time.sleep(8)
+          print("@@ 서버 새 버전", round(time.time() - 시작), "s 뒤", c, len(b), "글자", round(s, 2), "s", "받는 중", j.get("refreshing"), "실패", j.get("failed"))
+          for k in ("held", "bought", "sold"):
+              print("@@", k, len(j["consensus"][k]), [(x["display"], x["count"], x.get("holders"), x.get("net")) for x in j["consensus"][k]][:10])
+          ts = [];
+          for _ in range(5): c, b, s = 받기(B + "/api/v1/gurus"); ts.append(round(s, 3)); time.sleep(1)
+          print("@@ 목록 다섯 번", ts)
+          for x in ("GOOGL", "GOOG", "NVDA", "BRK.B", "SPY"):
+              c, b, s = 받기(B + "/api/v1/gurus/holders/" + x); h = json.loads(b); print("@@", x, c, "보유", len([y for y in h["holders"] if not y["stale"]]), "순", h.get("net"), h.get("moves"), h.get("symbols"), round(s, 3)); time.sleep(1)
+          c, b, s = 받기(B + "/health"); print("@@ /health", c, b[:300].decode())
+          PY
+          python3 /tmp/a.py; wait
+          cat > /tmp/a.js <<'JS'
+          const { chromium } = require("/tmp/n/node_modules/playwright-core"); const 집 = "https://stock-platform-one.vercel.app";
+          (async () => { const b = await chromium.launch({ channel: "chrome" }); const 판 = b.version();
+            const 새 = async (폰, 밝기) => { const c = await b.newContext({ viewport: 폰 ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: 폰, hasTouch: 폰, colorScheme: 밝기, locale: "ko-KR", timezoneId: "Asia/Seoul", serviceWorkers: "block",
+                userAgent: 폰 ? `Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` : `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Safari/537.36 deploy-check` });
+              const p = await c.newPage(); p.오류 = []; p.on("pageerror", (e) => p.오류.push(String(e).slice(0, 200))); p.on("response", (r) => { if (r.status() >= 400) p.오류.push(r.status() + " " + r.url().slice(0, 120)); }); return p; };
+            for (let i = 0; i < 40; i++) { const p = await 새(true, "light"); await p.goto(집 + "/gurus", { waitUntil: "load", timeout: 45000 }).catch(() => {}); const 됨 = await p.getByRole("tab", { name: "많이 고른 종목" }).waitFor({ timeout: 12000 }).then(() => true, () => false); await p.context().close(); if (됨) { console.log("@@ 화면 새 버전", i); break; } await new Promise((r) => setTimeout(r, 6000)); }
+            const p = await 새(true, "light"); await p.goto(집 + "/gurus", { waitUntil: "load" }); const t = Date.now();
+            await p.getByRole("tab", { name: "많이 고른 종목" }).click(); await p.locator("main ol > li").first().waitFor({ timeout: 20000 });
+            console.log("@@ 탭", Date.now() - t, "ms", p.url(), "줄", await p.locator("main ol > li").count(), "넘침", await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+            await p.getByRole("tab", { name: "순매수" }).click(); await p.waitForTimeout(500); console.log("@@ 순매수 첫 줄", (await p.locator("main ol > li").first().innerText()).replace(/\n+/g, " / "));
+            await p.locator("main ol > li button").nth(1).click(); await p.waitForTimeout(300); console.log("@@ 편 줄", (await p.locator("main ol > li").nth(1).innerText()).replace(/\n+/g, " / ").slice(0, 300));
+            console.log("@@IMG", "live_ph", (await p.screenshot({ type: "jpeg", quality: 55 })).toString("base64"));
+            await p.getByRole("button", { name: /더 보기/ }).click(); await p.waitForTimeout(400); console.log("@@ 더 보기 뒤 줄", await p.locator("main ol > li").count(), "오류", JSON.stringify(p.오류.slice(0, 4)));
+            const q = await 새(true, "dark"); await q.goto(집 + "/stocks/US/GOOGL", { waitUntil: "load" }); await q.waitForTimeout(3000); await q.getByRole("tab", { name: /투자의견/ }).click({ timeout: 15000 }).catch((e) => console.log("@@ 탭 못 누름", String(e).slice(0, 120)));
+            const 카드 = q.locator("section", { hasText: "투자 대가 보유" }).last(); await 카드.waitFor({ timeout: 20000 }).catch(() => {}); console.log("@@ 종목 상세 카드", (await 카드.innerText().catch(() => "없음")).replace(/\n+/g, " / ").slice(0, 260), "오류", JSON.stringify(q.오류.slice(0, 4)));
+            const r = await 새(false, "light"); await r.goto(집 + "/gurus?tab=picks", { waitUntil: "load" }); await r.locator("main ol > li").first().waitFor({ timeout: 20000 }); await r.waitForTimeout(800); console.log("@@ PC 목록", await r.locator("main ol").count(), "줄", await r.locator("main ol > li").count(), "오류", JSON.stringify(r.오류.slice(0, 4)));
+            await b.close(); })().catch((e) => { console.log("@@ ★", String(e).slice(0, 400)); });
+          JS
+          timeout 420 node /tmp/a.js
