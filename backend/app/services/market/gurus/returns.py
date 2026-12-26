@@ -151,6 +151,8 @@ def 수익률_확인() -> bool:
             log.warning("공시 뒤 수익률 재기 실패: %s", type(e).__name__)
         finally:
             _수익률중[0] = False
+        from .views import 데우기_시작
+        데우기_시작()
     threading.Thread(target=일, daemon=True, name="guru-returns").start()
     return True
 

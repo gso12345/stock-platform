@@ -101,7 +101,8 @@ def _us_search_terms(symbol: str, name: str | None) -> list[str]:
         from app.services.listings.ticker_service.korean_names import _기호꼴들, ko_name
         for 꼴 in _기호꼴들(symbol):
             terms.extend(KO_NAME_MAP.get(꼴, []))
-        if (한글 := ko_name(symbol)):
+        # 영문 약자('HP')는 뺀다 — 두세 글자라 엉뚱한 기사에 걸린다. 영문 이름과 기호로는 아래에서 찾는다
+        if (한글 := ko_name(symbol)) and re.search("[가-힣]", 한글):
             terms.append(한글)
     except Exception:
         pass

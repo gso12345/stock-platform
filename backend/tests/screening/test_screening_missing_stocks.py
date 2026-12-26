@@ -45,6 +45,24 @@ class Test상장목록:
         "John Hancock Income Securities Trust Common Stock",
         "Ares Capital Corporation - Closed End Fund",
         "Central Securities Corporation Common Stock",
+        # 투자 대가가 가진 종목인데 목록에 없어 눌러 볼 수 없던 것들(2026-12) — 실제 상장 목록의 이름 그대로
+        "Bank Nova Scotia Halifax Pfd 3 Ordinary Shares",
+        "Coca Cola Femsa S.A.B. de C.V.  American Depositary Shares, each representing 10 Units (each Unit consists of 3 "
+        "Series B Shares and 5 Series L Shares)",
+        "Banco Santander Brasil SA American Depositary Shares, each representing one unit",
+        "Grupo Aval Acciones y Valores S.A. ADR (Each representing 20 preferred shares)",
+        "AllianceBernstein Holding L.P.  Units",
+        "Preferred Bank - Common Stock",
+        "Perpetuals.com Ltd - American Depositary Shares",
+        "BSR Real Estate Investment Trust Units",
+        "Belpointe PREP, LLC Class A Units",
+        "PermRock Royalty Trust Units of Beneficial Interest",
+        "New England Realty Associates Limited Partnership Class A Depositary Receipts Evidencing Units of Limited Partnership",
+        # 우선주를 담는 폐쇄형 펀드 — 펀드의 주식이지 우선주가 아니다
+        "Nuveen Preferred & Income Opportunities Fund",
+        "Flaherty & Crumrine Dynamic Preferred and Income Fund Inc. Common Stock",
+        "Cohen & Steers Tax-Advantaged Preferred Securities and Income Fund Common Shares of Beneficial Interest",
+        "John Hancock Pfd Income Fund II Pfd Income Fund II",
     ])
     def test_주식과_합자회사_지분은_남긴다(self, 이름):
         assert not ul._버릴이름인가(이름), 이름
@@ -72,6 +90,16 @@ class Test상장목록:
         "Structured Products Corp 8.205% CorTS 8.205% Corporate Backed Trust Securities (CorTS)",
         "Lehman ABS 3.50 3.50% Adjustable Corp Backed Tr Certs GS Cap I",
         "PPlus Tr GSC-2 Tr Ctf Fltg Rate",
+        # 살린 이름들과 비슷한 것
+        "Bruker Corporation - 6.375% Mandatory Convertible Preferred Stock, Series A",
+        "Strategy Inc - Variable Rate Series A Perpetual Stretch Preferred Stock",
+        "Alphabet Inc. - Depositary Shares representing a 1/20th Interest in a Share of Series A Mandatory Convertible Preferred Stock",
+        "Duke Energy Corporation Corporate Units",
+        "Bain Capital GSS Investment Corp. Units, each consisting of one Class A Ordinary Share and one-fifth of one redeemable warrant",
+        "Nuveen Preferred & Income Opportunities Fund 5.25% Series A Term Preferred Shares",
+        "Some Income Fund Preferred Shares Series B",
+        "Some Investment Corp. - Units",
+        "1RT Acquisition Corp. - Units",
     ])
     def test_채권_유닛_우선은_뺀다(self, 이름):
         assert ul._버릴이름인가(이름), 이름

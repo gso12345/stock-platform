@@ -61,14 +61,13 @@ def 발행주식배(기록: list[tuple[str, float]], 앞: str, 지금: str) -> "
 
 
 def _분할후보(d: dict[str, dict], 미국: dict) -> dict[str, tuple[str, float]]:
-    """한 주 값이 크게(_sec후보 배 넘게) 움직인 종목 — 분할일 수 있는 것. {"cusip|앞|지금": (티커, 한 주 값의 배)}"""
+    """한 주 값이 크게(_sec후보 배 넘게) 움직인 종목 — 분할일 수 있는 것(병합하며 증권 번호가 바뀐 것도).
+    {"cusip|앞|지금": (티커, 한 주 값의 배)}"""
     후보: dict[str, tuple[str, float]] = {}
     for v in d.values():
         if not v or not v.get("prev_period"):
             continue
         for h in v.get("holdings") or []:
-            if h.get("from_cusip"):
-                continue
             try:
                 값배 = (h["value"] / h["shares"]) / (h["prev_value"] / h["prev_shares"])
             except (KeyError, TypeError, ZeroDivisionError):

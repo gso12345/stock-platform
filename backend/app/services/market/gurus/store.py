@@ -17,6 +17,9 @@ log = logging.getLogger(__name__)
 #  {"key": 그때의 공시들, "at": 받은 때(초), "sec": {"cusip|앞|지금": [배, 다덮음]}, "yahoo": {"cusip|앞|지금": 배}}
 _분할증거: dict = {}
 _자료: "dict[str, dict] | None" = None     # 대가 id → 저장한 값
+#: CUSIP 에 대해 아는 것 — {"ftd": {CUSIP: [티커, 설명]}, "miss": {못 찾은 CUSIP: 때}, "seen": {훑은 반달: 때}, "v": 판,
+#:  "alias": {새 번호: 옛 번호}(번호가 바뀐 종목 — 분기별 흐름에서 옛 분기를 찾는다),
+#:  "live": {"at": 때, "yms": [본 반달], "off": {거래가 끊긴 CUSIP: 1}}(tickers.티커_다시보기)}
 _티커표: dict = {"ftd": {}, "miss": {}}
 _자물쇠 = threading.Lock()
 _상태: dict = {"reason": "", "failed": [], "at": None, "needs_contact": False}
@@ -30,8 +33,9 @@ _흐름: dict[str, dict] = {}
 _수익률: dict = {}
 
 
-def _db_읽기() -> tuple[dict, dict]:
-    """저장한 대가들·CUSIP→티커 표를 읽는다. 분할 증거(splits)는 _분할증거 에 넣는다"""
+def _db_읽기() -> "tuple[dict, dict] | None":
+    """저장한 대가들·CUSIP→티커 표를 읽는다. 분할 증거(splits)는 _분할증거 에 넣는다. DB 에 못 닿았으면 None — '아직 받은
+    것이 없다'(빈 것)와 다르다. 빈 것으로 알면 다 있는 자료를 SEC 에서 처음부터 다시 받고, 그동안 화면이 빈다"""
     global _분할증거, _수익률
     자료, 표 = {}, {"ftd": {}, "miss": {}}
     try:
@@ -43,8 +47,7 @@ def _db_읽기() -> tuple[dict, dict]:
                 if not isinstance(줄.data, dict):
                     continue
                 if 줄.key == "tickers":
-                    표 = {"ftd": dict(줄.data.get("ftd") or {}), "miss": dict(줄.data.get("miss") or {}),
-                         "seen": dict(줄.data.get("seen") or {}), "v": 줄.data.get("v")}
+                    표 = {**줄.data, **{k: dict(줄.data.get(k) or {}) for k in ("ftd", "miss", "seen", "alias")}}
                 elif 줄.key.startswith("guru:") and 줄.key[5:] in _대가:
                     자료[줄.key[5:]] = 줄.data
                 elif 줄.key == "splits":
@@ -56,7 +59,8 @@ def _db_읽기() -> tuple[dict, dict]:
         finally:
             db.close()
     except Exception as e:
-        log.debug("투자 대가 기록 읽기 실패: %s", type(e).__name__)
+        log.warning("투자 대가 기록 읽기 실패: %s", type(e).__name__)
+        return None
     return 자료, 표
 
 

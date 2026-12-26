@@ -5,7 +5,7 @@ import math
 import statistics
 
 from . import store
-from .tickers import 이름열쇠
+from .tickers import _ftd티커, 어울리는이름, 이어진이름, 티커풀기
 
 #: 이만큼 안 바뀐 주식 수는 '유지'(반올림·소수점 주식)
 유지폭 = 0.005
@@ -28,6 +28,8 @@ _바탕폭 = 0.015
 _sec폭 = 0.04
 #: 한 주 값이 이만큼 넘게 움직인 종목만 SEC 발행 주식 수를 찾아본다 — 2:1 분할로 볼 수 있는 경계가 √2 다
 _sec후보 = 1.4
+#: 증권 번호가 바뀐 종목의 한 주 값이 이만큼 넘게 움직였는데 까닭(병합 비율)을 모르면, 늘렸는지 줄였는지 모르는 것으로 둔다
+_번호바뀜_값폭 = 1.8
 
 
 _없음 = object()
@@ -185,21 +187,15 @@ def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None") -> tuple[l
 def _번호바뀜_잇기(보유: list[dict], 판것: list[dict]) -> None:
     """같은 회사가 증권 번호(CUSIP)를 바꾼 것을 잇는다 — 본사를 옮기거나 회사를 다시 세우면 번호가 바뀐다.
     앞 분기엔 옛 번호, 이번 분기엔 새 번호로 적혀 '다 판 것' 과 '신규' 로 갈렸다(트라이언의 퍼거슨: 'Ferguson Plc'
-    매도 6.1% · 'Ferguson Enterprises' 신규 7.3% — 실은 21% 줄였다). 이름 열쇠가 같거나 한쪽이 다른 쪽의 앞부분인
-    신규·다 판 것이 서로 하나씩만 맞고, 발행사 번호(앞 여섯 자리)가 다를 때만 — 같으면 같은 회사의 다른 종류(구글
-    A주를 다 팔고 C주를 산 것)다. 주식 수가 다섯 배 넘게 다르면 잇지 않는다. 고친 줄은 from_cusip·from_name 을 단다"""
+    매도 6.1% · 'Ferguson Enterprises' 신규 7.3% — 실은 21% 줄였다). 이름이 이어지는(이어진이름) 신규·다 판 것이 서로
+    하나씩만 맞고, 발행사 번호(앞 여섯 자리)가 다를 때만 — 같으면 같은 회사의 다른 종류(구글 A주를 다 팔고 C주를 산 것)다.
+    주식 수가 다섯 배 넘게 다르면 잇지 않는다. 티커를 안 뒤에 번호_다시잇기 가 마저 본다"""
     새것 = [h for h in 보유 if h.get("change") == "new"]
     if not 새것 or not 판것:
         return
-
-    def 같은이름(a: dict, b: dict) -> bool:
-        ka, kb = 이름열쇠(a.get("name")), 이름열쇠(b.get("name"))
-        짧, 긴 = sorted((ka, kb), key=len)
-        return len(짧) >= 4 and 긴.startswith(짧)
-
     짝: dict[int, list[dict]] = {}
     for p in 판것:
-        맞는 = [n for n in 새것 if n["cusip"][:6] != p["cusip"][:6] and 같은이름(n, p)]
+        맞는 = [n for n in 새것 if n["cusip"][:6] != p["cusip"][:6] and 이어진이름(n.get("name"), p.get("name"))]
         if len(맞는) == 1:
             짝.setdefault(id(맞는[0]), []).append(p)
     for n in 새것:
@@ -209,9 +205,90 @@ def _번호바뀜_잇기(보유: list[dict], 판것: list[dict]) -> None:
         p = 옛것[0]
         if not (p["shares"] > 0 and 0.2 <= n["shares"] / p["shares"] <= 5):
             continue
-        n["change"], n["change_pct"] = _변화(n["shares"], p["shares"])
-        n.update(prev_shares=p["shares"], prev_value=p["value"], from_cusip=p["cusip"], from_name=p.get("name"))
+        n.update(_이은칸(n, p))
         판것.remove(p)
+
+
+def _이은칸(n: dict, p: dict) -> dict:
+    """신규 줄 n 을 다 판 줄 p 에서 이어진 것으로 고칠 칸들 — from_cusip·from_name 에 옛 번호·이름"""
+    변화, 퍼센트 = _변화(n["shares"], p["shares"])
+    return {"change": 변화, "change_pct": 퍼센트, "prev_shares": p["shares"], "prev_value": p["value"],
+            "from_cusip": p["cusip"], "from_name": p.get("name")}
+
+
+def 번호_다시잇기(d: dict[str, dict], 표: dict, 미국: dict) -> tuple[set[str], bool]:
+    """티커를 안 뒤에 번호가 바뀐 종목을 다시 본다 → (바뀐 대가 id 들, 티커 표를 고쳤나).
+
+      · 티커가 같은 신규·다 판 것이 하나씩이고 이름이 어울리면 잇는다. 주식을 병합하면 번호가 바뀌고 주식 수도 몇 분의 일이
+        된다 — 이름과 주식 수로만 보면 놓친다(코헨의 마르케타 · 달리오의 뉴 포트리스). 티커가 같으니 주식 수는 안 가린다
+      · 이름으로 이었는데 두 번호의 티커가 다르고 옛 티커도 아직 상장돼 있으면 서로 다른 회사다 — 도로 가른다
+      · 티커가 같은데 이름이 딴 회사면(합치기로 한 두 회사 — 결제 불이행 자료가 합친 뒤의 티커를 적는다) 상장 목록의 이름과
+        안 맞는 쪽의 티커를 지운다. 남의 이름으로 보이지 않고 13F 의 이름으로 보인다"""
+    바뀐: set[str] = set()
+    표고침 = False
+
+    def 티커(h: dict) -> str:
+        return 티커풀기(h, 표, 미국) or _ftd티커(h, 표)
+
+    for gid, v in d.items():
+        if not v or not v.get("prev_period"):
+            continue
+        보유, 판것 = list(v.get("holdings") or []), list(v.get("sold") or [])
+        손댐 = False
+        for i, h in enumerate(보유):
+            if not h.get("from_cusip"):
+                continue
+            옛 = {"cusip": h["from_cusip"], "name": h.get("from_name"), "cls": ""}
+            옛티커, 새티커 = 티커풀기(옛, 표, 미국), 티커(h)
+            if 옛티커 and 새티커 and 옛티커 != 새티커 and 옛티커 in 미국["syms"]:
+                표고침 = bool((표.get("alias") or {}).pop(h["cusip"], None)) or 표고침
+                보유[i] = {**{k: x for k, x in h.items() if k not in ("from_cusip", "from_name", "split")},
+                          "change": "new", "change_pct": None, "prev_shares": None, "prev_value": None}
+                판것.append({**옛, "value": h.get("prev_value"), "shares": h.get("prev_shares"),
+                            "prev_weight": round((h.get("prev_value") or 0) / v["prev_total"] * 100, 4)
+                            if v.get("prev_total") else 0.0})
+                판것.sort(key=lambda x: -(x["value"] or 0))
+                손댐 = True
+        새것: dict[str, list[int]] = {}
+        for i, h in enumerate(보유):
+            if h.get("change") == "new" and (t := 티커(h)):
+                새것.setdefault(t, []).append(i)
+        판줄: dict[str, list[dict]] = {}
+        for p in 판것:
+            if (t := 티커(p)) in 새것:
+                판줄.setdefault(t, []).append(p)
+        for t, 옛것 in 판줄.items():
+            if len(옛것) != 1 or len(새것[t]) != 1:
+                continue
+            i, p = 새것[t][0], 옛것[0]
+            n = 보유[i]
+            if n["cusip"] == p["cusip"] or not (p.get("shares") or 0) > 0:
+                continue
+            if 어울리는이름(n.get("name"), p.get("name")):
+                보유[i] = {**n, **_이은칸(n, p)}
+                판것.remove(p)
+                손댐 = True
+            elif 본이름 := 미국["syms"].get(t):
+                딴것 = [x for x in (n, p) if not 어울리는이름(x.get("name"), 본이름)]
+                if len(딴것) == 1 and (적힌 := (표.get("ftd") or {}).get(딴것[0]["cusip"])):
+                    표["ftd"][딴것[0]["cusip"]] = ["", *적힌[1:]]
+                    표고침 = True
+        if 손댐:
+            d[gid] = {**v, "holdings": 보유, "sold": 판것}
+            바뀐.add(gid)
+    return 바뀐, 표고침
+
+
+def _비율모름(짝들: "list[tuple[float, float, float, float]]", sec, 야후) -> bool:
+    """한 주 값이 크게 움직였는데 SEC·야후가 다 모른다 — 번호가 바뀐 종목이면 병합했을 수 있다(_번호바뀜_값폭)"""
+    쓸것 = [x for x in 짝들 if min(x) > 0]
+    if not 쓸것:
+        return False
+    값배 = statistics.median(v / s for s, _, v, _ in 쓸것) / statistics.median(pv / ps for _, ps, _, pv in 쓸것)
+    if 1 / _번호바뀜_값폭 < 값배 < _번호바뀜_값폭:
+        return False
+    return ((not sec or _sec로(sec, 값배) is _없음)
+            and (야후 is None or _야후로(야후, 값배, 여럿=len(쓸것) >= 2) is _없음))
 
 
 def 분할맞추기(d: dict[str, dict], 증거: "dict | None" = None, 야후: "dict | None" = None) -> set[str]:
@@ -219,6 +296,8 @@ def 분할맞추기(d: dict[str, dict], 증거: "dict | None" = None, 야후: "d
     {"cusip|앞 분기|이번 분기": [배, 다덮음]}, 없으면 받아 둔 것)와 함께 본다(분할정하기).
     바뀐 대가는 줄을 새로 만들어 통째로 갈아 끼운다 — 화면을 짓는 쪽이 반쯤 고친 줄을 읽지 않게.
     야후: {"cusip|앞|지금": 그 사이 분할 비율의 곱} — SEC 가 모를 때 쓴다(없으면 받아 둔 것).
+    증권 번호가 바뀐 줄(from_cusip)은 옛 번호까지 같은 것끼리만 묶는다 — 병합하며 번호가 바뀐 것은 여기서 비율을 찾는다.
+    비율을 끝내 모르는데 한 주 값이 크게 움직였으면(_번호바뀜_값폭) 늘렸는지 줄였는지 모르는 것(change None)으로 둔다.
     바뀐 대가 id 들을 돌려준다."""
     if 증거 is None:
         증거 = store._분할증거.get("sec") or {}
@@ -229,17 +308,18 @@ def 분할맞추기(d: dict[str, dict], 증거: "dict | None" = None, 야후: "d
         if not v or not v.get("prev_period"):
             continue
         for i, h in enumerate(v.get("holdings") or []):
-            # 증권 번호가 바뀐 줄(from_cusip)은 앞 분기 값이 다른 번호의 것이라 같은 번호끼리 맞춰 보는 데서 뺀다
-            if h.get("prev_value") is not None and (h.get("prev_shares") or 0) > 0 and not h.get("from_cusip"):
-                무리.setdefault((h["cusip"], v["prev_period"], v["period"]), []).append((gid, i))
+            if h.get("prev_value") is not None and (h.get("prev_shares") or 0) > 0:
+                무리.setdefault((h["cusip"], h.get("from_cusip"), v["prev_period"], v["period"]), []).append((gid, i))
     고칠: dict[str, dict[int, dict]] = {}
-    for (c, 앞, 지금), 자리들 in 무리.items():
+    for (c, 옛번호, 앞, 지금), 자리들 in 무리.items():
         줄들 = [d[gid]["holdings"][i] for gid, i in 자리들]
-        r, 배수 = 분할정하기([(h["shares"], h["prev_shares"], h["value"], h["prev_value"]) for h in 줄들],
-                          증거.get(f"{c}|{앞}|{지금}"), 야후.get(f"{c}|{앞}|{지금}"))
+        짝들 = [(h["shares"], h["prev_shares"], h["value"], h["prev_value"]) for h in 줄들]
+        sec, 야 = 증거.get(f"{c}|{앞}|{지금}"), 야후.get(f"{c}|{앞}|{지금}")
+        r, 배수 = 분할정하기(짝들, sec, 야)
+        모름 = bool(옛번호) and r is None and _비율모름(짝들, sec, 야)
         분할 = round(r, 4) if r else None
         for (gid, i), h, 배 in zip(자리들, 줄들, 배수):
-            변화, 퍼센트 = _변화(h["shares"], h["prev_shares"], 배)
+            변화, 퍼센트 = (None, None) if 모름 else _변화(h["shares"], h["prev_shares"], 배)
             if (h.get("change"), h.get("change_pct"), h.get("split")) == (변화, 퍼센트, 분할):
                 continue
             새 = {k: x for k, x in h.items() if k != "split"}

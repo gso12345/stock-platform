@@ -84,6 +84,8 @@ class Test이름으로_찾기:
     def test_흔한_낱말로_맞춰_보지_않는다(self):
         말 = N._us_search_terms("KO", "The Coca-Cola Company")
         assert "The" not in 말 and "Coca-Cola" in 말 and "코카콜라" in 말
+        # 영문 약자로 부르는 회사 — 'HP'·'BP' 로 맞춰 보면 'HPV 백신'·'BPM' 기사가 걸린다. 기호(세 글자부터)로 찾는다
+        assert N._us_search_terms("HPQ", "HP Inc.") == ["HPQ"] and N._us_search_terms("BP", "BP p.l.c.") == []
 
     def test_구글_제목의_언론사_꼬리를_뗀다(self):
         assert N._제목다듬기("삼성전자 상승 - 연합뉴스", "연합뉴스") == "삼성전자 상승"

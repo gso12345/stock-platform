@@ -121,6 +121,14 @@ def _머리() -> dict:
     return {**_HEADERS, "User-Agent": ua} if ua else dict(_HEADERS)
 
 
+def SEC로만(요청: httpx.Request) -> None:
+    """httpx 의 'request' 갈고리 — 보내기 직전마다(다른 주소로 옮겨 가라는 답을 따라갈 때도) 불린다. SEC 에 묻는 요청은
+    https 의 sec.gov 로만 간다. 아니면 보내지 않고 받기 실패로 친다"""
+    집 = (요청.url.host or "").lower()
+    if 요청.url.scheme != "https" or not (집 == "sec.gov" or 집.endswith(".sec.gov")):
+        raise httpx.RequestError("SEC 주소가 아니다", request=요청)
+
+
 def 연락처로_막힘(e: Exception) -> bool:
     """SEC 가 '신고 안 된 자동화 도구' 라며 막았나 — 연락처(이메일)가 없거나 받아 주지 않는 주소일 때"""
     if not isinstance(e, httpx.HTTPStatusError):
@@ -139,8 +147,7 @@ def 연락처_시험(ua: str) -> tuple["bool | None", str]:
     """이 머리로 SEC 에 한 번 물어본다 → (True, '') 받아 줌 · (False, 까닭) 이 연락처를 막음 · (None, 까닭) 모름
     (SEC 에 닿지 못했거나 다른 까닭으로 실패 — 저장은 해 두고 다음에 받을 때 본다)"""
     try:
-        r = httpx.get(시험URL, headers={**_HEADERS, "User-Agent": ua}, timeout=15.0, verify=SSL,
-                      follow_redirects=True)
+        r = httpx.get(시험URL, headers={**_HEADERS, "User-Agent": ua}, timeout=15.0, verify=SSL)
         r.raise_for_status()
         return True, ""
     except Exception as e:
@@ -280,7 +287,7 @@ def fetch_fundamentals(해: int | None = None, 환율: dict[str, float] | None =
     해 = 해 or 받을해()
     머리 = _머리()
     마지막_실패[0] = ""
-    with httpx.Client(follow_redirects=True, verify=SSL) as client:
+    with httpx.Client(follow_redirects=True, verify=SSL, event_hooks={"request": [SEC로만]}) as client:
         try:
             티커 = 티커표_읽기(_받기(client, TICKERS_URL, 머리))
         except Exception as e:

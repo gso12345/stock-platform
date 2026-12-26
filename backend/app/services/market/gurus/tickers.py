@@ -112,21 +112,105 @@ def 티커채우기(cusip들: set[str], 표: dict, 지금: "float | None" = None
     return True
 
 
+#: 가장 새 반달 몇 개에서 다시 보나 — 거래되는 종목은 거의 반달마다 결제 불이행 자료에 나온다
+다시볼반달 = 2
+#: 다시 보는 간격 — 그사이 새로 볼 것(방금 상장 목록에서 빠진 종목)이 생기면 하루 뒤에
+다시보기간격 = 7 * 86400
+다시보기빨리 = 86400
+
+
+def 티커_다시보기(cusip들: set[str], 표: dict, 미국: dict, 지금: "float | None" = None) -> bool:
+    """티커는 아는데 우리 종목 DB 에 없는 CUSIP(인수돼 없어졌거나 티커를 바꿨다)을 가장 새 결제 불이행 자료에서 다시 찾는다.
+    나오면 아직 거래되는 것이다 — 티커가 달라졌으면 새것으로 고친다. 안 나오면 표["live"]["off"] 에 적는다(없어졌나).
+    바뀌었으면 True. 우리 종목 DB 를 다 못 읽었으면(내장 목록뿐) 보지 않는다"""
+    if not 미국["full"]:
+        return False
+    지금 = time.time() if 지금 is None else 지금
+    알던것 = 표.setdefault("ftd", {})
+    볼 = {c for c in cusip들 if (원 := (알던것.get(c) or [""])[0]) and 원 not in 미국["syms"] and 원 not in 미국["strip"]}
+    전 = 표.get("live") or {}
+    지남 = 지금 - float(전.get("at") or 0)
+    본것 = set(전.get("on") or ()) | set(전.get("off") or ())
+    if not 볼 or 지남 < 다시보기빨리 or (지남 < 다시보기간격 and 볼 <= 본것):
+        return False
+    찾은: dict[str, list[str]] = {}
+    본반달: list[str] = []
+    for ym in ftd_이름들(date.today(), 다시볼반달 + 6):
+        if len(본반달) >= 다시볼반달:
+            break
+        try:
+            본문 = _받기(FTD_URL.format(ym=ym))
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                continue                     # 아직 안 올라온 반달
+            raise
+        본반달.append(ym)
+        for c, 값 in ftd_읽기(본문, 볼).items():
+            찾은.setdefault(c, 값)            # 새 반달의 티커가 이긴다
+    if len(본반달) < 다시볼반달:
+        return False
+    for c, 값 in 찾은.items():
+        if 값[0] != 알던것[c][0]:
+            알던것[c] = 값
+    표["live"] = {"at": 지금, "yms": 본반달, "on": sorted(찾은), "off": {c: 1 for c in sorted(볼 - 찾은.keys())}}
+    return True
+
+
+#: 보통주가 아닌 것(우선주·워런트·유닛·권리·채권) — 13F 의 종류나 결제 불이행 자료의 설명에 적힌 말
+_딴증권말 = re.compile(r"\b(?:PFD|PREF|PREFERRED|WTS?|WARRANTS?|UNITS?|RTS?|RIGHTS?|NOTES?|DEBT|DEB|CNV|CONV|CVR)\b|\*W")
+#: 티커 꼴로 — 나스닥은 다섯째 글자(W 워런트 · U 유닛 · R 권리 · M~P 우선주 · L·Z 그 밖), 뉴욕은 WS · PR + 글자
+_딴증권꼴 = re.compile(r"^(?:[A-Z]{4}[WURPONMLZ]|[A-Z]{1,4}WS[A-Z]?|[A-Z]{1,4}PR[A-Z])$")
+
+
+def 없어졌나(h: dict, 표: dict, 미국: dict) -> bool:
+    """이 줄의 보통주가 이제 거래되지 않나(회사가 인수됐거나 상장이 폐지됐다). 우리 종목 DB(날마다 새로 받는 상장 목록)에
+    그 티커도 같은 이름의 회사도 없고, 가장 새 결제 불이행 자료에도 안 나올 때만 — 하나라도 모르면 아니라고 한다"""
+    if not 미국["full"] or h["cusip"] not in ((표.get("live") or {}).get("off") or ()):
+        return False
+    티커, *설명 = (표.get("ftd") or {}).get(h["cusip"]) or [""]
+    if not 티커 or 티커 in 미국["syms"] or 티커 in 미국["strip"] or _딴증권꼴.match(티커):
+        return False
+    if _딴증권말.search(f"{h.get('cls') or ''} {설명[0] if 설명 else ''}".upper()):
+        return False
+    return not 미국["names"].get(이름열쇠(h.get("name")))
+
+
 _꼬리말 = frozenset({
     "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "COS", "LTD", "LIMITED", "PLC", "LP",
     "LLC", "HLDGS", "HLDG", "HOLDINGS", "HOLDING", "GROUP", "GRP", "THE", "NEW", "DEL", "SA", "NV", "AG",
-    "SE", "COM", "N", "V", "TR", "TRUST"})
+    "SE", "COM", "N", "V", "TR", "TRUST", "ORD", "SHS", "STK"})
 _종류말 = re.compile(r"\b(?:CLASS|CL|SERIES|SER)\s+[A-Z]\b|\b(?:COMMON STOCK|COMMON SHARES|ORDINARY SHARES?|"
                     r"AMERICAN DEPOSITARY SHARES?|DEPOSITARY SHARES?|SPONSORED ADR|ADR|ADS|CAP STK)\b.*$")
 
 
-def 이름열쇠(이름: str) -> str:
-    """회사 이름 → 견줄 열쇠. 'Amazon.com, Inc. - Common Stock' 과 'AMAZON COM INC' 가 같아진다"""
+def 이름낱말(이름: str) -> list[str]:
+    """회사 이름 → 법인·주식 종류를 가리키는 말을 뺀 낱말들. 'THE REAL BROKERAGE INC' → ['REAL', 'BROKERAGE']"""
     s = str(이름 or "").upper().split(" - ")[0]
     s = _종류말.sub(" ", s)
     s = s.replace("&", " AND ")
-    낱말 = [w for w in re.sub(r"[^A-Z0-9]+", " ", s).split() if w not in _꼬리말]
-    return "".join(낱말)
+    return [w for w in re.sub(r"[^A-Z0-9]+", " ", s).split() if w not in _꼬리말]
+
+
+def 이름열쇠(이름: str) -> str:
+    """회사 이름 → 견줄 열쇠. 'Amazon.com, Inc. - Common Stock' 과 'AMAZON COM INC' 가 같아진다"""
+    return "".join(이름낱말(이름))
+
+
+def 이어진이름(ㄱ: str, ㄴ: str) -> bool:
+    """한 회사의 앞뒤 이름인가 — 열쇠가 같거나, 짧은 쪽이 긴 쪽의 앞 낱말들일 때('FERGUSON' · 'FERGUSON ENTERPRISES').
+    낱말로 견준다 — 글자로 견주면 'BIOTE' 가 'BIO TECHNE' 의 앞부분이라, 서로 다른 두 회사가 이어졌다"""
+    짧, 긴 = sorted((이름낱말(ㄱ), 이름낱말(ㄴ)), key=len)
+    붙 = "".join(짧)
+    return len(붙) >= 4 and (붙 == "".join(긴) or 긴[:len(짧)] == 짧)
+
+
+def 어울리는이름(ㄱ: str, ㄴ: str) -> bool:
+    """티커까지 같은 두 이름이 한 회사인가 — 이어진이름 보다 너그럽다. 열쇠가 같으면 짧아도('BRC') 되고, 첫 낱말(네 글자
+    넘는)만 같아도 된다('THE REAL BROKERAGE INC' · 'REAL REMAX GROUP INC')"""
+    가, 나 = 이름낱말(ㄱ), 이름낱말(ㄴ)
+    if not 가 or not 나:
+        return False
+    return "".join(가) == "".join(나) or (가[0] == 나[0] and len(가[0]) >= 4) or 이어진이름(ㄱ, ㄴ)
 
 
 _미국꼴 = re.compile(r"^[A-Z]{1,5}(-[A-Z])?$")
@@ -269,9 +353,9 @@ def _영문다듬기(이름: str) -> str:
     return " ".join(out)
 
 
-def _ftd티커(h: dict) -> str:
+def _ftd티커(h: dict, 표: "dict | None" = None) -> str:
     """결제 불이행 자료의 티커 — 우리 DB 에 없어 누를 곳이 없을 때 글로만 보인다(인수돼 상장 폐지된 종목 따위)"""
-    t = ((store._티커표.get("ftd") or {}).get(h.get("cusip")) or [""])[0]
+    t = (((store._티커표 if 표 is None else 표).get("ftd") or {}).get(h.get("cusip")) or [""])[0]
     return t if re.fullmatch(r"[A-Z][A-Z0-9]{0,6}", t or "") else ""
 
 

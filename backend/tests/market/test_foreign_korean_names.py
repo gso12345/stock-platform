@@ -37,6 +37,18 @@ class Test이름:
         assert ts.get_display_name("KHC", "KR", "Kraft Heinz") == "Kraft Heinz"
         assert ts.get_display_name("ZZZZ", "US", "Zzz Corp") == "Zzz Corp"
 
+    def test_네이버에도_없으면_부르는_약자로_그것도_없으면_다른_종류의_이름으로(self, 네이버):
+        ts.set_ko_names({"LEN": "레나 Class A", "HEI": "헤이코", "HP": "헬머리치 앤 페인"})
+        assert ts.ko_name("HPQ") == "HP" and ts.ko_name("KKR") == "KKR" and ts.ko_name("WDFC") == "WD-40"
+        assert ts.ko_name("ET") == "에너지 트랜스퍼" and ts.ko_name("PBR.A") == "페트로브라스 우선주 ADR"
+        assert ts.ko_name("LEN-B") == "레나 Class B" and ts.ko_name("HEI.A") == "헤이코 Class A"
+        assert ts.ko_name("BF-B") == "브라운포맨" and ts.ko_name("BF-A") == "브라운포맨 Class A"
+        assert ts.ko_name("ZZ-B") is None
+        # 약자는 별칭 표에 넣지 않는다(뉴스 검색어로도 쓰는 표다). 네이버가 한글 이름을 주면 그것이 먼저다
+        assert not set(ts.SHORT_NAME_MAP) & set(ts.KO_NAME_MAP)
+        ts.set_ko_names({"HPQ": "에이치피"})
+        assert ts.ko_name("HPQ") == "에이치피"
+
     def test_네이버_이름은_처음_물을_때_DB_에서_한_번만_읽는다(self, monkeypatch):
         from app.services.screening import store
         monkeypatch.setattr(ts, "_ko_names", {})

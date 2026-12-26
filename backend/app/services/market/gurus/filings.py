@@ -1,11 +1,14 @@
 """공시 읽기 — 공시 목록과 정보표(XML), 한 분기의 보유(고친 공시까지 얹어서)."""
 from __future__ import annotations
 
+import logging
 import re
 
 from app.core.untrusted_files import xml_읽기
 
 from .sec import ARCHIVE_URL, SUBMISSIONS_MORE_URL, SUBMISSIONS_URL, _받기
+
+log = logging.getLogger(__name__)
 
 
 # ── 읽기 ──────────────────────────────────────────────────
@@ -144,8 +147,8 @@ def _정보표이름(index: dict) -> str:
 
 
 def _한공시(cik: int, f: dict, 고친것인가: bool) -> tuple[list[dict], str]:
-    """공시 하나 → (정보표 줄들, 고친 종류)"""
-    폴더 = ARCHIVE_URL.format(cik=cik, acc=f["acc"].replace("-", ""))
+    """공시 하나 → (정보표 줄들, 고친 종류). 다른 회사 번호로 낸 공시(f["cik"])는 그 번호의 폴더에 있다"""
+    폴더 = ARCHIVE_URL.format(cik=f.get("cik") or cik, acc=f["acc"].replace("-", ""))
     index = _받기(폴더 + "index.json", json으로=True)
     이름 = _정보표이름(index)
     종류 = ""
@@ -181,6 +184,23 @@ def 분기자료(cik: int, 기간: str, 공시들: list[dict]) -> "dict | None":
             "amended": 마지막 is not 바탕, "last_filed": 마지막["filed"],
             "accessions": [f["acc"] for f in [바탕, *고친]],
             "holdings": 주식, "options": 옵션, "bonds": 채권}
+
+
+def 대가의_공시들(대가: dict) -> tuple[str, list[dict]]:
+    """한 사람의 (회사 이름, 13F 공시들). 운용사가 바뀐 사람(before)은 그 분기까지를 예전 운용사의 공시로 갈아 끼운다 —
+    예전 것을 못 받으면 지금 회사의 것만"""
+    회사, 공시들 = _공시들_받기(대가["cik"])
+    if 대가.get("before"):
+        옛번호, 까지 = 대가["before"]
+        try:
+            _, 옛것 = _공시들_받기(옛번호)
+        except Exception as e:
+            log.info("예전 운용사 공시 목록 %s 받기 실패: %s", 옛번호, type(e).__name__)
+            옛것 = []
+        옛것 = [{**f, "cik": 옛번호} for f in 옛것 if f["period"] <= 까지]
+        바꿀 = {f["period"] for f in 옛것 if f["form"] == "13F-HR"}
+        공시들 = [f for f in 공시들 if f["period"] not in 바꿀] + [f for f in 옛것 if f["period"] in 바꿀]
+    return 회사, 공시들
 
 
 def _공시들_받기(cik: int) -> tuple[str, list[dict]]:
