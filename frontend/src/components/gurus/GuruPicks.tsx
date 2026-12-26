@@ -8,7 +8,8 @@
  * 순매수 인원 = 신규·추가한 사람 − 축소·매도한 사람. 서버가 회사마다 한 사람을 한 번만 세어 보낸다(구글 A·C 는 한 회사).
  * 예전엔 '신규·추가' 와 '축소·매도' 를 따로 세서, 구글은 산 쪽에도 판 쪽에도 위에 있었다.
  *
- * 휴대폰은 칩으로 한 목록씩, PC 는 세 목록을 나란히 — 한 목록의 너비가 휴대폰과 비슷해 줄 모양이 같다.
+ * 휴대폰은 칩으로 한 목록씩, PC 는 세 목록을 나란히 — 한 목록의 너비가 휴대폰과 비슷해 줄 모양이 같다. 폭 1280px 부터다 —
+ * 그보다 좁으면(태블릿 가로) 한 칸이 250px 남짓이라 '신규·추가·축소·매도' 줄이 꺾인다.
  */
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -31,7 +32,7 @@ const 목록들: { id: 목록id; label: string }[] = [
 ];
 
 export default function 많이고른종목({ data }: { data: 대가목록 }) {
-  const 넓음 = use넓은화면();
+  const 넓음 = use넓은화면(1280);
   const [주소값, set주소값] = useSearchParams();
   const 고른것 = 목록들.find((x) => x.id === 주소값.get("list"))?.id ?? "held";
   /* 펼친 목록은 주소의 상태에 — 종목을 보고 뒤로 와도 펼친 채다 */
@@ -126,15 +127,18 @@ function 종목줄({ x, 순위, 볼것, 이름 }: { x: 모두의종목; 순위: 
           <사고판수 신규={x.moves.new.length} 추가={x.moves.add.length} 축소={x.moves.reduce.length} 매도={x.moves.sold.length} />
         )}
         {펼침 && x.moves && <누가했나 x={x} moves={x.moves} 이름={이름} />}
-        {/* 이름 줄 전체가 단추 — '외 12명' 네 글자만 누르게 하면 휴대폰에서 자꾸 빗나간다 */}
+        {/* 이름 줄 전체가 단추 — '외 12명' 네 글자만 누르게 하면 휴대폰에서 자꾸 빗나간다. 늘 한 줄로 — 좁으면 이름만
+            줄이고 '외 N명' 은 남긴다(PC 세 칸에서 '외 8명' 만 다음 줄로 떨어졌다) */}
         <button type="button" onClick={() => set펼침((v) => !v)} aria-expanded={펼침}
-                className="w-fit max-w-full -my-1 py-1 text-left text-2xs text-text-muted break-keep hover:text-text-secondary">
+                className="flex items-baseline gap-1 w-fit max-w-full -my-1 py-1 text-left text-2xs text-text-muted break-keep hover:text-text-secondary">
           {펼침 && x.moves ? <span className="font-semibold text-accent-blue">접기</span> : (
             <>
-              {(펼침 ? x.who : x.who.slice(0, 처음이름수)).map((id) => 이름.get(id) ?? id).join(" · ")}
+              <span className={cn("min-w-0", !펼침 && "truncate")}>
+                {(펼침 ? x.who : x.who.slice(0, 처음이름수)).map((id) => 이름.get(id) ?? id).join(" · ")}
+              </span>
               {남은수 > 0 && " "}
               {남은수 > 0 && (
-                <span className="font-semibold text-accent-blue whitespace-nowrap">{펼침 ? "접기" : `외 ${남은수}명`}</span>
+                <span className="shrink-0 font-semibold text-accent-blue">{펼침 ? "접기" : `외 ${남은수}명`}</span>
               )}
             </>
           )}
