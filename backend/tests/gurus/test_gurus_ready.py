@@ -257,6 +257,60 @@ class Test알림차례:
         g.새로받기()
         assert not [k for k, _ in 쓴것 if k.startswith("flow:")] and g._흐름["buffett"]["holes"] == ["2025-03-31"]
 
+    def test_다_맞출_때까지_화면은_지난_값을_그대로_보인다(self, monkeypatch):
+        """예전엔 받는 대로 끼워, 몇 분 동안 번호가 바뀐 종목이 '신규' 와 '매도' 로 갈려 보이고 지어 둔 화면도 버려졌다"""
+        옛 = _대("2026-06-30")
+        d = {"buffett": 옛}
+        쓴것 = self._받기(monkeypatch, d, None)
+        monkeypatch.setattr(g, "_흐름", {"buffett": {"periods": {"2026-06-30": {"w": {}}}, "holes": []}})
+
+        def 받기(대가, 전값, 흐름):
+            흐름["periods"][기준] = {"w": {}}
+            return _대()
+        monkeypatch.setattr(g, "한사람받기", 받기)
+        monkeypatch.setattr(g, "티커채우기", lambda *a, **k: True)       # 티커 표가 바뀌어도 아직이다
+        monkeypatch.setattr(g, "새공시_알리기", lambda *a: 0)
+        판 = g._판[0]
+        본: list = []
+
+        def 맞추기(새것, *a):
+            본.append((새것["buffett"]["period"], g.자료()["buffett"] is 옛, list(g._흐름["buffett"]["periods"]), g._판[0] == 판,
+                      [k for k, _ in 쓴것 if k != "tickers"]))
+            새것["buffett"] = {**새것["buffett"], "맞춤": True}
+            return {"buffett"}
+        monkeypatch.setattr(g, "분할맞추기", 맞추기)
+        g.새로받기()
+        assert 본 == [(기준, True, ["2026-06-30"], True, [])]
+        assert d["buffett"]["period"] == 기준 and d["buffett"]["맞춤"] and list(g._흐름["buffett"]["periods"]) == ["2026-06-30", 기준]
+        assert g._판[0] == 판 + 1                                      # 지어 둔 화면은 한 번만 버린다
+        assert [k for k, _ in 쓴것] == ["tickers", "flow:buffett", "guru:buffett", "guru:buffett"]     # 끝은 알린 표시를 지운 것
+
+    def test_처음_받는_사람은_바로_보인다(self, monkeypatch):
+        d: dict = {}
+        self._받기(monkeypatch, d, _대())
+        본: list = []
+        monkeypatch.setattr(g, "분할맞추기", lambda 새것, *a: 본.append(list(g.자료())) or set())
+        판 = g._판[0]
+        g.새로받기()
+        assert 본 == [["buffett"]] and g._판[0] == 판 + 1
+
+    def test_맞추다_넘어져도_받은_것은_보인다(self, monkeypatch):
+        d = {"buffett": _대("2026-06-30")}
+        쓴것 = self._받기(monkeypatch, d, _대())
+        monkeypatch.setattr(g, "분할맞추기", lambda *a: 1 / 0)
+        monkeypatch.setattr(g, "새공시_알리기", lambda *a: 0)
+        g.새로받기()
+        assert d["buffett"]["period"] == 기준 and 쓴것[-1][0] == "guru:buffett"
+
+    def test_티커_표만_바뀌어도_화면을_새로_짓는다(self, monkeypatch):
+        v = _대()
+        self._받기(monkeypatch, {"buffett": v}, {**v, "checked_at": "나중"})
+        monkeypatch.setattr(g, "분할맞추기", lambda d, *a: set())
+        monkeypatch.setattr(g, "티커채우기", lambda *a, **k: True)
+        판 = g._판[0]
+        g.새로받기()
+        assert g._판[0] == 판 + 1
+
     def test_공시가_그대로면_지어_둔_화면도_그대로(self, monkeypatch):
         v = _대()
         self._받기(monkeypatch, {"buffett": v}, {**v, "checked_at": "나중"})

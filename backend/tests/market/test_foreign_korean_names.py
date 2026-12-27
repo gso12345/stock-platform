@@ -46,6 +46,9 @@ class Test이름:
         assert ts.ko_name("ZZ-B") is None
         # 약자는 별칭 표에 넣지 않는다(뉴스 검색어로도 쓰는 표다). 네이버가 한글 이름을 주면 그것이 먼저다
         assert not set(ts.SHORT_NAME_MAP) & set(ts.KO_NAME_MAP)
+        # 네이버가 틀리게 적은 이름은 별칭으로 바로잡는다(보통주를 담은 예탁증서를 '우선주' 라 했다)
+        ts.set_ko_names({"KSPI": "카스피.kz 우선주"})
+        assert ts.ko_name("KSPI") == "카스피.kz" and "카스피.kz" in ts.ko_search_names("KSPI")
         ts.set_ko_names({"HPQ": "에이치피"})
         assert ts.ko_name("HPQ") == "에이치피"
 
