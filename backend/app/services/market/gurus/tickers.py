@@ -224,6 +224,7 @@ def _미국표() -> dict:
     "etf": {ETF 티커}, "full": bool}"""
     try:
         from app.services.listings import ticker_service as ts
+        ts.ensure_us_db()       # 서버가 막 떠 아직 안 읽었으면 지금 — 반쪽 목록으로 센 숫자를 보이지 않게
         db = ts.get_us_db() or []
     except Exception:
         db = []

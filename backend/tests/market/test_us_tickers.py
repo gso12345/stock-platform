@@ -262,6 +262,59 @@ class TestDB_저장:
         assert ts.us_status()["db_error"]
 
 
+class Test막_뜬_서버:
+    """서버가 뜨면 이 목록은 지수·국내 목록 다음에 읽는다. 1분쯤 내장 목록뿐이라, 그 사이 연 투자 대가가 구글 A·C 를 따로 셌다"""
+
+    @pytest.fixture
+    def 막뜸(self, monkeypatch):
+        monkeypatch.setattr(ts, "_us_db", list(ts.US_TICKERS))
+        monkeypatch.setattr(ts, "_us_source", "내장")
+        for 이름, 값 in (("_us_loaded_at", None), ("_us_rows_at", None), ("_us_db_rows", None), ("_못읽은때", 0.0)):
+            monkeypatch.setattr(ts, 이름, 값)
+
+    def test_필요한_화면이_먼저_읽고_한_번만_읽는다(self, 막뜸, 빈테이블, monkeypatch):
+        ts._save_us_to_db([{"s": "QZQ", "n": "Qzq Corp - Common Stock", "x": "NYSE", "m": "US"}])
+        읽은, 진짜 = [], ts._load_us_from_db
+        monkeypatch.setattr(ts, "_load_us_from_db", lambda: 읽은.append(1) or 진짜())
+        monkeypatch.setattr(ts, "_refresh_us_outside", lambda: 읽은.append("밖"))
+        assert "QZQ" not in {r["s"] for r in ts.get_us_db()}
+        assert ts.ensure_us_db() is True and ts.ensure_us_db() is True
+        assert "QZQ" in {r["s"] for r in ts.get_us_db()}
+        ts.load_us_tickers()                    # 뒤늦게 온 제 차례 — 다시 읽지도, 밖에 묻지도 않는다
+        assert 읽은 == [1]
+
+    def test_못_읽으면_잠깐_쉬었다_다시(self, 막뜸, monkeypatch):
+        """DB 가 안 되는 동안 화면을 열 때마다 두드리지 않는다. 뜰 때 하는 일은 쉬지 않고 제 할 일을 한다"""
+        읽은 = []
+        monkeypatch.setattr(ts, "_load_us_from_db", lambda: 읽은.append(1) or False)
+        monkeypatch.setattr(ts, "_refresh_us_outside", lambda: 읽은.append("밖"))
+        assert ts.ensure_us_db() is False and ts.ensure_us_db() is False
+        assert 읽은 == [1]
+        monkeypatch.setattr(ts, "_못읽은때", ts._못읽은때 - ts._다시볼틈 - 1)
+        assert ts.ensure_us_db() is False and 읽은 == [1, 1]
+        ts.load_us_tickers()
+        assert 읽은 == [1, 1, 1, "밖"]
+
+    def test_함께_열어도_한_번만_읽는다(self, 막뜸, monkeypatch):
+        import threading
+        import time as 시각
+        읽은 = []
+
+        def 느리게():
+            읽은.append(1)
+            시각.sleep(0.1)
+            ts._apply_us([{"s": "QZQ", "n": "Qzq Corp", "x": "NYSE", "m": "US"}], "DB 1개")
+            return True
+        monkeypatch.setattr(ts, "_load_us_from_db", 느리게)
+        답: list = []
+        일들 = [threading.Thread(target=lambda: 답.append(ts.ensure_us_db())) for _ in range(5)]
+        for 일 in 일들:
+            일.start()
+        for 일 in 일들:
+            일.join(5)
+        assert 읽은 == [1] and 답 == [True] * 5
+
+
 class Test마이그레이션:
     def test_빈_DB로_앱을_띄우면_테이블이_생긴다(self, tmp_path):
         """반드시 새 DB 로 확인한다. 기존 DB 파일에는 앞선 테스트가 만든
