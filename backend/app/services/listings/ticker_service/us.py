@@ -3,6 +3,7 @@
 _us_db 는 통째로 바뀐다 — 들여오지 말고 us._us_db 처럼 거쳐 읽는다."""
 import logging
 import os
+import threading
 import time
 from datetime import datetime
 
@@ -110,6 +111,32 @@ def _load_us_from_db() -> bool:
         return False
 
 
+#: 저장해 둔 목록은 한 번에 하나만 읽는다. 못 읽었으면 이만큼(초) 지나서야 다시 해 본다
+_읽기자물쇠 = threading.Lock()
+_다시볼틈 = 30.0
+_못읽은때 = 0.0
+
+
+def ensure_us_db() -> bool:
+    """저장해 둔 미국 목록을 읽어 둔다 → 읽혀 있나. 벌써 읽었으면 바로 돌아온다.
+
+    서버가 뜨면 이 목록은 지수·국내 목록 다음 차례라(init_ticker_db) 1분쯤 내장 목록뿐이다. 목록이 다 있어야 맞는
+    화면(투자 대가 — 구글 A·C 를 한 회사로 묶고 상장 폐지된 회사를 뺀다)은 이걸 먼저 부른다. DB 를 읽는 일이라 이벤트
+    루프에서는 부르지 않는다(0.15 CPU 로 2초쯤)"""
+    global _못읽은때
+    if _us_loaded_at is not None:
+        return True
+    with _읽기자물쇠:
+        if _us_loaded_at is not None:
+            return True
+        if time.time() - _못읽은때 < _다시볼틈:
+            return False
+        if _load_us_from_db():
+            return True
+        _못읽은때 = time.time()
+        return False
+
+
 def _save_us_to_db(rows: list[dict]) -> bool:
     """받아온 목록을 DB에 써 둔다. 다음 재시작은 이걸 읽는다."""
     global _us_db_rows, _us_error
@@ -184,8 +211,10 @@ def _refresh_us_outside() -> bool:
 
 
 def load_us_tickers() -> None:
-    """서버 시작 때 한 번. DB가 신선하면 외부 호출 없이 끝난다."""
-    if _load_us_from_db() and not _us_is_stale():
+    """서버 시작 때 한 번. DB가 신선하면 외부 호출 없이 끝난다. 먼저 온 화면이 벌써 읽었으면(ensure_us_db) 다시 안 읽는다."""
+    with _읽기자물쇠:
+        읽음 = _us_loaded_at is not None or _load_us_from_db()
+    if 읽음 and not _us_is_stale():
         return
     _refresh_us_outside()
 

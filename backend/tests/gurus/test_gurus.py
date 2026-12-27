@@ -382,6 +382,22 @@ def test_티커만_든_목록이면_13F_이름을_쓰고_같은_회사_종류는
     assert [(x["symbol"], x["count"]) for x in 담은] == [("GOOGL", 2)]
 
 
+def test_막_뜬_서버도_목록을_읽고_나서_센다(monkeypatch):
+    """켜진 뒤 1분쯤 내장 목록뿐이라, 그때 연 사람은 구글 순매도를 한 명 적게 보고 상장 폐지된 회사가 끼어 있었다"""
+    ts = 한몸("app.services.listings.ticker_service")
+    monkeypatch.setattr(ts, "_us_db", list(ts.US_TICKERS))
+    for 이름, 값 in (("_us_loaded_at", None), ("_us_source", "내장"), ("_us_rows_at", None), ("_못읽은때", 0.0)):
+        monkeypatch.setattr(ts, 이름, 값)
+    읽은 = []
+
+    def 읽기():
+        읽은.append(1)
+        ts._apply_us([{"s": f"Z{i:04d}", "n": f"Zeta {i} Corp", "x": "NYSE", "m": "US"} for i in range(1000)], "DB 1000개")
+        return True
+    monkeypatch.setattr(ts, "_load_us_from_db", 읽기)
+    assert g._미국표()["full"] and g._미국표()["full"] and 읽은 == [1]
+
+
 def test_못_받은_대가는_한_시간_뒤에_다시(monkeypatch):
     지금 = 1_900_000_000.0
     새것 = datetime.fromtimestamp(지금 - 60, tz=timezone.utc).isoformat()

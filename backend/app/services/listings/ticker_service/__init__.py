@@ -29,10 +29,10 @@ from .kr import get_fdr_price, get_kr_db, kr_status, refresh_kr_tickers_if_stale
 from .listed import 상장됐나
 from .search import search_stocks
 from .start import init_ticker_db
-from .us import get_us_db, refresh_us_tickers_if_stale, us_status
+from .us import ensure_us_db, get_us_db, refresh_us_tickers_if_stale, us_status
 
 __all__ = [
     "set_ko_names", "ko_name", "ko_search_names", "ko_version", "get_display_name", "with_ko_name", "kr_status",
     "refresh_kr_tickers_if_stale", "get_fdr_price", "get_kr_db", "들고있는_국내", "us_status",
-    "refresh_us_tickers_if_stale", "get_us_db", "search_stocks", "상장됐나", "init_ticker_db",
+    "refresh_us_tickers_if_stale", "get_us_db", "ensure_us_db", "search_stocks", "상장됐나", "init_ticker_db",
 ]
