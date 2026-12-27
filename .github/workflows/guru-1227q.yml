@@ -1,0 +1,33 @@
+name: 배포 뒤 확인 9(투자 대가)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227q.yml"]
+permissions: { contents: read }
+jobs:
+  api:
+    name: api
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          cat > /tmp/a.py <<'PY'
+          import gzip, json, re, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(길, 더=None, 초=50):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers={**H, "Accept-Encoding": "gzip", **(더 or {})}), timeout=초) as a:
+                      b = a.read(); return a.status, (gzip.decompress(b) if a.headers.get("Content-Encoding") == "gzip" else b), time.time() - t, a.headers
+              except urllib.error.HTTPError as e: return e.code, b"", time.time() - t, e.headers
+              except Exception as e: return 0, b"", time.time() - t, {}
+          c, b, s, h = 받기("/api/v1/gurus"); j = json.loads(b); 표 = h.get("ETag"); print("@@ 목록", c, round(s, 2), "s", 표, "받는 중", j["refreshing"], flush=True)
+          for k in ("sold", "bought"):
+              for x in j["consensus"][k][:6]: print("@@  ", k, x["symbol"], x["display"], x["net"], {m: len(v) for m, v in x["moves"].items()}, "보유", x.get("count"), flush=True)
+          영문 = sorted({(x["symbol"], x["display"]) for 줄 in j["consensus"].values() for x in 줄 if not re.search("[가-힣]", x["display"] or "")})
+          print("@@ 한글이 없는 이름(목록)", len(영문), 영문, flush=True)
+          for x in ("GOOGL", "GOOG", "EA"):
+              c, b, s, h = 받기("/api/v1/gurus/holders/" + x); d = json.loads(b); print("@@ 종목", x, c, round(s, 2), "s 보유", len(d["holders"]), "순매수", d["net"], {m: len(v) for m, v in (d["moves"] or {}).items()}, "묶음", d.get("symbols"), flush=True); time.sleep(0.5)
+          for _ in range(3): c, b, s, h = 받기("/api/v1/gurus", {"If-None-Match": 표}); print("@@ 다시", c, round(s, 2), h.get("ETag"), flush=True); time.sleep(1)
+          PY
+          python3 /tmp/a.py
