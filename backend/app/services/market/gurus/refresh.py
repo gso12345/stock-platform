@@ -258,8 +258,9 @@ def _번호_적어두기(d: dict[str, dict], 표: dict) -> bool:
     return True
 
 
-def _티커들_맞추기(d: dict[str, dict]) -> set[str]:
-    """CUSIP→티커를 채우고, 상장 목록에 없는 것을 다시 보고, 번호가 바뀐 종목을 잇는다 → 줄이 바뀐 대가 id 들"""
+def _티커들_맞추기(d: dict[str, dict]) -> bool:
+    """CUSIP→티커를 채우고, 상장 목록에 없는 것을 다시 보고, 번호가 바뀐 종목을 잇는다(줄이 바뀐 대가는 d 에서 통째로 갈아
+    끼운다) → 티커 표가 바뀌었나"""
     표 = store._티커표
     cusip들 = {h["cusip"] for v in d.values() for h in (v.get("holdings") or []) + (v.get("sold") or [])}
     바뀜 = False
@@ -268,25 +269,42 @@ def _티커들_맞추기(d: dict[str, dict]) -> set[str]:
             바뀜 = 일() or 바뀜
         except Exception as e:
             log.warning("CUSIP→티커 %s 실패: %s", 이름, type(e).__name__)
-    고친대가: set[str] = set()
     try:
-        고친대가, 표고침 = 번호_다시잇기(d, 표, _미국표())
+        표고침 = 번호_다시잇기(d, 표, _미국표())[1]
         바뀜 = _번호_적어두기(d, 표) or 표고침 or 바뀜
     except Exception as e:
         log.warning("번호가 바뀐 종목 잇기 실패: %s", type(e).__name__)
     if 바뀜:
         _db_쓰기("tickers", 표)
-        _판[0] += 1
-    return 고친대가
+    return 바뀜
+
+
+def _바꿔끼우기(d: dict[str, dict], 값들: dict[str, dict], 흐름들: dict[str, dict]) -> bool:
+    """새 값과 흐름을 화면이 읽는 자료에 한꺼번에 끼우고 DB 에 적는다. 끼운 것이 있으면 True"""
+    if not 값들 and not 흐름들:
+        return False
+    _흐름.update(흐름들)
+    d.update(값들)
+    _판[0] += 1
+    for gid, 흐름 in 흐름들.items():
+        _db_쓰기("flow:" + gid, 흐름)
+    for gid, v in 값들.items():
+        _db_쓰기("guru:" + gid, v)
+    return True
 
 
 def 새로받기() -> dict:
     """대가들의 13F 를 새로 받는다(공시가 그대로인 사람은 목록만 보고 넘어간다). 끝나면 CUSIP→티커를 채우고, 번호가 바뀐
-    종목과 분할을 맞춘 뒤, 새 분기를 알린다"""
+    종목과 분할을 맞춘 뒤, 새 분기를 알린다.
+
+    다 맞출 때까지 화면은 지난 값을 그대로 보인다 — 사본에서 맞추고 한꺼번에 바꿔 끼운다. 예전엔 받는 대로 끼워, 그 몇 분 동안
+    번호가 바뀐 종목이 '신규' 와 '매도' 로 갈리고 이름만 비슷한 두 회사가 이어져 보였다. 한 사람을 받을 때마다 지어 둔 화면을
+    모두 버려 여는 것도 느렸다. 처음 받는 사람만 바로 보인다(빈 화면이 받는 대로 채워진다)"""
     from app.services.fundamentals.sec_frames import 실패_까닭, 연락처로_막힘
     if not 읽었나():
         return dict(_상태)
     d = 자료()
+    새것, 새흐름 = dict(d), {}
     실패: list[str] = []
     사유 = ""
     막힘 = False
@@ -296,41 +314,41 @@ def 새로받기() -> dict:
             for 남은 in 대가들[대가들.index(대가):]:
                 _시도한때[남은["id"]] = time.time()
             break
-        _시도한때[대가["id"]] = time.time()
-        전값 = d.get(대가["id"])
-        흐름전 = _흐름.get(대가["id"]) or {}
+        gid = 대가["id"]
+        _시도한때[gid] = time.time()
+        전값 = d.get(gid)
+        흐름전 = _흐름.get(gid) or {}
         # 사본 — 한 분기 줄은 고치지 않고 통째로 바꾼다
         흐름 = {"periods": dict(흐름전.get("periods") or {}), "holes": list(흐름전.get("holes") or [])}
         try:
             새값 = 한사람받기(대가, 전값, 흐름)
         except Exception as e:
-            실패.append(대가["id"])
+            실패.append(gid)
             사유 = 실패_까닭(e) if isinstance(e, httpx.HTTPError) else type(e).__name__
             막힘 = 막힘 or 연락처로_막힘(e)
-            log.warning("13F 받기 실패 %s: %s", 대가["id"], 사유)
+            log.warning("13F 받기 실패 %s: %s", gid, 사유)
             continue
         finally:
             # 못 받은 분기(holes)만 달라져도 적는다 — 안 적으면 보유 인원 추이가 그 분기를 적게 센다
             if 흐름["periods"] != (흐름전.get("periods") or {}) or 흐름["holes"] != (흐름전.get("holes") or []):
-                _흐름[대가["id"]] = 흐름
-                _db_쓰기("flow:" + 대가["id"], 흐름)
-                _판[0] += 1
+                새흐름[gid] = 흐름
         if 전값 and (새값.get("period", "") > str(전값.get("period") or "") or 전값.get("announce")):
             # 다 맞춘 뒤에 알린다(알릴것_보내기). 지난번에 못 알린 표시는 고친 공시가 와서 새로 견줘도 이어 간다
             새값["announce"] = 새값["period"]
-        d[대가["id"]] = 새값
-        _db_쓰기("guru:" + 대가["id"], 새값)
-        if not 전값 or 새값.get("holdings") is not 전값.get("holdings"):
-            _판[0] += 1                 # 공시가 그대로면(확인한 때만 고쳤다) 지어 둔 화면을 그대로 쓴다
-    고친대가 = _티커들_맞추기(d)
-    _분할증거_새로(d)
+        새것[gid] = 새값
+        if not 전값:                                             # 처음 받은 사람은 바로 보인다
+            _바꿔끼우기(d, {gid: 새값}, {gid: 새흐름.pop(gid)} if gid in 새흐름 else {})
+        elif 새값.get("holdings") is 전값.get("holdings"):        # 공시가 그대로 — 확인한 때만 고쳤다. 지어 둔 화면을 쓴다
+            d[gid] = 새값
+            _db_쓰기("guru:" + gid, 새값)
+    표바뀜 = False
     try:
-        고친대가 |= 분할맞추기(d)
+        표바뀜 = _티커들_맞추기(새것)
+        _분할증거_새로(새것)
+        분할맞추기(새것)
     except Exception as e:      # 맞춰 보지 못해도 한 사람씩 본 것은 그대로 보인다
-        log.warning("분할 맞춰 보기 실패: %s", type(e).__name__)
-    for gid in 고친대가:
-        _db_쓰기("guru:" + gid, d[gid])
-    if 고친대가:
+        log.warning("투자 대가 자료 맞춰 보기 실패: %s", type(e).__name__)
+    if not _바꿔끼우기(d, {gid: v for gid, v in 새것.items() if d.get(gid) is not v}, 새흐름) and 표바뀜:
         _판[0] += 1
     알릴것_보내기(d)
     _상태.update(reason=사유 if 실패 else "", failed=실패, needs_contact=bool(실패) and 막힘,
