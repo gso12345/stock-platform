@@ -1,0 +1,61 @@
+name: 배포 뒤 확인 8(투자 대가)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1227p.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - run: |
+          set +e
+          (mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm i playwright-core@1.56.1 > /dev/null 2>&1) &
+          (sudo apt-get install -y -qq fonts-noto-cjk > /dev/null 2>&1) & wait
+          cat > /tmp/a.py <<'PY'
+          import gzip, json, time, urllib.request, urllib.error, urllib.parse
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(길, 더=None, 초=50):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers={**H, "Accept-Encoding": "gzip", **(더 or {})}), timeout=초) as a:
+                      b = a.read(); return a.status, (gzip.decompress(b) if a.headers.get("Content-Encoding") == "gzip" else b), time.time() - t, a.headers
+              except urllib.error.HTTPError as e: return e.code, b"", time.time() - t, e.headers
+              except Exception as e: return 0, b"", time.time() - t, {}
+          시작 = time.time(); 이름 = None
+          while time.time() - 시작 < 480:
+              c, b, s, h = 받기("/api/v1/search?market=US&q=KSPI")
+              이름 = [x["name"] for x in json.loads(b).get("results", []) if x["symbol"] == "KSPI"] if c == 200 else 이름
+              if 이름 == ["카스피.kz"]: break
+              time.sleep(8)
+          print("@@ 새 서버", round(time.time() - 시작), "s 뒤 이름", 이름, flush=True)
+          c, b, s, h = 받기("/api/v1/gurus"); j = json.loads(b); 표 = h.get("ETag"); print("@@ 목록", c, round(s, 2), "s 받는 중", j["refreshing"], "실패", j["failed"], "못 받은 사람", [g["id"] for g in j["gurus"] if not g["loaded"]], "목록마다", {k: len(v) for k, v in j["consensus"].items()}, flush=True)
+          틀림 = [(k, x["symbol"]) for k, 줄들 in j["consensus"].items() for x in 줄들 if len(x["moves"]["new"]) + len(x["moves"]["add"]) - len(x["moves"]["reduce"]) - len(x["moves"]["sold"]) != x["net"]]
+          print("@@ 셈이 어긋난 줄", 틀림, "순매수 앞 셋", [(x["display"], x["net"]) for x in j["consensus"]["bought"][:3]], "순매도 앞 셋", [(x["display"], x["net"]) for x in j["consensus"]["sold"][:3]], flush=True)
+          합, 우선 = [], set()
+          for g in j["gurus"]:
+              c, b, s, h = 받기("/api/v1/gurus/" + g["id"]); d = json.loads(b) if c == 200 else {}; 합.append(round(s, 2))
+              for x in d.get("holdings", []) + d.get("sold", []):
+                  if x.get("symbol") == "KSPI": print("@@  ", g["id"], x["display"], x.get("weight"), x.get("change"), x.get("change_pct"), flush=True)
+              time.sleep(0.4)
+          print("@@ 상세 27명 초", sorted(합)[:3], "…", sorted(합)[-4:], flush=True)
+          time.sleep(20); ts = []
+          for _ in range(5): c, b, s, h = 받기("/api/v1/gurus", {"If-None-Match": 표 or "x"}); ts.append((c, round(s, 2))); time.sleep(0.5)
+          print("@@ 다시 물으면", ts, flush=True)
+          c, b, s, h = 받기("/health"); print("@@ /health", c, b[:420].decode(), flush=True)
+          PY
+          python3 /tmp/a.py
+          cat > /tmp/a.js <<'JS'
+          const { chromium } = require("/tmp/n/node_modules/playwright-core"); const 집 = "https://stock-platform-one.vercel.app";
+          (async () => { const b = await chromium.launch({ channel: "chrome" }); const 판 = b.version();
+            const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "ko-KR", timezoneId: "Asia/Seoul", userAgent: `Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` });
+            const p = await c.newPage(); const 오류 = []; p.on("pageerror", (e) => 오류.push(String(e).slice(0, 200))); p.on("response", (r) => { if (r.status() >= 400) 오류.push(r.status() + " " + r.url().slice(0, 120)); });
+            let t = Date.now(); await p.goto(집 + "/gurus/pabrai", { waitUntil: "load" }); await p.locator("main ol > li").first().waitFor({ timeout: 40000 }); console.log("@@ 파브라이 첫 줄까지", Date.now() - t, "ms", JSON.stringify((await p.locator("main ol > li").allInnerTexts()).map((x) => x.replace(/\n+/g, " / ").slice(0, 70))));
+            await p.waitForTimeout(400); console.log("@@IMG", "ph_pabrai", (await p.screenshot({ type: "jpeg", quality: 55 })).toString("base64"));
+            t = Date.now(); await p.goto(집 + "/gurus?tab=picks", { waitUntil: "load" }); await p.locator("main ol > li").first().waitFor({ timeout: 40000 }); console.log("@@ 많이 고른 종목 첫 줄까지", Date.now() - t, "ms", "줄", await p.locator("main ol > li").count());
+            await p.goto(집 + "/stocks/US/KSPI", { waitUntil: "load" }); await p.getByText("카스피.kz").first().waitFor({ timeout: 40000 }); await p.waitForTimeout(800); console.log("@@ 종목 화면", (await p.locator("main h1").first().innerText().catch(() => "없음")).replace(/\n+/g, " / "), "제목", await p.title(), "오류", JSON.stringify(오류.slice(0, 5)));
+            await b.close(); })().catch((e) => { console.log("@@ ★", String(e).slice(0, 400)); process.exit(0); });
+          JS
+          timeout 200 node /tmp/a.js
