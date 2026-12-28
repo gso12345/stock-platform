@@ -1,5 +1,5 @@
 /**
- * 투자 대가 한 사람 — 최근 13F 의 평가액·분기, 보유 종목 전부와 앞 분기보다 바뀐 것.
+ * 투자 대가 한 사람 — 최근 13F 의 평가액·분기, 보유 종목과 앞 분기보다 바뀐 것.
  *
  * 탭: 보유 종목(GuruHoldings — 거르기·찾기·정렬) · 비중(원그래프) · 분기별 흐름 · 비교(다른 대가와 겹치는 종목, GuruCompare).
  * 고른 탭과 견줄 대가는 주소에 남는다(?view= · ?with=).
@@ -21,7 +21,7 @@ import { use보던것 } from "@/hooks/useViewState";
 import { use넓은화면 } from "@/hooks/useWideScreen";
 import { fmtUSD } from "@/utils/formatters";
 import { 응답코드 } from "@/utils/errors";
-import { 공시안내, 분기이름, 날짜글, 받지못함 } from "@/components/gurus/GuruCommon";
+import { 공시안내, 분기이름, 날짜글, 종목수글, 받지못함 } from "@/components/gurus/GuruCommon";
 import {
   겹치는종목칸, 공시뒤수익률칸, 대가비중칸, 분기흐름칸, 수익률한줄, 원화어림글, 팔로우단추, use내해외보유,
 } from "@/components/gurus/GuruExtras";
@@ -80,7 +80,7 @@ function 대가한사람({ id }: { id: string }) {
         <받지못함 needsContact={data.needs_contact} 다시={() => refetch()} />
       ) : (
         <>
-          <p className="text-xs text-text-muted" role="status">SEC 에서 공시를 받는 중이에요 — 처음 한 번은 30초쯤 걸려요</p>
+          <p className="text-xs text-text-muted" role="status">SEC 에서 공시를 받는 중이에요 — 처음 한 번은 몇 분 걸려요</p>
           <RowSkeleton rows={6} />
         </>
       )}
@@ -138,7 +138,7 @@ function 공시내용({ data }: { data: 대가상세 }) {
           <aside className="flex flex-col gap-4 min-w-0 sticky top-0 max-h-[calc(100vh-4rem)] overflow-y-auto p-1 -m-1">
             {담기}
             {data.returns && <공시뒤수익률칸 r={data.returns} />}
-            {내것 && 내것.size > 0 && <겹치는종목칸 보유={보유} 내것={내것} />}
+            {내것 && 내것.size > 0 && <겹치는종목칸 보유={보유} 내것={내것} 큰것만={!!data.keep} />}
             <공시안내 />
           </aside>
         )}
@@ -168,7 +168,7 @@ function 좁은요약({ data, 원화 }: { data: 대가상세; 원화: string }) 
         <span className="ml-auto text-2xs text-text-muted tabular-nums">{증감글(data)}</span>
       </div>
       <p className="text-2xs text-text-muted break-keep">
-        {data.count ?? 0}종목 · {분기이름(data.period)} · {짧은날(data.filed)} 공시{data.amended && " · 고친 공시까지 반영"}
+        {종목수글(data.count)} · {분기이름(data.period)} · {짧은날(data.filed)} 공시{data.amended && " · 고친 공시까지 반영"}
       </p>
       {data.returns && <수익률한줄 r={data.returns} 풀이 />}
     </Card>
@@ -180,7 +180,7 @@ function 넓은요약({ data, 원화 }: { data: 대가상세; 원화: string }) 
   return (
     <Card className="grid grid-cols-4 gap-3">
       <요약칸 이름="주식 평가액" 값={fmtUSD(data.total)} 덧={[원화, 증감글(data)].filter(Boolean)} />
-      <요약칸 이름="종목 수" 값={`${data.count ?? 0}개`} />
+      <요약칸 이름="종목 수" 값={`${(data.count ?? 0).toLocaleString("ko-KR")}개`} />
       <요약칸 이름="기준" 값={분기이름(data.period)} 덧={[`${분기이름(data.prev_period) || "앞 분기"}와 견줌`]} />
       <요약칸 이름="공시" 값={짧은날(data.filed)} 덧={[data.amended ? "고친 공시까지 반영" : 날짜글(data.filed).slice(0, 5)]} />
     </Card>

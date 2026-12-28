@@ -24,8 +24,9 @@ from .tickers import _미국표, 이름열쇠, 티커풀기
 
 log = logging.getLogger(__name__)
 
-#: 화면에 보내는 종목 수의 상한 — 브리지워터(974)·국민연금(553)도 다 보낸다. 예전엔 위 300개만 보내, 카드(전체로
-#  센 신규·추가·축소)와 상세 탭의 숫자가 달랐다(국민연금 카드 '추가 282' · 상세 탭 '늘린 148')
+#: 화면에 보내는 종목 수의 상한 — 저장한 것은 다 보낸다(피셔 1,054 · 브리지워터 974 · 국민연금 553). 예전엔 위 300개만
+#  보내, 카드(전체로 센 신규·추가·축소)와 상세 탭의 숫자가 달랐다(국민연금 카드 '추가 282' · 상세 탭 '늘린 148').
+#  큰 것만 남기는 곳(people 의 keep)은 카드도 상세도 남긴 종목으로 센다
 보낼종목수 = 3000
 보낼매도수 = 3000
 #: 분기별 흐름에 그리는 종목 수(지금 비중 큰 것부터)
@@ -123,12 +124,17 @@ _본분류: dict = {"판": 0, "값": {}}
 
 def _분류판(분류: dict) -> int:
     """업종 분류의 판 — 나스닥 목록은 자주 새로 받지만 업종은 거의 그대로다. 새 dict 라도 내용이 같으면 판을 올리지
-    않는다(판이 오르면 스물일곱 명의 상세를 다 다시 짓는다)"""
+    않는다(판이 오르면 모두의 상세를 다 다시 짓는다)"""
     if 분류 is not _본분류["값"]:
         if 분류 != _본분류["값"]:
             _본분류["판"] += 1
         _본분류["값"] = 분류
     return _본분류["판"]
+
+
+def _큰것만(v: dict) -> dict:
+    """{"keep": 500} — 공시의 종목이 너무 많아 평가액이 큰 것만 남긴 곳(people 의 keep). 다 남았으면 빈 것"""
+    return {"keep": v["keep"]} if v.get("keep") and v["count"] > len(v.get("holdings") or ()) else {}
 
 
 def _요약(대가: dict, v: "dict | None", 기준: str, 미국: dict) -> dict:
@@ -139,7 +145,7 @@ def _요약(대가: dict, v: "dict | None", 기준: str, 미국: dict) -> dict:
     세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce")}
     out.update({
         "period": v["period"], "filed": v["filed"], "prev_period": v.get("prev_period"),
-        "total": v["total"], "count": v["count"], "stale": v["period"] < 기준,
+        "total": v["total"], "count": v["count"], **_큰것만(v), "stale": v["period"] < 기준,
         "new": 세기["new"], "add": 세기["add"], "reduce": 세기["reduce"], "sold": len(v.get("sold") or []),
         "top": [_짧게(_붙이기(h, 미국)) for h in 보유[:5]],
         "returns": _수익률보기(대가["id"], v),
@@ -187,7 +193,8 @@ def 보낼목록() -> 눌린글:
 
 
 def 보낼상세(대가id: str) -> "눌린글 | None":
-    """대가 한 명의 보유 종목 전부(평가액 큰 것부터) · 다 판 종목 · 거르기 탭의 수(counts — 전부로 센다). 모르는 id 면 None"""
+    """대가 한 명의 보유 종목(평가액 큰 것부터) · 다 판 종목 · 거르기 탭의 수(counts) · 남기지 않은 작은 종목들(rest).
+    모르는 id 면 None"""
     대가 = _대가.get(대가id)
     if not 대가:
         return None
@@ -203,21 +210,27 @@ def 보낼상세(대가id: str) -> "눌린글 | None":
                  lambda: _상세값(대가, v, 미국, 기준, 분류))
 
 
+def _나머지(v: dict, 보낸: list[dict]) -> dict:
+    """공시에는 있지만 보내지 않은 작은 종목들 — 수천 종목인 곳은 큰 것만 남긴다(people 의 keep). 다 보냈으면 0"""
+    수 = v["count"] - len(보낸)
+    if 수 <= 0:
+        return {"count": 0, "value": 0, "weight": 0}
+    return {"count": 수, "value": max(0, round(v["total"] - sum(h["value"] for h in 보낸))),
+            "weight": round(max(0.0, 100 - sum(h.get("weight") or 0 for h in 보낸)), 4)}
+
+
 def _상세값(대가: dict, v: dict, 미국: dict, 기준: str, 분류: dict) -> dict:
     보유, 판것 = v.get("holdings") or [], v.get("sold") or []
     보낼 = [_붙이기(h, 미국) for h in 보유[:보낼종목수]]
-    나머지 = 보유[보낼종목수:]
     세기 = {k: sum(1 for h in 보유 if h.get("change") == k) for k in ("new", "add", "reduce", "same")}
     return {
         **_메타(대가), "loaded": True, "refreshing": False,
         "filer": v.get("filer"), "cik": v.get("cik"),
         "period": v["period"], "filed": v["filed"], "amended": v.get("amended", False),
         "prev_period": v.get("prev_period"), "prev_total": v.get("prev_total"),
-        "total": v["total"], "count": v["count"], "stale": v["period"] < 기준, "basis_period": 기준,
+        "total": v["total"], "count": v["count"], **_큰것만(v), "stale": v["period"] < 기준, "basis_period": 기준,
         "holdings": [_보낼줄(x) for x in 보낼],
-        # 예전 화면(배포가 엇갈린 몇 분)이 읽는 칸 — 이제 다 보내 늘 0 이다
-        "rest": {"count": len(나머지), "value": sum(h["value"] for h in 나머지),
-                 "weight": round(sum(h.get("weight") or 0 for h in 나머지), 4)},
+        "rest": _나머지(v, 보유[:보낼종목수]),
         "sold": [_보낼줄(_붙이기(h, 미국)) for h in 판것[:보낼매도수]],
         "sold_count": len(판것),
         "counts": {"all": len(보유), **세기, "sold": len(판것)},

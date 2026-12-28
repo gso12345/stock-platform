@@ -2,7 +2,7 @@
  * 투자 대가 › 비교 — 두 사람이 함께 가진 종목과 겹치는 비중(종목마다 작은 쪽 비중의 합).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -95,6 +95,20 @@ describe("비교 탭", () => {
     expect(screen.getByText("함께 가진 종목이 없어요")).toBeInTheDocument();
     expect(screen.getByText("0%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "보러 가기" })).toHaveAttribute("href", "/gurus/burry");
+  });
+
+  it("큰 종목만 보내는 사람이 끼면 밝힌다 — '애크먼만 가진 종목' 도 저쪽이 작게는 가졌을 수 있다", async () => {
+    그리기("ackman", 상세("griffin", "켄 그리핀", 버핏, { count: 5600, keep: 500 }));
+    expect(await screen.findByText("켄 그리핀의 평가액 상위 500종목만 견줬어요")).toBeInTheDocument();
+    cleanup();
+    가짜.detail.mockResolvedValue(상세("ackman", "짐 사이먼스", 애크먼, { count: 3151, keep: 500 }));
+    그리기("ackman", 상세("griffin", "켄 그리핀", 버핏, { count: 5600, keep: 500 }));
+    expect(await screen.findByText("켄 그리핀 · 짐 사이먼스의 평가액 상위 500종목만 견줬어요")).toBeInTheDocument();
+    cleanup();
+    가짜.detail.mockResolvedValue(상세("ackman", "빌 애크먼", 애크먼));
+    그리기("ackman");
+    expect(await screen.findByText("16.0%")).toBeInTheDocument();
+    expect(screen.queryByText(/종목만 견줬어요/)).toBeNull();
   });
 
   it("모르는 사람을 적은 주소면 첫 사람과 · 그 사람을 못 받으면 다시", async () => {

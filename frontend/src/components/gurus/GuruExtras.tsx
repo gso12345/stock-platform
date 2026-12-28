@@ -13,7 +13,7 @@ import { useAuthStore } from "@/store/authStore";
 import { use보유목록 } from "@/hooks/usePortfolioItems";
 import { fmtUSD } from "@/utils/formatters";
 import { 기호꼴, 종목주소 } from "@/utils/stockPath";
-import { 분기막대, 분기짧게, 비중글, 날짜글, use사고판색 } from "./GuruCommon";
+import { 분기막대, 분기짧게, 비중글, 날짜글, 종목수글, use사고판색 } from "./GuruCommon";
 
 /** 내가 팔로우한 대가 id 들의 이름표 — 목록 카드의 종 표시와 한 사람 화면의 단추가 함께 쓴다 */
 export const 팔로우열쇠 = ["guru-follows"] as const;
@@ -142,8 +142,8 @@ function 목록달러(v: number): string {
 
 /** 비중 — 종목별(평가액 큰 일곱 + 기타) · 업종별. 내 자산 '비중' 과 같은 원그래프(비중원그래프).
  *  사용자: "대가 포트폴리오도 … 원그래프가 없어서 보기 불편한거 같아 — 다른 메뉴와 통일된 그래프로".
- *  종목별의 기타에는 화면에 다 보내지 않은 나머지 종목(rest)까지 든다. 업종의 '기타'(분류 없음)는 회색 기타 조각으로 —
- *  계열 색을 받은 '기타' 조각이 회색 '기타' 와 따로 있으면 무엇이 무엇인지 헷갈린다 */
+ *  기타에는 화면에 보내지 않은 작은 종목들(rest — 3천 종목이 넘는 곳만 있다)까지 든다. 업종의 '기타'(분류 없음)는 회색 기타
+ *  조각으로 — 계열 색을 받은 '기타' 조각이 회색 '기타' 와 따로 있으면 무엇이 무엇인지 헷갈린다 */
 export function 대가비중칸({ 보유, 나머지, sectors, total }: {
   보유: 대가종목[];
   나머지?: { count: number; value: number } | null;
@@ -151,7 +151,8 @@ export function 대가비중칸({ 보유, 나머지, sectors, total }: {
   total: number;
 }) {
   const 업종들 = (sectors ?? []).filter((s) => s.name !== "기타");
-  const 분류없음 = (sectors ?? []).find((s) => s.name === "기타");
+  const 분류없음 = (((sectors ?? []).find((s) => s.name === "기타")?.weight ?? 0) / 100) * total;
+  const 작은것 = 나머지 && 나머지.value > 0 ? 나머지.value : 0;
   const 보기들: 비중보기[] = [
     {
       id: "holdings",
@@ -161,7 +162,7 @@ export function 대가비중칸({ 보유, 나머지, sectors, total }: {
       조각들: 보유.map((h, i) => ({
         id: `${i}`, name: h.display, value: h.value, 덧: h.symbol, 주소: 종목주소(h.market, h.symbol),
       })),
-      남은것: 나머지 && 나머지.value > 0 ? { value: 나머지.value, 개수: 나머지.count } : null,
+      남은것: 작은것 > 0 ? { value: 작은것, 개수: 나머지?.count } : null,
     },
   ];
   if (업종들.length && total > 0) {
@@ -171,10 +172,11 @@ export function 대가비중칸({ 보유, 나머지, sectors, total }: {
       목록최대: 12,
       값글: 목록달러,
       조각들: 업종들.map((s) => ({ name: s.name, value: (s.weight / 100) * total })),
-      남은것: 분류없음 ? { value: (분류없음.weight / 100) * total, 이름: "기타(분류 없음)" } : null,
+      남은것: 분류없음 + 작은것 > 0
+        ? { value: 분류없음 + 작은것, 이름: `기타(${작은것 > 0 ? "작은 종목·" : ""}분류 없음)` } : null,
       아래: (
         <p className="text-2xs text-text-dim break-keep">
-          업종은 나스닥 분류예요. ETF 는 따로 모았고, 분류가 없는 종목은 기타예요.
+          업종은 나스닥 분류예요. ETF 는 따로 모았고, {작은것 > 0 && "작은 종목과 "}분류가 없는 종목은 기타예요.
         </p>
       ),
     });
@@ -220,7 +222,7 @@ export function 분기흐름칸({ flow }: { flow: 분기흐름 }) {
       <div>
         <h3 className="text-xs font-semibold text-text-secondary mb-2">분기별 주식 평가액</h3>
         <분기막대 이름="분기별 주식 평가액" periods={flow.periods} 값들={flow.totals} 글={짧은달러}
-                풀이={(t, i) => `${fmtUSD(t)} · ${flow.counts[i] ?? 0}종목`} />
+                풀이={(t, i) => `${fmtUSD(t)} · ${종목수글(flow.counts[i])}`} />
       </div>
       <div>
         <h3 className="text-xs font-semibold text-text-secondary mb-2">지금 상위 종목의 분기별 비중</h3>
@@ -285,8 +287,9 @@ export function use내해외보유(): Set<string> | null {
   }, [isLoggedIn, data]);
 }
 
-/** 내 자산과 겹치는 종목 — 이 대가도 가진 내 종목(대가의 비중 큰 순). 겹치는 게 없으면 한 줄로 */
-export function 겹치는종목칸({ 보유, 내것 }: { 보유: 대가종목[]; 내것: Set<string> }) {
+/** 내 자산과 겹치는 종목 — 이 대가도 가진 내 종목(대가의 비중 큰 순). 겹치는 게 없으면 한 줄로.
+ *  큰것만 — 서버가 큰 종목만 보낸 사람. 보이지 않는 작은 종목은 가졌는지 모른다 */
+export function 겹치는종목칸({ 보유, 내것, 큰것만 = false }: { 보유: 대가종목[]; 내것: Set<string>; 큰것만?: boolean }) {
   const 겹침 = 보유.filter((h) => h.symbol && 내것.has(기호꼴(h.symbol)));
   return (
     <Card className="flex flex-col gap-2">
@@ -295,7 +298,9 @@ export function 겹치는종목칸({ 보유, 내것 }: { 보유: 대가종목[];
         <span className="text-2xs text-text-dim">{겹침.length}종목</span>
       </div>
       {겹침.length === 0 ? (
-        <p className="text-xs text-text-dim break-keep">내 자산의 해외 종목 중 이 대가도 가진 종목이 없어요.</p>
+        <p className="text-xs text-text-dim break-keep">
+          내 자산의 해외 종목 중 이 대가{큰것만 ? "가 크게" : "도"} 가진 종목이 없어요.
+        </p>
       ) : (
         <ul className="flex flex-wrap gap-1.5">
           {겹침.slice(0, 12).map((h, i) => {

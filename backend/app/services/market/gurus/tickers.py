@@ -5,6 +5,7 @@ import io
 import re
 import time
 import zipfile
+from collections.abc import Callable
 from datetime import date
 
 import httpx
@@ -202,6 +203,30 @@ def 이어진이름(ㄱ: str, ㄴ: str) -> bool:
     짧, 긴 = sorted((이름낱말(ㄱ), 이름낱말(ㄴ)), key=len)
     붙 = "".join(짧)
     return len(붙) >= 4 and (붙 == "".join(긴) or 긴[:len(짧)] == 짧)
+
+
+def 이어진이름_찾기(이름들: list[str]) -> Callable[[str], set[int]]:
+    """이름 여럿 가운데 이어진이름 인 것들의 자리를 바로 찾아 주는 함수를 만든다. 하나하나 견주면 시타델은 신규 7백 ×
+    다 판 것 7백 번이라 2초가 걸렸다 — 낱말을 붙인 글과 앞 낱말들로 찾는다"""
+    붙인글: dict[str, set[int]] = {}
+    낱말들: dict[tuple, set[int]] = {}
+    앞낱말들: dict[tuple, set[int]] = {}        # 그 이름보다 짧은 앞부분들
+    for i, 이름 in enumerate(이름들):
+        말 = tuple(이름낱말(이름))
+        붙인글.setdefault("".join(말), set()).add(i)
+        낱말들.setdefault(말, set()).add(i)
+        for n in range(1, len(말)):
+            앞낱말들.setdefault(말[:n], set()).add(i)
+
+    def 찾기(이름: str) -> set[int]:
+        말 = tuple(이름낱말(이름))
+        붙 = "".join(말)
+        답 = 붙인글.get(붙, set()) | 앞낱말들.get(말, set()) if len(붙) >= 4 else set()
+        for n in range(1, len(말)):
+            if len("".join(말[:n])) >= 4:
+                답 |= 낱말들.get(말[:n], set())
+        return 답
+    return 찾기
 
 
 def 어울리는이름(ㄱ: str, ㄴ: str) -> bool:

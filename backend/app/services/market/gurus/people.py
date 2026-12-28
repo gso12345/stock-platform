@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 #: 대가 목록 — 사람마다 공시를 내는 회사(CIK). 순서가 화면 순서다.
-#: 고르는 기준: 국내 투자자가 많이 찾는 이름 + 지금도 13F 를 내는 곳(마지막 공시를 SEC 에서 확인했다).
+#: 고르는 기준: 국내 투자자가 많이 찾는 이름, 오래 잘 번 기록, 굴리는 돈의 크기 + 지금도 13F 를 내는 곳(최근 아홉 분기를
+#: 빠짐없이 냈는지 SEC 에서 확인했다).
+#:   · 이름은 그 회사를 이끌거나 세운 사람이다. 회사 전체의 공시라, 그 사람이 직접 고른 종목만 있는 것이 아니다. 물러났거나
+#:     세상을 떠난 사람(달리오 · 사이먼스 · 쇼)은 firm 에 '세운 회사' 라고 적는다
+#:   · keep — 이만큼만 남긴다. 컴퓨터나 여러 팀이 3천 종목 넘게 굴리는 네 곳은 평가액이 큰 것만(splits.견주기 의 최대).
+#:     네 곳이 만 종목을 넘어, 다 담으면 나머지 서른아홉 명을 모두 더한 것보다 많다. 합계와 비중은 공시 전부로 센다
 #:   · 애크먼은 2026년 2분기부터 퍼싱 스퀘어 Inc.(2026053)가 낸다 — 예전 운용사(1336528)는 '다른 곳이 낸다'(13F-NT).
 #:     그 앞 분기는 예전 운용사의 공시를 읽는다(before: (예전 번호, 그 번호로 낸 마지막 분기)). 새 회사도 그 전부터 공시를
 #:     냈지만 한 종목뿐이라, 분기별 흐름에서 네 분기 동안 '1종목' 이었다가 갑자기 열다섯 종목이 됐다
 #:   · 오크트리(하워드 막스)는 2026년 3분기부터 13F-NT(브룩필드가 함께 낸다) — 오래된 것만 남아 뺐다
-#:   · 그린라이트(아인혼)는 2023년 말 뒤로 13F 가 없어 뺐다
+#:   · 아인혼(그린라이트)은 DME 캐피털 매니지먼트(1489933)로 낸다 — 그린라이트의 번호만 보고 13F 를 그만 낸 줄 알았다
 #:   · 사이언(마이클 버리)은 2025년 3분기가 마지막이다 — 많이 찾는 이름이라 남기고 '공시 멈춤' 을 단다
 대가들: tuple[dict, ...] = (
     {"id": "buffett", "cik": 1067983, "name": "워런 버핏", "en": "Warren Buffett",
@@ -18,6 +23,10 @@ from __future__ import annotations
      "firm": "국민연금공단 (미국 주식)", "style": "연기금"},
     {"id": "wood", "cik": 1697748, "name": "캐시 우드", "en": "Cathie Wood",
      "firm": "ARK 인베스트", "style": "혁신 성장주"},
+    {"id": "griffin", "cik": 1423053, "name": "켄 그리핀", "en": "Ken Griffin",
+     "firm": "시타델", "style": "멀티 전략", "keep": 500},
+    {"id": "simons", "cik": 1037389, "name": "짐 사이먼스", "en": "Jim Simons",
+     "firm": "르네상스 테크놀로지스 (사이먼스가 세운 회사)", "style": "퀀트", "keep": 500},
     {"id": "burry", "cik": 1649339, "name": "마이클 버리", "en": "Michael Burry",
      "firm": "사이언 애셋 매니지먼트", "style": "역발상"},
     {"id": "dalio", "cik": 1350694, "name": "레이 달리오", "en": "Ray Dalio",
@@ -26,24 +35,44 @@ from __future__ import annotations
      "firm": "소로스 펀드 매니지먼트", "style": "거시경제"},
     {"id": "druckenmiller", "cik": 1536411, "name": "스탠리 드러켄밀러", "en": "Stanley Druckenmiller",
      "firm": "듀케인 패밀리 오피스", "style": "거시경제·성장주"},
+    {"id": "son", "cik": 1065521, "name": "손정의", "en": "Masayoshi Son",
+     "firm": "소프트뱅크 그룹", "style": "AI·기술 집중"},
+    {"id": "duan", "cik": 1759760, "name": "돤융핑", "en": "Duan Yongping",
+     "firm": "H&H 인터내셔널 인베스트먼트", "style": "가치투자·집중"},
     {"id": "tepper", "cik": 1656456, "name": "데이비드 테퍼", "en": "David Tepper",
      "firm": "아팔루사 매니지먼트", "style": "역발상"},
+    {"id": "jones", "cik": 923093, "name": "폴 튜더 존스", "en": "Paul Tudor Jones",
+     "firm": "튜더 인베스트먼트", "style": "거시경제"},
+    {"id": "fisher", "cik": 850529, "name": "켄 피셔", "en": "Ken Fisher",
+     "firm": "피셔 인베스트먼트", "style": "대형주 분산"},
     {"id": "klarman", "cik": 1061768, "name": "세스 클라먼", "en": "Seth Klarman",
      "firm": "바우포스트 그룹", "style": "가치투자"},
     {"id": "lilu", "cik": 1709323, "name": "리루", "en": "Li Lu",
      "firm": "히말라야 캐피털", "style": "가치투자"},
     {"id": "icahn", "cik": 921669, "name": "칼 아이칸", "en": "Carl Icahn",
      "firm": "아이칸 엔터프라이즈", "style": "행동주의"},
+    {"id": "singer", "cik": 1791786, "name": "폴 싱어", "en": "Paul Singer",
+     "firm": "엘리엇 인베스트먼트", "style": "행동주의"},
     {"id": "gates", "cik": 1166559, "name": "빌 게이츠", "en": "Bill Gates",
      "firm": "게이츠 재단 신탁", "style": "장기 보유"},
+    {"id": "shaw", "cik": 1009207, "name": "데이비드 쇼", "en": "David Shaw",
+     "firm": "D.E. 쇼 (쇼가 세운 회사)", "style": "퀀트·멀티 전략", "keep": 500},
+    {"id": "englander", "cik": 1273087, "name": "이즈리얼 잉글랜더", "en": "Israel Englander",
+     "firm": "밀레니엄 매니지먼트", "style": "멀티 전략", "keep": 500},
     {"id": "smith", "cik": 1569205, "name": "테리 스미스", "en": "Terry Smith",
      "firm": "펀드스미스", "style": "우량주 장기 보유"},
     {"id": "pabrai", "cik": 1549575, "name": "모니시 파브라이", "en": "Mohnish Pabrai",
      "firm": "달랄 스트리트", "style": "가치투자·집중"},
     {"id": "coleman", "cik": 1167483, "name": "체이스 콜먼", "en": "Chase Coleman",
      "firm": "타이거 글로벌", "style": "기술 성장주"},
+    {"id": "sundheim", "cik": 1747057, "name": "대니얼 선드하임", "en": "Daniel Sundheim",
+     "firm": "D1 캐피털 파트너스", "style": "성장주 집중"},
+    {"id": "baron", "cik": 1017918, "name": "론 배런", "en": "Ron Baron",
+     "firm": "배런 캐피털", "style": "성장주 장기 보유"},
     {"id": "loeb", "cik": 1040273, "name": "대니얼 로브", "en": "Daniel Loeb",
      "firm": "서드 포인트", "style": "행동주의"},
+    {"id": "einhorn", "cik": 1489933, "name": "데이비드 아인혼", "en": "David Einhorn",
+     "firm": "그린라이트 캐피털", "style": "가치투자"},
     {"id": "peltz", "cik": 1345471, "name": "넬슨 펠츠", "en": "Nelson Peltz",
      "firm": "트라이언 펀드 매니지먼트", "style": "행동주의"},
     {"id": "gayner", "cik": 1096343, "name": "토머스 게이너", "en": "Thomas Gayner",
@@ -52,14 +81,20 @@ from __future__ import annotations
      "firm": "페어팩스 파이낸셜", "style": "가치투자"},
     {"id": "akre", "cik": 1112520, "name": "척 에이크리", "en": "Chuck Akre",
      "firm": "에이크리 캐피털 (에이크리가 세운 회사)", "style": "복리 성장주"},
-    # 2026-12 더한 여섯 — 점검의 '대가 추가'. 예로 든 하워드 막스·데이비드 아인혼은 위처럼 13F 를 더 내지 않아,
-    # 지금도 분기마다 내는 곳(2026년 3분기 13F-HR 을 SEC 에서 확인)으로 골랐다
     {"id": "greenblatt", "cik": 1510387, "name": "조엘 그린블라트", "en": "Joel Greenblatt",
      "firm": "고담 애셋 매니지먼트", "style": "마법공식·가치투자"},
     {"id": "hohn", "cik": 1647251, "name": "크리스토퍼 혼", "en": "Christopher Hohn",
      "firm": "TCI 펀드 매니지먼트", "style": "행동주의·집중"},
     {"id": "laffont", "cik": 1135730, "name": "필립 라퐁", "en": "Philippe Laffont",
      "firm": "코투 매니지먼트", "style": "기술 성장주"},
+    {"id": "halvorsen", "cik": 1103804, "name": "안드레아스 할보르센", "en": "Andreas Halvorsen",
+     "firm": "바이킹 글로벌", "style": "롱숏"},
+    {"id": "nygren", "cik": 813917, "name": "빌 나이그렌", "en": "Bill Nygren",
+     "firm": "해리스 어소시에이츠 (오크마크 펀드)", "style": "가치투자"},
+    {"id": "baker", "cik": 1777813, "name": "개빈 베이커", "en": "Gavin Baker",
+     "firm": "아트레이데스 매니지먼트", "style": "기술 성장주"},
+    {"id": "gerstner", "cik": 1541617, "name": "브래드 거스트너", "en": "Brad Gerstner",
+     "firm": "알티미터 캐피털", "style": "기술 성장주"},
     {"id": "miller", "cik": 1135778, "name": "빌 밀러", "en": "Bill Miller",
      "firm": "밀러 밸류 파트너스", "style": "역발상 가치투자"},
     {"id": "cohen", "cik": 1603466, "name": "스티브 코헨", "en": "Steve Cohen",

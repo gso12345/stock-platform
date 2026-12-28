@@ -8,7 +8,7 @@
  * 고른 탭·정렬은 주소에 남는다(?tab= · ?sort=) — 종목이나 대가를 보고 뒤로 와도 그대로다.
  * 사고판 말은 어디서나 신규·추가·축소·매도 — 예전엔 카드는 '신규·추가', 탭은 '새로 산·늘린', 줄은 '다 팜' 이었다.
  *
- * 서버가 뒤에서(스케줄러) SEC 공시를 받는다(스무 명 남짓, 30초쯤). 받는 동안은 받은 사람부터 보여 주고
+ * 서버가 뒤에서(스케줄러) SEC 공시를 받는다(모두 처음 받을 때는 몇 분). 받는 동안은 받은 사람부터 보여 주고
  * 몇 초마다 다시 묻는다.
  */
 import { useEffect, useMemo, useRef } from "react";
@@ -19,7 +19,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { gurusApi, type 다음공시, type 대가목록, type 대가요약 } from "@/api/gurus";
 import { Badge, INPUT_CLASS, RowSkeleton, UnderlineTabs, cn, 못불러옴 } from "@/components/ui";
 import { 화면들 } from "@/routes/pages";
-import { 공시안내, 분기이름, 비중글, 날짜글, 사고판수, use사고판색, 받지못함 } from "@/components/gurus/GuruCommon";
+import {
+  공시안내, 분기이름, 비중글, 날짜글, 사고판수, 종목수글, use사고판색, 받지못함,
+} from "@/components/gurus/GuruCommon";
 import { 수익률한줄, 원화어림글, use팔로우 } from "@/components/gurus/GuruExtras";
 import 많이고른종목 from "@/components/gurus/GuruPicks";
 import 내종목 from "@/components/gurus/GuruMine";
@@ -208,7 +210,7 @@ function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean;
           <div className="flex items-baseline gap-1.5 flex-wrap">
             <span className="text-base font-bold text-text-primary tabular-nums">{fmtUSD(g.total)}</span>
             {원화어림글(g.total, 환율) && <span className="text-2xs text-text-dim">{원화어림글(g.total, 환율)}</span>}
-            <span className="text-2xs text-text-muted">{g.count}종목 · {분기이름(g.period)}</span>
+            <span className="text-2xs text-text-muted">{종목수글(g.count)} · {분기이름(g.period)}</span>
           </div>
           <상위비중 g={g} 산색={산색} />
           {g.stale ? (
@@ -216,7 +218,8 @@ function 대가카드({ g, 알림, 환율 }: { g: 대가요약; 알림: boolean;
               {분기이름(g.period)} 뒤로 공시가 없어요 · {날짜글(g.filed)} 공시
             </p>
           ) : (
-            <사고판수 앞말="이번 분기" 신규={g.new} 추가={g.add} 축소={g.reduce} 매도={g.sold} />
+            /* 3천 종목이 넘는 곳은 큰 종목만 센 수다 — '5,600종목' 옆의 '신규 82' 가 전부로 읽히지 않게 */
+            <사고판수 앞말={g.keep ? `상위 ${g.keep}종목` : "이번 분기"} 신규={g.new} 추가={g.add} 축소={g.reduce} 매도={g.sold} />
           )}
           {g.returns && <수익률한줄 r={g.returns} />}
         </>

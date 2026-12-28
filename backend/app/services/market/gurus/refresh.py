@@ -12,7 +12,7 @@ from . import store
 from .filings import 대가의_공시들, 분기자료, 최근기간
 from .people import _대가, 대가들
 from .split_evidence import _분할증거_새로
-from .splits import 견주기, 번호_다시잇기, 분할맞추기
+from .splits import 견주기, 번호_다시잇기, 분할맞추기, 큰것부터
 from .store import _db_쓰기, _db_읽기, _상태, _자물쇠, _판, _흐름
 from .tickers import _미국표, 티커_다시보기, 티커채우기
 
@@ -40,31 +40,33 @@ log = logging.getLogger(__name__)
 def 한사람받기(대가: dict, 전값: "dict | None" = None, 흐름: "dict | None" = None) -> dict:
     """대가 한 명의 최근 두 분기를 받아 견준다. 공시가 그대로면 전값을 그대로(확인한 때만 고쳐) 돌려준다.
     흐름(분기별 비중 기록 {"periods": {분기: …}})을 주면 최근 흐름분기수 만큼 채운다 — 없는 분기만 받는다"""
-    cik = 대가["cik"]
+    cik, 최대 = 대가["cik"], 대가.get("keep")
     회사, 공시들 = 대가의_공시들(대가)
     기간들 = 최근기간(공시들)
     if not 기간들:
         raise ValueError("13F 공시 없음")
     필요 = sorted(f["acc"] for f in 공시들 if f["period"] in 기간들)
     지금때 = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    if 전값 and 전값.get("source") == 필요 and 전값.get("v") == 자료판:
+    if 전값 and 전값.get("source") == 필요 and 전값.get("v") == 자료판 and 전값.get("keep") == 최대:
         if 흐름 is not None:
-            _흐름채우기(cik, 공시들, 흐름, {})
+            _흐름채우기(cik, 공시들, 흐름, {}, 최대, {h["cusip"] for h in 전값.get("holdings") or ()})
         return {**전값, "checked_at": 지금때}
     지금 = 분기자료(cik, 기간들[0], 공시들)
     if 지금 is None:
         raise ValueError("13F 공시 없음")
     전 = 분기자료(cik, 기간들[1], 공시들) if len(기간들) > 1 else None
+    전부 = 지금["holdings"].values()
+    보유, 판것 = 견주기(지금["holdings"], 전["holdings"] if 전 else None, 최대)
     if 흐름 is not None:
-        _흐름채우기(cik, 공시들, 흐름, {x["period"]: x for x in (지금, 전) if x})
-    보유, 판것 = 견주기(지금["holdings"], 전["holdings"] if 전 else None)
+        _흐름채우기(cik, 공시들, 흐름, {x["period"]: x for x in (지금, 전) if x}, 최대, {h["cusip"] for h in 보유})
     return {
         "id": 대가["id"], "cik": cik, "filer": 회사,
         "period": 지금["period"], "filed": 지금["filed"], "accession": 지금["accession"],
         "amended": 지금["amended"], "last_filed": 지금["last_filed"],
         "prev_period": 전["period"] if 전 else None,
         "prev_total": sum(h["value"] for h in 전["holdings"].values()) if 전 else None,
-        "total": sum(h["value"] for h in 보유), "count": len(보유),
+        # 합계와 종목 수는 공시 전부로 — 큰 것만 남기는 곳(keep)도
+        "total": sum(h["value"] for h in 전부), "count": len(전부), **({"keep": 최대} if 최대 else {}),
         "holdings": [_줄이기(h) for h in 보유],
         "sold": [_줄이기(h) for h in 판것],
         "options": 지금["options"], "bonds": 지금["bonds"],
@@ -72,41 +74,57 @@ def 한사람받기(대가: dict, 전값: "dict | None" = None, 흐름: "dict | 
     }
 
 
-def _흐름줄(x: dict, 출처: list[str]) -> dict:
-    """분기자료 → 분기별 흐름에 남길 한 분기 — 평가액 합·종목 수·비중 큰 흐름종목수 개의 비중(%)·나머지 종목의 번호"""
-    줄들 = sorted(x["holdings"].values(), key=lambda h: -h["value"])
+def _흐름줄(x: dict, 출처: list[str], 최대: "int | None" = None, 더남길: "set[str] | frozenset" = frozenset()) -> dict:
+    """분기자료 → 분기별 흐름에 남길 한 분기 — 평가액 합·종목 수·비중 큰 흐름종목수 개의 비중(%)·나머지 종목의 번호.
+    최대를 주면 평가액이 큰 최대 개와 더남길 것만 남긴다(합과 종목 수는 전부로)"""
+    줄들 = 큰것부터(x["holdings"])
     합 = sum(h["value"] for h in 줄들) or 0.0
-    out = {"filed": x["filed"], "total": round(합), "count": len(줄들), "src": 출처,
-           "w": {h["cusip"]: round(h["value"] / 합 * 100, 3) for h in 줄들[:흐름종목수]} if 합 > 0 else {}}
+    out = {"filed": x["filed"], "total": round(합), "count": len(줄들), "src": 출처}
+    if 최대:
+        out["keep"] = 최대
+        줄들 = [h for i, h in enumerate(줄들) if i < 최대 or h["cusip"] in 더남길]
+    out["w"] = {h["cusip"]: round(h["value"] / 합 * 100, 3) for h in 줄들[:흐름종목수]} if 합 > 0 else {}
     if len(줄들) > 흐름종목수:
         out["more"] = " ".join(h["cusip"] for h in 줄들[흐름종목수:])
     return out
 
 
+def _흐름의_큰것(한분기: dict, 최대: "int | None") -> set[str]:
+    """그 분기에 평가액이 큰 최대 개의 번호 — w 와 more 는 큰 것부터 적혀 있다"""
+    return set([*(한분기.get("w") or ()), *(한분기.get("more") or "").split()][:최대]) if 최대 else set()
+
+
 def 흐름_다있나(한분기: dict) -> bool:
-    """그 분기에 가진 종목의 번호가 다 있나 — 예전에는 비중 큰 것만 남겨 나머지는 가졌는지 모른다"""
-    return "more" in 한분기 or (한분기.get("count") or 0) <= 흐름종목수
+    """그 분기에 가진 종목의 번호가 다 있나 — 예전에는 비중 큰 것만 남겨 나머지는 가졌는지 모른다. 큰 것만 남기는 곳(keep)은
+    남기기로 한 것이 다 있다"""
+    return "more" in 한분기 or "keep" in 한분기 or (한분기.get("count") or 0) <= 흐름종목수
 
 
-def _흐름채우기(cik: int, 공시들: list[dict], 흐름: dict, 받은: dict) -> None:
+def _흐름채우기(cik: int, 공시들: list[dict], 흐름: dict, 받은: dict, 최대: "int | None" = None,
+            보유번호: "set[str] | frozenset" = frozenset()) -> None:
     """최근 흐름분기수 분기 중 흐름에 없는(또는 고친 공시가 붙어 출처가 바뀌었거나, 나머지 종목의 번호가 없는) 분기를
     채운다 — 받은({분기: 분기자료})은 다시 받지 않고 쓴다. 한 분기를 못 받아도 나머지는 채운다(다음에 다시 — 못 받은 분기는
-    "holes" 에 적어, 보유 인원 추이가 적게 센 수를 보이지 않게 한다)"""
+    "holes" 에 적어, 보유 인원 추이가 적게 센 수를 보이지 않게 한다).
+
+    큰 것만 남기는 곳(최대)은 분기마다 견주기 와 같은 것을 남긴다 — 그 분기나 바로 앞 분기에 최대 안에 든 종목. 그래서 오래된
+    분기부터 본다. 가장 새 분기는 지금 보유 줄의 번호(보유번호)와 똑같이 — 추이의 끝 막대가 보유 인원과 같아야 한다"""
     분기들 = 흐름.setdefault("periods", {})
     흐름["holes"] = []
-    for p in 최근기간(공시들, 흐름분기수):
+    기간들 = 최근기간(공시들, 흐름분기수)       # 새 분기부터
+    앞큰: set[str] = set()
+    for p in reversed(기간들):
         출처 = sorted(f["acc"] for f in 공시들 if f["period"] == p)
         있던 = 분기들.get(p) or {}
-        if 있던.get("src") == 출처 and 흐름_다있나(있던):
-            continue
-        try:
-            x = 받은.get(p) or 분기자료(cik, p, 공시들)
-        except Exception as e:
-            log.info("분기별 흐름 %s %s 받기 실패: %s", cik, p, type(e).__name__)
-            흐름["holes"].append(p)
-            continue
-        if x:
-            분기들[p] = _흐름줄(x, 출처)
+        if p in 받은 or not (있던.get("src") == 출처 and 있던.get("keep") == 최대 and 흐름_다있나(있던)):
+            try:
+                x = 받은.get(p) or 분기자료(cik, p, 공시들)
+            except Exception as e:
+                log.info("분기별 흐름 %s %s 받기 실패: %s", cik, p, type(e).__name__)
+                흐름["holes"].append(p)
+                x = None
+            if x:
+                있던 = 분기들[p] = _흐름줄(x, 출처, 최대, 보유번호 if p == 기간들[0] else 앞큰)
+        앞큰 = _흐름의_큰것(있던, 최대)
     for p in sorted(분기들)[:-흐름분기수]:
         del 분기들[p]
 
@@ -138,7 +156,7 @@ _못읽은때 = [float("-inf")]          # DB 를 마지막으로 못 읽은 때
 
 def 자료() -> dict[str, dict]:
     """받아 둔 대가들 — 처음 부를 때 DB 에서 한 번 읽는다. DB 에 못 닿았으면 빈 것을 주되 담아 두지 않고(읽었나 가 거짓),
-    읽기쉼 뒤에 다시 읽는다. 예전엔 빈 것을 담아 두어, 서버가 뜨는 순간 DB 가 한 번 비틀하면 스물일곱 명을 SEC 에서
+    읽기쉼 뒤에 다시 읽는다. 예전엔 빈 것을 담아 두어, 서버가 뜨는 순간 DB 가 한 번 비틀하면 모두를 SEC 에서
     처음부터 다시 받아 덮어썼다"""
     if store._자료 is None:
         with _자물쇠:
@@ -299,11 +317,13 @@ def 새로받기() -> dict:
 
     다 맞출 때까지 화면은 지난 값을 그대로 보인다 — 사본에서 맞추고 한꺼번에 바꿔 끼운다. 예전엔 받는 대로 끼워, 그 몇 분 동안
     번호가 바뀐 종목이 '신규' 와 '매도' 로 갈리고 이름만 비슷한 두 회사가 이어져 보였다. 한 사람을 받을 때마다 지어 둔 화면을
-    모두 버려 여는 것도 느렸다. 처음 받는 사람만 바로 보인다(빈 화면이 받는 대로 채워진다)"""
+    모두 버려 여는 것도 느렸다. 목록에 새로 넣은 사람들도 다 맞춘 뒤 한꺼번에 보인다. 아무도 없던 때(새로 설치했다)만 받는
+    대로 보인다(빈 화면이 채워진다)"""
     from app.services.fundamentals.sec_frames import 실패_까닭, 연락처로_막힘
     if not 읽었나():
         return dict(_상태)
     d = 자료()
+    빈데서 = not d
     새것, 새흐름 = dict(d), {}
     실패: list[str] = []
     사유 = ""
@@ -336,8 +356,14 @@ def 새로받기() -> dict:
             # 다 맞춘 뒤에 알린다(알릴것_보내기). 지난번에 못 알린 표시는 고친 공시가 와서 새로 견줘도 이어 간다
             새값["announce"] = 새값["period"]
         새것[gid] = 새값
-        if not 전값:                                             # 처음 받은 사람은 바로 보인다
+        if 빈데서:                                               # 받는 대로 보인다
             _바꿔끼우기(d, {gid: 새값}, {gid: 새흐름.pop(gid)} if gid in 새흐름 else {})
+        elif not 전값:
+            # 새로 넣은 사람 — 다 맞춘 뒤에 보인다. 그 전에 서버가 꺼져도 처음부터 다시 받지 않게 DB 에는 지금 적는다.
+            # 확인한 때는 비워 둔다: 다시 켜지면 아직 안 맞춘 것을 알고 마저 맞춘다(_오래된가)
+            if gid in 새흐름:
+                _db_쓰기("flow:" + gid, 새흐름[gid])
+            _db_쓰기("guru:" + gid, {**새값, "checked_at": None})
         elif 새값.get("holdings") is 전값.get("holdings"):        # 공시가 그대로 — 확인한 때만 고쳤다. 지어 둔 화면을 쓴다
             d[gid] = 새값
             _db_쓰기("guru:" + gid, 새값)

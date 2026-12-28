@@ -60,7 +60,7 @@ export interface 업종비중 {
   weight: number;
 }
 
-/** 탭마다 몇 종목인가 — 서버가 보유 전부로 센다(목록 카드의 신규·추가·축소·매도와 같은 수) */
+/** 탭마다 몇 종목인가 — 서버가 보낸 종목으로 센다(목록 카드의 신규·추가·축소·매도와 같은 수) */
 export interface 대가탭수 {
   all: number;
   new: number;
@@ -90,7 +90,11 @@ export interface 대가요약 {
   filed?: string;
   prev_period?: string | null;
   total?: number;
+  /** 공시에 적힌 종목 수 */
   count?: number;
+  /** 3천 종목 넘게 굴리는 곳(시타델 …)만 있다 — 이번이나 앞 분기에 평가액이 이 등수 안에 든 종목만 보내고 센다. 평가액(total)·
+   *  종목 수(count)·비중은 공시 전부로 센 것이다 */
+  keep?: number;
   /** 다 나왔어야 할 분기보다 오래된 공시뿐(공시를 멈춘 곳) */
   stale?: boolean;
   new?: number;
@@ -183,12 +187,15 @@ export interface 대가상세 {
   prev_period?: string | null;
   prev_total?: number | null;
   total?: number;
+  /** 공시에 적힌 종목 수 */
   count?: number;
+  /** 큰 것만 보내는 곳 — 대가요약의 keep 과 같다 */
+  keep?: number;
   stale?: boolean;
   basis_period?: string;
-  /** 보유 전부(평가액 큰 것부터) */
+  /** 보유 종목(평가액 큰 것부터) — keep 이 없으면 전부 */
   holdings?: 대가종목[];
-  /** 예전 서버가 보내지 않은 작은 종목들 — 지금은 늘 0(다 보낸다) */
+  /** 공시에는 있지만 보내지 않은 작은 종목들 — keep 이 없으면 0 */
   rest?: { count: number; value: number; weight: number };
   sold?: 대가종목[];
   sold_count?: number;
