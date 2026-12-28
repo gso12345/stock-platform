@@ -1,0 +1,109 @@
+name: 배포 뒤 확인 13(투자 대가 이름)
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/guru-1228c.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - run: |
+          set +e
+          (mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm i playwright-core@1.56.1 > /dev/null 2>&1) &
+          (sudo apt-get install -y -qq fonts-noto-cjk > /dev/null 2>&1) &
+          cat > /tmp/a.py <<'PY'
+          import base64, gzip, json, re, time, urllib.request, urllib.error
+          B = "https://stock-platform-ksmu.onrender.com"; H = {"User-Agent": "deploy-check"}
+          def 받기(길, 초=60):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(B + 길, headers={**H, "Accept-Encoding": "gzip"}), timeout=초) as a:
+                      b = a.read(); return a.status, (gzip.decompress(b) if a.headers.get("Content-Encoding") == "gzip" else b), time.time() - t, len(b)
+              except urllib.error.HTTPError as e: return e.code, b"", time.time() - t, 0
+              except Exception as e: return 0, b"", time.time() - t, 0
+          def 말(*a): print("@@", *a, flush=True)
+          def 피셔():
+              c, b, s, n = 받기("/api/v1/gurus/fisher")
+              if c != 200: return c, None
+              d = json.loads(b)
+              return c, ([(h["display"], h.get("symbol"), h.get("market"), h.get("change"), h.get("change_pct")) for h in d["holdings"] if "xxon" in h["display"] or h.get("symbol") == "XOM" or "엑슨" in h["display"]],
+                         [(h["display"], h.get("symbol")) for h in d["sold"] if "xxon" in h["display"] or h.get("symbol") == "XOM" or "엑슨" in h["display"]], d["counts"])
+          말("바뀌기 전 피셔", 피셔())
+          시작 = time.time(); 앞일 = None; 바뀐때 = None
+          while time.time() - 시작 < 900:
+              c, b, s, n = 받기("/health", 초=20)
+              if c == 200:
+                  일 = json.loads(b)["jobs"]["started"]
+                  if 앞일 is not None and 일 < 앞일: 바뀐때 = time.time(); 말("새 서버로 바뀜 —", round(바뀐때 - 시작), "s 뒤, 맡은 일", 앞일, "→", 일); break
+                  앞일 = 일
+              time.sleep(3)
+          if not 바뀐때: 말("서버가 바뀐 것을 못 봤다", 앞일); 바뀐때 = time.time()
+          앞 = None; 이어짐 = False; 앞건 = None; 번 = 0
+          while time.time() - 바뀐때 < 1500:                   # 새 법으로 다시 맞출 때까지
+              t = round(time.time() - 바뀐때); 번 += 1; c, 본 = 피셔()
+              if (c, 본) != 앞: 말(t, "s 피셔", c, 본); 앞 = (c, 본)
+              if 본 and len(본[0]) == 1 and 본[0][0][1] == "XOM" and 본[0][0][3] == "add" and not 본[1]: 이어짐 = True; break
+              if 번 % 4 == 0:
+                  c, b, s, n = 받기("/health", 초=30)
+                  if c == 200:
+                      일 = json.loads(b)["jobs"]
+                      if 일.get("skipped") != 앞건: 말(t, "s 뒤에서 하는 일", 일); 앞건 = 일.get("skipped")
+              time.sleep(12)
+          말("이어졌나", 이어짐)
+          time.sleep(70)
+          c, b, s, n = 받기("/api/v1/gurus"); 말("목록", c, round(s, 2), "s", n, "바이트"); j = json.loads(b)
+          상세 = {}; 문제 = []; 초 = []
+          for g in j["gurus"]:
+              if not g["loaded"]: 문제.append((g["id"], "없음")); continue
+              c, b, s, n = 받기("/api/v1/gurus/" + g["id"]); 초.append(round(s, 2)); time.sleep(1.15)
+              if c != 200: 문제.append((g["id"], c)); continue
+              d = 상세[g["id"]] = json.loads(b); k = d["counts"]
+              if any(g[x] != k[x] for x in ("new", "add", "reduce", "sold")): 문제.append((g["id"], "카드≠상세", [g[x] for x in ("new", "add", "reduce", "sold")], k))
+              if (g["count"], g["total"], g.get("keep")) != (d["count"], d["total"], d.get("keep")): 문제.append((g["id"], "합계 다름"))
+              if len(d["holdings"]) != k["all"] or d["rest"]["count"] + k["all"] != d["count"]: 문제.append((g["id"], "줄 수", len(d["holdings"]), k["all"], d["rest"], d["count"]))
+              비 = sum(h.get("weight") or 0 for h in d["holdings"]) + d["rest"]["weight"]; 업 = sum(x["weight"] for x in d["sectors"]) + d["rest"]["weight"]
+              if abs(비 - 100) > 0.2 or abs(업 - 100) > 0.6: 문제.append((g["id"], "비중 합", round(비, 2), round(업, 2)))
+              f = d["flow"] or {}
+              if len(f.get("periods") or ()) != 8 or (f.get("counts") or [None])[-1] != d["count"] or None in (f.get("totals") or [None]): 문제.append((g["id"], "흐름", f.get("periods"), f.get("counts")))
+          말("상세", len(상세), "명 · 어긋난 것", 문제, "· 답 초 가운데", sorted(초)[len(초) // 2], "가장 느린", sorted(초)[-2:])
+          볼 = ("WBD", "KVUE", "ROKU", "EA", "QRVO", "BAPRA", "CORZW", "DUKU", "VALWS", "IVV", "SPUU", "GSPY", "BRK-A")
+          본이름 = {}
+          for d in 상세.values():
+              for h in d["holdings"] + d["sold"]:
+                  if h.get("symbol") in 볼 or re.search("인디비어|ndivior|APOLLO GLOBAL|Apollo Global", h.get("display") or ""): 본이름.setdefault((h.get("symbol"), h.get("market")), set()).add(h.get("display"))
+          말("이름", {str(k): sorted(v) for k, v in sorted(본이름.items(), key=str)})
+          본종목 = ["XOM", "BRK-A", "BRK-B", "SUPN"] + list(dict.fromkeys(x["symbol"] for v in j["consensus"].values() for x in v if x.get("symbol")))[:36]; 안맞음 = []; 걸 = []
+          for sym in dict.fromkeys(본종목):
+              c, b, s, n = 받기("/api/v1/gurus/holders/" + sym); 걸.append(round(s, 2)); time.sleep(1.15)
+              if c != 200: 안맞음.append((sym, c)); continue
+              d = json.loads(b); 지금 = sum(1 for x in d["holders"] if not x.get("stale")); 끝 = (d.get("trend") or {}).get("counts") or [None]
+              줄 = next((x for v in j["consensus"].values() for x in v if x.get("symbol") == sym), None)
+              if sym in ("XOM", "BRK-A"): 말("종목 화면", sym, "보유", 지금, "순매수", d.get("net"), d.get("moves"), "추이", 끝, "피셔", [(x.get("change"), x.get("change_pct")) for x in d["holders"] if x["id"] == "fisher"])
+              if 끝[-1] != 지금 or (줄 and (줄["net"], 줄["holders"]) != (d.get("net"), 지금)): 안맞음.append((sym, "추이 끝", 끝, "보유", 지금, "순매수", d.get("net"), 줄 and (줄["net"], 줄["holders"])))
+          말("종목 화면", len(걸), "종목 · 어긋난 것", 안맞음, "답 초", sorted(걸)[len(걸) // 2], sorted(걸)[-2:])
+          말("많이 고른 종목", {k: [(x["display"], x.get("symbol"), x["net"], x["holders"]) for x in v[:10]] for k, v in j["consensus"].items()})
+          c, b, s, n = 받기("/health"); 말("/health", c, b[:300].decode())
+          짐 = gzip.compress(json.dumps({"list": j, "detail": {gid: {**{k: v for k, v in d.items() if k not in ("holdings", "sold")}, "holdings": [[h.get(k) for k in ("symbol", "market", "display", "value", "weight", "change", "change_pct", "split")] for h in d["holdings"]], "sold": [[h.get(k) for k in ("symbol", "market", "display", "value")] for h in d["sold"]]} for gid, d in 상세.items()}}, ensure_ascii=False, separators=(",", ":")).encode(), 9)
+          글 = base64.b64encode(짐).decode(); 조 = [글[i:i + 6000] for i in range(0, len(글), 6000)]
+          for i, x in enumerate(조): print(f"@@DAT GURU {i + 1}/{len(조)} {x}", flush=True)
+          PY
+          python3 /tmp/a.py; wait
+          cat > /tmp/a.js <<'JS'
+          const { chromium } = require("/tmp/n/node_modules/playwright-core"); const 집 = "https://stock-platform-one.vercel.app";
+          (async () => { const b = await chromium.launch({ channel: "chrome" }); const 판 = b.version();
+            for (const [꼴, 폭, 색] of [["ph360", 360, "light"], ["ph412", 412, "dark"]]) {
+              const c = await b.newContext({ viewport: { width: 폭, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: 색, locale: "ko-KR", timezoneId: "Asia/Seoul", userAgent: `Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${판} Mobile Safari/537.36 deploy-check` });
+              const p = await c.newPage(); const 오류 = []; p.on("pageerror", (e) => 오류.push(String(e).slice(0, 200))); p.on("response", (r) => { if (r.status() >= 400) 오류.push(r.status() + " " + r.url().slice(0, 120)); });
+              const 찍 = async (이름) => console.log(`@@IMG ${이름}_${꼴} ${(await p.screenshot({ type: "jpeg", quality: 62 })).toString("base64")}`);
+              for (const 길 of ["/gurus", "/gurus/fisher"]) {
+                await p.goto(집 + 길, { waitUntil: "load" }); await p.getByText("켄 피셔").first().waitFor({ timeout: 60000 }).catch(() => 오류.push("켄 피셔가 안 보임")); await p.waitForTimeout(1800);
+                const 칩 = await p.locator('[role="tablist"] [role="tab"]').allInnerTexts();
+                console.log("@@ 화면", 꼴, 길, "탭", JSON.stringify(칩).replace(/\\n/g, " "), "넘침", await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)); await 찍(길 === "/gurus" ? "list" : "fisher"); }
+              await p.getByRole("searchbox", { name: "보유 종목에서 찾기" }).fill("엑슨").catch(() => 오류.push("찾기 칸 없음")); await p.waitForTimeout(700); await 찍("xom");
+              console.log("@@ 화면", 꼴, "엑슨 찾기", (await p.locator("main ol > li, main ul > li").allInnerTexts().catch(() => [])).filter((x) => x.includes("엑슨")).map((x) => x.replace(/\n+/g, " ")).slice(0, 4), "오류", JSON.stringify(오류.slice(0, 8))); await c.close(); }
+            await b.close(); })().catch((e) => { console.log("@@ ★", String(e).slice(0, 400)); process.exit(0); });
+          JS
+          timeout 420 node /tmp/a.js
