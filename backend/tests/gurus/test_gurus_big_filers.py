@@ -211,7 +211,7 @@ class Test새로넣은사람:
     def 받기(self, monkeypatch):
         monkeypatch.setattr(g, "대가들", tuple(g._대가[x] for x in ("buffett", "griffin", "son")))
         monkeypatch.setattr(g, "_흐름", {})
-        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}})
+        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}, "mv": g.맞춤판})
         monkeypatch.setattr(g, "_시도한때", {})
         for 이름 in ("티커채우기", "티커_다시보기"):
             monkeypatch.setattr(g, 이름, lambda *a, **k: False)

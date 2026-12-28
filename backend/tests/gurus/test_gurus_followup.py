@@ -46,12 +46,44 @@ class Test다른증권:
         표 = {"ftd": {"111111105": ["ABC", "ABC CORP"]}, "miss": {}}
         assert g.티커풀기(_줄("222222105", "ABC CORP", 1, 1), 표, 미국) == "ABC"
 
+    @pytest.mark.parametrize("번호, 티커, 공시이름, 설명, 보일", [
+        ("097023AA1", "BAPRA", "BOEING CO", "BOEING CO DEP SH REPSTG 1/20 PFD", "보잉 (다른 종류)"),
+        ("26441CAB5", "DUKU", "DUKE ENERGY CORP", "DUKE ENERGY CORP CORP UNIT", "듀크에너지 (다른 종류)"),
+        ("808513AA9", "", "SCHWAB CHARLES CORP", "", "찰스슈왑 (다른 종류)"),       # 이름을 다르게 적었다 — 발행사 번호로 찾는다
+        ("G9460GAA1", "VALWS", "VALARIS LTD", "VALARIS LTD WT", "발라리스 (다른 종류)"),       # 상장이 끝난 회사의 워런트
+        ("999999AA1", "ZZZPRA", "UNKNOWN CO", "UNKNOWN CO PFD", "Unknown Co"),
+        ("464287AA1", "", "ISHARES TR", "", "iShares Tr"),                      # 한 신탁의 다른 ETF — IVV 가 아니다
+        ("921946AA1", "BAZZ", "BAZZ CORP", "BAZZ CORP", "Bazz Corp"),           # 티커의 앞 글자만 같은 딴 회사
+    ])
+    def test_우선주와_워런트는_그_회사_이름으로(self, monkeypatch, 번호, 티커, 공시이름, 설명, 보일):
+        """예전엔 'Boeing Co' · 'Duke Energy Corp' 처럼 영문으로 나왔다"""
+        미국 = _미국({"BA": "Boeing Company (The) Common Stock", "DUK": "Duke Energy Corporation Common Stock",
+                   "SCHW": "Charles Schwab Corporation (The) Common Stock", "IVV": "iShares Core S&P 500 ETF"}, etf={"IVV"})
+        표 = {"ftd": {"097023105": ["BA", "BOEING CO"], "26441C204": ["DUK", "DUKE ENERGY CORP"],
+                     "808513105": ["SCHW", "SCHWAB CHARLES CORP"], "G9460G101": ["VAL", "VALARIS LTD"],
+                     "464287200": ["IVV", "ISHARES CORE S&P 500 ETF"], **({번호: [티커, 설명]} if 티커 else {})}, "miss": {}}
+        monkeypatch.setattr(g, "_티커표", 표)
+        줄 = g._붙이기(_줄(번호, 공시이름, 1, 1), 미국)
+        assert (줄["symbol"], 줄["market"], 줄["display"]) == (티커 or None, None, 보일)
+
+    def test_상장이_끝난_회사는_한글_이름으로_티커를_딴_회사가_쓰면_그_회사로(self, monkeypatch):
+        미국 = _미국({"AAPL": "Apple Inc. Common Stock"})
+        표 = {"ftd": {"934423104": ["WBD", "WARNER BROS DISCOVERY INC SER A"]}, "miss": {}}
+        monkeypatch.setattr(g, "_티커표", 표)
+        줄 = _줄("934423104", "WARNER BROS DISCOVERY INC", 1, 1)
+        assert (g._붙이기(줄, 미국)["symbol"], g._붙이기(줄, 미국)["market"]) == ("WBD", None)
+        assert g._붙이기(줄, 미국)["display"] == "워너 브라더스 디스커버리"
+        assert g._보낼줄(g._붙이기(줄, 미국))["en"] == "warner bros discovery"          # 영문으로도 찾는다
+        나중 = _미국({"WBD": "Wood Board Design Inc. Common Stock"})
+        assert g._붙이기(줄, 나중)["display"] == "Wood Board Design Inc."
+
     def test_종류가_여럿인데_DB_이름에_종류가_없으면_기호_끝_글자로(self):
         미국 = _미국({"BRK-A": "Berkshire Hathaway Inc.", "BRK-B": "Berkshire Hathaway Inc."})
         표 = {"ftd": {}, "miss": {}}
         assert g.티커풀기(_줄("084670108", "BERKSHIRE HATHAWAY INC DEL", 1, 1, "CL A"), 표, 미국) == "BRK-A"
         assert g.티커풀기(_줄("084670702", "BERKSHIRE HATHAWAY INC DEL", 1, 1, "CL B NEW"), 표, 미국) == "BRK-B"
         assert g.티커풀기(_줄("084670108", "BERKSHIRE HATHAWAY INC DEL", 1, 1, "COM"), 표, 미국) == ""
+        assert g.티커풀기(_줄("084670108", "BERKSHIRE HATHAWAY INC CL A", 1, 1, "COM"), 표, 미국) == "BRK-A"      # 이름에 적었다
 
 
 class Test번호바뀜:

@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Tabs, UnderlineTabs, type TabItem } from "..";
+import { ChipTabs, Tabs, UnderlineTabs, type TabItem } from "..";
 
 const TABS: TabItem[] = [
   { id: "all", label: "전체" },
@@ -122,6 +122,13 @@ describe("Tabs", () => {
     const badge = container.querySelector("button > span:last-child");
     expect(badge?.textContent).toBe("0");
   });
+
+  it.each([["Tabs", Tabs], ["UnderlineTabs", UnderlineTabs], ["ChipTabs", ChipTabs]] as const)(
+    "개수는 천 단위로 끊는다 — %s", (_이름, 탭) => {
+      /* 투자 대가의 보유가 수천 종목이라, 옆의 '1,054종목' 과 칩의 '1054' 가 달라 보였다 */
+      render(<탭 tabs={[{ id: "a", label: "전체", count: 1054 }]} active="a" onChange={() => {}} ariaLabel="거르기" />);
+      expect(screen.getByRole("tab").textContent).toBe("전체1,054");
+    });
 });
 
 describe("UnderlineTabs", () => {
