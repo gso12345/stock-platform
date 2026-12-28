@@ -177,19 +177,36 @@ def 없어졌나(h: dict, 표: dict, 미국: dict) -> bool:
 
 
 _꼬리말 = frozenset({
-    "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "COS", "LTD", "LIMITED", "PLC", "LP",
+    "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "COMPANIES", "COS", "LTD", "LIMITED", "PLC", "LP",
     "LLC", "HLDGS", "HLDG", "HOLDINGS", "HOLDING", "GROUP", "GRP", "THE", "NEW", "DEL", "SA", "NV", "AG",
     "SE", "COM", "N", "V", "TR", "TRUST", "ORD", "SHS", "STK"})
 _종류말 = re.compile(r"\b(?:CLASS|CL|SERIES|SER)\s+[A-Z]\b|\b(?:COMMON STOCK|COMMON SHARES|ORDINARY SHARES?|"
                     r"AMERICAN DEPOSITARY SHARES?|DEPOSITARY SHARES?|SPONSORED ADR|ADR|ADS|CAP STK)\b.*$")
 
 
+#: 13F 의 이름 칸이 끝나는 자리 — 긴 이름은 여기서 잘려 마지막 낱말이 반 토막 난다('… HOLDINGS CORPORATIO' · '… GROUP IN')
+_이름칸길이 = (28, 30)
+#: 반 토막 난 꼬리말 — 한 글자는 스팩의 번호(… CORP I)나 주식 종류(… C)일 수 있어 보지 않는다
+_잘린꼬리 = frozenset(w[:n] for w in ("INCORPORATED", "CORPORATION", "COMPANY", "COMPANIES", "LIMITED", "HOLDINGS", "HLDGS",
+                                  "GROUP", "TRUST", "PLC", "LTD", "LLC", "NEW") for n in range(2, len(w)))
+
+
+def _잘린꼬리말(낱말: str, 이름길이: int) -> bool:
+    """이름의 마지막 낱말이 칸이 모자라 잘린 꼬리말인가 — 다섯 글자가 넘으면(CORPO … CORPORATIO) 어디서 끝났든 그렇고, 짧으면
+    (IN · COR · HOL) 이름이 이름 칸의 길이로 딱 끝났을 때만"""
+    return 낱말 in _잘린꼬리 and (len(낱말) >= 5 or 이름길이 in _이름칸길이)
+
+
 def 이름낱말(이름: str) -> list[str]:
-    """회사 이름 → 법인·주식 종류를 가리키는 말을 뺀 낱말들. 'THE REAL BROKERAGE INC' → ['REAL', 'BROKERAGE']"""
-    s = str(이름 or "").upper().split(" - ")[0]
-    s = _종류말.sub(" ", s)
+    """회사 이름 → 법인·주식 종류를 가리키는 말을 뺀 낱말들. 'THE REAL BROKERAGE INC' → ['REAL', 'BROKERAGE'] ·
+    'EXXONMOBIL HOLDINGS CORPORATIO'(칸이 모자라 잘렸다) → ['EXXONMOBIL']"""
+    원 = str(이름 or "").strip().upper()
+    s = _종류말.sub(" ", 원.split(" - ")[0])
     s = s.replace("&", " AND ")
-    return [w for w in re.sub(r"[^A-Z0-9]+", " ", s).split() if w not in _꼬리말]
+    말 = re.sub(r"[^A-Z0-9]+", " ", s).split()
+    if len(말) > 1 and _잘린꼬리말(말[-1], len(원)):
+        말.pop()
+    return [w for w in 말 if w not in _꼬리말]
 
 
 def 이름열쇠(이름: str) -> str:
@@ -296,8 +313,9 @@ def 티커풀기(h: dict, 표: dict, 미국: dict) -> str:
     if len(후보) > 1:
         # 같은 회사의 여러 종류(버크셔 A·B) — 13F 의 종류(CL A)와 DB 이름의 'Class A' 가 맞는 하나만. DB 이름에 종류가
         # 없으면(나스닥 목록이 둘 다 'Berkshire Hathaway Inc.' 로 줄 때) 기호 끝의 종류 글자로(BRK-A). 예전엔 이때
-        # 마켈·페어팩스의 버크셔 A주(결제 불이행이 거의 없는 종목)가 종목 화면으로 이어지지 않았다
-        m = re.search(r"\bCL(?:ASS)?\s+([A-Z])\b", str(h.get("cls") or "").upper())
+        # 마켈·페어팩스의 버크셔 A주(결제 불이행이 거의 없는 종목)가 종목 화면으로 이어지지 않았다. 종류를 이름에 적은 곳도
+        # 있다(피셔의 'BERKSHIRE HATHAWAY INC CL A')
+        m = re.search(r"\bCL(?:ASS)?\s+([A-Z])\b", f"{h.get('cls') or ''} {h.get('name') or ''}".upper())
         if not m:
             return ""
         이름맞음 = [s for s in 후보 if re.search(rf"\bClass {m.group(1)}\b", 미국["syms"].get(s, ""), re.I)]
@@ -314,32 +332,59 @@ def 티커풀기(h: dict, 표: dict, 미국: dict) -> str:
 _ftd역캐시: dict = {}
 
 
-def _ftd역(표: dict, 미국: dict) -> dict[str, tuple[str, ...]]:
-    """결제 불이행 자료로 찾은 티커 → 그 티커를 적은 CUSIP 들(우리 DB 꼴의 티커로)"""
+def _ftd묶음(표: dict, 미국: dict) -> tuple[dict[str, tuple[str, ...]], dict[str, set[str]]]:
+    """결제 불이행 자료를 거꾸로 — ({티커: 그 티커를 적은 CUSIP 들}(우리 DB 꼴의 티커로), {발행사 번호: 보통주의 티커들}).
+    발행사 번호는 CUSIP 앞 여섯 자리다. 그쪽에는 상장이 끝난 회사(우리 DB 에 없는 티커)도 넣고 펀드는 뺀다 — 한 신탁이 ETF 를
+    수십 개 내니 번호가 같다고 같은 종목이 아니다"""
     ftd = 표.get("ftd") or {}
     열쇠 = (id(ftd), len(ftd), id(미국), _판[0])     # 받기가 표를 그 자리에서 고쳐도(판이 오른다) 다시 짓게
     if _ftd역캐시.get("key") == 열쇠:
         return _ftd역캐시["value"]
-    out: dict[str, list[str]] = {}
+    번호들: dict[str, list[str]] = {}
+    발행사: dict[str, set[str]] = {}
     for c, 값 in ftd.items():
-        원 = (값 or [""])[0]
+        원, *설명 = 값 or [""]
         t = 원 if 원 in 미국["syms"] else 미국["strip"].get(원, "")
         if t:
-            out.setdefault(t, []).append(c)
-    값 = {t: tuple(cs) for t, cs in out.items()}
+            번호들.setdefault(t, []).append(c)
+        글 = (설명[0] if 설명 else "").upper()
+        if t:
+            보통주 = t not in (미국.get("etf") or ())
+        else:
+            보통주 = bool(원) and not (_딴증권꼴.match(원) or _딴증권말.search(글) or _펀드꼴.search(글))
+        if 보통주:
+            발행사.setdefault(c[:6], set()).add(t or 원)
+    값 = {t: tuple(cs) for t, cs in 번호들.items()}, 발행사
     _ftd역캐시.update(key=열쇠, value=값)
     return 값
 
 
+def _ftd역(표: dict, 미국: dict) -> dict[str, tuple[str, ...]]:
+    """결제 불이행 자료로 찾은 티커 → 그 티커를 적은 CUSIP 들(우리 DB 꼴의 티커로)"""
+    return _ftd묶음(표, 미국)[0]
+
+
 def 다른종류의_본티커(h: dict, 표: dict, 미국: dict) -> str:
-    """티커풀기 가 '같은 회사의 다른 증권' 이라 비워 둔 줄 → 그 회사 보통주의 티커(이름만 빌린다). 아니면 ''"""
-    if h.get("put_call") or "PRN" in str(h.get("kind") or "") or ((표.get("ftd") or {}).get(h["cusip"]) or [""])[0]:
+    """종목 화면으로 잇지 못한 줄이 어느 회사의 다른 증권(우선주·워런트·유닛·전환사채)인가 → 그 회사 보통주의 티커(이름만
+    빌린다). 모르면 ''.
+
+      · 결제 불이행 자료에 없는 줄: 티커풀기 가 '같은 회사의 다른 증권' 이라 비워 둔 것, 또는 발행사 번호가 같은 보통주가 하나뿐인
+        것(13F 의 이름은 'SCHWAB CHARLES' · 'APOLLO GLOBAL MGMT' 처럼 달리 적은 것이 많아 이름만으로는 못 찾는다)
+      · 거기 있는데 우리 종목 DB 에 없는 티커: 보통주 티커에 꼬리가 붙은 것(보잉 BAPRA · 코어 사이언티픽 CORZW · 듀크 DUKU).
+        예전엔 'Boeing Co' 처럼 영문으로 나왔다"""
+    if h.get("put_call") or "PRN" in str(h.get("kind") or ""):
         return ""
-    후보 = 미국["names"].get(이름열쇠(h.get("name"))) or []
-    if len(후보) != 1:
-        return ""
-    if any(c != h["cusip"] and c[:6] == h["cusip"][:6] for c in _ftd역(표, 미국).get(후보[0], ())):
-        return 후보[0]
+    티커 = ((표.get("ftd") or {}).get(h["cusip"]) or [""])[0]
+    역, 발행사 = _ftd묶음(표, 미국)
+    이름후보 = 미국["names"].get(이름열쇠(h.get("name"))) or []
+    같은곳 = sorted(발행사.get(h["cusip"][:6]) or ())
+    if not 티커:
+        if len(이름후보) == 1 and any(c != h["cusip"] and c[:6] == h["cusip"][:6] for c in 역.get(이름후보[0], ())):
+            return 이름후보[0]
+        return 같은곳[0] if len(같은곳) == 1 else ""
+    for 후보 in (이름후보, 같은곳):
+        if len(후보) == 1 and 티커 != 후보[0].replace("-", "") and 티커.startswith(후보[0].replace("-", "")):
+            return 후보[0]
     return ""
 
 
@@ -365,6 +410,8 @@ def _영문다듬기(이름: str) -> str:
     'ONEOK INC NEW' → 'Oneok Inc' · 'ISHARES CORE S&P 500 ETF' → 'iShares Core S&P 500 ETF'.
     세 글자 이하 대문자는 약어(CVS·IBM)로 보고 두고, 숫자나 '&' 가 든 낱말(S&P·AT&T·500)도 그대로 둔다"""
     낱말 = 이름.split()
+    if len(낱말) > 1 and _잘린꼬리말(낱말[-1].upper(), len(이름.strip())):
+        낱말.pop()
     while len(낱말) > 1 and 낱말[-1].upper() in _법인꼬리:
         낱말.pop()
     out = []
@@ -388,6 +435,7 @@ def _ftd티커(h: dict, 표: "dict | None" = None) -> str:
 def 보일이름(sym: str, h: dict, 미국: dict, 설명: str = "") -> str:
     """한글 이름(별칭 → 네이버 해외주식) → 우리 DB 이름 → 13F 이름. 13F 이름이 운용사 신탁뿐인 펀드('ISHARES TR')는
     결제 불이행 자료의 설명(설명)을 쓴다. sym 은 우리 DB 에 없는 티커(글로만 보이는 것)여도 된다"""
+    from app.services.listings.ticker_service.builtin import GONE_COMPANY_MAP, GONE_NAME_MAP
     if sym:
         from app.services.listings.ticker_service import ko_name
         한글 = ko_name(sym)
@@ -395,7 +443,11 @@ def 보일이름(sym: str, h: dict, 미국: dict, 설명: str = "") -> str:
             return 한글
         if 미국["syms"].get(sym):
             return _이름꼬리.sub("", 미국["syms"][sym].split(" - ")[0]).strip()
+        if sym not in 미국["syms"] and sym in GONE_NAME_MAP:
+            return GONE_NAME_MAP[sym]           # 상장이 끝난 회사
     이름 = str(h.get("name") or "").strip()
+    if not sym and (한글 := GONE_COMPANY_MAP.get(이름열쇠(이름))):
+        return 한글
     if 설명 and (not 이름 or _펀드꼴.search(이름.upper())):
         return _영문다듬기(설명)
     return _영문다듬기(이름) or h.get("cusip", "")

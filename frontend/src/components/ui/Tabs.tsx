@@ -12,6 +12,9 @@ export type TabItem = {
   count?: number;
 };
 
+/** 라벨 옆 개수 — 천 단위로 끊는다('1,054') */
+const 개수글 = (n: number) => n.toLocaleString("ko-KR");
+
 /** 알약형 탭 — 화면 안에서 큰 구획을 바꿀 때 (국내/해외, 전체/국내/해외/ETF)
  *
  * 예전에는 이 마크업이 페이지마다 그대로 복붙돼 있었다. 공용 컴포넌트가
@@ -96,7 +99,7 @@ export function Tabs({
           >
             {Icon && <Icon size={11} className="flex-shrink-0" />}
             {t.label}
-            {t.count != null && <span className="text-2xs opacity-70">{t.count}</span>}
+            {t.count != null && <span className="text-2xs opacity-70">{개수글(t.count)}</span>}
           </button>
         );
       })}
@@ -146,7 +149,7 @@ export function UnderlineTabs({ tabs, active, onChange, className, ariaLabel, on
           >
             {Icon && <Icon size={16} className={cn("flex-shrink-0", on && "text-accent-blue")} />}
             {t.label}
-            {t.count != null && <span className="text-2xs opacity-70">{t.count}</span>}
+            {t.count != null && <span className="text-2xs opacity-70">{개수글(t.count)}</span>}
           </button>
         );
       })}
@@ -217,7 +220,7 @@ export function ChipTabs({ tabs, active, onChange, className, ariaLabel, onHover
             className={cn(칩탭모양(on), 칸수 && "justify-center")}>
             {Icon && <Icon size={13} className="flex-shrink-0" />}
             {t.label}
-            {t.count != null && <span className="num text-2xs opacity-70">{t.count}</span>}
+            {t.count != null && <span className="num text-2xs opacity-70">{개수글(t.count)}</span>}
           </button>
         );
       })}

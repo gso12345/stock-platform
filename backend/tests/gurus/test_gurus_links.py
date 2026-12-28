@@ -49,6 +49,20 @@ def test_티커까지_같으면_짧은_이름이나_첫_낱말만_같아도_된�
     assert not g.어울리는이름("", "BRC INC")
 
 
+@pytest.mark.parametrize("이름, 열쇠", [
+    ("EXXONMOBIL HOLDINGS CORPORATIO", "EXXONMOBIL"),               # 서른 글자에서 잘렸다(피셔)
+    ("SKY HARBOUR GROUP CORPORATIO", "SKYHARBOUR"),
+    ("NORTHWESTERN ENERGY GROUP IN", "NORTHWESTERNENERGY"),         # 스물여덟 글자 — INC 가 잘렸다
+    ("CRINETICS PHARMACEUTICALS IN", "CRINETICSPHARMACEUTICALS"),
+    ("ROCKET COS INC", "ROCKET"), ("Rocket Companies, Inc. Class A Common Stock", "ROCKET"),
+    ("CHECK IN", "CHECKIN"), ("INVESTORS IN", "INVESTORSIN"),       # 칸이 남았으면 잘린 것이 아니다
+    ("HAYMAKER ACQUISITION CORP I", "HAYMAKERACQUISITIONI"),        # 스팩의 번호
+    ("LIMITED", ""), ("HOLDIN", "HOLDIN"),                          # 한 낱말뿐이면 그대로 본다
+])
+def test_칸이_모자라_잘린_회사_이름도_알아본다(이름, 열쇠):
+    assert g.이름열쇠(이름) == 열쇠
+
+
 def test_비슷한_이름의_딴_회사는_견줄_때_잇지_않는다():
     보유, 판것 = g.견주기({"09073M104": _줄("09073M104", "BIO-TECHNE CORP", 500, 100)},
                        {"090683103": _줄("090683103", "BIOTE CORP", 10, 21)})
@@ -101,7 +115,18 @@ class Test다시잇기:
         assert d["cohen"]["holdings"][0]["change"] == "new" and len(d["cohen"]["sold"]) == 1
         monkeypatch.setattr(g, "_티커표", 표)
         줄 = g._붙이기(d["cohen"]["sold"][0], self.미국)
-        assert 줄["symbol"] is None and "INDIVIOR" in 줄["display"].upper()
+        assert 줄["symbol"] is None and 줄["display"] == "인디비어"       # 수퍼너스가 아니라 제 이름으로
+
+    def test_한_곳이_이름을_이상하게_적어도_티커를_지우지_않고_잇는다(self):
+        """같은 번호에 다른 대가들이 적은 이름까지 본다 — 엑슨모빌의 새 번호를 피셔만 잘린 이름으로 적어, 모두의 티커가 지워졌다"""
+        미국 = _미국({"XOM": "Exxon Mobil Corporation Common Stock"})
+        표 = self._표(**{"30233Q108": ("XOM", "EXXONMOBIL HOLDINGS CORP"), "30231G102": ("XOM", "EXXON MOBIL CORP")})
+        옛 = _줄("30231G102", "EXXON MOBIL CORP", 90, 9.5, prev_weight=9.0)
+        d = {"fisher": _대([_신규("30233Q108", "XOM HLDG TEXAS", 100, 10)], [옛]),
+             "nps": _대([{**_신규("30233Q108", "EXXONMOBIL HOLDINGS CORP", 100, 10), "change": "same"}])}
+        assert g.번호_다시잇기(d, 표, 미국) == ({"fisher"}, False)
+        assert d["fisher"]["holdings"][0]["change"] == "add" and d["fisher"]["sold"] == []
+        assert 표["ftd"]["30233Q108"][0] == "XOM"
 
     def test_이름으로_이었는데_둘_다_상장돼_있으면_도로_가른다(self):
         표 = self._표(**{"G25839104": ("CCEP", "COCA COLA EUROPACIFIC"), "191216100": ("KO", "COCA COLA CO")})

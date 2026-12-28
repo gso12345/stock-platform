@@ -424,6 +424,7 @@ def test_못_받은_대가는_한_시간_뒤에_다시(monkeypatch):
     새것 = datetime.fromtimestamp(지금 - 60, tz=timezone.utc).isoformat()
     monkeypatch.setattr(g, "_자료", {x["id"]: {"checked_at": 새것, "v": g.자료판} for x in g.대가들 if x["id"] != "burry"})
     monkeypatch.setattr(g, "_시도한때", {"burry": 지금 - 600})
+    monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}, "mv": g.맞춤판})
     assert g._오래된가(지금) is False                    # 버리는 10분 전에 못 받았다 — 아직 기다린다
     assert g._오래된가(지금 + g.실패다시) is True
     monkeypatch.setattr(g, "_시도한때", {})
@@ -537,7 +538,7 @@ class Test분할:
             return 새것[대가["id"]]
         쓴: list = []
         monkeypatch.setattr(g, "_자료", {})
-        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}})
+        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}, "mv": g.맞춤판})
         monkeypatch.setattr(g, "_분할증거", {})
         monkeypatch.setattr(g, "_미국표", lambda: {"syms": {}, "strip": {}, "full": True, "names": {}, "etf": set()})
         monkeypatch.setattr(g, "분할증거_받기", lambda d, 미국: {})
@@ -789,12 +790,12 @@ def test_DB_에_없는_티커는_글로만_ETF_는_ETF_로_잇는다(monkeypatch
     미국 = {"syms": {"IVV": "iShares Core S&P 500 ETF", "AAPL": "Apple Inc. - Common Stock"},
            "strip": {"IVV": "IVV", "AAPL": "AAPL"}, "names": {}, "etf": {"IVV"}, "full": True}
     monkeypatch.setattr(g, "_티커표", {"ftd": {"464287200": ["IVV", "ISHARES CORE S&P 500 ETF"],
-                                              "49177J102": ["KVUE", "KENVUE INC"]}, "miss": {}})
+                                              "49177J102": ["ZKVE", "KENVUE INC"]}, "miss": {}})
     ivv = g._붙이기({"cusip": "464287200", "name": "ISHARES TR", "cls": "CORE S&P500 ETF", "value": 5, "shares": 1,
                     "weight": 1.0, "change": "same"}, 미국)
     assert (ivv["symbol"], ivv["market"], ivv["change"]) == ("IVV", "ETF", "same")
     kv = g._붙이기({"cusip": "49177J102", "name": "KENVUE INC", "cls": "COM", "value": 5, "shares": 1, "weight": 1.0}, 미국)
-    assert (kv["symbol"], kv["market"], kv["display"]) == ("KVUE", None, "Kenvue Inc")
+    assert (kv["symbol"], kv["market"], kv["display"]) == ("ZKVE", None, "Kenvue Inc")
 
 
 def test_받는중은_없는_사람이_있고_쉬는_중이_아닐_때(monkeypatch):

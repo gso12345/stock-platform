@@ -232,15 +232,24 @@ def 번호_다시잇기(d: dict[str, dict], 표: dict, 미국: dict) -> tuple[se
     """티커를 안 뒤에 번호가 바뀐 종목을 다시 본다 → (바뀐 대가 id 들, 티커 표를 고쳤나).
 
       · 티커가 같은 신규·다 판 것이 하나씩이고 이름이 어울리면 잇는다. 주식을 병합하면 번호가 바뀌고 주식 수도 몇 분의 일이
-        된다 — 이름과 주식 수로만 보면 놓친다(코헨의 마르케타 · 달리오의 뉴 포트리스). 티커가 같으니 주식 수는 안 가린다
+        된다 — 이름과 주식 수로만 보면 놓친다(코헨의 마르케타 · 달리오의 뉴 포트리스). 티커가 같으니 주식 수는 안 가린다.
+        이름은 같은 번호에 다른 대가들이 적은 것까지 본다 — 한 곳이 이름을 이상하게 적었다고 모두의 티커를 지우지 않게
       · 이름으로 이었는데 두 번호의 티커가 다르고 옛 티커도 아직 상장돼 있으면 서로 다른 회사다 — 도로 가른다
       · 티커가 같은데 이름이 딴 회사면(합치기로 한 두 회사 — 결제 불이행 자료가 합친 뒤의 티커를 적는다) 상장 목록의 이름과
         안 맞는 쪽의 티커를 지운다. 남의 이름으로 보이지 않고 13F 의 이름으로 보인다"""
     바뀐: set[str] = set()
     표고침 = False
+    적힌이름: dict[str, set[str]] = {}         # 번호 → 대가들이 적은 이름들
 
     def 티커(h: dict) -> str:
         return 티커풀기(h, 표, 미국) or _ftd티커(h, 표)
+
+    def 그회사인가(h: dict, 본이름: str) -> bool:
+        if not 적힌이름:
+            for v in d.values():
+                for x in (*((v or {}).get("holdings") or ()), *((v or {}).get("sold") or ())):
+                    적힌이름.setdefault(x["cusip"], set()).add(str(x.get("name") or ""))
+        return any(어울리는이름(이름, 본이름) for 이름 in 적힌이름.get(h["cusip"], ()))
 
     for gid, v in d.items():
         if not v or not v.get("prev_period"):
@@ -276,12 +285,13 @@ def 번호_다시잇기(d: dict[str, dict], 표: dict, 미국: dict) -> tuple[se
             n = 보유[i]
             if n["cusip"] == p["cusip"] or not (p.get("shares") or 0) > 0:
                 continue
-            if 어울리는이름(n.get("name"), p.get("name")):
+            본이름 = 미국["syms"].get(t)
+            딴것 = [x for x in (n, p) if not 그회사인가(x, 본이름)] if 본이름 else []
+            if 어울리는이름(n.get("name"), p.get("name")) or (본이름 and not 딴것):
                 보유[i] = {**n, **_이은칸(n, p)}
                 판것.remove(p)
                 손댐 = True
-            elif 본이름 := 미국["syms"].get(t):
-                딴것 = [x for x in (n, p) if not 어울리는이름(x.get("name"), 본이름)]
+            elif 본이름:
                 if len(딴것) == 1 and (적힌 := (표.get("ftd") or {}).get(딴것[0]["cusip"])):
                     표["ftd"][딴것[0]["cusip"]] = ["", *적힌[1:]]
                     표고침 = True

@@ -73,7 +73,7 @@ def _붙이기(h: dict, 미국: dict) -> dict:
     글티커 = sym or _ftd티커(h)
     설명 = ((store._티커표.get("ftd") or {}).get(h.get("cusip")) or ["", ""])
     보일 = 보일이름(글티커, h, 미국, 설명[1] if len(설명) > 1 else "")
-    if not 글티커 and (본 := 다른종류의_본티커(h, store._티커표, 미국)):
+    if not 잇기 and not _한글.search(보일) and (본 := 다른종류의_본티커(h, store._티커표, 미국)):
         보일 = f"{보일이름(본, h, 미국)} (다른 종류)"     # 같은 회사의 워런트·우선주 — 보통주 화면으로 잇지 않는다
     out = {"cusip": h["cusip"], "issuer": h.get("name"), "value": h.get("value"),
            "symbol": 글티커 or None,

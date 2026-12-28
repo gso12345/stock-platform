@@ -173,6 +173,45 @@ def test_DB_를_못_읽으면_빈_것으로_알지_않고_쉬었다_다시_읽�
     assert g.목록()["gurus"][[x["id"] for x in g.대가들].index("nps")]["loaded"] is True
 
 
+def test_맞추는_법이_바뀌면_공시를_다시_받지_않고_바로_다시_맞춘다(monkeypatch):
+    """피셔의 엑슨모빌은 이름이 잘려 있어 '신규' 와 '매도' 로 갈렸고, 그 티커까지 지워져 있었다. 고친 서버가 다음 확인(6시간)을
+    기다리지 않고 바로 잇는다 — 지워 둔 티커도 다시 찾는다"""
+    def 줄(cusip, 이름, 변화, **더):
+        return {"cusip": cusip, "name": 이름, "cls": "COM", "value": 100, "shares": 10.0, "weight": 100.0, "change": 변화,
+                "change_pct": None, "prev_shares": None, "prev_value": None, **더}
+    v = {"period": 기준, "prev_period": "2026-06-30", "prev_total": 90, "total": 100, "count": 1, "v": g.자료판, "source": ["a"],
+         "holdings": [줄("30233Q108", "EXXONMOBIL HOLDINGS CORPORATIO", "new")],
+         "sold": [{"cusip": "30231G102", "name": "EXXON MOBIL CORP", "cls": "COM", "value": 90, "shares": 9.5, "prev_weight": 100.0}],
+         "checked_at": "2999-01-01T00:00:00+00:00"}
+    표 = {"ftd": {"30231G102": ["XOM", "EXXON MOBIL CORP"], "30233Q108": ["", "EXXONMOBIL HOLDINGS CORP"]}, "miss": {}, "v": g.티커판}
+    d = {"buffett": v}
+    monkeypatch.setattr(g, "_자료", d)
+    monkeypatch.setattr(g, "_티커표", 표)
+    monkeypatch.setattr(g, "_흐름", {})
+    monkeypatch.setattr(g, "대가들", (g._대가["buffett"],))
+    monkeypatch.setattr(g, "_시도한때", {})
+    monkeypatch.setattr(g, "_미국표", lambda: {"syms": {"XOM": "ExxonMobil Holdings Corporation Common Stock"}, "strip": {"XOM": "XOM"},
+                                            "full": True, "names": {"EXXONMOBIL": ["XOM"]}, "etf": set()})
+    monkeypatch.setattr(g, "한사람받기", lambda 대가, 전값, 흐름=None: {**전값, "checked_at": "2999-01-02T00:00:00+00:00"})
+    monkeypatch.setattr(g, "티커_다시보기", lambda *a, **k: False)
+    monkeypatch.setattr(g, "_분할증거_새로", lambda d: None)
+    찾은: list = []
+
+    def 채우기(cusip들, 표, *a):
+        찾은.append(sorted(c for c in cusip들 if c not in 표["ftd"]))
+        표["ftd"]["30233Q108"] = ["XOM", "EXXONMOBIL HOLDINGS CORP"]
+        return True
+    monkeypatch.setattr(g, "티커채우기", 채우기)
+    monkeypatch.setattr(g, "_db_쓰기", lambda k, v: None)
+    assert g._오래된가(1e9) is True                                  # 확인한 지 얼마 안 됐어도
+    g.새로받기()
+    assert 찾은 == [["30233Q108"]] and 표["mv"] == g.맞춤판
+    h = d["buffett"]["holdings"][0]
+    assert (h["change"], h["change_pct"], h["from_cusip"], d["buffett"]["sold"]) == ("add", 5.26, "30231G102", [])
+    assert 표["ftd"]["30233Q108"][0] == "XOM" and 표["alias"] == {"30233Q108": "30231G102"}
+    assert g._오래된가(1e9) is False                                 # 한 번이면 된다
+
+
 def test_DB_를_읽다가_실패하면_None(monkeypatch):
     import app.db.database as D
 
@@ -188,7 +227,7 @@ class Test알림차례:
         monkeypatch.setattr(g, "_자료", d)
         monkeypatch.setattr(g, "대가들", [g._대가["buffett"]])
         monkeypatch.setattr(g, "_흐름", {})
-        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}})
+        monkeypatch.setattr(g, "_티커표", {"ftd": {}, "miss": {}, "mv": g.맞춤판})
         monkeypatch.setattr(g, "_시도한때", {})
         monkeypatch.setattr(g, "한사람받기", lambda 대가, 전값, 흐름=None: 새것)
         monkeypatch.setattr(g, "티커채우기", lambda *a, **k: False)
