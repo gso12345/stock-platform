@@ -89,6 +89,11 @@ export function 섞인분기글(사람들: { period?: string; stale?: boolean }[
   return 새.length ? `${새.length}명은 ${분기이름(새[0].period)} 공시` : "";
 }
 
+/** '5,600종목' */
+export function 종목수글(n: number | null | undefined): string {
+  return `${(n ?? 0).toLocaleString("ko-KR")}종목`;
+}
+
 /** 사람 수가 누구를 센 것인가 → '2026년 3분기 공시를 낸 26명 기준'. 아직 아무도 없으면 빈 글 */
 export function 센기준글(사람들: { period?: string; stale?: boolean; loaded: boolean }[], 기준: string | undefined): string {
   const 센사람 = 사람들.filter((g) => g.loaded && !g.stale);
@@ -269,6 +274,7 @@ export function 공시안내() {
           <li>액면분할·병합한 종목은 앞 분기 주식 수를 비율에 맞춰 견줘요(&lsquo;2:1 분할&rsquo; 표시).</li>
           <li>&lsquo;상장 폐지&rsquo;는 인수되거나 상장 폐지돼 지금은 거래되지 않는 종목이에요.</li>
           <li>옵션(콜·풋)과 전환사채는 비중에서 뺐어요.</li>
+          <li>3천 종목 넘게 굴리는 곳(시타델·르네상스·D.E. 쇼·밀레니엄)은 평가액 상위 500종목만 세고 보여 줘요.</li>
           <li>사람 이름은 그 사람이 이끌거나 세운 회사의 공시예요(레이 달리오 → 브리지워터).</li>
         </ul>
       </details>

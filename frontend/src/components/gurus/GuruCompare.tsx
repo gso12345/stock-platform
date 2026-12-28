@@ -98,6 +98,9 @@ export default function 대가견주기({ data, 상대, 고르기 }: {
   if (!고른) return <못불러옴 사유={목록.error} 다시={() => 목록.refetch()} />;
 
   const 두이름: [string, string] = [data.name, 고른.name];
+  /* 서버가 큰 종목만 보내는 사람이 끼면 '빌 애크먼만 가진 종목' 도 저쪽이 작게는 가졌을 수 있다 */
+  const 큰것만 = [data, 저.data].flatMap((d) => (d?.keep ? [d.name] : []));
+  const 남긴수 = Math.min(...[data.keep, 저.data?.keep].flatMap((n) => (n ? [n] : [])));
   const 최대 = Math.max(0, ...(답?.함께 ?? []).map((r) => Math.max(r.이쪽, r.저쪽)));
   return (
     <div className="flex flex-col gap-3">
@@ -130,6 +133,9 @@ export default function 대가견주기({ data, 상대, 고르기 }: {
           <p className="text-2xs text-accent-yellow break-keep">
             공시 분기가 달라요 — {data.name} {분기이름(data.period)} · {고른.name} {분기이름(저.data.period)}
           </p>
+        )}
+        {답 && 큰것만.length > 0 && (
+          <p className="text-2xs text-text-dim break-keep">{큰것만.join(" · ")}의 평가액 상위 {남긴수}종목만 견줬어요</p>
         )}
       </Card>
 

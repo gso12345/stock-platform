@@ -286,7 +286,7 @@ def test_종목_DB_에_없는_ETF_는_이름으로_ETF(monkeypatch):
 
 
 def test_업종_분류를_새로_받아도_내용이_같으면_지어_둔_상세를_쓴다(monkeypatch):
-    """나스닥 목록은 자주 새로 받는다 — 받을 때마다 판을 올리면 스물일곱 명의 상세를 다 다시 짓는다"""
+    """나스닥 목록은 자주 새로 받는다 — 받을 때마다 판을 올리면 모두의 상세를 다 다시 짓는다"""
     R = 한몸("app.services.market.ranking_service")
     monkeypatch.setattr(R, "나스닥_분류", lambda: {"AAPL": ("Technology", "", "")})     # 부를 때마다 새 dict
     판 = g._분류판(g._나스닥분류())

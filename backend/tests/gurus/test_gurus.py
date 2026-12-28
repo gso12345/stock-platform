@@ -4,6 +4,8 @@
 import io
 import json
 import time
+import tracemalloc
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, timezone
 
@@ -37,25 +39,44 @@ def _표(*줄들, ns='xmlns="http://www.sec.gov/edgar/document/thirteenf/informa
 class Test읽기:
     def test_이름공간과_접두가_달라도_읽는다(self):
         for 본문 in (_표(애플), _표(애플, 접두="ns1")):
-            줄 = g.정보표_읽기(본문)
-            assert 줄 == [{"cusip": "037833100", "name": "APPLE INC", "cls": "COM", "value": 2_000_000.0,
-                          "shares": 10_000.0, "kind": "SH", "put_call": ""}]
+            assert g.정보표_읽기(본문) == ({"037833100": {
+                "cusip": "037833100", "name": "APPLE INC", "cls": "COM", "value": 2_000_000.0, "shares": 10_000.0}}, {}, {})
 
     def test_2023년_전_공시는_천달러로_적었다(self):
-        assert g.정보표_읽기(_표(("APPLE INC", "COM", "037833100", 2_000, 10_000, "SH", "")),
-                          천단위=True)[0]["value"] == 2_000_000.0
+        주식, 옵션, 채권 = g.정보표_읽기(_표(
+            ("APPLE INC", "COM", "037833100", 2_000, 10_000, "SH", ""), ("APPLE INC", "PUT", "037833100", 9, 40, "SH", "Put"),
+            ("TESLA INC", "NOTE 2%", "88160RAG6", 500, 400_000, "PRN", "")), 천단위=True)
+        assert 주식["037833100"]["value"] == 2_000_000.0
+        assert 옵션 == {"037833100:PUT": 9_000.0} and 채권 == {"88160RAG6": 500_000.0}
 
     def test_요즘_공시도_한주값이_1달러가_안되면_천달러로_본다(self):
         # 바우포스트·듀케인 — 평가액을 천 달러로 적어 합이 5백만 달러로 나왔다
-        줄 = g.정보표_읽기(_표(("APPLE INC", "COM", "037833100", 2_000, 10_000, "SH", ""),
-                              ("COCA COLA CO", "COM", "191216100", 700, 10_000, "SH", "")))
-        assert [r["value"] for r in 줄] == [2_000_000.0, 700_000.0]
+        주식, _, _ = g.정보표_읽기(_표(("APPLE INC", "COM", "037833100", 2_000, 10_000, "SH", ""),
+                                    ("COCA COLA CO", "COM", "191216100", 700, 10_000, "SH", "")))
+        assert [h["value"] for h in 주식.values()] == [2_000_000.0, 700_000.0]
         # 달러로 적은 것은 그대로
-        assert g.정보표_읽기(_표(애플))[0]["value"] == 2_000_000.0
+        assert g.정보표_읽기(_표(애플))[0]["037833100"]["value"] == 2_000_000.0
 
     def test_DTD_가_든_XML_은_읽지_않는다(self):
         with pytest.raises(ValueError):
             g.정보표_읽기(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><informationTable/>')
+
+    def test_깨진_XML_과_번호_없는_줄(self):
+        with pytest.raises(ET.ParseError):
+            g.정보표_읽기(_표(애플)[:-30])
+        assert g.정보표_읽기(_표(("이름만", "COM", "", 1, 1, "SH", ""))) == ({}, {}, {})
+
+    def test_큰_정보표도_조금만_쓰고_읽는다(self):
+        """예전엔 통째로 읽어, 6MB 짜리 하나에 메모리를 59MB 썼다"""
+        본문 = _표(*((f"COMPANY {i} INC", "COM", f"{i % 900:09d}", 1_000 + i, 10, "SH", "") for i in range(6_000)))
+        tracemalloc.start()
+        try:
+            주식, _, _ = g.정보표_읽기(본문)
+            최고 = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert len(주식) == 900 and sum(h["shares"] for h in 주식.values()) == 60_000
+        assert 최고 < len(본문) * 1.5, f"{len(본문):,} 바이트를 읽는 데 {최고:,} 바이트"
 
     def test_고친_종류(self):
         본 = (b'<edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler"><formData><coverPage>'
@@ -67,14 +88,14 @@ class Test읽기:
 
 class Test모으기와견주기:
     def test_같은_종목_여러_줄은_더하고_옵션_채권은_뺀다(self):
-        줄 = g.정보표_읽기(_표(애플, ("APPLE INC", "COM", "037833100", 1_000_000, 5_000, "SH", ""),
-                              ("APPLE INC", "CALL", "037833100", 9_000_000, 40_000, "SH", "Call"),
-                              ("TESLA INC", "NOTE 2%", "88160RAG6", 500_000, 400_000, "PRN", "")))
-        주식, 옵션, 채권 = g.모으기(줄)
+        주식, 옵션, 채권 = g.정보표_읽기(_표(
+            애플, ("APPLE INC", "COM", "037833100", 1_000_000, 5_000, "SH", ""),
+            ("APPLE INC", "CALL", "037833100", 9_000_000, 40_000, "SH", "Call"),
+            ("APPLE INC", "CALL", "037833100", 1_000_000, 5_000, "SH", "CALL"),
+            ("TESLA INC", "NOTE 2%", "88160RAG6", 500_000, 400_000, "PRN", "")))
         assert list(주식) == ["037833100"]
         assert 주식["037833100"]["value"] == 3_000_000.0 and 주식["037833100"]["shares"] == 15_000.0
-        assert 옵션 == {"count": 1, "value": 9_000_000.0}
-        assert 채권 == {"count": 1, "value": 500_000.0}
+        assert 옵션 == {"037833100:CALL": 10_000_000.0} and 채권 == {"88160RAG6": 500_000.0}
 
     def test_변화_새로삼_늘림_줄임_그대로_다팜(self):
         def h(c, v, s):

@@ -27,7 +27,7 @@ def _대(기간=기준, **더):
 
 @pytest.fixture
 def 다있음(monkeypatch):
-    """스물일곱 명을 다 받아 둔 때"""
+    """대가를 다 받아 둔 때"""
     d = {x["id"]: _대() for x in g.대가들}
     미국 = {"syms": {"AAPL": "Apple Inc.", "KO": "Coca-Cola"}, "strip": {"AAPL": "AAPL", "KO": "KO"}, "names": {},
           "etf": set(), "full": True}

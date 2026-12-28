@@ -5,7 +5,7 @@ import math
 import statistics
 
 from . import store
-from .tickers import _ftd티커, 어울리는이름, 이어진이름, 티커풀기
+from .tickers import _ftd티커, 어울리는이름, 이어진이름_찾기, 티커풀기
 
 #: 이만큼 안 바뀐 주식 수는 '유지'(반올림·소수점 주식)
 유지폭 = 0.005
@@ -149,11 +149,14 @@ def _변화(지금주식: float, 앞주식: float, 배: float = 1.0) -> tuple[st
     return ("same" if abs(d) < 유지폭 else ("add" if d > 0 else "reduce")), round(d * 100, 2)
 
 
-def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None") -> tuple[list[dict], list[dict]]:
+def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None",
+         최대: "int | None" = None) -> tuple[list[dict], list[dict]]:
     """이번 분기와 앞 분기 → (보유 종목들(평가액 큰 것부터, 비중·변화 포함), 다 판 종목들)
 
     change: new(새로 삼) · add(늘림) · reduce(줄임) · same(그대로) · None(앞 분기를 모름).
-    분할·병합한 종목은 앞 분기 주식 수를 그 비율로 맞춰 견주고 split 에 비율을 적는다."""
+    분할·병합한 종목은 앞 분기 주식 수를 그 비율로 맞춰 견주고 split 에 비율을 적는다.
+    최대를 주면 두 분기 가운데 한 번이라도 평가액이 큰 최대 개 안에 든 종목만 돌려준다 — 비중과 변화는 공시 전부로 센 것
+    그대로다. 이번 분기에 큰 것만 남기면 크게 줄인 종목이 '축소' 도 '매도' 도 아닌 채 사라져, 산 것만 많아 보인다"""
     합 = sum(h["value"] for h in 지금.values()) or 0.0
     보유 = []
     for c, h in 지금.items():
@@ -181,7 +184,16 @@ def 견주기(지금: dict[str, dict], 전: "dict[str, dict] | None") -> tuple[l
                 판것.append({**p, "prev_weight": (p["value"] / 앞합 * 100) if 앞합 > 0 else 0.0})
         판것.sort(key=lambda x: -x["value"])
         _번호바뀜_잇기(보유, 판것)
+    if 최대:
+        앞큰 = {h["cusip"] for h in 큰것부터(전 or {})[:최대]}
+        보유 = [h for i, h in enumerate(보유) if i < 최대 or h["cusip"] in 앞큰 or h.get("from_cusip") in 앞큰]
+        판것 = [p for p in 판것 if p["cusip"] in 앞큰]
     return 보유, 판것
+
+
+def 큰것부터(주식: dict[str, dict]) -> list[dict]:
+    """한 분기에 가진 종목을 평가액 큰 것부터"""
+    return sorted(주식.values(), key=lambda h: -h["value"])
 
 
 def _번호바뀜_잇기(보유: list[dict], 판것: list[dict]) -> None:
@@ -193,16 +205,16 @@ def _번호바뀜_잇기(보유: list[dict], 판것: list[dict]) -> None:
     새것 = [h for h in 보유 if h.get("change") == "new"]
     if not 새것 or not 판것:
         return
+    찾기 = 이어진이름_찾기([n.get("name") for n in 새것])
     짝: dict[int, list[dict]] = {}
     for p in 판것:
-        맞는 = [n for n in 새것 if n["cusip"][:6] != p["cusip"][:6] and 이어진이름(n.get("name"), p.get("name"))]
+        맞는 = [i for i in 찾기(p.get("name")) if 새것[i]["cusip"][:6] != p["cusip"][:6]]
         if len(맞는) == 1:
-            짝.setdefault(id(맞는[0]), []).append(p)
-    for n in 새것:
-        옛것 = 짝.get(id(n)) or []
+            짝.setdefault(맞는[0], []).append(p)
+    for i, 옛것 in 짝.items():
         if len(옛것) != 1:
             continue
-        p = 옛것[0]
+        n, p = 새것[i], 옛것[0]
         if not (p["shares"] > 0 and 0.2 <= n["shares"] / p["shares"] <= 5):
             continue
         n.update(_이은칸(n, p))

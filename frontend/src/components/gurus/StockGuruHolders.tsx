@@ -116,7 +116,7 @@ export default function 이종목대가({ symbol }: { symbol: string }) {
           </p>
         )}
         <p className="px-4 py-3 border-t border-border text-2xs text-text-dim break-keep">
-          분기 마지막 날의 보유예요. 공시는 분기가 끝나고 최대 45일 뒤에 나와요.
+          분기 마지막 날의 보유예요. 공시는 분기가 끝나고 최대 45일 뒤에 나와요. 3천 종목 넘게 굴리는 곳은 상위 500종목까지만 셌어요.
         </p>
       </Card>
     </section>

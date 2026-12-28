@@ -12,6 +12,7 @@
  *   6) 종목 상세의 '투자 대가 보유' 카드
  *   7) 더한 것 — 새 공시 알림(팔로우) · 원화 어림 · 공시 뒤 수익률 · 분기별 흐름 · 업종 비중 · 내 자산과 겹치는 종목 ·
  *      증권 번호가 바뀐 종목 · 카드 정렬 · 다음 공시 날짜
+ *   8) 3천 종목 넘게 굴리는 곳(시타델 …)은 서버가 큰 종목만 보낸다 — 전부인 것처럼 보이지 않게 말해 준다
  * '내 종목' 과 '비교' 탭은 components/gurus/__tests__ 에 있다.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -1010,6 +1011,75 @@ describe("더한 것", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("큰 종목만 보내는 곳(시타델 …)", () => {
+  const 그리핀: 대가상세 = {
+    ...상세, id: "griffin", name: "켄 그리핀", en: "Ken Griffin", firm: "시타델", style: "멀티 전략",
+    total: 100e9, count: 5600, keep: 500, counts: { all: 2, new: 1, add: 1, reduce: 0, same: 0, sold: 1 },
+    holdings: [종목(1, { display: "엔비디아", symbol: "NVDA", value: 40e9, weight: 40, change: "add", change_pct: 3 }),
+               종목(2, { display: "애플", symbol: "AAPL", value: 30e9, weight: 30, change: "new", change_pct: null })],
+    rest: { count: 5598, value: 30e9, weight: 30 },
+    sectors: [{ name: "기술", weight: 65 }, { name: "기타", weight: 5 }],
+  };
+
+  it("목록 카드 — 종목 수는 공시 전부, 사고판 수 앞에는 '이번 분기' 대신 몇 등까지 센 것인지", async () => {
+    list.mockResolvedValue({ ...목록, gurus: [목록.gurus[0], {
+      ...목록.gurus[0], id: "griffin", name: "켄 그리핀", total: 100e9, count: 5600, keep: 500, new: 41, add: 287, reduce: 310, sold: 27,
+    }] });
+    그리기("/gurus");
+    const 카드 = (await screen.findByText("켄 그리핀")).closest("a")!;
+    expect(within(카드).getByText(/5,600종목 · 2026년 3분기/)).toBeInTheDocument();
+    expect(within(카드).getByText("그 밖 5,598종목")).toBeInTheDocument();
+    expect(within(카드).getByText("상위 500종목").parentElement).toHaveTextContent("상위 500종목신규 41추가 287축소 310매도 27");
+    expect(within(카드).queryByText("이번 분기")).toBeNull();
+    expect(within(screen.getByText("워런 버핏").closest("a")!).getByText("이번 분기")).toBeInTheDocument();
+  });
+
+  it("한 사람 화면 — 첫 칩은 '전체' 가 아니라 '큰 종목', 몇 종목 가운데인지, 찾아서 없어도 안 가졌다고는 하지 않는다", async () => {
+    detail.mockResolvedValue(그리핀);
+    그리기("/gurus/griffin");
+    expect(await screen.findByRole("tab", { name: "큰 종목2" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^전체/ })).toBeNull();
+    expect(screen.getByText("모두 5,600종목 가운데 이번이나 앞 분기에 평가액 상위 500위에 든 종목만 보여요.")).toBeInTheDocument();
+    expect(screen.getByText(/5,600종목 · 2026년 3분기/)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox", { name: "보유 종목에서 찾기" }), "작은회사");
+    expect(await screen.findByText("큰 종목 가운데 ‘작은회사’에 맞는 종목이 없어요")).toBeInTheDocument();
+  });
+
+  it("비중 — 원의 기타에 보내지 않은 작은 종목들까지 넣어 100% 가 되게", async () => {
+    detail.mockResolvedValue(그리핀);
+    그리기("/gurus/griffin?view=weights");
+    const 종목목록 = await screen.findByRole("list", { name: "종목별 비중 목록" });
+    expect(within(종목목록).getByText("그 밖 5,598종목").closest("li")).toHaveTextContent("30.0%");
+    await userEvent.click(screen.getByRole("button", { name: "업종별" }));
+    const 업종목록 = screen.getByRole("list", { name: "업종별 비중 목록" });
+    expect(within(업종목록).getByText("65.0%")).toBeInTheDocument();
+    expect(within(업종목록).getByText("기타(작은 종목·분류 없음)").closest("li")).toHaveTextContent("35.0%");
+    expect(screen.getByText(/작은 종목과 분류가 없는 종목은 기타예요/)).toBeInTheDocument();
+  });
+
+  it("내 자산과 겹치는 종목이 안 보여도 '가진 종목이 없다' 고는 하지 않는다", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    useAuthStore.setState({ isLoggedIn: true });
+    follows.mockResolvedValue([]);
+    내보유 = [{ symbol: "KO", market: "US" }];
+    detail.mockResolvedValue(그리핀);
+    const { unmount } = 그리기("/gurus/griffin");
+    expect(await screen.findByText("내 자산의 해외 종목 중 이 대가가 크게 가진 종목이 없어요.")).toBeInTheDocument();
+    unmount();
+    detail.mockResolvedValue(상세);
+    그리기("/gurus/buffett");
+    expect(await screen.findByText("내 자산의 해외 종목 중 이 대가도 가진 종목이 없어요.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("다 보내는 곳에는 아무 말도 붙이지 않는다", async () => {
+    detail.mockResolvedValue(상세);
+    그리기("/gurus/buffett");
+    expect(await screen.findByRole("tab", { name: "전체4" })).toBeInTheDocument();
+    expect(screen.queryByText(/가운데 이번이나 앞 분기에/)).toBeNull();
   });
 });
 

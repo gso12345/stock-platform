@@ -1,8 +1,9 @@
 /**
  * 대가 한 사람의 보유 종목 — 걸러 보기 · 종목 찾기 · 정렬 · 펼치기.
  *
- * 걸러 보기: 전체 · 신규 · 추가 · 축소 · 매도 — 목록 카드의 '이번 분기 신규·추가·축소·매도' 와 같은 말, 같은 수(서버가 보유
- * 전부로 센 counts). 로그인했으면 내 자산에도 있는 종목만 보는 '내 보유' 도.
+ * 걸러 보기: 전체 · 신규 · 추가 · 축소 · 매도 — 목록 카드의 '이번 분기 신규·추가·축소·매도' 와 같은 말, 같은 수(서버가 센
+ * counts). 로그인했으면 내 자산에도 있는 종목만 보는 '내 보유' 도.
+ * 3천 종목 넘게 굴리는 곳(시타델 …)은 서버가 큰 것만 보낸다(keep) — 첫 칩이 '전체' 가 아니라 '큰 종목' 이다.
  * 종목이 많은 곳(브리지워터 · 국민연금은 수백 종목)은 앞의 50개만 그리고 '더 보기' 로 늘린다 — 폰에서 수백 줄을 한 번에
  * 그리면 화면이 굳는다. 늘린 것은 '접기' 로 되돌린다.
  * 고른 것은 모두 주소에 남는다(?show= · ?sort= · ?q=) — 종목을 보고 뒤로 와도 보던 그대로다.
@@ -15,7 +16,9 @@ import { use보던것 } from "@/hooks/useViewState";
 import { fmtUSD } from "@/utils/formatters";
 import { 기호꼴, 종목주소 } from "@/utils/stockPath";
 import { safeExternalUrl } from "@/utils/url";
-import { 변화칸, 변화표시, 분할표시, 비중글, 비중막대, 상장폐지표시, 정확한율, 줄이름 } from "./GuruCommon";
+import {
+  변화칸, 변화표시, 분할표시, 비중글, 비중막대, 상장폐지표시, 정확한율, 종목수글, 줄이름,
+} from "./GuruCommon";
 
 const 한번에 = 50;
 const 더수 = 한번에 * 4;
@@ -58,7 +61,7 @@ export default function 보유종목({ data, 내것 }: { data: 대가상세; 내
   const 센수 = (c: "new" | "add" | "reduce") => data.counts?.[c] ?? 보유.filter((h) => h.change === c).length;
   const 판수 = data.counts?.sold ?? data.sold_count ?? 판것.length;
   const 탭들 = [
-    { id: "all", label: "전체", count: data.counts?.all ?? 보유.length },
+    { id: "all", label: data.keep ? "큰 종목" : "전체", count: data.counts?.all ?? 보유.length },
     ...(data.prev_period ? [
       { id: "new", label: "신규", count: 센수("new") },
       { id: "add", label: "추가", count: 센수("add") },
@@ -146,7 +149,8 @@ export default function 보유종목({ data, 내것 }: { data: 대가상세; 내
         <Card className="p-0 overflow-hidden">
           {줄들.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-text-dim">
-              {찾는말 ? `‘${찾기.trim()}’에 맞는 종목이 없어요` : "이번 분기에 해당하는 종목이 없어요"}
+              {찾는말 ? `${data.keep ? "큰 종목 가운데 " : ""}‘${찾기.trim()}’에 맞는 종목이 없어요`
+                : "이번 분기에 해당하는 종목이 없어요"}
             </p>
           ) : (
             <>
@@ -176,6 +180,9 @@ export default function 보유종목({ data, 내것 }: { data: 대가상세; 내
         </Card>
       </div>
       <div className="flex flex-col gap-1 text-2xs text-text-dim break-keep">
+        {!!data.keep && (
+          <p>모두 {종목수글(data.count)} 가운데 이번이나 앞 분기에 평가액 상위 {data.keep}위에 든 종목만 보여요.</p>
+        )}
         {다팜 && 판수 > 판것.length && <p>앞 분기 비중이 큰 {판것.length}종목만 보여요(모두 {판수}종목).</p>}
         {뺀것.length > 0 && <p>{뺀것.join(" · ")}은 비중에서 뺐어요.</p>}
         {원문 && (
