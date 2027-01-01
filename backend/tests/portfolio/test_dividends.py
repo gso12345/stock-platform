@@ -494,6 +494,51 @@ class Test한해계획:
         assert 예상 != 주기로, f"주기로 민 날({주기로})과 같다 — 달 패턴을 안 쓴 것이다"
 
 
+class Test늦게_올라오는_12월_배당:
+    """해가 바뀌자마자 지난 12월 배당이 달력에서 사라졌다.
+
+    국내 회사는 12월 배당의 금액을 이듬해 2~3월에 정해서, 그때까지는 자료에 없다. '두 해 전에만 준 달은 지운다' 는 규칙이
+    1월 1일에 그 달을 안 주기로 한 것으로 읽었다. 시험을 해마다 1월에만 깨지게 두지 않으려고 오늘을 박아 둔다."""
+
+    @staticmethod
+    def _달들(monkeypatch, 오늘, *날들):
+        class _고정날(date):
+            @classmethod
+            def today(cls):
+                return 오늘
+        monkeypatch.setattr(DV, "date", _고정날)
+        내역 = [(date(*d), 1.0) for d in 날들]
+        일정 = DV._월별일정([{"date": d.isoformat(), "amount": a} for d, a in 내역], [d for d, _ in 내역], "분기")
+        return [(x["month"], x["year"]) for x in 일정]
+
+    분기 = ((2025, 3, 28), (2025, 6, 27), (2025, 9, 29), (2025, 12, 29), (2026, 3, 30), (2026, 6, 29), (2026, 9, 29))
+
+    @pytest.mark.parametrize("오늘, 남나", [(date(2026, 12, 31), True), (date(2027, 1, 1), True), (date(2027, 3, 25), True),
+                                         (date(2027, 4, 28), True), (date(2027, 4, 29), False), (date(2027, 8, 1), False)])
+    def test_넉_달은_기다리고_그_뒤에는_지운다(self, monkeypatch, 오늘, 남나):
+        assert ((12, 2025) in self._달들(monkeypatch, 오늘, *self.분기)) is 남나
+
+    def test_늦은_배당이_올라오면_그것을_쓴다(self, monkeypatch):
+        달들 = self._달들(monkeypatch, date(2027, 2, 15), *self.분기, (2026, 12, 29))
+        assert 달들 == [(3, 2026), (6, 2026), (9, 2026), (12, 2026)]
+
+    def test_연말에_한_번_주는_종목도_한_해_예상이_0이_되지_않는다(self, monkeypatch):
+        assert self._달들(monkeypatch, date(2027, 1, 20), (2024, 12, 27), (2025, 12, 29)) == [(12, 2025)]
+
+    def test_며칠_앞당겨_준_것은_두_번_세지_않는다(self, monkeypatch):
+        """12월 1일에 주던 것을 11월 30일에 줬다 — 12월을 남기면 네 번 주는 종목이 다섯 번이 된다."""
+        달들 = self._달들(monkeypatch, date(2027, 1, 10), (2025, 12, 1), (2026, 3, 13), (2026, 6, 15), (2026, 9, 15), (2026, 11, 30))
+        assert 달들 == [(3, 2026), (6, 2026), (9, 2026), (11, 2026)]
+
+    def test_뒤의_배당이_먼저_왔으면_더_기다리지_않는다(self, monkeypatch):
+        """기준일을 12월 말에서 2월 말로 옮긴 회사 — 2월 것이 올라왔는데 12월도 남기면 한 해가 두 배가 된다."""
+        assert self._달들(monkeypatch, date(2027, 3, 10), (2024, 12, 27), (2025, 12, 29), (2027, 2, 25)) == [(2, 2027)]
+
+    def test_2월_29일에_준_종목도_셀_수_있다(self, monkeypatch):
+        assert self._달들(monkeypatch, date(2025, 3, 5), (2024, 2, 29)) == [(2, 2024)]
+        assert DV._늦는_중인가(date(2024, 2, 29), date(2024, 2, 29), date(2025, 3, 5)) is True
+
+
 class Test달력이쓰는한해:
     def test_한_해_예상을_plan_year_로_센다(self, 야후):
         """per_year(지난 1년 실제 합)를 쓰면 화면의 월별 막대 합계와
