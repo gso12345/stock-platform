@@ -87,6 +87,14 @@ def test_sgmllib3k_를_직접_적지도_않는다():
          "feedparser 를 되돌리면 같은 일이 또 난다")
 
 
+def test_pykrx_가_말없이_기대는_것도_적어_둔다():
+    """pykrx 는 불러오자마자 pkg_resources 를 찾는데 제 목록에는 안 적었다. 파이썬에 setuptools 가 딸려 오는 곳에서는
+    모르고 지나가고, 안 딸려 오는 곳으로 옮기면 국내 종목 목록과 금리가 조용히 빈다. 82 판부터는 그것이 빠졌다."""
+    판 = [int(m[1]) for l in 줄들() if (m := re.match(r"setuptools==(\d+)\.", l))]
+    assert len(판) == 1 and 판[0] < 82, 판
+    import pkg_resources  # noqa: F401 — 지금 깔린 것에도 들어 있나
+
+
 @pytest.mark.parametrize("이름", ["yfinance", "pandas", "numpy"])
 def test_바깥_자료를_다루는_것들은_특히_고정한다(이름):
     """이것들은 값의 모양이 바뀌면 화면의 수가 조용히 달라진다.

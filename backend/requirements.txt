@@ -39,3 +39,6 @@ PyJWT==2.15.1
 cryptography==50.0.2
 finance-datareader==0.9.202
 pykrx==1.0.45
+# pykrx 가 불러오자마자 pkg_resources 를 찾는데 제 목록에는 안 적었다. 파이썬에 딸려 오던 것이라, 안 딸려 오는 곳(uv 로 만든
+# 환경, 새 빌드 이미지)에서는 국내 종목 목록과 금리가 조용히 빈다. 82 판부터는 pkg_resources 가 빠졌으니 그 위로 올리지 않는다
+setuptools==79.0.1

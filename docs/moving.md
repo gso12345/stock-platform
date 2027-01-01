@@ -82,7 +82,7 @@ git add -A && git commit -m "처음" && git push -u origin HEAD:main
 
 1. **사람** — 새 이름을 [KIPRIS](https://www.kipris.or.kr)에서 찾아봅니다(9 · 36 · 42류). 로봇으로 찾는 것은 약관이 막으므로 사람이 직접 합니다. 같은 이름이 있으면 여기서 멈추고 정합니다.
 2. **사람** — 새 Vercel › 프로젝트 › Settings › Domains에서 도메인을 삽니다. `FRONTEND_URL` 맨 앞에 새 주소를 더하고 `SITE_URL` 도 바꿉니다([내 주소 쓰기](deploy.md#내-주소도메인-쓰기)).
-3. **Claude** — `frontend/src/pages/Privacy.tsx` 와 `Terms.tsx` 의 시행일을 옮기는 날로, 알린 날을 오늘로 고칩니다. 처리방침은 7일 전에 알린다고 약속했습니다. 이름이 바뀐 것도 '고친 내용'에 한 줄 적습니다.
+3. **Claude** — `frontend/src/pages/Privacy.tsx` 와 `Terms.tsx` 의 시행일을 옮기는 날로, 알린 날을 오늘로 고칩니다. 처리방침은 7일 전에 알린다고 약속했습니다. 이름이 바뀐 것도 '고친 내용'에 한 줄 적습니다. 업데이트 내역에도 옮기는 날짜로 한 묶음을 더하고, 옛 사이트에 아직 안 올라갔던 것은 그 묶음에 합칩니다.
 4. **사람** — 옛 사이트의 관리자 화면 › 배너·공지에 올립니다(500자까지).
 
    > ○월 ○일 ○시에 이름과 주소가 바뀌어요.
@@ -94,6 +94,8 @@ git add -A && git commit -m "처음" && git push -u origin HEAD:main
 ## 8. 옮기는 날 — 사람, 30분쯤
 
 사람이 적은 시간에 합니다. 사이트가 멈추는 것은 2번부터 6번까지입니다.
+
+먼저 새 Supabase를 열어 봅니다. 무료 프로젝트는 [일주일쯤 안 쓰면 멈춥니다](https://supabase.com/docs/guides/platform/free-project-pausing). **Paused**로 나오면 **Resume**을 누르고, 6단계의 연습을 한 번 더 돌려 초록인지 봅니다.
 
 1. **옛** GitHub › Actions › **Keep Render Alive** › 오른쪽 `…` › **Disable workflow**. 켜 두면 멈춘 서버를 고장으로 알고 메일을 보냅니다.
 2. **옛** Render › Settings 맨 아래의 **Suspend**로 서버를 멈춥니다.
@@ -124,7 +126,7 @@ git add -A && git commit -m "처음" && git push -u origin HEAD:main
 **그날**
 
 - 새 저장소의 비밀값 `MOVE_FROM_DATABASE_URL` · `MOVE_TO_DATABASE_URL` 을 지웁니다.
-- 업데이트 내역 맨 위 항목의 날짜가 옮긴 날과 맞는지 봅니다.
+- 옮기는 날이 바뀌었으면 처리방침과 약관의 시행일, 업데이트 내역의 날짜를 맞춥니다.
 - 네이버와 구글에 [등록](deploy.md#검색에-등록하기)하고, 안드로이드 앱을 새 주소로 [다시 만듭니다](android.md#만들기). 서명 열쇠는 전에 받은 파일을 그대로 씁니다.
 
 **한두 주 뒤 — 사람.** 새 사이트에 탈이 없으면 이 차례로 정리합니다.
