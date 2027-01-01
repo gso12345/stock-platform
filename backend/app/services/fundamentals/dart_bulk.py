@@ -277,6 +277,12 @@ def _보관하기(보관곳: str | None, 이름: str, 바이트: bytes) -> None:
     os.replace(길 + ".part", 길)
 
 
+def 받을첫해(오늘: date) -> int:
+    """몇 년 보고서부터 받나 — 가치 위치는 지난 5년의 첫날에도 그날 알려져 있던 최근 4분기를 쓴다. 다섯 해 전 1월이면 3분기까지
+    나와 있어서, 그 4분기는 일곱 해 전 4분기에서 시작한다(여섯 해만 받으면 해가 바뀔 때마다 첫 석 달이 빠진다)"""
+    return 오늘.year - 7
+
+
 def 만들기(내보낼곳: str, 시작해: int, 보관곳: str | None = None, 동시: int = 4) -> dict:
     """시작해부터 올해까지 손익·재무상태 zip 을 받아 종목별 파일을 쓴다. 쓴 것의 요약을 돌려준다.
 
@@ -329,7 +335,7 @@ if __name__ == "__main__":
     import argparse
     인자 = argparse.ArgumentParser(description="DART 재무정보 일괄다운로드 → 종목별 분기 순이익·자본")
     인자.add_argument("out", help="내보낼 폴더(그 안에 kr_quarterly/ 를 쓴다)")
-    인자.add_argument("from_year", nargs="?", type=int, default=date.today().year - 6, help="시작 해(기본: 올해 − 6)")
+    인자.add_argument("from_year", nargs="?", type=int, default=받을첫해(date.today()), help="시작 해(기본: 올해 − 7)")
     인자.add_argument("--cache", default=None, help="받은 zip 을 보관하는 폴더 — 이름이 같으면 다시 받지 않는다")
     인자.add_argument("--jobs", type=int, default=2, help="한꺼번에 받는 수")
     a = 인자.parse_args()
