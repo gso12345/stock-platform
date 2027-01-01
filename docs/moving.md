@@ -54,7 +54,7 @@ git add -A && git commit -m "처음" && git push -u origin HEAD:main
 
 ## 4. 화면 — 사람, Claude
 
-1. **Vercel**에 새 GitHub으로 가입하고 **Add New › Project**에서 저장소를 고릅니다. 빌드 설정은 그대로 둡니다. `vercel.json` 이 정합니다.
+1. **Vercel**에 새 GitHub으로 가입하고 **Add New › Project**에서 저장소를 고릅니다. 안 보이면 목록 아래의 **Adjust GitHub App Permissions**에서 `integral` 을 허락합니다. 빌드 설정은 그대로 둡니다. `vercel.json` 이 정합니다.
 2. Environment Variables에 `VITE_API_URL` 을 넣습니다. 값은 3번의 서버 주소이고 끝에 `/` 를 붙이지 않습니다.
 3. **Deploy**. 나온 주소를 Render › Environment의 `FRONTEND_URL` 에 넣습니다. 이것이 없으면 화면이 비어 보입니다.
 4. 대시보드가 채워지는지 봅니다. 종목 목록과 순위는 몇 분 걸립니다.
