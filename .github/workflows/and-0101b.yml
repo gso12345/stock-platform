@@ -1,0 +1,37 @@
+name: 점검 — 안드로이드 앱의 주소를 저장소 변수로
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/and-0101b.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: android } }
+    env: { SITE_URL: "https://app.example.com/", BACKEND_URL: "https://api.example.com" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - name: 비어 있으면 멈추나
+        run: |
+          set +e
+          ./gradlew --no-daemon help > /tmp/blank.txt 2>&1; echo "@@ 빈 주소로 만들기 → 끝난 값 $?"
+          grep -m2 "gradle.properties 의" /tmp/blank.txt | sed 's/^/@@ /'
+      - name: 주소 정하기
+        run: |
+          if [ -n "$SITE_URL" ]; then sed -i "s|^app.site=.*|app.site=$SITE_URL|" gradle.properties; fi
+          if [ -n "$BACKEND_URL" ]; then sed -i "s|^app.server=.*|app.server=$BACKEND_URL|" gradle.properties; fi
+          grep -E '^app\.(id|name|site|server)=' gradle.properties | sed 's/^/@@ /'
+      - name: 시험·검사·만들기
+        run: |
+          set +e
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease > /tmp/b.txt 2>&1; echo "@@ 시험·검사·만들기 → 끝난 값 $?"
+          tail -n 4 /tmp/b.txt | sed 's/^/@@ /'
+          A=$(ls app/build/outputs/apk/release/*.apk | head -1); echo "@@ $A $(stat -c %s "$A")"
+          T=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $T/aapt2 dump badging "$A" | grep -E "^package|^application-label:" | sed 's/^/@@ /'
+          $T/aapt2 dump xmltree "$A" --file AndroidManifest.xml | grep -iE "host" | sed 's/^/@@ /'
+          unzip -p "$A" classes.dex | strings | grep -E "example\.com|vercel\.app|onrender\.com" | sort -u | sed 's/^/@@ /'
