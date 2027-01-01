@@ -9,7 +9,7 @@ flowchart LR
   서버["Render<br>FastAPI 서버 1대"]
   DB[("Supabase<br>PostgreSQL")]
   밖["바깥 자료<br>네이버·야후·KRX·DART·SEC·나스닥 …"]
-  일["GitHub Actions<br>시험·백업·분기 재무·깨우기"]
+  일["GitHub Actions<br>시험·백업·분기 재무·살펴보기"]
   가지[("data-kr-quarterly 가지<br>국내 분기 재무 JSON")]
 
   사람 -- "화면 받기" --> 화면
@@ -100,7 +100,7 @@ app/
 | 화면에 떠 있는 종목 시세 | 장중 15초 | `watched_prices.py` |
 | 투자 대가의 새 공시 확인과 받기, 팔로우한 사람에게 알리기 | 5분마다 차례를 본다. 한 사람은 6시간에 한 번 | `periodic.py` → `services/market/gurus/refresh.py` |
 | 가격 알림 확인, 공모주 아침 알림 | 30초 | `alert_prices.py` |
-| 잠들지 않게 스스로 두드리기 | 8분(Render에서만) | `services/keep_awake.py` |
+| 잠들지 않게 스스로 두드리기. 이것도 '쓰는 중'으로 세어 위의 갱신이 쉬지 않는다 | 아무도 안 온 지 8분(Render에서만) | `services/keep_awake.py` |
 
 ### 표 준비
 

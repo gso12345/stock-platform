@@ -38,8 +38,8 @@ describe("API 서버 사전 연결", () => {
   });
 
   it("VITE_API_URL 에서 만든다", () => {
-    const 태그 = API미리연결("https://stock-platform-ksmu.onrender.com");
-    expect(태그).toContain('rel="preconnect" href="https://stock-platform-ksmu.onrender.com"');
+    const 태그 = API미리연결("https://app.onrender.com");
+    expect(태그).toContain('rel="preconnect" href="https://app.onrender.com"');
     expect(태그).toContain('rel="dns-prefetch"');
   });
 

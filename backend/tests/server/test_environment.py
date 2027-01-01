@@ -30,6 +30,26 @@ class Test환경_정하기:
         assert Settings(_env_file=None).APP_ENV == "production"
 
 
+class Test서버를_옮겨도:
+    """새 계정에 새로 올렸을 때 옛 서버·옛 화면을 가리키지 않는다"""
+
+    @pytest.fixture(autouse=True)
+    def 빈_환경(self, monkeypatch):
+        for 이름 in ("FRONTEND_URL", "OAUTH_REDIRECT_BASE", "RENDER_EXTERNAL_URL"):
+            monkeypatch.delenv(이름, raising=False)
+
+    def test_기본값에_남의_주소가_없다(self):
+        주소들 = [(이름, 칸.default) for 이름, 칸 in Settings.model_fields.items() if "http" in str(칸.default)]
+        assert 주소들 and all("localhost" in 값 and "https://" not in 값 for _, 값 in 주소들), 주소들
+
+    def test_소셜_로그인이_돌아올_곳은_비워_두면_이_서버다(self, monkeypatch):
+        assert Settings(_env_file=None).OAUTH_REDIRECT_BASE == "http://localhost:8000"
+        monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://new.onrender.com/")
+        assert Settings(_env_file=None).OAUTH_REDIRECT_BASE == "https://new.onrender.com"
+        assert Settings(_env_file=None, OAUTH_REDIRECT_BASE="").OAUTH_REDIRECT_BASE == "https://new.onrender.com"
+        assert Settings(_env_file=None, OAUTH_REDIRECT_BASE="https://api.example.com").OAUTH_REDIRECT_BASE == "https://api.example.com"
+
+
 def _앱에_묻기(글: str, **환경) -> str:
     """앱을 새 프로세스에서 들여와 묻는다 — 운영인지는 들여올 때 한 번 정해진다"""
     r = subprocess.run([sys.executable, "-W", "ignore", "-c", 글], cwd=BACKEND, capture_output=True, text=True, timeout=60,
@@ -44,8 +64,14 @@ class Test운영에서_닫는_것:
           "len(m._allowed_origins) > 0)")
 
     def test_API_설명서와_내_컴퓨터_주소는_운영에서_닫힌다(self, tmp_path):
-        assert _앱에_묻기(self.묻기, DATABASE_URL=f"sqlite:///{tmp_path}/a.db", APP_ENV="production") == \
-            "None None None False True"
+        assert _앱에_묻기(self.묻기, DATABASE_URL=f"sqlite:///{tmp_path}/a.db", APP_ENV="production",
+                     FRONTEND_URL="http://localhost:5173,https://app.example.com") == "None None None False True"
+
+    def test_화면_주소를_안_넣은_운영은_까닭을_남긴다(self, tmp_path):
+        """화면에서 온 요청을 모두 막으므로 사이트가 통째로 빈 것처럼 보인다 — 로그의 한 줄이 아니면 알 길이 없다."""
+        글 = ("import logging; 적힌것 = []; logging.Logger.error = lambda 나, 글, *a, **k: 적힌것.append(str(글)); "
+             "from app import main as m; print(m._allowed_origins, sum('FRONTEND_URL' in x for x in 적힌것))")
+        assert _앱에_묻기(글, DATABASE_URL=f"sqlite:///{tmp_path}/d.db", APP_ENV="production") == "[] 1"
 
     def test_내_컴퓨터에서는_열려_있다(self, tmp_path):
         assert _앱에_묻기(self.묻기, DATABASE_URL=f"sqlite:///{tmp_path}/b.db") == "/docs /redoc /openapi.json True True"

@@ -746,6 +746,8 @@ _내컴퓨터 = ("http://localhost", "http://127.0.0.1")
 _allowed_origins = [o.strip() for o in settings.FRONTEND_URL.split(",") if o.strip()]
 if settings.APP_ENV in ("production", "staging"):
     _allowed_origins = [o for o in _allowed_origins if not o.startswith(_내컴퓨터)]
+    if not _allowed_origins:
+        _startup_log.error("환경변수 FRONTEND_URL 에 화면 주소를 넣어 주세요 — 없으면 화면에서 온 요청을 모두 막습니다")
 else:
     _allowed_origins = ["http://localhost:5173", "http://localhost:3000", *_allowed_origins]
 
@@ -954,7 +956,7 @@ def health():
 
 @app.get("/health/db")
 def health_db(db: Session = Depends(get_db)):
-    """DB 에 닿는지 — 서버는 켜져 있는데 로그인·관심종목이 안 되는 고장을 밖에서 알아챈다(.github/workflows/keep-alive.yml).
+    """DB 에 닿는지 — 서버는 켜져 있는데 로그인·관심종목이 안 되는 고장을 밖에서 알아챈다(.github/workflows/server-check.yml).
     /health 에 넣지 않는 까닭: Render 가 그것을 보고 서버를 다시 켜는데, DB 가 멈춘 것은 다시 켠다고 낫지 않는다."""
     db.execute(text("SELECT 1"))
     return {"status": "healthy"}

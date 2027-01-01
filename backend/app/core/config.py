@@ -10,6 +10,10 @@ log = logging.getLogger(__name__)
 
 _PLACEHOLDER = "your-secret-key-change-this"
 
+#: 아무것도 안 적었을 때의 주소 — 내 컴퓨터
+_내컴퓨터_화면 = "http://localhost:5173"
+_내컴퓨터_서버 = "http://localhost:8000"
+
 #: 운영(production·staging)에서 환경변수 SECRET_KEY 가 없을 때 처음 남기는 말. 운영은 뜰 때(main.lifespan) DB 의
 #  system_settings.jwt_secret 키를 읽어 그것으로 서명한다 — 그러니 이때는 '아직 모른다' 이지 '위조 위험' 이 아니다.
 #  예전엔 여기서 곧장 아래 경고(_SECRET_KEY_안내)를 error 로 남겨, 실제로는 DB 키로 돌고 있는데도 '파생 키로 서명
@@ -74,7 +78,8 @@ class Settings(BaseSettings):
         """새 계정에 줄 수 없는 아이디인가 — 대소문자만 다른 것도 막는다(관리자 흉내)"""
         return 아이디.lower() in {a.lower() for a in self.관리자_아이디들()}
 
-    FRONTEND_URL: str = "http://localhost:5173,https://stock-platform-one.vercel.app"
+    #: 화면 주소 — 이 주소에서 온 요청만 받는다(CORS). 여럿이면 쉼표로. 배포한 서버에는 꼭 넣는다(없으면 화면이 자료를 못 받는다)
+    FRONTEND_URL: str = _내컴퓨터_화면
     #: development · staging · production. 비워 두면 DB 로 정한다 — SQLite(내 컴퓨터의 기본값)면 개발, 그 밖이면 운영.
     #  적어야만 운영이 되면, 적는 것을 잊은 서버가 개발 방식으로 뜬다. 내 컴퓨터에서 PostgreSQL 을 쓰면 development 라고 적는다
     APP_ENV: str = ""
@@ -116,7 +121,8 @@ class Settings(BaseSettings):
     ADMIN_USERNAME: str = ""
 
     # ── 소셜 로그인 (OAuth) ───────────────────────────────
-    OAUTH_REDIRECT_BASE: str = "http://localhost:8000"  # 백엔드 콜백 base URL (프로덕션은 실제 백엔드 도메인)
+    #: 로그인을 마치고 돌아올 서버 주소. 비워 두면 배포한 서버의 주소를 쓴다(_돌아올_주소)
+    OAUTH_REDIRECT_BASE: str = _내컴퓨터_서버
     GOOGLE_CLIENT_ID:     str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     NAVER_CLIENT_ID:      str = ""
@@ -128,6 +134,15 @@ class Settings(BaseSettings):
     def _환경_정하기(self):
         if not self.APP_ENV:
             self.APP_ENV = "development" if self.DATABASE_URL.startswith("sqlite") else "production"
+        return self
+
+    @model_validator(mode="after")
+    def _돌아올_주소(self):
+        """OAUTH_REDIRECT_BASE 를 비워 두면 이 서버의 바깥 주소로 한다(Render 가 RENDER_EXTERNAL_URL 로 알려 준다).
+        적어 두면 서버를 새로 만들 때 옛 주소가 따라와, 로그인한 사람이 옛 서버로 돌아간다."""
+        바깥 = (os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+        if self.OAUTH_REDIRECT_BASE in ("", _내컴퓨터_서버) and 바깥.startswith("https://"):
+            self.OAUTH_REDIRECT_BASE = 바깥
         return self
 
     @model_validator(mode="after")

@@ -34,7 +34,8 @@ function 사이트주소플러그인(mode: string): Plugin {
         else this.emitFile({ type: "asset", fileName: 파일, source: 글 });
       }
       this.emitFile({ type: "asset", fileName: "robots.txt", source: robots글(주소) });
-      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap글(주소) });
+      if (주소) this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap글(주소) });
+      else this.warn("사이트 주소를 몰라 sitemap.xml 을 안 만들었어요 — 배포하는 곳의 환경변수 VITE_SITE_URL 에 주소를 적어 주세요");
     },
   };
 }

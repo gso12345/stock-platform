@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { 기본사이트주소, robots글, sitemap글, 머리채우기, 사이트주소, 화면파일들 } from "@/utils/siteUrl";
+import { robots글, sitemap글, 머리채우기, 사이트주소, 화면파일들 } from "@/utils/siteUrl";
 import { 검색화면, 화면제목 } from "@/constants/searchPages";
 import { 앱이름, 앱이름한글 } from "@/constants/appName";
 
@@ -14,11 +14,22 @@ const 메타 = (문서: Document, 이름: string) =>
 const 만든것 = new Map(화면파일들(html, "https://a.com"));
 
 describe("사이트 주소 고르기", () => {
-  it("직접 정한 것 → 버셀이 알려 준 것 → 기본", () => {
+  it("직접 정한 것 → 버셀이 알려 준 것. 둘 다 없으면 모른다고 한다", () => {
     expect(사이트주소({ VITE_SITE_URL: "https://a.com/경로", VERCEL_PROJECT_PRODUCTION_URL: "b.com" })).toBe("https://a.com");
     expect(사이트주소({ VERCEL_PROJECT_PRODUCTION_URL: "b.vercel.app" })).toBe("https://b.vercel.app");
-    expect(사이트주소({})).toBe(기본사이트주소);
-    expect(사이트주소({ VITE_SITE_URL: "http://", VERCEL_PROJECT_PRODUCTION_URL: "" })).toBe(기본사이트주소);
+    expect(사이트주소({})).toBe("");
+    expect(사이트주소({ VITE_SITE_URL: "http://", VERCEL_PROJECT_PRODUCTION_URL: "" })).toBe("");
+  });
+
+  it("모르면 본디 주소도 사이트맵도 알리지 않는다 — 옛 주소를 알리면 새 사이트가 검색에 안 나온다", () => {
+    for (const [파일, 글] of 화면파일들(html, "")) {
+      const 문서 = 글로읽기(글);
+      expect(문서.querySelector('link[rel="canonical"]'), 파일).toBeNull();
+      expect(메타(문서, "og:url"), 파일).toBeNull();
+      expect(메타(문서, "site-url"), 파일).toBe("");      // 화면이 뜬 뒤 적는 쪽(use본디주소)도 이것을 보고 그만둔다
+      expect(글.match(/__[A-Z_]+__/g), 파일).toBeNull();
+    }
+    expect(robots글("")).not.toContain("Sitemap");
   });
 });
 

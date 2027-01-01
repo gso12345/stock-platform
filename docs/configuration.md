@@ -9,7 +9,7 @@
 | 이름 | 기본값 | 뜻 |
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./stockplatform.db` | DB 주소. 운영은 PostgreSQL. SQLite로 두면 다시 배포할 때마다 자료가 사라집니다 |
-| `FRONTEND_URL` | 내 컴퓨터와 지금 운영 중인 화면 | 화면 주소. 이 주소에서 온 요청만 받습니다(CORS). 여럿이면 쉼표로 |
+| `FRONTEND_URL` | 내 컴퓨터(`http://localhost:5173`) | 화면 주소. 이 주소에서 온 요청만 받습니다(CORS). 여럿이면 쉼표로. 운영에서 빠뜨리면 화면에 자료가 하나도 안 나오고, 서버 기록 첫머리에 까닭이 남습니다 |
 | `ADMIN_USERNAME` | 없음 | 관리자 아이디. [정하는 차례](deploy.md#관리자-정하기)가 있습니다 |
 | `APP_ENV` | DB로 정함 | `development` · `staging` · `production`. 비우면 SQLite는 개발, 그 밖은 운영입니다. 운영에서는 API 설명서가 닫히고 내 컴퓨터 주소를 안 받습니다 |
 | `SECRET_KEY` | 없음 | 로그인 토큰의 서명 키. 없으면 처음 뜰 때 만들어 DB에 둡니다. DB에 있는 키가 먼저입니다 |
@@ -35,7 +35,7 @@
 
 | 이름 | 뜻 |
 |---|---|
-| `OAUTH_REDIRECT_BASE` | 서버 주소(기본 `http://localhost:8000`). 각 사이트에 등록할 콜백은 `<서버 주소>/api/v1/auth/oauth/<google·naver·kakao>/callback` |
+| `OAUTH_REDIRECT_BASE` | 서버 주소. 비우면 Render가 알려 주는 주소를 쓰니, 서버에 도메인을 따로 붙였을 때만 적습니다. 각 사이트에 등록할 콜백은 `<서버 주소>/api/v1/auth/oauth/<google·naver·kakao>/callback` |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | Google Cloud Console |
 | `NAVER_CLIENT_ID` · `NAVER_CLIENT_SECRET` | 네이버 개발자센터 |
 | `KAKAO_CLIENT_ID` · `KAKAO_CLIENT_SECRET` | 카카오 개발자 |
@@ -45,7 +45,7 @@
 | 이름 | 뜻 |
 |---|---|
 | `VITE_API_URL` | 서버 주소. 비우면 같은 주소의 `/api` 를 씁니다(내 컴퓨터) |
-| `VITE_SITE_URL` | 화면의 바깥 주소. 비우면 Vercel이 알려 주는 주소를 씁니다 |
+| `VITE_SITE_URL` | 화면의 바깥 주소. 비우면 Vercel이 알려 주는 주소를 씁니다. 둘 다 없으면 사이트맵과 검색에 알리는 주소를 만들지 않습니다 |
 
 ## 큰 서버로 옮길 때
 
@@ -97,7 +97,7 @@ SELF_PING_SEC=0
 | 이름 | 기본값 | 뜻 |
 |---|---|---|
 | `IDLE_PAUSE_SEC` | 600초 | 이만큼 아무도 안 쓰면 주기 갱신을 쉽니다 |
-| `SELF_PING_SEC` | 480초 | 스스로 깨우는 간격(Render에서만). 0이면 끕니다 |
+| `SELF_PING_SEC` | 480초 | 이만큼 아무도 안 오면 스스로 제 주소를 두드려 잠들지 않게 하고, 주기 갱신도 이어 갑니다(Render에서만). 0이면 끕니다 |
 | `STARTUP_WARM_DELAY` · `STARTUP_FIRST_WAIT` | 2초 · 20초 | 뜬 직후 첫 화면을 준비하는 시간 |
 | `ENABLE_HEAVY_PREFETCH` | 끔 | `1` 이면 재무까지 미리 받습니다. 큰 서버에서만 |
 | `KR_TICKER_TTL_SEC` · `US_TICKER_TTL_SEC` | 12시간 · 24시간 | 상장 종목 목록을 다시 받는 간격 |

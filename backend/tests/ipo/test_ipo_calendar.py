@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 import pytest
 from helpers import 한몸
 
+from app.core.config import settings
 from app.services import ipo_calendar as C
 
 ipo_service = 한몸("app.services.ipo_service")
@@ -170,14 +171,15 @@ class Test만들기:
         글 = _펴기(C.만들기([_공모주(sub_end="2026-11-01", list_date=None)], 지금=지금))
         assert "DTEND;VALUE=DATE:20261104\r\n" in 글
 
-    def test_설명에_공모가_주관사_숫자_앱주소(self):
+    def test_설명에_공모가_주관사_숫자_앱주소(self, monkeypatch):
+        monkeypatch.setattr(settings, "FRONTEND_URL", "http://localhost:5173,https://app.example.com")
         글 = _펴기(C.만들기([_공모주()], 지금=지금))
         청약 = 글.split("BEGIN:VEVENT")[1]
         assert "확정 공모가 26\\,000원" in 청약
         assert "주관사 미래에셋증권 · 키움증권" in 청약
         assert "기관경쟁률 1\\,234:1" in 청약 and "의무보유확약 12.3%" in 청약
         assert "균등 배정 약 3주" in 청약
-        assert "https://stock-platform-one.vercel.app/ipo" in 청약
+        assert "https://app.example.com/ipo" in 청약
         상장 = 글.split("BEGIN:VEVENT")[2]
         assert "주관사" not in 상장 and "시장 코스닥" in 상장
 

@@ -1,6 +1,8 @@
 # 운영하는 사람이 바뀔 때
 
-코드에는 비밀값이 없습니다. 바꿀 것은 **계정, 환경변수, DB 안의 비밀값, 코드에 적힌 기본 주소**입니다.
+코드에는 비밀값도, 지금 쓰는 서버와 화면의 주소도 없습니다. 바꿀 것은 **계정, 환경변수, DB 안의 비밀값, 코드에 적힌 이름과 글**입니다.
+
+같은 사람이 계정만 새로 만들어 옮기는 것이면 [moving.md](moving.md)를 봅니다.
 
 ## 1. 저장소
 
@@ -29,18 +31,14 @@
 
 한국투자증권 열쇠는 **개인 증권 계좌**에 묶여 있습니다. 넘기지 않고 반드시 지웁니다.
 
-## 3. 코드에 적힌 기본값
+## 3. 코드에 적힌 이름과 글
 
-환경변수를 넣으면 쓰이지 않지만, 넘긴 뒤에는 고치는 것이 좋습니다.
+주소는 코드에 없습니다. 서버의 `FRONTEND_URL`, 화면의 `VITE_API_URL`, 저장소 변수 `BACKEND_URL` · `SITE_URL` 로 정합니다.
 
 | 어디 | 무엇 |
 |---|---|
-| `backend/app/core/config.py` | `FRONTEND_URL` 의 기본값 |
-| `backend/app/services/push_service.py` | `_연락처` 의 주소 |
-| `frontend/src/utils/siteUrl.ts` | `기본사이트주소` |
-| `.github/workflows/keep-alive.yml` | `BASE` (저장소 변수 `BACKEND_URL` 이 먼저) |
-| `render.yaml` | `FRONTEND_URL`, 서비스 이름 |
-| `android/gradle.properties` | 앱 이름, 앱이 여는 사이트와 서버 주소([android.md](android.md)) |
+| `render.yaml` | 서버 이름 |
+| `android/gradle.properties` | 앱 이름과 고유 이름([android.md](android.md)) |
 | `frontend/src/constants/appName.ts` | 서비스 이름. 함께 고칠 곳(설치한 앱 · 안드로이드 · 서버)은 `frontend/src/__tests__/appName.test.ts` 가 알려 줍니다 |
 | `frontend/src/constants/searchPages.ts` | 검색 결과와 공유 미리보기에 나오는 제목·설명 |
 | `frontend/src/pages/Terms.tsx` · `Privacy.tsx` | 고친 날. 개인정보처리방침 6번에는 맡긴 곳, 12번에는 받을 수 있는 연락처를 적습니다(연락처는 지금 비어 있음) |

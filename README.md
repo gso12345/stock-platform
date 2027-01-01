@@ -66,7 +66,7 @@ frontend/           화면
   public/           아이콘, 서비스 워커(sw.js)
 android/            안드로이드 앱과 홈 화면 위젯
 docs/               설명서
-.github/workflows/  자동 작업 — 시험, DB 백업·옮기기, 국내 분기 재무 만들기, 서버 깨워 두기, 안드로이드 앱 만들기
+.github/workflows/  자동 작업 — 시험, DB 백업·옮기기, 국내 분기 재무 만들기, 서버 살펴보기, 안드로이드 앱 만들기
 render.yaml  vercel.json   배포 설정
 ```
 
@@ -77,7 +77,7 @@ cd backend  && pip install -r requirements-dev.txt && ruff check . && python -m 
 cd frontend && npm run lint && npm run typecheck && npm test
 ```
 
-서버 시험 약 4,900개, 화면 시험 약 4,230개입니다. 바깥에 나가지 않고 돌며, `main` 에 올리면 GitHub Actions(`시험`)가 같은 것을 돌립니다.
+서버 시험 약 5,200개, 화면 시험 약 4,400개입니다. 바깥에 나가지 않고 돌며, `main` 에 올리면 GitHub Actions(`시험`)가 같은 것을 돌립니다.
 
 ## 설명서
 
@@ -90,7 +90,10 @@ cd frontend && npm run lint && npm run typecheck && npm test
 | [docs/database.md](docs/database.md) | 표 |
 | [docs/data-sources.md](docs/data-sources.md) | 자료를 받는 곳과 막혔을 때 |
 | [docs/android.md](docs/android.md) | 안드로이드 앱 — 만들기, 서명, 이름·주소 바꾸기 |
+| [docs/moving.md](docs/moving.md) | 같은 사람이 새 계정으로 옮기기(회원 자료까지) |
 | [docs/handover.md](docs/handover.md) | 운영하는 사람이 바뀔 때 바꿀 것 |
+
+[CLAUDE.md](CLAUDE.md)는 Claude Code로 일할 때 저절로 읽히는 안내입니다.
 
 ## 라이선스
 

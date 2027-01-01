@@ -16,20 +16,20 @@
 
 ## 이름과 주소
 
-`android/gradle.properties` 한 곳에서 고칩니다.
+`android/gradle.properties` 한 곳에서 고칩니다. 주소 둘은 비어 있습니다. GitHub에서 만들 때는 저장소 변수를 쓰고, 내 컴퓨터에서 만들 때만 여기에 적습니다.
 
 | 이름 | 뜻 |
 |---|---|
 | `app.id` | 앱의 고유 이름. **구글플레이에 한 번 올리면 못 바꿉니다** |
 | `app.name` | 휴대폰에 보이는 이름 |
-| `app.site` · `app.server` | 앱이 여는 사이트, 위젯이 시세를 받는 서버 |
+| `app.site` · `app.server` | 앱이 여는 사이트, 위젯이 시세를 받는 서버. `https://` 부터 적고 끝에 `/` 를 붙이지 않습니다. 비어 있으면 만들다가 멈춥니다 |
 | `app.versionCode` · `app.versionName` | 새로 올릴 때마다 앞의 것을 1씩 올립니다 |
 
 아이콘은 `android/app/src/main/res/drawable/` 의 `ic_*` 입니다(`frontend/public/favicon.svg` 와 같은 그림).
 
 ## 만들기
 
-내 컴퓨터에 아무것도 깔지 않아도 됩니다. GitHub › Actions › **안드로이드 앱** › Run workflow 를 누르면(`.github/workflows/android.yml`) 두 파일이 나옵니다.
+내 컴퓨터에 아무것도 깔지 않아도 됩니다. 저장소 Settings › Secrets and variables › Actions › **Variables** 에 `SITE_URL`(사이트 주소)과 `BACKEND_URL`(서버 주소)을 한 번 넣어 두고, GitHub › Actions › **안드로이드 앱** › Run workflow 를 누르면(`.github/workflows/android.yml`) 두 파일이 나옵니다.
 
 | 파일 | 쓰는 곳 |
 |---|---|

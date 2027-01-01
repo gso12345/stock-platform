@@ -97,8 +97,9 @@ def 공개키() -> str:
 
 
 def _연락처() -> str:
-    """VAPID 의 sub — 푸시 서버가 문제를 알릴 곳. 메일 주소를 드러내지 않게 앱 주소를 쓴다"""
-    return 앱주소() or "https://stock-platform-one.vercel.app"
+    """VAPID 의 sub — 푸시 서버가 문제를 알릴 곳. 메일 주소를 드러내지 않게 앱 주소를 쓴다(https 가 아니면 거절하는 곳이 있다)"""
+    주소 = 앱주소()
+    return 주소 if 주소.startswith("https://") else "https://example.com"
 
 
 # ── 구독 ──────────────────────────────────────────────────────

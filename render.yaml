@@ -1,7 +1,8 @@
 services:
   - type: web
-    name: stock-platform-api
-    env: python
+    # 서버 주소가 이 이름으로 정해진다(https://이름.onrender.com — 남이 쓰고 있으면 뒤에 글자가 더 붙는다)
+    name: integral-api
+    runtime: python
     # 서버가 있는 곳(미국 서부). DB(Supabase)도 같은 지역에 둔다 — 요청 하나에 DB 를 여러 번 오가서, 멀면 그만큼 느리다.
     # 한 번 만든 서버의 지역은 바꿀 수 없다(새로 만들어야 한다)
     region: oregon
@@ -18,17 +19,15 @@ services:
     # 512MB 서버를 넘길 수 있었다(점검) — 64KiB 로 막는다. 서버도 받으면 바로 닫는다(price_stream._받으면_닫기)
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --ws-max-size 65536
     healthCheckPath: /health
+    # 사람마다 다른 값(DATABASE_URL · FRONTEND_URL · ADMIN_USERNAME · 자료 열쇠)은 여기 적지 않는다. 만든 뒤에
+    # Render › Environment 에 넣는다(docs/deploy.md). DATABASE_URL 이 없는 동안은 임시 DB(SQLite)로 뜬다
     envVars:
       - key: APP_ENV
         value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: SECRET_KEY
-        sync: false
-      - key: FINNHUB_API_KEY
-        sync: false
-      - key: FRONTEND_URL
-        value: https://stock-platform-one.vercel.app
+      # 안 적으면 Render 가 새 서버를 3.14 로 만드는데, 그 판에는 pandas 2.2.3 이 없어 설치에서 멈춘다.
+      # 마지막 자리까지 적어야 한다
+      - key: PYTHON_VERSION
+        value: 3.11.18
       # 스레드마다 따로 힙(arena)을 만들지 않게 막는다.
       #
       # glibc 는 스레드가 malloc 을 부를 때 잠금 경합을 줄이려고 힙을 여러

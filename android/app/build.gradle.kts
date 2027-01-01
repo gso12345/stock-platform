@@ -7,6 +7,11 @@ plugins {
 /** gradle.properties 의 app.* */
 fun 설정(이름: String): String = providers.gradleProperty("app.$이름").get()
 
+/** app.site · app.server — 비워 둔 채로 만들면 아무 데도 못 여는 앱이 나온다 */
+fun 주소(이름: String): String = 설정(이름).trimEnd('/').also {
+    require(Regex("https://[^/\\s]+").matches(it)) { "android/gradle.properties 의 app.$이름 에 https:// 로 시작하는 주소를 적어 주세요" }
+}
+
 android {
     namespace = "kr.stockplatform.app"
     compileSdk = 37
@@ -19,10 +24,10 @@ android {
         versionName = 설정("versionName")
 
         resValue("string", "app_name", 설정("name"))
-        buildConfigField("String", "SITE", "\"${설정("site")}\"")
-        buildConfigField("String", "SERVER", "\"${설정("server")}\"")
+        buildConfigField("String", "SITE", "\"${주소("site")}\"")
+        buildConfigField("String", "SERVER", "\"${주소("server")}\"")
         buildConfigField("String", "UA_SUFFIX", "\"${설정("uaSuffix")}\"")
-        manifestPlaceholders["siteHost"] = URI(설정("site")).host
+        manifestPlaceholders["siteHost"] = URI(주소("site")).host
     }
 
     buildFeatures {

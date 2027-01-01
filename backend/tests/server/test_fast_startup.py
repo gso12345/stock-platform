@@ -270,9 +270,24 @@ class Test깨어있기:
         monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
         assert 깨어있기.주소() is None
         monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://x.onrender.com/")
-        assert 깨어있기.주소() == "https://x.onrender.com/health"
+        assert 깨어있기.주소() == f"https://x.onrender.com{깨어있기.길}"
         monkeypatch.setattr(깨어있기, "간격", 0.0)
         assert 깨어있기.주소() is None, "SELF_PING_SEC=0 이면 끈다"
+
+    def test_두드리면_주기_갱신도_안_쉰다(self, monkeypatch):
+        """/health 만 두드리면 서버는 깨어 있는데 지수·환율·뉴스 갱신은 쉰다 — 처음 온 사람이 몇 시간 전 값을 본다."""
+        from fastapi.testclient import TestClient
+
+        from app.api.routes import dashboard
+        from app.services.scheduler.periodic import IDLE_PAUSE_SEC
+        assert 깨어있기.간격 < IDLE_PAUSE_SEC
+        monkeypatch.setattr(dashboard, "get_us_rates", lambda: [{"name": "VIX"}])
+        activity._last_request_at -= 1000
+        앞 = activity.today_visitor_count()
+        r = TestClient(M.app).get(깨어있기.길, headers={"User-Agent": "stockplatform-keepawake"})
+        assert r.status_code == 200, "없는 길이면 404 도 활동으로 세어져 고장이 안 보인다"
+        assert activity.seconds_since_last_request() < 60
+        assert activity.today_visitor_count() == 앞, "스스로 두드린 것을 방문자로 센다"
 
     def _돌려(self, monkeypatch, 마지막요청, 결과들, 몇초):
         """가짜 시계로 돌린다 — 두드린 때들을 돌려준다."""
@@ -294,7 +309,7 @@ class Test깨어있기:
         monkeypatch.setattr(깨어있기, "두드리기", 두드리기)
         monkeypatch.setattr(activity, "seconds_since_last_request", lambda: 시계[0] - 마지막요청(시계[0]))
         with pytest.raises(끝):
-            asyncio.run(깨어있기.깨어있기_루프("https://x/health"))
+            asyncio.run(깨어있기.깨어있기_루프("https://x/길"))
         return 두드림
 
     def test_아무도_안_오면_15분이_비기_전에_두드린다(self, monkeypatch):

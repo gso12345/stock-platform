@@ -10,10 +10,12 @@ import { 검색화면, 화면제목, type 검색화면꼴 } from "../constants/s
 
 type 환경 = Record<string, string | undefined>;
 
-/** 아래 둘 다 없을 때 — 지금 운영 중인 주소 */
-export const 기본사이트주소 = "https://stock-platform-one.vercel.app";
-
-/** VITE_SITE_URL(직접 정함) → VERCEL_PROJECT_PRODUCTION_URL(버셀이 빌드 때 알려 준다. https:// 없이 온다) → 기본 */
+/**
+ * VITE_SITE_URL(직접 정함) → VERCEL_PROJECT_PRODUCTION_URL(버셀이 빌드 때 알려 준다. https:// 없이 온다).
+ *
+ * 둘 다 없으면 빈 글이고, 그때는 주소가 들어가는 것(본디 주소 · 사이트맵)을 만들지 않는다. 예전처럼 적어 둔 주소로 메우면
+ * 사이트를 옮긴 뒤에도 옛 주소를 본디 주소라고 알려, 새 사이트가 검색에 안 나온다.
+ */
 export function 사이트주소(env: 환경): string {
   for (const 값 of [env.VITE_SITE_URL, env.VERCEL_PROJECT_PRODUCTION_URL]) {
     if (!값) continue;
@@ -23,7 +25,7 @@ export function 사이트주소(env: 환경): string {
       /* 주소 모양이 아니면 다음 것을 본다 */
     }
   }
-  return 기본사이트주소;
+  return "";
 }
 
 const 화면들: 검색화면꼴[] = Object.values(검색화면);
@@ -41,7 +43,7 @@ const 글로 = (글: string): string =>
 export function 머리채우기(html: string, 주소: string, 화면: 검색화면꼴 = 검색화면.home): string {
   const 이주소 = `${주소}${화면.길}`;
   const 빈칸들: [string, string][] = [
-    ["<!-- __PAGE_URL__ -->", 화면.길 === "/" ? ""
+    ["<!-- __PAGE_URL__ -->", !주소 || 화면.길 === "/" ? ""
       : `<link rel="canonical" href="${이주소}" />\n    <meta property="og:url" content="${이주소}" />`],
     ["__PAGE_TITLE__", 글로(화면제목(화면.이름))],
     ["__PAGE_DESCRIPTION__", 글로(화면.설명)],
@@ -71,7 +73,8 @@ const 막을곳 = [
 ];
 
 export const robots글 = (주소: string): string =>
-  `User-agent: *\n${막을곳.map((길) => `Disallow: ${길}\n`).join("")}Allow: /\n\nSitemap: ${주소}/sitemap.xml\n`;
+  `User-agent: *\n${막을곳.map((길) => `Disallow: ${길}\n`).join("")}Allow: /\n`
+  + (주소 ? `\nSitemap: ${주소}/sitemap.xml\n` : "");
 
 export const sitemap글 = (주소: string): string => [
   '<?xml version="1.0" encoding="UTF-8"?>',

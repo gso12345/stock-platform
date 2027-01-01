@@ -1,4 +1,4 @@
-"""설명서가 코드와 어긋나지 않게 — README·docs·환경변수 본보기·시작 명령.
+"""설명서가 코드와 어긋나지 않게 — README·CLAUDE.md·docs·환경변수 본보기·시작 명령.
 
 설명서는 고치라고 알려 주는 것이 없어 조용히 낡는다. 실제로 환경변수 본보기에는 지운 열쇠가 남아 있고 새로 생긴 열쇠
 열셋은 없었다. 이름과 길처럼 기계가 맞대어 볼 수 있는 것은 여기서 맞대어 본다.
@@ -14,7 +14,7 @@ import pytest
 from app.core.config import Settings
 
 뿌리 = Path(__file__).resolve().parents[3]
-문서들 = [뿌리 / "README.md", *sorted((뿌리 / "docs").glob("*.md"))]
+문서들 = [뿌리 / "README.md", 뿌리 / "CLAUDE.md", *sorted((뿌리 / "docs").glob("*.md"))]
 #: 문서에서 길을 줄여 적을 때의 기준 — 'services/market/…' 는 backend/app 아래, 'pages/…' 는 frontend/src 아래
 기준들 = ["", "backend", "backend/app", "backend/app/services", "backend/app/services/market", "backend/app/services/listings",
         "backend/app/services/fundamentals", "backend/app/api", "backend/app/api/routes", "frontend", "frontend/src",

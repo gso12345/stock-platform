@@ -35,6 +35,18 @@ def 줄들() -> list[str]:
             if l.strip() and not l.strip().startswith("#")]
 
 
+def test_어디서나_같은_판의_파이썬으로_돈다():
+    """Render 는 새 서버를 만들 때 안 적어 두면 가장 새 판(2026년 말에는 3.14)을 쓴다. 그 판에는 pandas 2.2.3 의 휠이
+    없어 설치에서 멈춘다 — 전부터 있던 서버는 멀쩡한데 새로 만든 서버만 안 뜬다."""
+    뿌리 = 받을것.parents[1]
+    판 = re.search(r"python-(3\.\d+)", (뿌리 / "backend" / "runtime.txt").read_text(encoding="utf-8"))[1]
+    적힌것 = re.findall(r"key: PYTHON_VERSION\s+value: (\S+)", (뿌리 / "render.yaml").read_text(encoding="utf-8"))
+    assert len(적힌것) == 1 and re.fullmatch(rf"{re.escape(판)}\.\d+", 적힌것[0]), 적힌것      # 마지막 자리까지 적어야 받는다
+    for 이름 in ("test.yml", "kr-quarterly.yml"):
+        글 = (뿌리 / ".github" / "workflows" / 이름).read_text(encoding="utf-8")
+        assert re.findall(r'python-version: "([\d.]+)"', 글) == [판], 이름
+
+
 def test_전부_정확한_버전으로_고정돼_있다():
     """`>=` 로 열어 두면 배포할 때마다 다른 것이 깔린다.
 

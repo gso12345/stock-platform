@@ -13,16 +13,19 @@
 
 ### 2. 서버 — Render
 
-저장소를 연결하고 **Blueprint**로 만들면 `render.yaml` 대로 됩니다. 손으로 Web Service를 만들면 `render.yaml` 의 값이 쓰이지 않으니 아래를 직접 넣습니다.
+**New › Blueprint**로 저장소를 고르면 `render.yaml` 대로 만들어집니다. 손으로 Web Service를 만들면 `render.yaml` 의 값이 쓰이지 않으니 아래를 직접 넣습니다.
 
 | 칸 | 값 |
 |---|---|
+| Region | Oregon (US West) |
 | Root Directory | `backend` |
 | Build Command | `pip install -r requirements.txt && python -m compileall -q app` |
 | Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --ws-max-size 65536` |
 | Health Check Path | `/health` |
+| 환경변수 `PYTHON_VERSION` | `3.11.18`. 안 적으면 3.14로 만들어져 설치에서 멈춥니다 |
+| 환경변수 `APP_ENV` | `production` |
 
-환경변수는 적어도 둘을 넣습니다. 나머지는 [configuration.md](configuration.md)에 있습니다.
+만든 뒤 **Environment**에 환경변수를 적어도 둘 넣습니다. 나머지는 [configuration.md](configuration.md)에 있습니다. 여러 줄을 한꺼번에 넣으려면 **Add from .env**를 누릅니다.
 
 | 이름 | 값 |
 |---|---|
@@ -60,7 +63,7 @@
 1. 도메인을 사서 Vercel › 프로젝트 › Settings › Domains에 더하고, 거기 나오는 값을 도메인을 산 곳의 DNS에 적습니다. Vercel에서 바로 사면 DNS는 저절로 맞춰집니다. `www` 가 붙은 주소는 안 붙은 주소로 넘어가게 둡니다(**Edit › Redirect to**). 반대로 두려면 3번의 `VITE_SITE_URL` 에 `www` 가 붙은 주소를 적습니다.
 2. 서버의 `FRONTEND_URL` **맨 앞에** 새 주소를 더합니다(예: `https://example.com,https://example.vercel.app`). 빠지면 새 주소에서는 자료가 하나도 안 보입니다. 소셜 로그인을 마치면 맨 앞의 주소로 돌아옵니다.
 3. 화면을 다시 배포합니다. 공유 미리보기와 검색 엔진에 알리는 주소가 새 주소로 바뀝니다. 안 바뀌면 `VITE_SITE_URL` 에 새 주소를 적습니다.
-4. 안드로이드 앱이 여는 주소는 [android.md](android.md)의 `app.site` 입니다. 고치면 앱을 다시 만듭니다.
+4. 안드로이드 앱이 여는 주소는 저장소 변수 `SITE_URL` 입니다([android.md](android.md)). 고치면 앱을 다시 만듭니다.
 
 옛 주소도 그대로 열립니다. 로그인과 설정은 주소마다 따로 저장되므로 새 주소에서는 한 번 더 로그인해야 하고, 홈 화면에 설치한 앱과 알림도 새 주소에서 다시 켭니다.
 
@@ -98,8 +101,8 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 | `backup.yml` | 날마다 새벽 3:23 | DB를 받아 암호화해 30일 보관 | 비밀값 `DATABASE_URL`, `BACKUP_PASSPHRASE` |
 | `db-move.yml` | 손으로 누를 때 | [DB를 새 DB로 옮기고](#db를-다른-지역으로-옮기기) 표마다 똑같은지 맞춰 보기 | 비밀값 `MOVE_FROM_DATABASE_URL`, `MOVE_TO_DATABASE_URL` |
 | `kr-quarterly.yml` | 일·수요일 | DART에서 국내 분기 재무를 받아 `data-kr-quarterly` 가지에 | |
-| `keep-alive.yml` | 10분마다 부르고, 한 번 뜨면 6시간쯤 지킨다 | 무료 서버가 잠들지 않게 두드리기. 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL` |
-| `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 서명하려면 비밀값 넷(없으면 서명 없이) |
+| `server-check.yml` | 한 시간에 두 번 | 잠든 서버를 깨우고, 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL`(없으면 아무것도 하지 않습니다) |
+| `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 저장소 변수 `SITE_URL`, `BACKEND_URL`. 서명하려면 비밀값 넷(없으면 서명 없이) |
 
 ### 백업 켜기
 
@@ -108,6 +111,8 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 켜면 암호화한 사본이 GitHub(미국)에 30일 보관됩니다. 개인정보처리방침 6번(맡긴 곳)에 GitHub, Inc.를 더합니다.
 
 ### DB를 다른 지역으로 옮기기
+
+계정까지 새로 만들어 옮길 때는 [moving.md](moving.md)를 봅니다. 여기는 DB만 옮길 때입니다.
 
 Supabase는 만든 프로젝트의 지역을 바꿀 수 없습니다. 새 프로젝트를 만들어 자료를 옮깁니다. 옛 DB는 읽기만 하므로, 도중에 잘못돼도 옛 DB 그대로 다시 켜면 됩니다. 서버가 멈추는 시간은 10분쯤입니다.
 
@@ -137,11 +142,13 @@ Supabase는 만든 프로젝트의 지역을 바꿀 수 없습니다. 새 프로
 - 옛 프로젝트는 일주일쯤 두었다가 지웁니다. 무료로는 한 사람이 둘까지 켜 둘 수 있습니다.
 - 옛 DB로 돌아가려면 Render의 `DATABASE_URL` 을 옛 주소로 바꿉니다. 새 DB에서 그사이 쓴 글은 옛 DB에 없습니다.
 - 로그인과 웹 푸시는 이어집니다. 서명 키와 푸시 열쇠도 함께 옮겨집니다.
-- 이미 쓰고 있는 DB에는 덮어쓰지 않습니다. 새 DB에 처음부터 다시 담으려면 그 프로젝트를 지우고 새로 만듭니다.
+- 이미 쓰고 있는 DB에는 덮어쓰지 않습니다. 서버를 켜 보기만 해 회원이 하나도 없는 DB는 괜찮습니다. 새 DB에 처음부터 다시 담으려면 그 프로젝트를 지우고 새로 만듭니다.
 
 ## 무료 요금제에서 알아 둘 것
 
-- Render 무료 서버는 15분 동안 아무도 안 오면 잠들고, 깨는 데 30초 넘게 걸립니다. 서버가 스스로 8분마다 두드려(`SELF_PING_SEC`) 막습니다.
+- Render 무료 서버는 15분 동안 아무도 안 오면 잠들고, 깨는 데 1분 넘게 걸립니다. 아무도 안 온 지 8분이 되면 서버가 스스로 제 주소를 두드려(`SELF_PING_SEC`) 막고, 그래도 잠들면 `server-check.yml` 이나 처음 들어온 사람이 깨웁니다.
+- 무료 서버는 한 달 750시간까지입니다. 하나를 내내 켜 두면 744시간이라, 같은 계정에 무료 서버를 둘 켜 두면 모자라서 멈춥니다.
+- GitHub Actions는 이 저장소를 시험하고 배포하는 데만 씁니다. 서버를 몇 시간씩 두드리는 일을 넣으면 약관에 걸려 계정이 막힐 수 있습니다.
 - 메모리 512MB를 넘으면 다시 뜹니다. 관리자 화면 › 시스템에서 봅니다.
 - Supabase 무료 DB는 오래 안 쓰면 멈추고, 백업을 내려받을 수 없습니다. 그래서 `backup.yml` 이 있습니다.
 - 무료 서버의 주소는 여러 서비스가 나눠 써서, 야후 같은 곳이 자주 막습니다. 그래서 다른 곳에서 받는 길을 여럿 두었습니다([data-sources.md](data-sources.md)).

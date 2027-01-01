@@ -1,0 +1,90 @@
+## 서버가 살아 있는지 밖에서 본다 — 한 시간에 두 번, 한 번에 1분이 안 걸린다.
+##
+## 저장소 변수 BACKEND_URL(Settings › Secrets and variables › Actions › Variables)에 서버 주소를 넣어야 돈다.
+## 없으면 아무것도 하지 않는다.
+##
+## 서버를 깨워 두는 일은 서버가 스스로 한다(backend/app/services/keep_awake.py). 여기서는 서버 안에서 못 하는 두 가지만 한다
+##   · 잠든 서버를 깨운다 — 스스로는 못 일어난다. 들어가 보는 것만으로 깬다
+##   · 몇 분째 안 닿으면 저장소에 이슈를 열어 주인에게 맡긴다 — GitHub 가 메일과 앱 알림을 보낸다. 다시 닿으면 적고 닫는다
+##
+## 예전에는 한 번 뜨면 6시간 동안 4분마다 두드렸다. 서버가 스스로 두드리게 된 뒤로는 그럴 일이 없다. GitHub Actions 는
+## 이 저장소의 시험과 배포에 쓰라고 빌려주는 기계라 내내 붙잡아 두면 계정이 막힐 수 있다(이용약관의 Actions 항목) —
+## 여기에 몇 시간씩 도는 것을 다시 넣지 않는다(backend/tests/server/test_server_check.py 가 본다).
+##
+## GitHub 의 예약은 약속이 아니다. 30분마다라고 적어도 몇 시간에 한 번 올 때가 있어, 알림도 그만큼 늦을 수 있다.
+name: 서버 살펴보기
+
+on:
+  schedule:
+    # 정각은 GitHub 가 가장 붐벼 잘 빠진다
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: server-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write        # 멈췄을 때 이슈를 연다
+
+jobs:
+  look:
+    name: 살펴보기
+    if: vars.BACKEND_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 서버와 DB 에 닿아 본다
+        env:
+          BASE: ${{ vars.BACKEND_URL }}
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 서버에 문제가 생겼어요
+        run: |
+          set -uo pipefail
+          BASE=${BASE%/}
+
+          # 자고 있던 서버는 첫 답까지 1분이 넘게 걸린다 — 넉넉히 기다린다. 서버가 켜져 있어도 DB 에 못 닿으면
+          # 로그인·관심종목이 안 되므로 그것도 본다
+          look() {
+            what=""
+            if ! curl -sSf --max-time 90 -o /dev/null -w '/health %{http_code} %{time_total}s\n' "$BASE/health"; then
+              what="서버가 몇 분째 응답하지 않아요."
+            elif ! curl -sSf --max-time 30 -o /dev/null -w '/health/db %{http_code} %{time_total}s\n' "$BASE/health/db"; then
+              what="서버는 켜져 있는데 DB 에 닿지 못해요. 로그인·관심종목이 안 될 수 있으니 Supabase 도 봐 주세요."
+            fi
+          }
+
+          # 새로 올리거나 Render 가 다시 켜는 1~2분은 고장이 아니다 — 1분 쉬어 가며 여섯 번까지 본다
+          for try in 1 2 3 4 5 6; do
+            look
+            if [ -z "$what" ]; then break; fi
+            echo "못 닿음 (${try}번째)"
+            if [ "$try" -lt 6 ]; then sleep 60; fi
+          done
+
+          # 전에 열어 둔 알림이 있나. 거절당하면 gh 는 번호 대신 오류 글을 내놓는다 — 숫자가 아니면 버린다
+          number() { case "$1" in ''|*[!0-9]*) ;; *) echo "$1" ;; esac; }
+          told=$(number "$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=50" \
+            --jq '[.[] | select(.title == env.TITLE and .user.type == "Bot")][0].number // empty' || true)")
+
+          if [ -z "$what" ]; then
+            if [ -n "$told" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$told/comments" -f body="다시 돼요." --silent || true
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$told" -f state=closed --silent || true
+            fi
+            exit 0
+          fi
+
+          if [ -z "$told" ]; then
+            told=$(number "$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f "assignees[]=$GITHUB_REPOSITORY_OWNER" \
+              -f body="$what 이유는 Render › 서비스 › Logs 에서 볼 수 있고, 다시 켜려면 Manual Deploy › Restart service 를 누르세요. 다시 되면 이 알림은 저절로 닫혀요." \
+              --jq .number || true)")
+          fi
+          # 알림을 보냈으면 초록으로 끝낸다 — 빨갛게 끝내면 돌 때마다 메일이 한 통씩 더 간다. 못 보냈으면 빨갛게 끝내
+          # GitHub 의 실패 메일이라도 가게 한다
+          if [ -z "$told" ]; then
+            echo "::error::$what 알림도 못 보냈어요."
+            exit 1
+          fi
+          echo "::warning::$what"
