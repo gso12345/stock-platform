@@ -3,7 +3,7 @@
  *
  * SEC 는 자료를 받아 가는 앱에 '이름 + 연락받을 이메일' 을 요구하고, 없으면 막는다. 투자 대가 메뉴(13F)와
  * 미국 종목 재무가 그래서 비어 있었다. 예전엔 Render 환경변수로만 넣을 수 있어 대시보드를 찾아 들어가야
- * 했다(사용자: "다른 방법 없어"). 저장소가 공개라 코드에는 못 넣는다 — 여기서 넣으면 서버 DB 에만 둔다.
+ * 했다(사용자: "다른 방법 없어"). 코드에는 개인정보를 적지 않는다 — 여기서 넣으면 서버 DB 에만 둔다.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

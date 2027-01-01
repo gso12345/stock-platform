@@ -1,6 +1,6 @@
 # Claude에게
 
-Integral은 한국·미국 주식과 ETF를 고르고 따져 보는 웹앱이다. 무엇이 어디 있는지는 [README.md](README.md), 코드 규칙과 기능을 더하는 법은 [docs/development.md](docs/development.md)에 있다. 여기에는 거기 없는 것만 적는다. 저장소가 공개라 이 파일도 공개다. 개인정보와 비밀값은 적지 않는다.
+Integral은 한국·미국 주식과 ETF를 고르고 따져 보는 웹앱이다. 무엇이 어디 있는지는 [README.md](README.md), 코드 규칙과 기능을 더하는 법은 [docs/development.md](docs/development.md)에 있다. 여기에는 거기 없는 것만 적는다. 저장소는 비공개지만 넘기거나 공개할 수 있으니, 개인정보와 비밀값은 어디에도 적지 않는다.
 
 ## 지금 하는 일
 
@@ -35,9 +35,10 @@ Integral은 한국·미국 주식과 ETF를 고르고 따져 보는 웹앱이다
 
 - `main` 에 올리는 것이 곧 배포다. **배포하라는 말이 없으면 올리지 않는다.** 허락은 그 한 번에만 쓴다. 다른 물음에 답한 것은 허락이 아니다. 옮기는 동안에는, 주인이 첫 말에서 `main` 에 올려도 된다고 했으면 옮기는 데 필요한 것만 올린다.
 - PR은 시킬 때만 만든다. 이력을 고치거나 강제로 올리지 않는다.
-- **올리기 전** — 시험 전부. 업데이트 내역(`frontend/src/constants/updateLog.ts`) 맨 위에 한국 시간 날짜로 더한다. 같은 날짜는 하나로 합치고, 제목은 20자 안쪽, 글은 '~함', '~하던 것'으로 끝낸다.
+- 저장소가 비공개면 커밋의 author를 저장소 주인으로 적고(아래 명령), 커밋 글에 `Co-Authored-By` 줄을 넣지 않는다. Vercel 무료 요금제가 비공개 저장소에서는 계정 주인의 커밋만 올린다.
+- **올리기 전** — 시험 전부. 업데이트 내역(`frontend/src/constants/updateLog.ts`) 맨 위에 한국 시간 날짜로 더한다. 같은 날짜는 하나로 합치고, 제목은 20자 안쪽, 글은 '~함', '~하던 것'으로 끝낸다. `kr-quarterly-update` 가지가 있으면 [국내 분기 재무](docs/deploy.md#국내-분기-재무-새로-넣기)도 함께 넣는다.
 - 개인정보 처리방침이나 약관의 글을 고치면 알린 날과 시행일도 고친다. 7일 전에 알린다고 약속했다. 처리방침은 13번의 '고친 내용'에도 한 줄 적는다.
-- **올린 뒤** — 실제 사이트를 열어 바꾼 것이 맞게 나오는지 본다. 읽기만 한다. 가입하거나 글을 쓰지 않는다. 요청마다 User-Agent에 `deploy-check` 를 넣는다(방문자 수에서 빠진다). 틀린 것이 나오면 고쳐 시험한 뒤 다시 여쭙는다.
+- **올린 뒤** — Vercel이 막지(Blocked) 않았는지, 실제 사이트를 열어 바꾼 것이 맞게 나오는지 본다. 읽기만 한다. 가입하거나 글을 쓰지 않는다. 요청마다 User-Agent에 `deploy-check` 를 넣는다(방문자 수에서 빠진다). 틀린 것이 나오면 고쳐 시험한 뒤 다시 여쭙는다.
 - 사이트 주소가 막혀 있으면 돌아가는 길을 찾지 않고, 환경 설정에서 열어 달라고 말씀드린다. 자료를 받는 곳 가운데 열어 두면 쓸모 있는 것은 `query1.finance.yahoo.com`, `query2.finance.yahoo.com`, `data.sec.gov`, `www.sec.gov` 다.
 
 ## 명령
@@ -46,6 +47,9 @@ Integral은 한국·미국 주식과 ETF를 고르고 따져 보는 웹앱이다
 # 처음 한 번 — 파이썬은 꼭 3.11
 uv venv -p 3.11 backend/venv && uv pip install -p backend/venv -r backend/requirements-dev.txt
 npm --prefix frontend ci
+# 커밋의 author 를 저장소 주인으로(committer 는 그대로). gh 가 없으면 주인의 GitHub › Settings › Emails 에 있는 주소로
+git config author.name "$(gh api 'repos/{owner}/{repo}' --jq .owner.login)"
+git config author.email "$(gh api 'repos/{owner}/{repo}' --jq '"\(.owner.id)+\(.owner.login)@users.noreply.github.com"')"
 ```
 
 ```bash
@@ -87,4 +91,4 @@ npx vitest run --shard=1/2 > /tmp/v1.txt 2>&1 & npx vitest run --shard=2/2 > /tm
 - 막는 곳을 돌아서 받기. 야후가 막으면 쉬었다가 받고(`core/backoff.py`), 약관이 로봇을 막는 곳은 부르지 않는다.
 - 방문자 주소를 DB나 파일에 남기기. 처리방침에 메모리에서만 쓴다고 적었다.
 - 사지 않은 도메인을 `FRONTEND_URL` 에 넣기.
-- GitHub Actions에 몇 시간씩 도는 일 넣기.
+- GitHub Actions에 자주 돌거나 오래 도는 일 더 넣기. 비공개 저장소는 한 달 2,000분쯤까지만 무료다(올릴 때마다 시험 15분, 서버 살펴보기 한 달 240분).

@@ -100,8 +100,8 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 | `test.yml` | `main` 에 올릴 때, PR | 코드 검사·시험·빌드 | |
 | `backup.yml` | 날마다 새벽 3:23 | DB를 받아 암호화해 30일 보관 | 비밀값 `DATABASE_URL`, `BACKUP_PASSPHRASE` |
 | `db-move.yml` | 손으로 누를 때 | [DB를 새 DB로 옮기고](#db를-다른-지역으로-옮기기) 표마다 똑같은지 맞춰 보기 | 비밀값 `MOVE_FROM_DATABASE_URL`, `MOVE_TO_DATABASE_URL` |
-| `kr-quarterly.yml` | 일·수요일 | DART에서 국내 분기 재무를 받아 `data-kr-quarterly` 가지에 | |
-| `server-check.yml` | 한 시간에 두 번 | 잠든 서버를 깨우고, 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL`(없으면 아무것도 하지 않습니다) |
+| `kr-quarterly.yml` | 4 · 6 · 9 · 12월 21일 | DART에서 국내 분기 재무를 받아 `kr-quarterly-update` 가지에. [다음 배포 때 넣습니다](#국내-분기-재무-새로-넣기) | |
+| `server-check.yml` | 세 시간에 한 번 | 잠든 서버를 깨우고, 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL`(없으면 아무것도 하지 않습니다) |
 | `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 저장소 변수 `SITE_URL`, `BACKEND_URL`. 서명하려면 비밀값 넷(없으면 서명 없이) |
 
 ### 백업 켜기
@@ -109,6 +109,16 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 저장소 Settings › Secrets and variables › Actions에 비밀값 둘을 넣어야 백업이 만들어집니다. **없으면 작업은 성공으로 뜨지만 아무것도 받지 않습니다.** 되살리는 명령은 `backup.yml` 맨 위에 있습니다.
 
 켜면 암호화한 사본이 GitHub(미국)에 30일 보관됩니다. 개인정보처리방침 6번(맡긴 곳)에 GitHub, Inc.를 더합니다.
+
+### 국내 분기 재무 새로 넣기
+
+지난 여섯 해의 국내 분기 순이익과 자본은 `backend/data/` 의 파일로 코드와 함께 배포합니다. `kr-quarterly.yml` 이 석 달마다 새 파일을 만들어 두면, 다음에 배포할 때 함께 넣습니다.
+
+```bash
+git fetch origin kr-quarterly-update && git checkout FETCH_HEAD -- backend/data
+```
+
+서두를 것은 없습니다. 최근 다섯 분기는 야후가 주므로, 파일이 한 해 넘게 묵어야 빈 분기가 생깁니다. 지금 파일을 만든 날은 `gzip -dc backend/data/*.gz | head -n 1` 로 봅니다.
 
 ### DB를 다른 지역으로 옮기기
 
@@ -149,6 +159,8 @@ Supabase는 만든 프로젝트의 지역을 바꿀 수 없습니다. 새 프로
 - Render 무료 서버는 15분 동안 아무도 안 오면 잠들고, 깨는 데 1분 넘게 걸립니다. 아무도 안 온 지 8분이 되면 서버가 스스로 제 주소를 두드려(`SELF_PING_SEC`) 막고, 그래도 잠들면 `server-check.yml` 이나 처음 들어온 사람이 깨웁니다.
 - 무료 서버는 한 달 750시간까지입니다. 하나를 내내 켜 두면 744시간이라, 같은 계정에 무료 서버를 둘 켜 두면 모자라서 멈춥니다.
 - GitHub Actions는 이 저장소를 시험하고 배포하는 데만 씁니다. 서버를 몇 시간씩 두드리는 일을 넣으면 약관에 걸려 계정이 막힐 수 있습니다.
+- 비공개 저장소의 GitHub Actions는 한 달 [2,000분쯤](https://docs.github.com/en/billing/concepts/product-billing/github-actions)까지 무료입니다. 다 쓰면 다음 달까지 멈추고, 카드를 등록하지 않았으면 돈은 나가지 않습니다. `main` 에 한 번 올릴 때 시험이 15분쯤, 서버 살펴보기가 한 달에 240분을 씁니다. 백업 파일은 모두 합쳐 500MB까지입니다.
+- Vercel 무료는 비공개 저장소에서 [계정 주인이 쓴 커밋](https://vercel.com/docs/git)만 올립니다. 커밋의 author가 주인의 GitHub 주소여야 하고, 글에 `Co-Authored-By` 줄이 있으면 막힐 수 있습니다. **Blocked**로 나올 때 해 볼 것은 [moving.md](moving.md#4-화면--사람-claude) 4단계에 있습니다.
 - 메모리 512MB를 넘으면 다시 뜹니다. 관리자 화면 › 시스템에서 봅니다.
 - Vercel 무료(Hobby)는 [개인이 돈을 벌지 않고 쓰는 곳](https://vercel.com/docs/limits/fair-use-guidelines)에만 됩니다. 광고를 달거나 돈을 받기 시작하면 유료로 올립니다.
 - Supabase 무료 DB는 오래 안 쓰면 멈추고, 백업을 내려받을 수 없습니다. 그래서 `backup.yml` 이 있습니다.

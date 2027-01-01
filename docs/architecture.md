@@ -9,15 +9,12 @@ flowchart LR
   서버["Render<br>FastAPI 서버 1대"]
   DB[("Supabase<br>PostgreSQL")]
   밖["바깥 자료<br>네이버·야후·KRX·DART·SEC·나스닥 …"]
-  일["GitHub Actions<br>시험·백업·분기 재무·살펴보기"]
-  가지[("data-kr-quarterly 가지<br>국내 분기 재무 JSON")]
+  일["GitHub Actions<br>시험·백업·살펴보기"]
 
   사람 -- "화면 받기" --> 화면
   사람 -- "/api/v1 · /ws" --> 서버
   서버 --> DB
   서버 -- "받아서 캐시에" --> 밖
-  서버 -- "국내 분기 재무" --> 가지
-  일 --> 가지
   일 -- "하루 한 번 백업" --> DB
 ```
 

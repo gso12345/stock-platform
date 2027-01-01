@@ -1,14 +1,19 @@
 """국내 분기 재무 더 길게(사용자: "분기자료를 더 길게 받아와줘").
 
 야후·네이버는 국내 분기 재무를 최근 5분기만 줘서, 가치 위치가 그 앞을 연간 실적으로 셈했다(삼성전자 2026년 6월 —
-2025년 2분기가 비어 '가장 비쌀 때 54.7배'). DART 재무정보 일괄다운로드를 GitHub Actions 가 주마다 종목별 파일로
-만들고(dart_bulk), 서버는 그 종목 파일만 받아 합친다(kr_quarterly).
+2025년 2분기가 비어 '가장 비쌀 때 54.7배'). DART 재무정보 일괄다운로드를 파일 하나로 줄여(dart_bulk) 코드와 함께 두고,
+서버는 그 종목의 줄만 읽어 합친다(kr_quarterly).
 """
 import asyncio
+import gzip
 import io
 import json
+import re
+import shutil
+import subprocess
 import zipfile
 from datetime import date, timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -16,13 +21,15 @@ from fastapi.testclient import TestClient
 
 from app.api.routes.stocks import valuation as R
 from app.core.cache import cache
-from app.core.config import Settings, settings
 from app.main import app
 from app.services.fundamentals import dart_bulk as B
 from app.services.fundamentals import kr_quarterly as K
 from app.services.fundamentals import valuation as V
 
 API = "/api/v1/stocks"
+#: 코드와 함께 두는 파일 — 검사에서는 conftest 가 K.파일 을 없는 곳으로 돌려 두므로 여기 따로 적는다
+진짜파일 = Path(K.__file__).resolve().parents[3] / "data" / "kr_quarterly.tsv.gz"
+저장소 = 진짜파일.parents[2]
 
 # ── 일괄 파일 흉내 ─────────────────────────────────────────────
 _앞 = ["재무제표종류", "종목코드", "회사명", "시장구분", "업종", "업종명", "결산월", "결산기준일", "보고서종류", "통화",
@@ -226,6 +233,15 @@ class Test쌓기:
         d = B.쌓기({}, {(2026, "HY"): {"C00001": _항("2026-06-30", 77)}})["C00001"]
         assert d["q"] == [["2026-06-30", None, 77]] and d["y"] == []
 
+    def test_결산월을_바꿔_같은_날이_둘이면_자본이_적힌_줄(self):
+        """한국주철관(3월 → 12월 결산)의 2020년 9월 말이 둘이었다 — 자본이 석 달 사이 늘어난 만큼이 앞 줄의 순이익이다"""
+        줄들 = [["2020-09-30", 64, None], ["2020-06-30", 27, 2679], ["2020-09-30", 18, 2697], ["2021-03-31", 99, None]]
+        assert B.날짜마다_하나(줄들) == B.날짜마다_하나(줄들[::-1]) == [
+            ["2020-06-30", 27, 2679], ["2020-09-30", 18, 2697], ["2021-03-31", 99, None]]
+        손익 = {(2020, "HY"): {"A00001": _항("2020-09-30", 18, 45)}, (2020, "TQ"): {"A00001": _항("2020-09-30", 64, 64)}}
+        d = B.쌓기(손익, {(2020, "HY"): {"A00001": _항("2020-09-30", 2697)}})["A00001"]
+        assert d["q"] == [["2020-09-30", 18, 2697]]
+
     def test_3월_결산도_제_날짜로(self):
         손익 = {(2025, "FQ"): {"D00001": _항("2025-06-30", 5, 5)}, (2025, "FY"): {"D00001": _항("2026-03-31", 40)}}
         d = B.쌓기(손익, {})["D00001"]
@@ -233,7 +249,7 @@ class Test쌓기:
 
 
 class Test만들기:
-    def test_목록을_받아_손익_재무상태만_시작해부터_종목별_파일로(self, tmp_path, monkeypatch):
+    def test_목록을_받아_손익_재무상태만_시작해부터_파일_하나로(self, tmp_path, monkeypatch):
         손익1 = _zip({"pl.txt": [분기손익머리, _줄("손익계산서 - 연결", "005930", "2025-03-31", 순지배, "10", "10", "", "")]})
         손익4 = _zip({"pl.txt": [연간손익머리, _줄("손익계산서 - 연결", "005930", "2025-12-31", 순지배, "100", "", "")]})
         자본1 = _zip({"bs.txt": [재무상태머리, _줄("재무상태표 - 연결", "005930", "2025-03-31", 자본지배, "1,000", "", "")]})
@@ -253,25 +269,29 @@ class Test만들기:
 
         monkeypatch.setattr(B, "_받기", 받기)
         monkeypatch.setattr(B.time, "sleep", lambda s: None)
-        요약 = B.만들기(str(tmp_path), 2025)                               # 시작 해(2025)는 받고 그 앞(2018)은 안 받는다
+        요약 = B.만들기(str(tmp_path / "data" / "kr.gz"), 2025)            # 시작 해(2025)는 받고 그 앞(2018)은 안 받는다
         assert 요약["companies"] == 1 and [f["file"] for f in 요약["files"]] == ["2025_1Q_BS.zip", "2025_1Q_PL.zip", "2025_4Q_PL.zip"]
         assert not any("CF" in u or "2018" in u for u in 받은)
-        d = json.loads((tmp_path / "kr_quarterly" / "005930.json").read_text(encoding="utf-8"))
+        첫줄, 줄 = gzip.decompress((tmp_path / "data" / "kr.gz").read_bytes()).decode().splitlines()
+        코드, 글 = 줄.split("\t")
+        d = json.loads(글)
+        assert 코드 == d["code"] == "005930"
         # 2·3분기가 없어 4분기는 셈하지 않는다(그 줄은 자본도 없어 서지 않는다) — 연간 줄만
         assert d["q"] == [["2025-03-31", 10, 1000]]
         assert d["y"] == [["2025-12-31", 100, None]]
-        meta = json.loads((tmp_path / "kr_quarterly" / "_meta.json").read_text(encoding="utf-8"))
-        assert meta["v"] == B.판 and meta["from_year"] == 2025
+        assert json.loads(첫줄.split("\t")[1]) == {"v": B.판, "at": 요약["at"], "from_year": 2025, "companies": 1}
+        assert 첫줄 < 줄                                                     # 첫 줄도 차례에 맞다 — 읽는 쪽이 거기서 멈추지 않게
 
     def test_목록이_비면_멈춘다(self, tmp_path, monkeypatch):
         monkeypatch.setattr(B, "_받기", lambda *a, **k: b"<html></html>")
         with pytest.raises(RuntimeError):
-            B.만들기(str(tmp_path), 2020)
+            B.만들기(str(tmp_path / "kr.gz"), 2020)
+        assert not (tmp_path / "kr.gz").exists()                          # 있던 파일을 빈 것으로 덮지 않는다
 
     @pytest.mark.parametrize("동시", [1, 4])
     def test_보관해_둔_zip_은_다시_받지_않는다(self, tmp_path, monkeypatch, 동시):
-        """DART 는 파일 하나에 몇 분씩 걸릴 때가 있다 — 매주 50여 개를 새로 받으면 시한을 넘겨, 이름(만든 시각이 붙는다)이
-        같은 파일은 보관해 둔 것을 쓴다. 반쯤 받다 끊긴 파일은 다시 받는다"""
+        """DART 는 파일 하나에 몇 분씩 걸릴 때가 있다 — 50여 개를 다 못 받고 시한을 넘기면 다음에 이어서 받게, 이름(만든
+        시각이 붙는다)이 같은 파일은 보관해 둔 것을 쓴다. 반쯤 받다 끊긴 파일은 다시 받는다"""
         손익 = _zip({"pl.txt": [분기손익머리, _줄("손익계산서 - 연결", "005930", "2025-03-31", 순지배, "10", "10", "", "")]})
         자본 = _zip({"bs.txt": [재무상태머리, _줄("재무상태표 - 연결", "005930", "2025-03-31", 자본지배, "1,000", "", "")]})
         목록 = "download_ext002('2025','FQ', 'PL', '2025_1Q_PL_1.zip')download_ext002('2025','FQ', 'BS', '2025_1Q_BS_1.zip')"
@@ -293,7 +313,7 @@ class Test만들기:
         받은.clear()
         둘 = B.만들기(str(tmp_path / "나"), 2025, 보관곳=str(보관), 동시=동시)
         assert 받은 == [] and not any(f["new"] for f in 둘["files"])
-        assert (tmp_path / "가" / "kr_quarterly" / "005930.json").read_text() == (tmp_path / "나" / "kr_quarterly" / "005930.json").read_text()
+        assert (tmp_path / "가").read_bytes() == (tmp_path / "나").read_bytes()
         (보관 / "2025_1Q_BS_1.zip").write_bytes(자본[: len(자본) // 2])          # 반쯤 받다 끊긴 파일
         B.만들기(str(tmp_path / "다"), 2025, 보관곳=str(보관), 동시=동시)
         assert 받은 == ["2025_1Q_BS_1.zip"] and (보관 / "2025_1Q_BS_1.zip").read_bytes() == 자본
@@ -388,13 +408,13 @@ def test_세션은_줄기마다_하나_첫_쪽에서_쿠키를_받는다(monkeyp
         B._곳.세션 = None
 
 
-# ── 서버: 받기·합치기 ───────────────────────────────────────────
+# ── 서버: 파일에서 읽기·합치기 ─────────────────────────────────
 @pytest.fixture(autouse=True)
-def _분기캐시_비우기():
+def _가치위치_캐시_비우기():
     def 지우기():
         for 항목 in cache.keys_with_ttl():
             열쇠 = 항목.get("key") if isinstance(항목, dict) else 항목
-            if isinstance(열쇠, str) and (열쇠.startswith("kr_quarterly:") or 열쇠.startswith("valuation:")):
+            if isinstance(열쇠, str) and 열쇠.startswith("valuation:"):
                 cache.delete(열쇠)
         try:
             R.limiter._storage.reset()
@@ -405,98 +425,177 @@ def _분기캐시_비우기():
     지우기()
 
 
-_파일 = {"v": 3, "code": "005930", "fs": "연결", "q": [["2025-03-31", 8, 400], ["2025-06-30", 5, 410]],
-        "y": [["2024-12-31", 33, 390]]}
+_줄하나 = {"v": 3, "code": "005930", "fs": "연결", "q": [["2025-03-31", 8, 400], ["2025-06-30", 5, 410]],
+         "y": [["2024-12-31", 33, 390]]}
 
 
-class _가짜손님:
-    물음: list = []
-    응답: tuple = (200, _파일)
-
-    def __init__(self, *a, **k):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *a):
-        return False
-
-    async def get(self, 주소):
-        _가짜손님.물음.append(주소)
-        상태, 몸 = _가짜손님.응답
-        if isinstance(몸, Exception):
-            raise 몸
-
-        class 답:
-            status_code = 상태
-
-            @staticmethod
-            def json():
-                return 몸
-        return 답
-
-
-@pytest.fixture
-def 손님(monkeypatch):
-    import httpx
-    _가짜손님.물음 = []
-    _가짜손님.응답 = (200, _파일)
-    monkeypatch.setattr(httpx, "AsyncClient", _가짜손님)
-    monkeypatch.setattr(settings, "KR_QUARTERLY_URL", "https://example.test/kr/{code}.json")
-    return _가짜손님
+def _종목(코드, **칸):
+    return {"v": 3, "code": 코드, "fs": "연결", "q": [], "y": [], **칸}
 
 
 class Test받기:
-    def test_종목_파일_하나만_받고_들고_있는다(self, 손님):
-        assert asyncio.run(K.받기("005930.KS")) == _파일
-        assert asyncio.run(K.받기("005930")) == _파일
-        assert 손님.물음 == ["https://example.test/kr/005930.json"]
+    @pytest.fixture
+    def 파일(self, tmp_path, monkeypatch):
+        """만드는 쪽(dart_bulk.파일쓰기)이 쓴 것을 읽는 쪽이 읽는다 — 둘의 모양이 어긋나면 여기서 걸린다"""
+        길 = tmp_path / "data" / "kr.tsv.gz"
+        monkeypatch.setattr(K, "파일", 길)
 
-    @pytest.mark.parametrize("응답", [(404, None), (200, {"v": 1, "q": [], "y": []}), (200, {"v": 2, "q": [], "y": []}), (200, ["모양이", "다름"]),
-                                     (200, RuntimeError("끊김")), (200, {"v": 3, "q": None, "y": []})])
-    def test_없거나_모양이_다르면_None_잠깐만_기억(self, 손님, 응답, monkeypatch):
-        손님.응답 = 응답
-        담은: dict = {}
-        원래 = K.cache.set
-        monkeypatch.setattr(K.cache, "set", lambda k, v, ttl=None: (담은.__setitem__(k, (v, ttl)), 원래(k, v, ttl)))
+        def 쓰기(**종목들):
+            B.파일쓰기(str(길), 종목들, {"v": B.판, "at": "2026-12-31", "from_year": 2020, "companies": len(종목들)})
+            return 길
+        return 쓰기
+
+    def test_그_종목의_줄만_읽는다(self, 파일):
+        파일(**{"0193W0": _종목("0193W0"), "005930": _줄하나, "000660": _종목("000660"), "950210": _종목("950210")})
+        assert asyncio.run(K.받기("005930.KS")) == _줄하나 == asyncio.run(K.받기(" 005930 "))
+        assert [asyncio.run(K.받기(c))["code"] for c in ("000660", "0193w0", "950210.KQ")] == ["000660", "0193W0", "950210"]
+
+    def test_없는_종목은_None(self, 파일):
+        파일(**{"000660": _종목("000660"), "005930": _줄하나})
+        for 기호 in ("", "000001", "005931", "999999", "AAPL", "#", "5930"):
+            assert asyncio.run(K.받기(기호)) is None, 기호
+
+    def test_찾으면_거기서_멈춘다(self, 파일, monkeypatch):
+        """파일을 통째로 풀어 들고 있지 않는다(풀면 3MB 가 넘는다 — 메모리 512MB 서버)"""
+        파일(**{f"{i:06d}": _종목(f"{i:06d}") for i in range(1, 50)})
+        읽은: list = []
+        원래 = K.gzip.open
+
+        class 세는파일:
+            def __init__(self, *a):
+                self.f = 원래(*a)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.f.close()
+
+            def __iter__(self):
+                for 줄 in self.f:
+                    읽은.append(줄)
+                    yield 줄
+
+        monkeypatch.setattr(K.gzip, "open", 세는파일)
+        assert K._읽기("000003")["code"] == "000003" and len(읽은) == 4                # 첫 줄(요약) + 셋
+        읽은.clear()
+        assert K._읽기("0000025") is None and len(읽은) == 4                          # 지나쳤으면 없는 것이다
+
+    @pytest.mark.parametrize("줄", [_종목("005930") | {"v": 1}, _종목("005930") | {"v": 2}, ["모양이", "다름"],
+                                   _종목("005930") | {"q": None}])
+    def test_모르는_판이나_모양은_안_쓴다(self, 파일, 줄):
+        파일(**{"005930": 줄})
         assert asyncio.run(K.받기("005930")) is None
-        assert 담은["kr_quarterly:005930"] == ({}, K.없음보관초)
-        assert asyncio.run(K.받기("005930")) is None and len(손님.물음) == 1      # 10분 안에는 다시 안 묻는다
 
-    @pytest.mark.parametrize("응답,까닭", [((404, None), "http 404"), ((200, {"v": 2, "q": [], "y": []}), "v2"),
-                                        ((200, ["모양이", "다름"]), "모양"), ((200, RuntimeError("끊김")), "RuntimeError")])
-    def test_못_쓴_까닭을_남기고_받으면_지운다(self, 손님, 응답, 까닭):
-        K.못쓴까닭.clear()
-        손님.응답 = 응답
-        assert asyncio.run(K.받기("005930")) is None and K.못쓴까닭["005930"] == 까닭
-        assert K.출처("005930.KS", None) == {"source": None, "why": 까닭}
-        cache.delete("kr_quarterly:005930")
-        손님.응답 = (200, _파일)
-        assert asyncio.run(K.받기("005930")) == _파일 and "005930" not in K.못쓴까닭
-        assert K.출처("005930", _파일) == {"source": "DART", "first": "2025-03-31", "quarters": 2, "v": _파일["v"]}
+    def test_파일이_없거나_깨져도_답한다(self, 파일):
+        assert asyncio.run(K.받기("005930")) is None                                 # 아직 없다
+        길 = 파일(**{"005930": _줄하나})
+        온것 = 길.read_bytes()
+        길.write_bytes(온것[: len(온것) // 2])
+        assert asyncio.run(K.받기("005930")) is None
+        길.write_bytes("글".encode())
+        assert asyncio.run(K.받기("005930")) is None
 
-    def test_주소가_비면_안_묻는다(self, 손님, monkeypatch):
-        monkeypatch.setattr(settings, "KR_QUARTERLY_URL", "")
-        K.못쓴까닭.clear()
-        assert asyncio.run(K.받기("005930")) is None and 손님.물음 == []
-        assert K.출처("005930", None) == {"source": None, "why": "주소 없음"}
-        assert asyncio.run(K.받기("")) is None
+    def test_출처(self):
+        assert K.출처(_줄하나) == {"source": "DART", "first": "2025-03-31", "quarters": 2, "v": 3}
+        assert K.출처(None) == K.출처(_종목("005930")) == {"source": None}
 
-    @pytest.mark.parametrize("저장소, 적은것, 나올것", [
-        ("owner/repo", None, "https://raw.githubusercontent.com/owner/repo/data-kr-quarterly/kr_quarterly/005930.json"),
-        ("owner/repo", "https://example.com/{code}.json", "https://example.com/005930.json"),     # 적은 것이 먼저
-        ("", None, ""),                                                                           # 모르면 묻지 않는다
-        (None, None, ""),
-    ])
-    def test_주소를_안_적으면_배포한_저장소에서_받는다(self, monkeypatch, 저장소, 적은것, 나올것):
-        """예전에는 저장소 주인의 아이디가 든 주소를 코드에 적어 두었다 — 저장소를 옮기면 옛 주인의 파일을 계속 받는다"""
-        for 이름, 값 in (("RENDER_GIT_REPO_SLUG", 저장소), ("KR_QUARTERLY_URL", 적은것)):
-            if 값 is None:
-                monkeypatch.delenv(이름, raising=False)
-            else:
-                monkeypatch.setenv(이름, 값)
-        assert Settings(_env_file=None).KR_QUARTERLY_URL.format(code="005930") == 나올것
+
+class Test코드와_함께_두는_파일:
+    """저장소가 비공개면 서버가 저장소의 파일을 밖에서 받을 수 없다 — 그래서 코드와 함께 배포한다"""
+
+    def test_여섯_해치가_들어_있다(self):
+        with gzip.open(진짜파일, "rt", encoding="utf-8") as f:
+            표시, 요약 = next(f).rstrip("\n").split("\t")
+            줄들 = [줄.rstrip("\n").split("\t") for 줄 in f]
+        요약 = json.loads(요약)
+        assert 표시 == "#" and 요약["v"] == B.판 == K.아는판 and 요약["companies"] == len(줄들) >= 1500
+        assert date.fromisoformat(요약["at"]).year - 요약["from_year"] == 6
+        코드들 = [c for c, _ in 줄들]
+        assert 코드들 == sorted(set(코드들)) and all(B._코드꼴.match(c) for c in 코드들)       # 읽는 쪽은 이 차례를 믿고 멈춘다
+        for 코드, 글 in 줄들:
+            d = json.loads(글)
+            assert K._맞는꼴(d) and d["code"] == 코드, 코드
+            assert [x[0] for x in d["q"]] == sorted({x[0] for x in d["q"]}), 코드
+
+    def test_서버가_그_파일을_읽는다(self, monkeypatch):
+        monkeypatch.setattr(K, "파일", 진짜파일)
+        for 기호 in ("005930.KS", "000660", "035420"):
+            d = asyncio.run(K.받기(기호))
+            assert len(d["q"]) >= 20 and len(d["y"]) >= 5 and K.출처(d)["source"] == "DART", 기호
+
+    def test_작다(self):
+        """저장소와 서버에 그대로 실린다 — 새로 만들 때마다 이만큼씩 늘어난다"""
+        assert 진짜파일.stat().st_size < 3_000_000
+
+    def test_내용이_같으면_파일도_같다(self, tmp_path):
+        """바뀐 것이 없는데 커밋이 생기지 않게 — 압축 머리에 만든 시각을 넣지 않고, 넣은 차례에 흔들리지 않는다"""
+        가, 나 = tmp_path / "가.gz", tmp_path / "나.gz"
+        요약 = {"v": 3, "at": "2026-12-31", "from_year": 2020, "companies": 2}
+        B.파일쓰기(str(가), {"005930": _줄하나, "000660": _종목("000660")}, 요약)
+        B.파일쓰기(str(나), {"000660": _종목("000660"), "005930": _줄하나}, 요약)
+        assert 가.read_bytes() == 나.read_bytes()
+
+
+class Test만드는_작업:
+    """.github/workflows/kr-quarterly.yml — 석 달에 한 번 도는 일이라 깨져도 한참 뒤에야 안다. 올리는 데까지 여기서 돌려 본다"""
+
+    @pytest.fixture(scope="class")
+    def 작업(self):
+        yaml = pytest.importorskip("yaml")
+        글 = (저장소 / ".github" / "workflows" / "kr-quarterly.yml").read_text(encoding="utf-8")
+        문서 = yaml.safe_load(글)
+        return 글, 문서.get("on") or 문서.get(True), [s for s in 문서["jobs"]["build"]["steps"] if "run" in s]
+
+    def test_한_해에_네_번까지만(self, 작업):
+        """처음부터 받으면 세 시간까지 걸린다 — 비공개 저장소는 한 달 2,000분쯤까지만 무료다"""
+        달 = [예약["cron"].split() for 예약 in 작업[1]["schedule"]]
+        assert len(달) == 1 and 달[0][2].isdigit() and len(달[0][3].split(",")) <= 4 and "workflow_dispatch" in 작업[1]
+
+    def test_서버가_읽는_자리에_쓴다(self, 작업):
+        자리 = str(진짜파일.relative_to(저장소))
+        assert f"dart_bulk.py {자리} " in next(s["run"] for s in 작업[2] if "dart_bulk" in s["run"])
+
+    @pytest.mark.parametrize("종목수, 삼성, 올라가나", [(1500, True, True), (1499, True, False), (1600, False, False)])
+    def test_살펴보고_올린_뒤_안내대로_합쳐진다(self, 작업, tmp_path, 종목수, 삼성, 올라가나):
+        bash, git = shutil.which("bash"), shutil.which("git")
+        if not (bash and git):
+            pytest.skip("bash·git 없음")
+        글, _, 걸음들 = 작업
+        원격, 일터, 받는곳 = tmp_path / "me" / "app.git", tmp_path / "일터", tmp_path / "받는곳"
+        # 올리는 주소(https://…@github.com/me/app.git)를 이 폴더의 저장소로 돌린다 — 바깥에 나가지 않는다
+        토큰 = "t"
+        환경 = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": str(tmp_path), "GH_TOKEN": 토큰, "GITHUB_REPOSITORY": "me/app",
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{tmp_path.as_uri()}/.insteadOf",
+                "GIT_CONFIG_VALUE_0": f"https://x-access-token:{토큰}@github.com/"}
+
+        def 돌리기(명령, 곳):
+            return subprocess.run([bash, "-e", "-c", 명령], cwd=곳, env=환경, text=True, capture_output=True, timeout=60)
+
+        원격.parent.mkdir()
+        일터.mkdir()
+        사람 = "-c user.name=me -c user.email=name@example.com"
+        r = 돌리기(f"git init -q --bare -b main {원격} && git clone -q {원격} {받는곳} && cd {받는곳} && mkdir -p backend/data && "
+                f"echo 옛것 > backend/data/kr_quarterly.tsv.gz && git add -A && git {사람} commit -q -m 처음 && git push -q origin HEAD:main",
+                tmp_path)
+        assert r.returncode == 0, r.stderr
+        코드들 = [f"{i:06d}" for i in range(1, 종목수)] + ["005930" if 삼성 else "999999"]
+        새것 = 일터 / "backend" / "data" / "kr_quarterly.tsv.gz"
+        B.파일쓰기(str(새것), {c: _종목(c) for c in 코드들}, {"v": 3, "at": "2027-04-21", "from_year": 2021, "companies": len(코드들)})
+        살피기, 올리기 = [s["run"] for s in 걸음들 if "1500" in s["run"] or "git push" in s["run"]]
+        r = 돌리기(살피기, 일터)
+        assert (r.returncode == 0) is 올라가나, r.stdout + r.stderr
+        if not 올라가나:
+            return
+        r = 돌리기(올리기, 일터)
+        assert r.returncode == 0, r.stderr
+        assert set(돌리기("git branch --format='%(refname:short)'", 원격).stdout.split()) == {"main", "kr-quarterly-update"}
+        # 파일 맨 위에 적어 둔 대로 합친다
+        합치는말 = re.search(r"^##   (git fetch .+)$", 글, re.M)[1]
+        r = 돌리기(합치는말, 받는곳)
+        assert r.returncode == 0, r.stderr
+        assert (받는곳 / "backend/data/kr_quarterly.tsv.gz").read_bytes() == 새것.read_bytes()
+        assert 돌리기("git status --short", 받는곳).stdout.split() == ["M", "backend/data/kr_quarterly.tsv.gz"]      # 그 파일만
 
 
 class Test합치기:
@@ -507,7 +606,7 @@ class Test합치기:
                               {"period": "2025-09-30", "net_income": 12, "total_equity": 420},
                               {"period": "2026Q1", "net_income": 99}],
                 "source": "야후"}
-        d = K.합치기(재무, {**_파일, "q": [*_파일["q"], ["2025-09-30", None, None]]})
+        d = K.합치기(재무, {**_줄하나, "q": [*_줄하나["q"], ["2025-09-30", None, None]]})
         assert d["source"] == "야후"
         assert d["quarterly"] == [{"period": "2026Q1", "net_income": 99},
                                   {"period": "2025-03-31", "net_income": 8, "total_equity": 400},
@@ -525,7 +624,7 @@ class Test합치기:
         assert K.합치기(재무, {"v": 2, "q": [["2025-03-31", 1, 2]], "y": []}) is 재무
 
     def test_재무가_없어도_DART_만으로(self):
-        d = K.합치기(None, _파일)
+        d = K.합치기(None, _줄하나)
         assert [x["period"] for x in d["quarterly"]] == ["2025-03-31", "2025-06-30"] and d["annual"][0]["net_income"] == 33
 
     def test_엉뚱한_줄은_넘어간다(self):
@@ -608,33 +707,30 @@ class Test가치위치에_쓰인다:
         assert r.status_code == 200 and 부름 == [] and "quarterly_source" not in r.json()
 
     def test_분기_자료_출처를_싣는다(self, 원천):
-        """서버 기록을 볼 수 없는 곳(운영 확인)에서도 DART 분기를 받았는지 · 못 받았으면 왜인지 보이게"""
+        """서버 기록을 볼 수 없는 곳(운영 확인)에서도 DART 분기로 셈했는지 보이게"""
         _, _, 상자, _ = 원천
         d = TestClient(app).get(f"{API}/KR/005930/valuation-position").json()
         assert d["quarterly_source"] == {"source": "DART", "first": "2020-03-31", "quarters": len(상자["분기"]["q"]),
                                          "v": 상자["분기"]["v"]}
         상자["분기"] = None
-        K.못쓴까닭["000660"] = "http 429"
-        d = TestClient(app).get(f"{API}/KR/000660/valuation-position").json()
-        assert d["quarterly_source"] == {"source": None, "why": "http 429"}
-        K.못쓴까닭.clear()
+        assert TestClient(app).get(f"{API}/KR/000660/valuation-position").json()["quarterly_source"] == {"source": None}
 
-    def test_DART_분기를_못_받으면_5분만_들고_있는다(self, 원천, monkeypatch):
+    def test_DART_분기가_없는_종목도_한_시간_들고_있는다(self, 원천, monkeypatch):
+        """파일에 없는 종목은 곧 다시 물어도 없다 — 재무를 아예 못 받았을 때만 짧게"""
         _, _, 상자, _ = 원천
         담은: dict = {}
         원래 = R.cache.set
         monkeypatch.setattr(R.cache, "set", lambda k, v, ttl=None: (담은.__setitem__(k, ttl), 원래(k, v, ttl)))
-        TestClient(app).get(f"{API}/KR/005930/valuation-position")
-        assert 담은["valuation:position:v2:KR:005930"] == 3600
         상자["분기"] = None
         TestClient(app).get(f"{API}/KR/000660/valuation-position")
-        assert 담은["valuation:position:v2:KR:000660"] == 300
-        TestClient(app).get(f"{API}/US/AAPL/valuation-position")
-        assert 담은["valuation:position:v2:US:AAPL"] == 3600                # 해외는 DART 를 안 기다린다
+        assert 담은["valuation:position:v2:KR:000660"] == 3600
+        상자["재무"] = None
+        TestClient(app).get(f"{API}/KR/035420/valuation-position")
+        assert 담은["valuation:position:v2:KR:035420"] == 300
 
-    def test_DART_받기가_터져도_답한다(self, 원천, monkeypatch):
+    def test_읽다가_터져도_답한다(self, 원천, monkeypatch):
         async def 터짐(symbol):
-            raise RuntimeError("깃헙이 막혔다")
+            raise RuntimeError("디스크가 이상하다")
         monkeypatch.setattr(R.kr_quarterly, "받기", 터짐)
         r = TestClient(app).get(f"{API}/KR/005930/valuation-position")
         assert r.status_code == 200 and r.json()["per"]["why"] is None

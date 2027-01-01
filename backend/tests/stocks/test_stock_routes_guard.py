@@ -573,8 +573,6 @@ class Test상한사전:
     def test_끝없이_늘던_사전들(self):
         from app.core import backoff
         from app.core.bounded_dict import 상한사전
-        from app.services.fundamentals import kr_quarterly
-        assert isinstance(kr_quarterly.못쓴까닭, 상한사전) and kr_quarterly.못쓴까닭.최대 <= 5000
         b = backoff.쉼표()
         assert isinstance(b._연속실패, 상한사전)
         for i in range(backoff.이름_상한 + 50):          # 이름이 끝없이 들어와도

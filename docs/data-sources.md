@@ -23,7 +23,7 @@
 | 해외 순위 · 시가총액 · 업종 | 나스닥 → 야후 | `ranking_service/us_nasdaq.py` |
 | 국내 재무제표 | 야후 → DART(열쇠) → 네이버 | `services/fundamentals/fundamentals_service.py` |
 | 국내 전 종목 지표 | KRX(회원), 네이버, DART(열쇠) | `services/screening/sources.py` |
-| 국내 분기 순이익 · 자본 | DART 일괄 파일(열쇠 없이) | `dart_bulk.py`, `.github/workflows/kr-quarterly.yml` |
+| 국내 분기 순이익 · 자본 | DART 일괄 파일(열쇠 없이). 석 달마다 줄여 [코드와 함께](deploy.md#국내-분기-재무-새로-넣기) 배포 | `kr_quarterly.py`, `dart_bulk.py` |
 | 해외 재무제표 | FMP(열쇠) → 야후 → SEC | `services/fundamentals/fundamentals_service.py` |
 | 해외 전 종목 재무 | SEC EDGAR | `services/fundamentals/sec_frames.py` |
 | 해외 전 종목 예상 PER | 야후 → Finnhub(열쇠) | `services/screening/quotes.py` |

@@ -68,7 +68,7 @@ async def valuation_position(
     """가치 위치 — now 는 종목 정보와 같은 공식 값, 위치는 날마다 '주가 ÷ 그날 알려진 최근 1년 순이익(순자산)' 으로 센 것"""
     if market == "ETF":
         raise HTTPException(status_code=404, detail="ETF 는 PER·PBR 위치를 셈하지 않아요")
-    #: v2 — 국내는 DART 분기(2016년~)를 합쳐 셈한다(kr_quarterly). 옛 판(최근 5분기만)으로 셈한 것을 주지 않는다
+    #: v2 — 국내는 DART 분기를 합쳐 셈한다(kr_quarterly). 옛 판(최근 5분기만)으로 셈한 것을 주지 않는다
     열쇠 = f"valuation:position:v2:{market}:{symbol.upper()}"
     if (있던것 := cache.get(열쇠)) is not None:
         return 있던것
@@ -91,7 +91,7 @@ async def valuation_position(
     재무, 지표, 분기 = await asyncio.gather(
         _받기(fundamentals_service.get_financials(symbol, market, 기다림=재무기다림), {}),
         _받기(fundamentals_service.get_fundamentals(symbol, market, 기다림=재무기다림), {}),
-        # 국내 — 야후·네이버는 분기를 최근 5분기만 준다. DART 분기(2016년~)를 합쳐 5년 내내 최근 4분기로 셈한다
+        # 국내 — 야후·네이버는 분기를 최근 5분기만 준다. DART 분기를 합쳐 5년 내내 최근 4분기로 셈한다
         _받기(kr_quarterly.받기(symbol), None) if market == "KR" else _없음())
     재무 = kr_quarterly.합치기(재무 if isinstance(재무, dict) else None, 분기)
     결과 = valuation.가치위치(날들, 종가, 재무 if isinstance(재무, dict) else None)
@@ -100,10 +100,8 @@ async def valuation_position(
         결과[칸]["now"] = _공식값(지표.get(칸))
     결과.update(symbol=symbol, market=market)
     if market == "KR":
-        #: 국내 분기 자료가 어디서 왔나(DART 일괄이면 처음 분기·분기 수, 못 받았으면 그 까닭)
-        결과["quarterly_source"] = kr_quarterly.출처(symbol, 분기)
+        #: 국내 분기 자료가 어디서 왔나(DART 일괄이면 처음 분기·분기 수)
+        결과["quarterly_source"] = kr_quarterly.출처(분기)
     받았나 = isinstance(재무, dict) and bool(재무.get("annual") or 재무.get("quarterly"))
-    #: 국내인데 DART 분기를 못 받았으면(파일이 아직 없거나 막힘) 짧게만 — 받게 되면 곧 긴 분기로 다시 셈한다
-    다받았나 = 받았나 and (market != "KR" or 분기 is not None)
-    cache.set(열쇠, 결과, 보관초 if 다받았나 else 빈손보관초)
+    cache.set(열쇠, 결과, 보관초 if 받았나 else 빈손보관초)
     return 결과

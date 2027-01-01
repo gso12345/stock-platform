@@ -56,6 +56,7 @@ backend/            서버
     services/       하는 일 — 시세·재무·스크리닝·백테스트 …
     core/           어디서나 쓰는 바탕 — 설정·캐시·인증·메모리·받기 규칙
     models/  db/    표와 DB 연결
+  data/             코드와 함께 배포하는 자료(국내 분기 재무)
   tests/            서버 시험(분야별 폴더)
 frontend/           화면
   src/

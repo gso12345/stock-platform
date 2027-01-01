@@ -7,9 +7,9 @@ PER 자리)는 날마다 '그날 알려져 있던 최근 4분기 순이익' 으�
 54.7배', 4분기 합이면 30배 안팎). DART 키 없이 긴 분기를 주는 곳은 OpenDART 의 '재무정보 일괄다운로드' 뿐이다 —
 2016년 1분기부터 보고서마다 전 상장사의 손익계산서·재무상태표를 zip(분기당 손익 3MB · 재무상태 5MB)으로 준다.
 
-어디서 — 받고 푸는 일이 무거워(풀면 분기당 80MB 남짓) 0.15 CPU 서버에서는 하지 않는다. GitHub Actions 가 주마다
-이 파일을 스크립트로 돌려 종목별 작은 JSON 을 만들어 data-kr-quarterly 가지에 올리고(.github/workflows/kr-quarterly.yml),
-서버는 묻는 종목의 파일 하나만 받는다(kr_quarterly). 그래서 이 파일은 표준 라이브러리만 쓴다(앱을 불러오지 않는다).
+어디서 — 받고 푸는 일이 무거워(풀면 분기당 80MB 남짓) 0.15 CPU 서버에서는 하지 않는다. GitHub Actions 가 석 달에 한 번
+이 파일을 스크립트로 돌려 1MB 남짓한 파일 하나로 줄이고(.github/workflows/kr-quarterly.yml), 그 파일을 코드와 함께 배포해
+서버가 읽는다(kr_quarterly). 그래서 이 파일은 표준 라이브러리만 쓴다(앱을 불러오지 않는다).
 
 무엇을
   · 순이익 — 지배기업 소유주 몫(연결)이 있으면 그것(공식 PER·EPS 와 같은 기준), 없으면(별도만 내는 회사) 당기순이익.
@@ -18,14 +18,16 @@ PER 자리)는 날마다 '그날 알려져 있던 최근 4분기 순이익' 으�
   · 연결 재무제표가 있으면 연결, 없으면 별도. 원화(KRW)만
   · 기간의 끝은 보고서의 결산기준일 — 3월 결산 회사도 제 날짜로 선다
 
-파일 모양(kr_quarterly/{종목코드}.json)
+파일 모양(backend/data/kr_quarterly.tsv.gz) — 종목마다 한 줄, 종목코드 차례로 '코드<탭>아래 JSON'
   {"v": 3, "code": "005930", "fs": "연결", "q": [["2026-03-31", 순이익, 자본], …], "y": [["2025-12-31", 순이익, 자본], …]}
   값이 없으면 null. q 는 분기(3개월) 순이익, y 는 연간 순이익. 둘 다 날짜 차례.
+  첫 줄만 다르다 — '#<탭>{"v": 3, "at": 만든 날, "from_year": 시작 해, "companies": 종목 수}'
 
-돌리기 — python dart_bulk.py <내보낼 폴더> [시작 해] [--cache 보관 폴더] [--jobs 동시 수]
+돌리기 — python dart_bulk.py <내보낼 파일> [시작 해] [--cache 보관 폴더] [--jobs 동시 수]
 """
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import os
@@ -48,7 +50,7 @@ _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ch
 자본칸 = ("ifrs-full_EquityAttributableToOwnersOfParent", "ifrs-full_Equity")
 #: 파일 모양의 판 — 서버(kr_quarterly)가 모르는 판이면 안 쓴다. 2: 다음 해 보고서의 정정된 값을 먼저 쓰고 4분기를
 #: 연간 − 1·2·3분기 합으로(1 은 그때그때 보고서 값이라 3,005곳 가운데 356곳이 어느 해엔가 분기 합과 연간이 15% 넘게
-#: 어긋났다). 서버는 받은 파일을 12시간 들고 있어, 판을 올려 옛 판을 곧바로 안 쓰게 한다.
+#: 어긋났다).
 #: 3: 정정된 연간이 분기 정정과 어긋나면 그해 4분기와 가까운 연간을 쓴다(네이버 2021년 4분기가 15조 3천억으로 튀었다)
 판 = 3
 
@@ -155,6 +157,13 @@ def _한해앞(끝: str) -> str:
     return f"{y:04d}-{m:02d}-{d:02d}"
 
 
+def 날짜마다_하나(줄들: list[list]) -> list[list]:
+    """[끝, 순이익, 자본]을 날짜 차례로, 한 날짜에 하나만. 결산월을 바꾼 회사는 같은 날이 두 보고서에 걸린다(3,005곳
+    가운데 14곳) — 자본까지 적힌 줄이 그날의 보고서다(자본이 늘어난 만큼이 그 줄의 순이익과 맞는다)"""
+    고른 = {줄[0]: 줄 for 줄 in sorted(줄들, key=lambda x: x[2] is not None)}
+    return [고른[끝] for 끝 in sorted(고른)]
+
+
 def 쌓기(손익: dict[tuple[int, str], dict], 자본: dict[tuple[int, str], dict]) -> dict[str, dict]:
     """보고서마다 읽은 표 → 종목별 분기·연간 줄.
 
@@ -215,7 +224,7 @@ def 쌓기(손익: dict[tuple[int, str], dict], 자본: dict[tuple[int, str], di
                     연간.append([끝, 연, 자])
         if 분기 or 연간:
             out[코드] = {"v": 판, "code": 코드, "fs": "연결" if 연결 else "별도",
-                        "q": sorted(분기), "y": sorted(연간)}
+                        "q": 날짜마다_하나(분기), "y": 날짜마다_하나(연간)}
     return out
 
 
@@ -277,12 +286,24 @@ def _보관하기(보관곳: str | None, 이름: str, 바이트: bytes) -> None:
     os.replace(길 + ".part", 길)
 
 
-def 만들기(내보낼곳: str, 시작해: int, 보관곳: str | None = None, 동시: int = 4) -> dict:
-    """시작해부터 올해까지 손익·재무상태 zip 을 받아 종목별 파일을 쓴다. 쓴 것의 요약을 돌려준다.
+def 파일쓰기(길: str, 종목들: dict[str, dict], 요약: dict) -> None:
+    """파일 하나로 쓴다 — 서버가 앞에서부터 읽다가 묻는 종목에서 멈추게 종목코드 차례로(kr_quarterly).
+    압축 머리에 만든 시각을 넣지 않아(mtime=0) 내용이 같으면 파일도 같다"""
+    def 글(d: dict) -> str:
+        return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+    줄들 = [f"#\t{글(요약)}"] + [f"{코드}\t{글(종목들[코드])}" for 코드 in sorted(종목들)]
+    os.makedirs(os.path.dirname(os.path.abspath(길)), exist_ok=True)
+    with open(길, "wb") as f:
+        f.write(gzip.compress(("\n".join(줄들) + "\n").encode("utf-8"), 9, mtime=0))
+
+
+def 만들기(내보낼파일: str, 시작해: int, 보관곳: str | None = None, 동시: int = 4) -> dict:
+    """시작해부터 올해까지 손익·재무상태 zip 을 받아 파일 하나로 쓴다. 쓴 것의 요약을 돌려준다.
 
     보관곳 — 받은 zip 을 두는 폴더(GitHub Actions 캐시). 이름이 같은 파일은 다시 받지 않는다 — DART 는 파일 하나에
-    몇 분씩 걸릴 때가 있어(운영 밖에서 잼: 같은 크기가 5초일 때도 4분일 때도) 매주 50여 개를 새로 받으면 시한을 넘긴다.
-    보관해 두면 새로 만들어진 몇 개만 받는다. 동시 — 한꺼번에 받는 수(받는 대로 읽고 버려 메모리를 덜 쓴다)"""
+    몇 분씩 걸릴 때가 있어(운영 밖에서 잼: 같은 크기가 5초일 때도 4분일 때도) 50여 개를 다 받지 못하고 시한을 넘기면 다음에
+    이어서 받는다. 동시 — 한꺼번에 받는 수(받는 대로 읽고 버려 메모리를 덜 쓴다)"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     목록 = 목록읽기(_받기(목록주소, 몸=b"").decode("utf-8", "replace"))
     if not 목록:
@@ -313,22 +334,15 @@ def 만들기(내보낼곳: str, 시작해: int, 보관곳: str | None = None, �
                   f"{time.time() - 시작:.0f}초", flush=True)
     받은것.sort(key=lambda x: x["file"])
     종목들 = 쌓기(손익, 자본)
-    폴더 = os.path.join(내보낼곳, "kr_quarterly")
-    os.makedirs(폴더, exist_ok=True)
-    for 코드, d in 종목들.items():
-        with open(os.path.join(폴더, f"{코드}.json"), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
-    요약 = {"v": 판, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "from_year": 시작해,
-            "companies": len(종목들), "files": 받은것}
-    with open(os.path.join(폴더, "_meta.json"), "w", encoding="utf-8") as f:
-        json.dump(요약, f, ensure_ascii=False, indent=1)
-    return 요약
+    요약 = {"v": 판, "at": datetime.now(timezone.utc).date().isoformat(), "from_year": 시작해, "companies": len(종목들)}
+    파일쓰기(내보낼파일, 종목들, 요약)
+    return {**요약, "files": 받은것}
 
 
 if __name__ == "__main__":
     import argparse
     인자 = argparse.ArgumentParser(description="DART 재무정보 일괄다운로드 → 종목별 분기 순이익·자본")
-    인자.add_argument("out", help="내보낼 폴더(그 안에 kr_quarterly/ 를 쓴다)")
+    인자.add_argument("out", help="내보낼 파일(backend/data/kr_quarterly.tsv.gz)")
     인자.add_argument("from_year", nargs="?", type=int, default=date.today().year - 6, help="시작 해(기본: 올해 − 6)")
     인자.add_argument("--cache", default=None, help="받은 zip 을 보관하는 폴더 — 이름이 같으면 다시 받지 않는다")
     인자.add_argument("--jobs", type=int, default=2, help="한꺼번에 받는 수")

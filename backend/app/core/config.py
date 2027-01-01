@@ -94,10 +94,6 @@ class Settings(BaseSettings):
 
     # ── OpenDART (국내 공시/재무제표) ───────────────────
     DART_API_KEY: str = ""
-    # 국내 분기 순이익·자본(2016년~) — GitHub Actions 가 DART 재무정보 일괄다운로드로 주마다 만들어 올린 종목별 파일
-    # (.github/workflows/kr-quarterly.yml · services/fundamentals/dart_bulk·kr_quarterly). {code} 자리에 종목코드.
-    # 비우면 배포한 저장소의 data-kr-quarterly 가지에서 받는다(_국내분기_주소)
-    KR_QUARTERLY_URL: str = ""
 
     # ── KRX 정보데이터시스템 회원 (국내 전 종목 PER·PBR·배당·업종) ───
     # KRX 는 이제 로그인한 세션에만 자료를 준다(안 하면 'LOGOUT'). 넣으면 스크리닝이 로그인해서 받는다
@@ -143,17 +139,6 @@ class Settings(BaseSettings):
         바깥 = (os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
         if self.OAUTH_REDIRECT_BASE in ("", _내컴퓨터_서버) and 바깥.startswith("https://"):
             self.OAUTH_REDIRECT_BASE = 바깥
-        return self
-
-    @model_validator(mode="after")
-    def _국내분기_주소(self):
-        """KR_QUARTERLY_URL 을 비워 두면 배포한 저장소에서 받는다 — 어느 저장소인지는 Render 가 RENDER_GIT_REPO_SLUG
-        ('주인/저장소')로 알려 준다. 저장소를 옮겨도 고칠 것이 없고, 코드에 누구의 저장소인지 적지 않아도 된다.
-        모르는 곳(내 컴퓨터·다른 배포처)에서는 빈 채로 둔다 — 국내 분기는 야후가 주는 최근 것만 나온다"""
-        저장소 = (os.getenv("RENDER_GIT_REPO_SLUG") or "").strip()
-        if not self.KR_QUARTERLY_URL and 저장소:
-            self.KR_QUARTERLY_URL = (f"https://raw.githubusercontent.com/{저장소}"
-                                     "/data-kr-quarterly/kr_quarterly/{code}.json")
         return self
 
     # .env 에 여기 없는 이름이 있어도 멈추지 않는다 — 코드 곳곳이 os.getenv 로 바로 읽는 조절값도 같은 파일에 적는다

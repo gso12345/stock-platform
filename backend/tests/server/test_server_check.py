@@ -24,18 +24,24 @@ _스크립트 = _잡["steps"][0]["run"]
 
 
 class Test얼마나_도나:
-    """GitHub Actions 는 이 저장소의 시험·배포에 쓰라고 빌려주는 기계다. 내내 붙잡아 두면 계정이 막힐 수 있다."""
+    """GitHub Actions 는 이 저장소의 시험·배포에 쓰라고 빌려주는 기계다. 내내 붙잡아 두면 계정이 막힐 수 있다.
+    비공개 저장소는 한 달 2,000분쯤까지만 무료다."""
 
     def test_한_번에_몇_분_안쪽이다(self):
         assert _잡["timeout-minutes"] <= 20
         assert len(_문서["jobs"]) == 1 and len(_잡["steps"]) == 1
         assert not re.search(r"\b(while|until)\b", re.sub(r"^\s*#.*$", "", _스크립트, flags=re.M)), "끝을 모르는 되풀이가 있다"
 
-    def test_한_시간에_두_번까지만_부른다(self):
+    def test_한_달에_300번을_안_넘는다(self):
+        """한 번을 1분으로 친다 — 30분마다 부르면 이것만으로 무료 몫의 7할을 쓴다."""
+        하루 = 0
         for 예약 in _트리거["schedule"]:
-            분 = 예약["cron"].split()[0]
-            assert re.fullmatch(r"\d+(,\d+)?", 분), f"너무 자주 부른다: {분}"
-            assert "0" not in 분.split(","), "정각은 GitHub 가 붐벼 잘 빠진다"
+            분, 시, *날 = 예약["cron"].split()
+            assert re.fullmatch(r"[1-9]\d?", 분), f"정각은 GitHub 가 붐벼 잘 빠진다: {분}"
+            간격 = re.fullmatch(r"\*/(\d+)", 시)
+            assert 간격 and 날 == ["*"] * 3, 예약["cron"]
+            하루 += len(range(0, 24, int(간격[1])))
+        assert 0 < 하루 * 30 <= 300
 
     def test_손으로도_돌릴_수_있다(self):
         assert "workflow_dispatch" in _트리거

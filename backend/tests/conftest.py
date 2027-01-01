@@ -217,15 +217,14 @@ def _대가_야후분할_끄기():
 
 
 @pytest.fixture(autouse=True)
-def _국내분기_받기_끄기():
-    """국내 분기 재무(DART 일괄 → GitHub 가지의 종목별 파일)를 검사에서는 받지 않는다 — 국내 가치 위치를 부르는 검사마다
-    바깥(raw.githubusercontent.com)에 나가, 나갈 수 있는 곳(CI)에서는 그날 올라간 자료로 답이 바뀐다. 받는 일을 보는
-    검사(test_kr_quarterly)는 가짜 주소를 직접 넣는다"""
-    from app.core.config import settings
-    원래 = settings.KR_QUARTERLY_URL
-    settings.KR_QUARTERLY_URL = ""
+def _국내분기_파일_안_보기():
+    """국내 분기 재무 파일(backend/data)을 검사에서는 없는 것으로 친다 — 국내 가치 위치를 부르는 검사가 넣어 준 재무에 진짜
+    실적이 섞이면, 파일을 새로 만들 때마다 답이 바뀐다. 읽는 일을 보는 검사(test_kr_quarterly)는 파일을 직접 정한다"""
+    from app.services.fundamentals import kr_quarterly
+    원래 = kr_quarterly.파일
+    kr_quarterly.파일 = 원래.with_name("검사에는-없는-파일.gz")
     yield
-    settings.KR_QUARTERLY_URL = 원래
+    kr_quarterly.파일 = 원래
 
 
 @pytest.fixture(autouse=True)
