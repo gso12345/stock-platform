@@ -100,7 +100,7 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 | `test.yml` | `main` 에 올릴 때, PR | 코드 검사·시험·빌드 | |
 | `backup.yml` | 날마다 새벽 3:23 | DB를 받아 암호화해 30일 보관 | 비밀값 `DATABASE_URL`, `BACKUP_PASSPHRASE` |
 | `db-move.yml` | 손으로 누를 때 | [DB를 새 DB로 옮기고](#db를-다른-지역으로-옮기기) 표마다 똑같은지 맞춰 보기 | 비밀값 `MOVE_FROM_DATABASE_URL`, `MOVE_TO_DATABASE_URL` |
-| `kr-quarterly.yml` | 4 · 6 · 9 · 12월 21일 | DART에서 국내 분기 재무를 받아 `kr-quarterly-update` 가지에. [다음 배포 때 넣습니다](#국내-분기-재무-새로-넣기) | |
+| `kr-quarterly.yml` | 4 · 6 · 9 · 12월 21일과 23일 | DART에서 국내 분기 재무를 받아 `kr-quarterly-update` 가지에. [다음 배포 때 넣습니다](#국내-분기-재무-새로-넣기) | |
 | `server-check.yml` | 세 시간에 한 번 | 잠든 서버를 깨우고, 서버나 DB가 몇 분째 멈추면 저장소에 이슈를 열어 주인에게 메일이 가고, 돌아오면 닫습니다 | 저장소 변수 `BACKEND_URL`(없으면 아무것도 하지 않습니다) |
 | `android.yml` | 손으로 누를 때 | [안드로이드 앱](android.md) 만들기 | 저장소 변수 `SITE_URL`, `BACKEND_URL`. 서명하려면 비밀값 넷(없으면 서명 없이) |
 
@@ -112,7 +112,7 @@ DB의 칸은 더하기만 하므로 옛 서버도 새 DB에서 돕니다.
 
 ### 국내 분기 재무 새로 넣기
 
-지난 여섯 해의 국내 분기 순이익과 자본은 `backend/data/` 의 파일로 코드와 함께 배포합니다. `kr-quarterly.yml` 이 석 달마다 새 파일을 만들어 두면, 다음에 배포할 때 함께 넣습니다.
+지난 5년의 PER · PBR 자리를 셈하는 국내 분기 순이익과 자본은 `backend/data/` 의 파일로 코드와 함께 배포합니다. `kr-quarterly.yml` 이 석 달마다 새 파일을 만들어 두면, 다음에 배포할 때 함께 넣습니다.
 
 ```bash
 git fetch origin kr-quarterly-update && git checkout FETCH_HEAD -- backend/data

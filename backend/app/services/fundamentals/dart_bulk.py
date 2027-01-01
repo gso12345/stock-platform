@@ -286,6 +286,12 @@ def _보관하기(보관곳: str | None, 이름: str, 바이트: bytes) -> None:
     os.replace(길 + ".part", 길)
 
 
+def 받을첫해(오늘: date) -> int:
+    """몇 년 보고서부터 받나 — 가치 위치는 지난 5년의 첫날에도 그날 알려져 있던 최근 4분기를 쓴다. 다섯 해 전 1월이면 3분기까지
+    나와 있어서, 그 4분기는 일곱 해 전 4분기에서 시작한다(여섯 해만 받으면 해가 바뀔 때마다 첫 석 달이 빠진다)"""
+    return 오늘.year - 7
+
+
 def 파일쓰기(길: str, 종목들: dict[str, dict], 요약: dict) -> None:
     """파일 하나로 쓴다 — 서버가 앞에서부터 읽다가 묻는 종목에서 멈추게 종목코드 차례로(kr_quarterly).
     압축 머리에 만든 시각을 넣지 않아(mtime=0) 내용이 같으면 파일도 같다"""
@@ -302,7 +308,7 @@ def 만들기(내보낼파일: str, 시작해: int, 보관곳: str | None = None
     """시작해부터 올해까지 손익·재무상태 zip 을 받아 파일 하나로 쓴다. 쓴 것의 요약을 돌려준다.
 
     보관곳 — 받은 zip 을 두는 폴더(GitHub Actions 캐시). 이름이 같은 파일은 다시 받지 않는다 — DART 는 파일 하나에
-    몇 분씩 걸릴 때가 있어(운영 밖에서 잼: 같은 크기가 5초일 때도 4분일 때도) 50여 개를 다 받지 못하고 시한을 넘기면 다음에
+    몇 분씩 걸릴 때가 있어(운영 밖에서 잼: 같은 크기가 5초일 때도 4분일 때도) 60여 개를 다 받지 못하고 시한을 넘기면 다음에
     이어서 받는다. 동시 — 한꺼번에 받는 수(받는 대로 읽고 버려 메모리를 덜 쓴다)"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     목록 = 목록읽기(_받기(목록주소, 몸=b"").decode("utf-8", "replace"))
@@ -343,7 +349,7 @@ if __name__ == "__main__":
     import argparse
     인자 = argparse.ArgumentParser(description="DART 재무정보 일괄다운로드 → 종목별 분기 순이익·자본")
     인자.add_argument("out", help="내보낼 파일(backend/data/kr_quarterly.tsv.gz)")
-    인자.add_argument("from_year", nargs="?", type=int, default=date.today().year - 6, help="시작 해(기본: 올해 − 6)")
+    인자.add_argument("from_year", nargs="?", type=int, default=받을첫해(date.today()), help="시작 해(기본: 올해 − 7)")
     인자.add_argument("--cache", default=None, help="받은 zip 을 보관하는 폴더 — 이름이 같으면 다시 받지 않는다")
     인자.add_argument("--jobs", type=int, default=2, help="한꺼번에 받는 수")
     a = 인자.parse_args()

@@ -233,6 +233,19 @@ class Test쌓기:
         d = B.쌓기({}, {(2026, "HY"): {"C00001": _항("2026-06-30", 77)}})["C00001"]
         assert d["q"] == [["2026-06-30", None, 77]] and d["y"] == []
 
+    @pytest.mark.parametrize("결산달", [12, 3, 6, 9])
+    def test_어느_날에_만들어도_지난_5년의_첫날에_쓸_4분기가_있다(self, 결산달):
+        """올해 − 6 부터 받다가, 2027년이 되자 국내 종목의 '지난 5년' 에서 첫 석 달이 빠졌다 — 2022년 1월에 알려져 있던 최근
+        4분기는 2020년 4분기부터다"""
+        끝들 = [date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+              for y in range(2018, 2029) for m in range(1, 13) if (m - 결산달) % 3 == 0]
+        for 날 in (date(2027, 1, 1) + timedelta(days=i) for i in range(0, 365, 5)):
+            첫날 = 날 - timedelta(days=round(V.창년 * 365.25))
+            처음분기 = [e for e in 끝들 if e + timedelta(days=V._늦음(e, 결산달)) <= 첫날][-4]
+            결산해 = 처음분기.year + (처음분기.month > 결산달)
+            사업연도 = 결산해 if 결산달 == 12 else 결산해 - 1                   # DART 는 회계연도가 시작한 해로 부른다
+            assert B.받을첫해(날) <= 사업연도, (날, 처음분기)
+
     def test_결산월을_바꿔_같은_날이_둘이면_자본이_적힌_줄(self):
         """한국주철관(3월 → 12월 결산)의 2020년 9월 말이 둘이었다 — 자본이 석 달 사이 늘어난 만큼이 앞 줄의 순이익이다"""
         줄들 = [["2020-09-30", 64, None], ["2020-06-30", 27, 2679], ["2020-09-30", 18, 2697], ["2021-03-31", 99, None]]
@@ -290,7 +303,7 @@ class Test만들기:
 
     @pytest.mark.parametrize("동시", [1, 4])
     def test_보관해_둔_zip_은_다시_받지_않는다(self, tmp_path, monkeypatch, 동시):
-        """DART 는 파일 하나에 몇 분씩 걸릴 때가 있다 — 50여 개를 다 못 받고 시한을 넘기면 다음에 이어서 받게, 이름(만든
+        """DART 는 파일 하나에 몇 분씩 걸릴 때가 있다 — 60여 개를 다 못 받고 시한을 넘기면 다음에 이어서 받게, 이름(만든
         시각이 붙는다)이 같은 파일은 보관해 둔 것을 쓴다. 반쯤 받다 끊긴 파일은 다시 받는다"""
         손익 = _zip({"pl.txt": [분기손익머리, _줄("손익계산서 - 연결", "005930", "2025-03-31", 순지배, "10", "10", "", "")]})
         자본 = _zip({"bs.txt": [재무상태머리, _줄("재무상태표 - 연결", "005930", "2025-03-31", 자본지배, "1,000", "", "")]})
@@ -504,13 +517,14 @@ class Test받기:
 class Test코드와_함께_두는_파일:
     """저장소가 비공개면 서버가 저장소의 파일을 밖에서 받을 수 없다 — 그래서 코드와 함께 배포한다"""
 
-    def test_여섯_해치가_들어_있다(self):
+    def test_지난_5년을_셈할_만큼_들어_있다(self):
         with gzip.open(진짜파일, "rt", encoding="utf-8") as f:
             표시, 요약 = next(f).rstrip("\n").split("\t")
             줄들 = [줄.rstrip("\n").split("\t") for 줄 in f]
         요약 = json.loads(요약)
         assert 표시 == "#" and 요약["v"] == B.판 == K.아는판 and 요약["companies"] == len(줄들) >= 1500
-        assert date.fromisoformat(요약["at"]).year - 요약["from_year"] == 6
+        쓰는날 = date.fromisoformat(요약["at"]) + timedelta(days=1)
+        assert 요약["from_year"] <= B.받을첫해(쓰는날)
         코드들 = [c for c, _ in 줄들]
         assert 코드들 == sorted(set(코드들)) and all(B._코드꼴.match(c) for c in 코드들)       # 읽는 쪽은 이 차례를 믿고 멈춘다
         for 코드, 글 in 줄들:
@@ -547,10 +561,12 @@ class Test만드는_작업:
         문서 = yaml.safe_load(글)
         return 글, 문서.get("on") or 문서.get(True), [s for s in 문서["jobs"]["build"]["steps"] if "run" in s]
 
-    def test_한_해에_네_번까지만(self, 작업):
-        """처음부터 받으면 세 시간까지 걸린다 — 비공개 저장소는 한 달 2,000분쯤까지만 무료다"""
-        달 = [예약["cron"].split() for 예약 in 작업[1]["schedule"]]
-        assert len(달) == 1 and 달[0][2].isdigit() and len(달[0][3].split(",")) <= 4 and "workflow_dispatch" in 작업[1]
+    def test_석_달에_두_번까지만(self, 작업):
+        """처음부터 받으면 세 시간까지 걸린다 — 비공개 저장소는 한 달 2,000분쯤까지만 무료다. 두 번째는 이어서 받는 것이라 금방
+        끝나게, 받은 zip 을 보관해 두는 7일 안이어야 한다"""
+        (예약,), 손으로 = 작업[1]["schedule"], "workflow_dispatch" in 작업[1]
+        날들, 달들 = ([int(x) for x in 칸.split(",")] for 칸 in 예약["cron"].split()[2:4])
+        assert len(날들) == 2 and 0 < 날들[1] - 날들[0] < 7 and len(달들) == 4 and 손으로
 
     def test_서버가_읽는_자리에_쓴다(self, 작업):
         자리 = str(진짜파일.relative_to(저장소))
