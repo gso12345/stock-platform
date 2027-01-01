@@ -1,0 +1,18 @@
+name: 점검(읽기만) — 켜진 소셜 로그인
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: [".github/workflows/move-0101a.yml"]
+permissions: { contents: read }
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          B=https://stock-platform-ksmu.onrender.com
+          for p in /health /health/db /api/v1/auth/oauth/providers; do
+            echo "@@ $p $(curl -sS -A deploy-check --max-time 90 -w ' [%{http_code} %{time_total}s]' "$B$p" | head -c 600)"
+          done
