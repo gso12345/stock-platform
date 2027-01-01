@@ -1,0 +1,18 @@
+name: 점검 krq-0101b
+on:
+  push:
+    branches: [claude/initial-load-performance-2RJGW]
+    paths: ['.github/workflows/krq-0101b.yml']
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          B=https://stock-platform-ksmu.onrender.com
+          curl -s -m 90 -A "deploy-check" $B/health | cut -c1-200; echo
+          for c in 005930 000660 000970 035420; do
+            echo "@@ $(curl -s -m 60 -A "deploy-check" $B/api/v1/stocks/KR/$c/valuation-position)"; sleep 3
+          done
