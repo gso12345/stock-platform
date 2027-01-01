@@ -57,7 +57,7 @@
 
 ## 내 주소(도메인) 쓰기
 
-1. 도메인을 사서 Vercel › 프로젝트 › Settings › Domains에 더하고, 거기 나오는 값을 도메인을 산 곳의 DNS에 적습니다.
+1. 도메인을 사서 Vercel › 프로젝트 › Settings › Domains에 더하고, 거기 나오는 값을 도메인을 산 곳의 DNS에 적습니다. Vercel에서 바로 사면 DNS는 저절로 맞춰집니다. `www` 가 붙은 주소는 안 붙은 주소로 넘어가게 둡니다(**Edit › Redirect to**). 반대로 두려면 3번의 `VITE_SITE_URL` 에 `www` 가 붙은 주소를 적습니다.
 2. 서버의 `FRONTEND_URL` **맨 앞에** 새 주소를 더합니다(예: `https://example.com,https://example.vercel.app`). 빠지면 새 주소에서는 자료가 하나도 안 보입니다. 소셜 로그인을 마치면 맨 앞의 주소로 돌아옵니다.
 3. 화면을 다시 배포합니다. 공유 미리보기와 검색 엔진에 알리는 주소가 새 주소로 바뀝니다. 안 바뀌면 `VITE_SITE_URL` 에 새 주소를 적습니다.
 4. 안드로이드 앱이 여는 주소는 [android.md](android.md)의 `app.site` 입니다. 고치면 앱을 다시 만듭니다.
@@ -69,7 +69,7 @@
 검색에 나올 화면은 `frontend/src/constants/searchPages.ts` 에 적힌 것입니다. 화면마다 제목과 설명이 든 HTML이 만들어지고 사이트맵에도 들어갑니다. 로그인해야 보이는 화면과 회원이 올린 글·프로필은 검색 로봇이 들어오지 않게 막아 둡니다(`frontend/src/utils/siteUrl.ts` 의 `막을곳`).
 
 - **네이버** — [서치어드바이저](https://searchadvisor.naver.com)에 주소를 넣고 소유 확인 방법으로 **HTML 태그**를 고릅니다. 받은 태그를 `frontend/index.html` 의 '네이버 사이트 인증' 자리에 넣어 배포한 뒤 소유 확인을 누릅니다. 그다음 **요청 › 사이트맵 제출**에서 사이트맵 주소를 냅니다.
-- **구글** — [서치 콘솔](https://search.google.com/search-console)에 **도메인**으로 등록합니다. 도메인을 산 곳의 DNS에 구글이 주는 글 한 줄(TXT)을 적으면 되고, 배포하지 않아도 됩니다. 그다음 **Sitemaps**에서 사이트맵 주소를 냅니다.
+- **구글** — [서치 콘솔](https://search.google.com/search-console)에 **도메인**으로 등록합니다. 도메인을 산 곳의 DNS에 구글이 주는 글 한 줄(TXT)을 적으면 되고, 배포하지 않아도 됩니다. DNS를 만지지 않으려면 **URL 접두어**로 등록하고 네이버처럼 HTML 태그를 '구글 사이트 인증' 자리에 넣습니다. 그다음 **Sitemaps**에서 사이트맵 주소를 냅니다.
 
 사이트맵 주소는 `https://example.com/sitemap.xml` 입니다. 실제로 검색에 나오기까지는 몇 주가 걸릴 수 있습니다.
 
