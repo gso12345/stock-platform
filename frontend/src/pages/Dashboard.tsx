@@ -6,6 +6,7 @@ import { marketSession, SESSION_LABEL } from "@/hooks/useLivePrices";
 import { useIndicesStream } from "@/hooks/useWebSocket";
 import { Globe, Flag } from "lucide-react";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 검색화면 } from "@/constants/searchPages";
 import { KRTab } from "@/components/dashboard/KoreaTab";
 import { USTab } from "@/components/dashboard/UsTab";
 
@@ -15,7 +16,7 @@ import { USTab } from "@/components/dashboard/UsTab";
 export const 실시간_버림_ms = 45_000;
 
 export default function Dashboard() {
-  use문서제목("대시보드");
+  use문서제목(검색화면.home.이름);
   const navigate = useNavigate();
   /* 국내·해외는 주소에 둔다 — 종목을 열었다 '뒤로' 오면 국내로 돌아가 있었다(점검) */
   const [주소, set주소] = useSearchParams();

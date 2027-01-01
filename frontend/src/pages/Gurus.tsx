@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 검색화면 } from "@/constants/searchPages";
 import { fmtUSD } from "@/utils/formatters";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -86,7 +87,7 @@ export default function Gurus() {
   });
   const { 값, 고치기 } = use보던것();
   const 탭 = 탭들.find((t) => t.id === 값.get("tab"))?.id ?? "people";
-  use문서제목("투자 대가");
+  use문서제목(검색화면.gurus.이름);
 
   return (
     <div className="flex flex-col gap-5 max-w-6xl mx-auto pb-20">

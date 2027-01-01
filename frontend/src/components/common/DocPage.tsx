@@ -6,6 +6,7 @@
 import { Link } from "react-router-dom";
 import { BackButton } from "@/components/ui/BackButton";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 앱이름 } from "@/constants/appName";
 
 export interface 조항 {
   title: string;
@@ -26,7 +27,7 @@ export default function DocPage({ 제목, 알린날, 시행일, 조항들 }: { �
 
         <div className="bg-bg-card border border-border rounded-2xl p-6 md:p-8">
           <h1 className="text-xl font-bold text-text-primary mb-1">{제목}</h1>
-          <p className="text-xs text-text-muted mb-8">{알린날 && 시행일 ? `알린 날 ${알린날} · 시행일 ${시행일}` : "StockPlatform"}</p>
+          <p className="text-xs text-text-muted mb-8">{알린날 && 시행일 ? `알린 날 ${알린날} · 시행일 ${시행일}` : 앱이름}</p>
 
           <div className="flex flex-col gap-6">
             {조항들.map((s) => (

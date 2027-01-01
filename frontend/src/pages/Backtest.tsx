@@ -15,6 +15,7 @@ import { 기본종목, type 고른종목 } from "@/components/backtest/StockPick
 import { 공유열쇠, 공유읽기 } from "@/components/backtest/shareResult";
 import { 돌린설정읽기 } from "@/components/backtest/resultAnalysis";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 검색화면 } from "@/constants/searchPages";
 import { use신호설정 } from "@/hooks/backtest/useSignalSettings";
 import { use신호돌리기 } from "@/hooks/backtest/useSignalRuns";
 import { use전략저장 } from "@/hooks/backtest/useSaveStrategy";
@@ -42,7 +43,7 @@ const 전략종류: { id: 전략탭; label: string; 설명: string }[] = [
 ];
 
 export default function Backtest() {
-  use문서제목("백테스트");
+  use문서제목(검색화면.backtest.이름);
   const [pageTab, setPageTab] = useState<페이지탭>("alloc");
   /** '종목 전략' 을 다시 누르면 마지막에 보던 것(단일 종목·유니버스·팩터)으로 */
   const 마지막전략 = useRef<전략탭>("single");

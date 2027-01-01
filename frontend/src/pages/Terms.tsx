@@ -1,9 +1,10 @@
 import DocPage, { type 조항 } from "@/components/common/DocPage";
+import { 앱이름, 앱이름한글 } from "@/constants/appName";
 
 const 조항들: 조항[] = [
   {
     title: "제1조 (목적)",
-    content: `이 약관은 StockPlatform(이하 "서비스")이 제공하는 주식 정보 분석 서비스의 이용 조건 및 절차, 이용자와 운영자의 권리·의무 및 책임 사항을 규정함을 목적으로 합니다.`,
+    content: `이 약관은 ${앱이름}(${앱이름한글}, 이하 "서비스")이 제공하는 주식 정보 분석 서비스의 이용 조건 및 절차, 이용자와 운영자의 권리·의무 및 책임 사항을 규정함을 목적으로 합니다.`,
   },
   {
     title: "제2조 (용어의 정의)",

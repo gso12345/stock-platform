@@ -41,8 +41,10 @@
 | `.github/workflows/keep-alive.yml` | `BASE` (저장소 변수 `BACKEND_URL` 이 먼저) |
 | `render.yaml` | `FRONTEND_URL`, 서비스 이름 |
 | `android/gradle.properties` | 앱 이름, 앱이 여는 사이트와 서버 주소([android.md](android.md)) |
-| `frontend/src/pages/Terms.tsx` · `Privacy.tsx` · `DeleteAccount.tsx` | 서비스 이름, 고친 날. 개인정보처리방침 6번에는 맡긴 곳, 12번에는 받을 수 있는 연락처를 적습니다(연락처는 지금 비어 있음) |
-| `frontend/index.html` · `public/manifest.json` · `components/layout/Logo.tsx` | 서비스 이름, 설명, 아이콘 |
+| `frontend/src/constants/appName.ts` | 서비스 이름. 함께 고칠 곳(설치한 앱 · 안드로이드 · 서버)은 `frontend/src/__tests__/appName.test.ts` 가 알려 줍니다 |
+| `frontend/src/constants/searchPages.ts` | 검색 결과와 공유 미리보기에 나오는 제목·설명 |
+| `frontend/src/pages/Terms.tsx` · `Privacy.tsx` | 고친 날. 개인정보처리방침 6번에는 맡긴 곳, 12번에는 받을 수 있는 연락처를 적습니다(연락처는 지금 비어 있음) |
+| `frontend/public/manifest.json` · `components/layout/Logo.tsx` | 설치한 앱의 이름과 설명, 아이콘 |
 
 이름과 아이콘을 바꾸면 `frontend/scripts/make-app-images.mjs` 로 아이콘·시작 화면·공유 그림을 다시 만듭니다.
 

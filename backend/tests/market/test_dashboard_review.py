@@ -6,11 +6,12 @@
 """
 import asyncio
 import contextlib
+import re
 import signal
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import 한몸
+from helpers import 한몸, 화면글
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.websocket import price_stream as P
@@ -157,6 +158,13 @@ class Test지수_차트:
         assert c.get("/api/v1/dashboard/index/SP500/ohlcv", params={"period": "max", "interval": "1y"}).status_code == 200
         for 나쁜 in ({"interval": "5m"}, {"interval": "1h"}, {"period": "ytd"}):
             assert c.get("/api/v1/dashboard/index/SP500/ohlcv", params=나쁜).status_code == 422, 나쁜
+
+    def test_내_자산의_지수_비교가_보내는_기간은_모두_받는다(self):
+        """여기서 ytd 를 막은 뒤로 내 자산의 추이에서 '올해' 를 고르면 지수 선이 말없이 사라졌다."""
+        from app.api.routes import dashboard as D
+        보내는것 = re.findall(r'지수: "([^"]+)"', 화면글("components/portfolio/historySeries.ts"))
+        assert len(보내는것) >= 5
+        assert [x for x in 보내는것 if not re.match(D._PERIOD_PATTERN, x)] == []
 
     def test_코스피100_은_야후를_안_묻고_네이버_일봉을_묶는다(self, 차트):
         """사용자: "코스피 100은 네이버 지수 자료로 채워줘" — KRX 는 로그인을 요구해 늘 비었다"""

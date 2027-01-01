@@ -101,7 +101,7 @@ class Settings(BaseSettings):
 
     # ── SEC(미국 상장사 재무) — 자동 요청은 '회사·서비스 이름 + 연락받을 이메일' 을 User-Agent 에 적어야 받는다.
     # 비우면 관리자 화면 › 시스템에 넣은 이메일을 쓴다. 둘 다 없으면 SEC 가 '신고 안 된 자동화 도구' 라며 막는다 —
-    # 예: "StockPlatform me@example.com"
+    # 예: "Integral me@example.com"
     SEC_USER_AGENT: str = ""
 
     # ── FMP - Financial Modeling Prep (해외 재무) ───────

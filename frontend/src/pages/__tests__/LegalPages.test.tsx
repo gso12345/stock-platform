@@ -9,6 +9,7 @@ import Terms from "../Terms";
 import DeleteAccount from "../DeleteAccount";
 import 길모음 from "../../main.tsx?raw";
 import { 서버원문 } from "@/test/serverSource";
+import { 앱이름, 앱이름한글 } from "@/constants/appName";
 
 const 글 = (화면: JSX.Element) => {
   const { container, unmount } = render(<MemoryRouter>{화면}</MemoryRouter>);
@@ -48,7 +49,11 @@ it("계정 삭제 안내는 로그인 없이 주소로 열린다 — 앱 이름,
   const 틀앞 = 길모음.slice(0, 길모음.indexOf('path="/" element={<Layout'));
   expect(틀앞).toContain('path="/delete-account"');
   const t = 글(<DeleteAccount />);
-  for (const 말 of ["StockPlatform", "회원 탈퇴", "30일"]) expect(t).toContain(말);
+  for (const 말 of [앱이름, "회원 탈퇴", "30일"]) expect(t).toContain(말);
+});
+
+it("약관과 처리방침은 어느 서비스의 것인지 영어 이름과 한글 이름으로 밝힌다", () => {
+  for (const t of [글(<Privacy />), 글(<Terms />)]) expect(t).toContain(`${앱이름}(${앱이름한글}, 이하 "서비스")`);
 });
 
 it("맡긴 곳을 연락처·실제 서버 위치와 함께 적는다", () => {

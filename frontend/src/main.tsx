@@ -14,6 +14,7 @@ import { 화면들 } from "./routes/pages";
 import { 옛주가예측 } from "./routes/LegacyRedirects";
 import { 아껴쓰는중, 한가할때 } from "./utils/whenIdle";
 import { 오류받기_시작 } from "./utils/reportError";
+import { use본디주소 } from "./hooks/useCanonicalUrl";
 import "./index.css";
 
 /* 아무 데서도 안 잡힌 오류를 줍는다. ErrorBoundary 는 화면을 그리다
@@ -124,6 +125,12 @@ function 화면오류그물({ children }: { children: React.ReactNode }) {
   return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
 }
 
+/** 화면을 옮길 때마다 그 화면의 본디 주소를 적는다(검색 엔진용) — 주소를 알아야 하므로 라우터 안에 둔다 */
+function 본디주소알림() {
+  use본디주소();
+  return null;
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <SplashScreen />
@@ -134,6 +141,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       {/* useTransitions 를 켜면(기본) 처음 여는 화면을 받는 동안 옛 화면에 그대로 멈춰 있어, 눌러도 반응이 없는 듯 보인다.
           끄면 곧바로 옮겨 가고 받는 동안 그 화면의 뼈대가 뜬다 */}
       <BrowserRouter useTransitions={false}>
+        <본디주소알림 />
         <화면오류그물>
         {/* "로딩 중..." 다섯 글자만 있었다. 서버가 자고 있으면 20~45초가
             걸리는데 그동안 아무 설명이 없어서 고장난 줄 알기 쉬웠다 */}

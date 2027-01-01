@@ -312,7 +312,7 @@ describe("월별 막대", () => {
        그 아래에 무엇이 받은 것이고 무엇이 예상인지 갈라 적는다 */
     expect(await screen.findByTestId("한해배당")).toHaveTextContent("₩144,400");
     expect(screen.getByTestId("예상배당")).toHaveTextContent("받은 ₩72,200 · 남은 달 예상 ₩72,200");
-    expect(screen.getByTestId("예상배당")).toHaveTextContent("작년 기준");
+    expect(screen.getByTestId("예상배당")).toHaveTextContent("지난 배당 기준");
     /* 자르지 않고 묶음마다 줄을 바꾼다 — PC 두 칸 배치(1280px)에서 '남은 달 예상' 금액이 '…' 로 가려졌다 */
     expect(screen.getByTestId("예상배당").className).not.toContain("truncate");
     expect(screen.getByText("남은 달 예상 ₩72,200").className).toContain("whitespace-nowrap");
@@ -530,13 +530,15 @@ describe("그 달에 정말 얼마였나", () => {
   });
 
   it("화면에도 그 달 것만 적는다", async () => {
+    // 1월로 박아 두었더니 1월이 되자 '같은 달' 이 되어 시험이 깨졌다 — 늘 이번 달이 아닌 달로
+    const 다른달 = 이번달 === 1 ? 2 : 이번달 - 1;
     vi.mocked(portfolioApi.getDividends).mockResolvedValue({
       items: [줄({
         currency: "USD", shares: 100, date: 이번달날(20), months: [이번달],
         recent: [
           { date: `2024-${String(이번달).padStart(2, "0")}-20`, amount: 0.20 },
           { date: `2025-${String(이번달).padStart(2, "0")}-20`, amount: 0.22 },
-          { date: "2025-01-15", amount: 0.99 },   // 다른 달 — 나오면 안 된다
+          { date: `2025-${String(다른달).padStart(2, "0")}-15`, amount: 0.99 },   // 다른 달 — 나오면 안 된다
         ],
       })],
       pending: 0,
@@ -788,7 +790,7 @@ describe("몇 년 것인지 제대로 적는다", () => {
     await screen.findByText("올해 예상 배당");
     await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${딴달}월`) }));
     expect(await screen.findByText("올해 확정")).toBeInTheDocument();
-    expect(screen.queryByText("작년 기준")).toBeNull();
+    expect(screen.queryByText(/기준$/)).toBeNull();
   });
 });
 

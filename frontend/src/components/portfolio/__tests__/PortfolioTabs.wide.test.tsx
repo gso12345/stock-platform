@@ -91,7 +91,7 @@ describe("배당 — 넓은 화면(lg)에서는 왼쪽 한 해 | 오른쪽 고�
     expect(within(오른쪽).queryByText("이번달종목")).toBeNull();
   });
 
-  it("작년 기준 예상뿐인 달의 막대는 점선 테두리 — 옅은 칠만으로는 밝은 화면에서 막대가 안 보였다", async () => {
+  it("예상뿐인 달의 막대는 점선 테두리 — 옅은 칠만으로는 밝은 화면에서 막대가 안 보였다", async () => {
     const 올해 = new Date().getFullYear();
     /* 이번 달은 처음부터 골라져 진하게 칠한다 — 견줄 달은 이번 달을 피한다(12월에 돌리면 12월 막대가 골라져 늘 실패했다) */
     const 이번달 = new Date().getMonth() + 1;
@@ -108,7 +108,7 @@ describe("배당 — 넓은 화면(lg)에서는 왼쪽 한 해 | 오른쪽 고�
       pending: 0,
     });
     감싸기(<DividendCalendar />);
-    const 예상달 = await screen.findByRole("button", { name: new RegExp(`^${예상}월 ₩.*작년 기준 예상`) });
+    const 예상달 = await screen.findByRole("button", { name: new RegExp(`^${예상}월 ₩.*지난 배당 기준 예상`) });
     const 확정달 = screen.getByRole("button", { name: new RegExp(`^${확정}월 ₩`) });
     const 막대 = (단추: HTMLElement) => class들(단추.querySelector("[style*='--막대']"));
     expect(막대(예상달).has("border-dashed")).toBe(true);

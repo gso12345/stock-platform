@@ -5,11 +5,12 @@
  * 앱 이름, 지우는 차례, 지워지는 것, 남는 것과 기간이 있어야 한다. 실제로 지우는 곳은 내 프로필의 회원 탈퇴다.
  */
 import DocPage, { type 조항 } from "@/components/common/DocPage";
+import { 앱이름 } from "@/constants/appName";
 
 const 조항들: 조항[] = [
   {
     title: "계정을 지우는 방법",
-    content: `1) StockPlatform에 로그인합니다.
+    content: `1) ${앱이름}에 로그인합니다.
 2) 더보기에서 내 프로필로 갑니다.
 3) 맨 아래 '회원 탈퇴'를 누릅니다.
 4) 비밀번호와 확인 문구를 입력하고 '탈퇴하기'를 누릅니다. 소셜 계정은 확인 문구만 입력합니다.`,

@@ -254,7 +254,7 @@ describe("투자 대가 목록", () => {
       .toBeInTheDocument();
     // 배지는 줄지도 꺾이지도 않는다(PC 세 칸에서 '거시경제·분산' 이 두 줄로 꺾였다)
     expect(within(버핏).getByText("가치투자").parentElement).toHaveClass("shrink-0", "whitespace-nowrap");
-    expect(document.title).toBe("투자 대가 — StockPlatform");
+    expect(document.title).toBe("투자 대가 포트폴리오 — Integral");
     await userEvent.click(버핏);
     expect(await screen.findByRole("heading", { level: 1, name: "워런 버핏" })).toBeInTheDocument();
   });
@@ -441,7 +441,7 @@ describe("투자 대가 한 사람", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "워런 버핏" })).toBeInTheDocument();
     expect(screen.getByText("$304.20B")).toBeInTheDocument();
     expect(screen.getByText("앞 분기 +8.6%")).toBeInTheDocument();
-    expect(document.title).toBe("워런 버핏 포트폴리오 — StockPlatform");
+    expect(document.title).toBe("워런 버핏 포트폴리오 — Integral");
     const 줄 = (이름: string) => screen.getByText(이름).closest("li")!;
     expect(within(줄("애플")).getByText("유지")).toBeInTheDocument();
     expect(within(줄("옥시덴털")).getByText("신규")).toHaveClass("text-accent-red");

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { 앱이름 } from "@/constants/appName";
 
 function isStandaloneMode() {
   return (
@@ -97,7 +98,7 @@ export default function SplashScreen() {
 
       {/* 텍스트 */}
       <div className="splash-text flex flex-col items-center gap-1.5 text-center">
-        <p className="text-lg font-bold tracking-tight text-text-primary">StockPlatform</p>
+        <p className="text-lg font-bold tracking-tight text-text-primary">{앱이름}</p>
         <p className="text-2xs text-text-muted">한국 · 미국 주식 분석 플랫폼</p>
         <div className="flex gap-1.5 mt-1.5">
           <span className="splash-loading-dot w-1.5 h-1.5 rounded-full bg-accent-blue" style={{ animationDelay: "0ms" }} />

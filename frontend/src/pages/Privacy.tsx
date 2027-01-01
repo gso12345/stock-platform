@@ -5,11 +5,12 @@
  * backend/app/core/activity.py(메모리에서만 센다), 오류 내용은 backend/app/core/errors.py, 바깥에서 바로 받는 것은 vercel.json 의 CSP.
  */
 import DocPage, { type 조항 } from "@/components/common/DocPage";
+import { 앱이름, 앱이름한글 } from "@/constants/appName";
 
 const 조항들: 조항[] = [
   {
     title: "1. 처리하는 개인정보",
-    content: `StockPlatform(이하 "서비스")은 아래의 정보를 처리합니다.
+    content: `${앱이름}(${앱이름한글}, 이하 "서비스")은 아래의 정보를 처리합니다.
 
 [가입할 때]
 - 아이디로 가입: 아이디, 비밀번호(되돌릴 수 없게 암호화해 저장), 이메일(선택)
@@ -118,7 +119,7 @@ const 조항들: 조항[] = [
   },
   {
     title: "12. 개인정보 보호책임자",
-    content: `개인정보 처리에 관한 문의·불만·피해 구제는 StockPlatform 운영자가 맡습니다.
+    content: `개인정보 처리에 관한 문의·불만·피해 구제는 ${앱이름} 운영자가 맡습니다.
 
 개인정보 침해에 대한 신고나 상담은 아래 기관에서도 받을 수 있습니다.
 - 개인정보침해신고센터: 국번 없이 118, privacy.kisa.or.kr

@@ -9,6 +9,7 @@ import SocialLoginButtons from "@/components/account/SocialLoginButtons";
 import { 탈퇴완료표시 } from "@/components/account/AccountWithdraw";
 import { 요청실패말 } from "@/utils/errors";
 import { use문서제목 } from "@/hooks/useDocumentTitle";
+import { 앱이름 } from "@/constants/appName";
 
 interface LoginResponse {
   access_token: string;
@@ -90,7 +91,7 @@ export default function Login() {
           <Logo size={36} />
           <div>
             <div className="text-base font-bold text-text-primary tracking-tight leading-none">
-              StockPlatform
+              {앱이름}
             </div>
             <div className="text-2xs text-text-dim mt-0.5">종목발굴 &amp; 백테스트</div>
           </div>

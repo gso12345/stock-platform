@@ -99,7 +99,7 @@ export default function StockDetail() {
   const [담기열림, set담기열림] = useState(false);
 
   const 이름 = d?.name && d.name !== sym ? d.name : sym.replace(".KS", "").replace(".KQ", "");
-  /* 브라우저 탭 제목 — '엔비디아 (NVDA) — StockPlatform'. 이름을 받기 전엔 기호만 */
+  /* 브라우저 탭 제목 — '엔비디아 (NVDA) — Integral'. 이름을 받기 전엔 기호만 */
   const 탭기호 = sym.replace(".KS", "").replace(".KQ", "");
   use문서제목(올바른종목 ? (이름 && 이름 !== 탭기호 ? `${이름} (${탭기호})` : 탭기호) : null);
 

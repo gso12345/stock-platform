@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { API미리연결 } from "./src/utils/apiPreconnect";
-import { robots글, sitemap글, 사이트주소, 주소넣기 } from "./src/utils/siteUrl";
+import { robots글, sitemap글, 머리채우기, 사이트주소, 화면파일들 } from "./src/utils/siteUrl";
 
 function api미리연결플러그인(mode: string): Plugin {
   return {
@@ -16,13 +16,23 @@ function api미리연결플러그인(mode: string): Plugin {
   };
 }
 
-/** 이 사이트의 주소를 index.html 에 넣고, 그 주소로 robots.txt·sitemap.xml 을 만든다 */
+/** index.html 의 빈칸(제목·설명·주소)을 채우고, 검색에 나올 화면의 HTML 과 robots.txt·sitemap.xml 을 만든다.
+ *  빌드에서는 맨 끝(post)에 한다 — 다른 것이 다 들어간 index.html 로 화면마다 한 벌씩 떠야 한다 */
 function 사이트주소플러그인(mode: string): Plugin {
   const 주소 = 사이트주소({ ...process.env, ...loadEnv(mode, process.cwd(), "VITE_") });
+  let 빌드중 = false;
   return {
     name: "site-url",
-    transformIndexHtml: (html) => 주소넣기(html, 주소),
-    generateBundle() {
+    enforce: "post",
+    configResolved(설정) { 빌드중 = 설정.command === "build"; },
+    transformIndexHtml: (html) => (빌드중 ? html : 머리채우기(html, 주소)),
+    generateBundle(_옵션, 묶음) {
+      const 틀 = 묶음["index.html"];
+      if (틀?.type !== "asset") this.error("index.html 이 없어 화면별 HTML 을 못 만들었어요");
+      for (const [파일, 글] of 화면파일들(String(틀.source), 주소)) {
+        if (파일 === "index.html") 틀.source = 글;
+        else this.emitFile({ type: "asset", fileName: 파일, source: 글 });
+      }
       this.emitFile({ type: "asset", fileName: "robots.txt", source: robots글(주소) });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap글(주소) });
     },

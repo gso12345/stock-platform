@@ -40,14 +40,14 @@ describe("한글 낱말을 중간에서 끊지 않는다", () => {
     expect(주석빼기(html규칙())).toMatch(/overflow-wrap:\s*anywhere\s*;/);
   });
 
-  it("PC 왼쪽 메뉴의 'StockPlatform'·'BETA'가 낱말 안에서 꺾이지 않는다 — 모자라면 배지만 통째로 아랫줄로", () => {
-    /* 예전엔 PC(1280)에서 'StockPlatfor / m', 'BET / A' 로 꺾였다(글칸 119px < 이름+배지 124px) */
+  it("PC 왼쪽 메뉴의 앱 이름·'BETA'가 낱말 안에서 꺾이지 않는다 — 모자라면 배지만 통째로 아랫줄로", () => {
+    /* 예전엔 PC(1280)에서 이름의 끝 글자와 'BET / A' 가 꺾였다(글칸 119px < 이름+배지 124px) */
     const 틀 = fs.readFileSync(path.join(뿌리, "src/components/layout/Layout.tsx"), "utf-8");
-    const 이름 = 틀.match(/<span className="([^"]*)">StockPlatform<\/span>/);
+    const 이름 = 틀.match(/<span className="([^"]*)">\{앱이름\}<\/span>/);
     const 배지 = 틀.match(/<span className="([^"]*)">BETA<\/span>/);
     expect(이름?.[1]).toMatch(/\bwhitespace-nowrap\b/);
     expect(배지?.[1]).toMatch(/\bwhitespace-nowrap\b/);
-    const 앞 = 틀.slice(0, 틀.indexOf(">StockPlatform</span>"));
+    const 앞 = 틀.slice(0, 틀.indexOf(">{앱이름}</span>"));
     const 줄 = 앞.slice(앞.lastIndexOf("<div className=\""));
     expect(줄, "이름·배지 줄은 배지를 아랫줄로 보낼 수 있어야 한다").toMatch(/\bflex-wrap\b/);
   });

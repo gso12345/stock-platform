@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { 앱이름 } from "@/constants/appName";
 
 interface LogoProps {
   size?: number;
@@ -17,7 +18,7 @@ export default function Logo({ size = 28, className = "" }: LogoProps) {
       height={size}
       viewBox="0 0 64 64"
       role="img"
-      aria-label="StockPlatform 로고"
+      aria-label={`${앱이름} 로고`}
       className={`flex-shrink-0 rounded-[22%] ${className}`}
     >
       <defs>

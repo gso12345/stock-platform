@@ -7,6 +7,8 @@
  *     cd frontend && node scripts/make-app-images.mjs            # 모두
  *     cd frontend && node scripts/make-app-images.mjs 공유        # 고른 것만(시작화면 · 바로가기 · 공유)
  *
+ * 여기서 나온 PNG 는 덜 눌려 있어 두 배쯤 크다. 저장소에는 한 번 더 눌러 넣는다(파이썬 Pillow 의 save(optimize=True)).
+ *
  * Playwright(크로미움)가 있어야 한다. 글꼴(Pretendard)은 FONT_DIR 에 풀어 두거나(npm pack pretendard 를 푼 곳),
  * 없으면 npm 에서 받는다. index.html 의 시작 화면 <link> 묶음(표시 사이)도 여기서 다시 쓴다 — 기기 목록은 이
  * 파일 하나에만 있다.
@@ -29,6 +31,8 @@ import { Bell, Rocket, Star, Wallet } from "lucide-react";
 
 const 뿌리 = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const 공개 = join(뿌리, "public");
+/** 그림에 적을 이름 — 화면과 같은 곳(src/constants/appName.ts)에서 가져온다 */
+const 앱이름 = readFileSync(join(뿌리, "src/constants/appName.ts"), "utf-8").match(/앱이름 = "([^"]+)"/)[1];
 
 /** [CSS 폭, CSS 높이, 배율, 기기] — 세로. 가로로 켜는 일은 드물어 세로만 둔다 */
 export const 아이폰 = [
@@ -108,7 +112,7 @@ function 시작화면(글꼴) {
     <div class="빛"></div>
     ${로고(84)}
     <div class="글">
-      <p class="이름">StockPlatform</p>
+      <p class="이름">${앱이름}</p>
       <p class="설명">한국 · 미국 주식 분석 플랫폼</p>
       <div class="점들"><span class="점"></span><span class="점"></span><span class="점"></span></div>
     </div>
@@ -125,7 +129,7 @@ function 공유그림(글꼴) {
     .설명 { margin: 12px 0 0; font-size: 34px; line-height: 1.4; color: #a3a9b4; }
   </style></head><body><div class="판">
     ${로고(200)}
-    <div><p class="이름">StockPlatform</p><p class="설명">한국 · 미국 주식 분석 플랫폼</p></div>
+    <div><p class="이름">${앱이름}</p><p class="설명">한국 · 미국 주식 분석 플랫폼</p></div>
   </div></body></html>`;
 }
 

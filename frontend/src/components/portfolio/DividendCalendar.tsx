@@ -231,7 +231,7 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
               <span className="whitespace-nowrap">받은 {돈.원(한해확정)}</span>
               {" · "}
               <span className="whitespace-nowrap">남은 달 예상 {돈.원(한해예상)}</span>
-              <span className="opacity-70 whitespace-nowrap"> · 작년 기준</span>
+              <span className="opacity-70 whitespace-nowrap"> · 지난 배당 기준</span>
             </span>
           )}
         </div>
@@ -270,7 +270,7 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
               key={m}
               onClick={() => set고른달(m)}
               aria-pressed={고름}
-              aria-label={`${m}월 ${v > 0 ? `${돈.원(v)}${월별확정[i] === 0 ? " (작년 기준 예상)" : ""}` : "배당 없음"}`}
+              aria-label={`${m}월 ${v > 0 ? `${돈.원(v)}${월별확정[i] === 0 ? " (지난 배당 기준 예상)" : ""}` : "배당 없음"}`}
               className="flex-1 flex flex-col items-center justify-end gap-0.5 group min-w-0"
             >
               <span className={`text-2xs leading-none tabular-nums truncate w-full text-center transition-colors ${
@@ -291,7 +291,7 @@ export default function DividendCalendar({ portfolioId, 이름, 보유, 미리�
                       "repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.18) 3px 6px)",
                   } : {}),
                 } as React.CSSProperties}
-                title={예상뿐인달 ? `${m}월 — 작년 기준 예상` : undefined}
+                title={예상뿐인달 ? `${m}월 — 지난 배당 기준 예상` : undefined}
                 className={`w-full rounded-t-[3px] transition-colors h-[var(--막대)] sm:h-[calc(var(--막대)*1.6)] lg:h-[calc(var(--막대)*2.2)] ${
                   고름 ? "bg-accent-green"
                        /* 예상뿐인 달은 점선 테두리도 — 옅은 칠과 흰 빗금만으로는 밝은 화면에서 막대가 안 보여,

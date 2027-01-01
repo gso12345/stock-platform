@@ -1,6 +1,6 @@
 {
-  "name": "StockPlatform — 종목발굴 & 백테스트",
-  "short_name": "StockPlatform",
+  "name": "Integral — 종목발굴 & 백테스트",
+  "short_name": "Integral",
   "description": "한국·미국 주식 및 ETF 스크리닝, 백테스트, 실시간 시세, 관심종목 관리",
   "start_url": "/",
   "scope": "/",

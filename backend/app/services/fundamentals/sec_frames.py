@@ -33,14 +33,14 @@ log = logging.getLogger(__name__)
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FRAMES_URL = "https://data.sec.gov/api/xbrl/frames/us-gaap/{개념}/{단위}/{기간}.json"
 #: 연락처를 안 넣었을 때의 머리 — 남의 것일 수 있는 주소를 지어 적지 않는다(적어도 SEC 가 막는다). 넣은 것은 _머리()
-_HEADERS = {"User-Agent": "StockPlatform", "Accept": "application/json"}
+앱이름 = "Integral"   # 화면의 이름(frontend/src/constants/appName.ts)과 같게
+_HEADERS = {"User-Agent": 앱이름, "Accept": "application/json"}
 #: 마지막으로 못 받은 까닭 — 관리자 화면(바깥 원천)에 적는다(sources.미국_SEC). 받으면 비운다
 마지막_실패: list[str] = [""]
 
 
 #: 관리자 화면에서 넣은 SEC 연락 이메일(app_settings) — 요청마다 DB 를 읽지 않게 잠깐 들고 있는다
 연락처열쇠 = "sec_contact_email"
-앱이름 = "StockPlatform"
 _연락처: dict = {"값": "", "때": float("-inf")}
 _연락처_다시읽기 = 60.0
 _이메일꼴 = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")

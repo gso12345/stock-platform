@@ -38,30 +38,30 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <!-- 아래 SITE_URL 자리는 빌드할 때 이 사이트의 주소로 바뀐다(src/utils/siteUrl.ts) -->
-    <!-- ── 기본 SEO ──────────────────────────────────────── -->
-    <title>StockPlatform — 한국·미국 주식 종목발굴 & 백테스트</title>
-    <meta name="description"
-          content="한국(KOSPI·KOSDAQ)·미국(S&P500·NASDAQ) 주식 및 ETF를 스크리닝하고 백테스트하는 전문 투자 분석 플랫폼. 실시간 지수, 종목 검색, 기술적 지표 백테스트를 무료로 사용하세요." />
+    <!-- 밑줄 두 개로 감싼 자리는 빌드할 때 채워진다(src/utils/siteUrl.ts). 이름은 src/constants/appName.ts,
+         화면마다의 제목·설명은 src/constants/searchPages.ts 에서 고친다 -->
+    <!-- ── 검색 결과에 나오는 제목·설명 ───────────────────── -->
+    <title>__PAGE_TITLE__</title>
+    <meta name="description" content="__PAGE_DESCRIPTION__" />
     <meta name="keywords"
           content="주식 스크리닝, 백테스트, 종목발굴, 한국주식, 미국주식, ETF, KOSPI, KOSDAQ, 기술적분석, 퀀트투자, stock screener, backtest" />
-    <meta name="author" content="StockPlatform" />
+    <meta name="author" content="__APP_NAME__" />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="__SITE_URL__" />
+    <meta name="site-url" content="__SITE_URL__" />
+    <!-- __PAGE_URL__ -->
 
     <!-- ── Open Graph (카카오·페이스북 공유 미리보기) ──── -->
     <meta property="og:type"        content="website" />
-    <meta property="og:url"         content="__SITE_URL__" />
-    <meta property="og:title"       content="StockPlatform — 종목발굴 & 백테스트" />
-    <meta property="og:description" content="한국·미국 주식 스크리닝, 백테스트, 실시간 지수 분석 플랫폼" />
+    <meta property="og:title"       content="__PAGE_TITLE__" />
+    <meta property="og:description" content="__PAGE_DESCRIPTION__" />
     <meta property="og:image"       content="__SITE_URL__/og-image.png" />
     <meta property="og:locale"      content="ko_KR" />
-    <meta property="og:site_name"   content="StockPlatform" />
+    <meta property="og:site_name"   content="__APP_NAME__" />
 
     <!-- ── Twitter Card ─────────────────────────────────── -->
     <meta name="twitter:card"        content="summary_large_image" />
-    <meta name="twitter:title"       content="StockPlatform — 종목발굴 & 백테스트" />
-    <meta name="twitter:description" content="한국·미국 주식 스크리닝, 백테스트, 실시간 지수 분석" />
+    <meta name="twitter:title"       content="__PAGE_TITLE__" />
+    <meta name="twitter:description" content="__PAGE_DESCRIPTION__" />
     <meta name="twitter:image"       content="__SITE_URL__/og-image.png" />
 
     <!-- ── 네이버 사이트 인증 (나중에 발급받은 코드로 교체) ── -->
@@ -79,7 +79,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="StockPlatform" />
+    <meta name="apple-mobile-web-app-title" content="__APP_NAME__" />
 
     <!-- ── 아이폰 시작 화면 ──────────────────────────────────
          홈 화면 앱을 누르면 앱이 뜨기 전까지 이 그림을 띄운다(없으면 빈 화면이었다). 기기마다 화면 크기가
@@ -155,13 +155,24 @@
          빌드할 때 VITE_API_URL 에서 만들어 넣는다(vite.config.ts).
          배포 설정을 바꾸면 이 태그도 따라간다. -->
 
-    <!-- ── 구조화 데이터 (JSON-LD) ──────────────────────── -->
+    <!-- ── 구조화 데이터 (JSON-LD) ────────────────────────
+         앞의 것은 검색 결과에 주소 대신 보일 사이트 이름(구글), 뒤의 것은 이 앱의 소개 -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "__APP_NAME__",
+      "alternateName": ["__APP_NAME_KO__", "__APP_NAME__ __APP_NAME_KO__"],
+      "url": "__SITE_URL__/",
+      "inLanguage": "ko"
+    }
+    </script>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      "name": "StockPlatform",
-      "url": "__SITE_URL__",
+      "name": "__APP_NAME__",
+      "url": "__SITE_URL__/",
       "description": "한국·미국 주식 종목발굴 및 백테스트 플랫폼",
       "applicationCategory": "FinanceApplication",
       "operatingSystem": "Web",
@@ -183,6 +194,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- 자바스크립트를 돌리지 않는 곳에는 이것만 보인다 — 예전에는 빈 화면이었다 -->
+    <noscript>
+      <h1>__PAGE_TITLE__</h1>
+      <p>__PAGE_DESCRIPTION__</p>
+      <p>화면을 보려면 브라우저 설정에서 자바스크립트를 켜 주세요.</p>
+      <ul>__PAGE_LINKS__</ul>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

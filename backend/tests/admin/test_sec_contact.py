@@ -63,7 +63,7 @@ class Test이메일:
     def test_머리는_환경변수_다음_관리자_이메일_다음_기본값(self, 깨끗, monkeypatch):
         assert S._머리()["User-Agent"] == S._HEADERS["User-Agent"]
         S._연락처.update(값="me@gmail.com", 때=time.monotonic())
-        assert S._머리()["User-Agent"] == "StockPlatform me@gmail.com"
+        assert S._머리()["User-Agent"] == "Integral me@gmail.com"
         monkeypatch.setattr(settings, "SEC_USER_AGENT", "Env ops@example.com")
         assert S._머리()["User-Agent"] == "Env ops@example.com"
 
@@ -74,7 +74,7 @@ class Test이메일:
         finally:
             s.close()
         S._연락처.update(값="", 때=float("-inf"))          # 다른 프로세스처럼 — DB 에서 읽는다
-        assert S._머리()["User-Agent"] == "StockPlatform me@gmail.com"
+        assert S._머리()["User-Agent"] == "Integral me@gmail.com"
         s = SessionLocal()
         try:
             S.연락처_바꾸기(s, "")
@@ -111,11 +111,11 @@ class TestSEC시험:
                 raise httpx.ConnectError("down")
             return httpx.Response(403, request=요청, text="Undeclared Automated Tool")
         monkeypatch.setattr(S.httpx, "get", 가짜)
-        assert S.연락처_시험("StockPlatform good@gmail.com") == (True, "")
-        받음, 까닭 = S.연락처_시험("StockPlatform bad@gmail.com")
+        assert S.연락처_시험("Integral good@gmail.com") == (True, "")
+        받음, 까닭 = S.연락처_시험("Integral bad@gmail.com")
         assert 받음 is False and 까닭.startswith("HTTP 403")
-        assert S.연락처_시험("StockPlatform down@gmail.com") == (None, "ConnectError")
-        assert 본[0] == "StockPlatform good@gmail.com"
+        assert S.연락처_시험("Integral down@gmail.com") == (None, "ConnectError")
+        assert 본[0] == "Integral good@gmail.com"
 
 
 class Test관리자API:
@@ -153,7 +153,7 @@ class Test관리자API:
         j = r.json()
         assert j["source"] == "admin" and j["masked"] == "te•••@gmail.com" and j["checked"] is True
         assert "tests@gmail.com" not in r.text                     # 응답에는 가린 것만
-        assert S._머리()["User-Agent"] == "StockPlatform tests@gmail.com"
+        assert S._머리()["User-Agent"] == "Integral tests@gmail.com"
         assert 불림 == {"대가": 1, "원천": ["us_sec"]}            # 쉬던 것을 풀고 바로 다시 받는다
         s = SessionLocal()
         try:
